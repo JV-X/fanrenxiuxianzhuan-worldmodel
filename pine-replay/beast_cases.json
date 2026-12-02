@@ -1,0 +1,10 @@
+[
+  {"case_id":"wait", "group":"同起点旁观", "fox_injury":0.16, "crow_injury":0.28, "fox_x":-6.0, "crow_x":2.0},
+  {"case_id":"strike", "group":"打断灵狐", "fox_injury":0.16, "crow_injury":0.28, "fox_x":-6.0, "crow_x":2.0, "strike_tick":132},
+  {"case_id":"visit", "group":"打断后越岭回访", "fox_injury":0.16, "crow_injury":0.28, "fox_x":-6.0, "crow_x":2.0, "strike_tick":132, "visit":true},
+  {"case_id":"wounded-pair", "group":"双兽高初伤", "fox_injury":0.42, "crow_injury":0.51, "fox_x":-6.24, "crow_x":2.42, "visit":true, "rain":0.45},
+  {"case_id":"late-weather", "group":"离屏降雨", "fox_injury":0.29, "crow_injury":0.62, "fox_x":-6.35, "crow_x":2.24, "strike_tick":135, "visit":true, "rain":0.70},
+  {"case_id":"near-fox", "group":"近距离巡游起步", "fox_injury":0.55, "crow_injury":0.42, "fox_x":-5.52, "crow_x":1.70, "strike_tick":148, "rain":0.25},
+  {"case_id":"far-crow", "group":"带伤离火鸦远处起步", "fox_injury":0.20, "crow_injury":0.71, "fox_x":-5.95, "crow_x":1.45, "visit":true},
+  {"case_id":"dry-ridge", "group":"不同起点的干燥回访", "fox_injury":0.25, "crow_injury":0.48, "fox_x":-5.76, "crow_x":2.02, "strike_tick":142, "visit":true}
+]

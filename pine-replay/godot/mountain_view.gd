@@ -30,6 +30,13 @@ var sword_hit: MeshInstance3D
 var combat_fire_start: Vector3
 var combat_fire_end: Vector3
 var fire_core: MeshInstance3D
+var crow: Node3D
+var crow_wings: Array[MeshInstance3D] = []
+var crow_ember: MeshInstance3D
+var crow_fire: MeshInstance3D
+var fox: Node3D
+var fox_origin: Vector3
+var fox_orientation: Basis
 
 
 func build(initial: Dictionary) -> void:
@@ -49,7 +56,9 @@ func build(initial: Dictionary) -> void:
 	scorch = _cone(target, "Scorch", Vector3(0, 0.74, 0), 1.43, 0.275, 0.21, _material(Color("#211713")))
 	scorch.hide()
 
-	var fox := _make_fox(_point(entities["fox-1"]["position"]), target.position)
+	fox = _make_fox(_point(entities["fox-1"]["position"]), target.position)
+	fox_origin = fox.position
+	fox_orientation = fox.basis
 	fire_origin = fox.to_global(Vector3(0, 0.73, -0.96))
 	fire_target = target.position + Vector3(0, 0.95, 0)
 	scenery_fire_origin = fire_origin
@@ -181,6 +190,10 @@ func apply_combat_snapshot(
 	if snapshot["combat"]["phase"] == "interrupted":
 		charge.hide()
 
+	update_sword(shot)
+
+
+func update_sword(shot: Dictionary, hit_anchor: Vector3 = Vector3.INF) -> void:
 	var visible_shot: bool = not shot.is_empty() and shot["age"] < 8
 	sword_ray.visible = visible_shot
 	sword_hit.visible = visible_shot and shot["result"]["hit"]
@@ -189,12 +202,85 @@ func apply_combat_snapshot(
 		var start := _point(ray[0])
 		var end := _point(ray[1])
 		if shot["result"]["hit"]:
-			end = get_node("FireFox").position + Vector3(0, 0.85, 0)
+			end = fox.position + Vector3(0, 0.85, 0) if hit_anchor == Vector3.INF else hit_anchor
 		sword_ray.position = (start + end) * 0.5
 		var axis := end - start
 		sword_ray.basis = Basis(Quaternion(Vector3.UP, axis.normalized())).scaled_local(Vector3(1, axis.length(), 1))
 		sword_hit.position = end
 		sword_hit.scale = Vector3.ONE * (0.65 + float(shot["age"]) * 0.09)
+
+
+func build_beasts() -> void:
+	crow = Node3D.new()
+	crow.name = "FireCrow"
+	add_child(crow)
+	var plumage := _material(Color("#50334e"))
+	var warm := _material(Color("#ff9a53"), true)
+	_sphere(crow, "Body", Vector3.ZERO, Vector3(0.38, 0.35, 1.05), plumage)
+	_sphere(crow, "Head", Vector3(0, 0.12, -0.42), Vector3.ONE * 0.31, plumage)
+	var beak := _cone(crow, "Beak", Vector3(0, 0.10, -0.64), 0.24, 0.11, 0.0, warm)
+	beak.rotation.x = -PI / 2.0
+	for side in [-1.0, 1.0]:
+		var wing := _sphere(crow, "Wing", Vector3(float(side) * 0.47, 0, 0), Vector3(1.15, 0.12, 0.53), plumage)
+		crow_wings.append(wing)
+	crow_ember = _sphere(crow, "Ember", Vector3(0, 0, -0.78), Vector3.ONE * 0.34, warm)
+	crow_fire = _cone(crow, "CrowFire", Vector3(0, 0, -1.44), 1.5, 0.12, 0.24, warm)
+	crow_fire.rotation.x = -PI / 2.0
+	crow_fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	crow.hide()
+	if combat_avatar == null:
+		build_combat({"start": [-4.1, 1.05, -1.6], "end": [0, 1.05, 0]})
+
+
+func set_beasts_visible(active: bool) -> void:
+	set_combat_visible(active)
+	crow.visible = active
+	if not active:
+		fox.show()
+		fox.position = fox_origin
+		fox.basis = fox_orientation
+
+
+func apply_beast_snapshot(
+	snapshot: Dictionary, following: Dictionary, blend: float, seconds: float, shot: Dictionary
+) -> void:
+	var animals: Dictionary = snapshot["beasts"]
+	var next_animals: Dictionary = following["beasts"]
+	var fox_state: Dictionary = animals["fox-1"]
+	var crow_state: Dictionary = animals["crow-1"]
+	var fox_anchor := _point(fox_state["position"]).lerp(_point(next_animals["fox-1"]["position"]), blend)
+	# Recorded position is the combat centre. The low-poly mesh root is at its feet.
+	fox.position = fox_anchor - Vector3(0, 0.86, 0)
+	if fox_state["phase"] == "patrol":
+		fox.rotation.y = -float(fox_state["heading"]) * PI / 2.0
+	else:
+		fox.look_at(Vector3(0, fox.position.y, 0), Vector3.UP)
+	crow.position = _point(crow_state["position"]).lerp(_point(next_animals["crow-1"]["position"]), blend)
+	crow.rotation.y = -float(crow_state["heading"]) * PI / 2.0
+	for index in crow_wings.size():
+		crow_wings[index].rotation.z = (2.0 * index - 1.0) * sin(seconds * 13.0) * 0.38
+	crow_ember.visible = crow_state["phase"] == "charging"
+	crow_fire.visible = crow_state["phase"] == "casting"
+
+	fire_origin = fox_anchor + Vector3(0.5, 0.13, 0.20)
+	fire_target = Vector3(0, 1.05, 0)
+	_place_fire_core()
+	apply_snapshot(snapshot, following, blend, seconds)
+	combat_avatar.position = camera.position
+	update_sword(shot, fox_anchor)
+
+	var in_valley: bool = not snapshot["away"]
+	fox.visible = in_valley
+	crow.visible = in_valley
+	if in_valley:
+		camera.position = Vector3(-5.65, 6.5, 10.6)
+		camera.look_at(Vector3(0.4, 1.7, -1.0), Vector3.UP)
+	else:
+		camera.position = combat_avatar.position + Vector3(7.0, 6.0, 6.0)
+		camera.look_at(combat_avatar.position + Vector3(-2.8, -3.2, -1.2), Vector3.UP)
+		fire_stream.hide()
+		sword_ray.hide()
+		sword_hit.hide()
 
 
 func set_flight_visible(active: bool) -> void:

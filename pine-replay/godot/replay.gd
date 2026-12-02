@@ -3,6 +3,7 @@ extends Node
 const ReplayRecord = preload("res://replay_record.gd")
 const COMPARISON_PATH := "res://data/pine_f_comparison.json"
 const COMBAT_PATH := "res://data/combat_f_comparison.json"
+const BEAST_PATH := "res://data/beast_f_comparison.json"
 const FLIGHT_PATH := "res://data/flight_f_comparison.json"
 
 @export_file("*.json") var replay_path := "res://data/pine_replay.json"
@@ -21,6 +22,8 @@ var original_record: Dictionary
 var comparison_record: Dictionary
 var flight_record: Dictionary
 var combat_record: Dictionary
+var beast_record: Dictionary
+var beast_active := false
 var combat_active := false
 var combat_phase := "charge"
 var pine_last_tick := 0
@@ -64,6 +67,11 @@ func _ready() -> void:
 			hud.combat_requested.connect(_toggle_combat)
 			hud.combat_phase_requested.connect(_set_combat_phase)
 			hud.set_combat_available()
+		beast_record = ReplayRecord.read_beasts(BEAST_PATH)
+		if not beast_record.is_empty() and _same_scenery(beast_record["initial"], ["pine-1"]):
+			view.build_beasts()
+			hud.beast_requested.connect(_toggle_beasts)
+			hud.set_beast_available()
 		hud.source_requested.connect(_select_source)
 	_show_frame()
 
@@ -100,7 +108,7 @@ func _active_frames() -> Array:
 
 
 func _toggle_combat() -> void:
-	if flight_active:
+	if flight_active or beast_active:
 		return
 	combat_active = not combat_active
 	playing = false
@@ -123,6 +131,32 @@ func _toggle_combat() -> void:
 	view.set_combat_visible(combat_active)
 	hud.show_combat(combat_active, comparison_active, last_tick)
 	hud.show_combat_phase(combat_phase)
+	hud.show_source(source_key)
+	_show_frame(true)
+
+
+func _toggle_beasts() -> void:
+	if flight_active or combat_active:
+		return
+	beast_active = not beast_active
+	playing = false
+	if beast_active:
+		pine_branch = branch_id
+		pine_source = source_key
+		pine_position = position_in_ticks
+		branch_id = "wait"
+		source_key = "branches"
+		record = beast_record
+		last_tick = _active_frames().size() - 1
+		position_in_ticks = 0.0
+	else:
+		record = comparison_record if comparison_active else original_record
+		branch_id = pine_branch
+		source_key = pine_source
+		last_tick = pine_last_tick
+		position_in_ticks = pine_position
+	view.set_beasts_visible(beast_active)
+	hud.show_beasts(beast_active, comparison_active, last_tick)
 	hud.show_source(source_key)
 	_show_frame(true)
 
@@ -151,19 +185,19 @@ func _compatible_record(candidate: Dictionary, first_branch: String) -> bool:
 	)
 
 
-func _same_scenery(candidate: Dictionary) -> bool:
+func _same_scenery(candidate: Dictionary, fixed_entities: Array = ["fox-1", "pine-1"]) -> bool:
 	var initial: Dictionary = original_record["initial"]
 	for key in ["terrain", "regions", "forest"]:
 		if candidate[key] != initial[key]:
 			return false
-	for id in ["fox-1", "pine-1"]:
+	for id in fixed_entities:
 		if candidate["entities"][id] != initial["entities"][id]:
 			return false
 	return true
 
 
 func _toggle_comparison() -> void:
-	if flight_active or combat_active:
+	if flight_active or combat_active or beast_active:
 		return
 	comparison_active = not comparison_active
 	record = comparison_record if comparison_active else original_record
@@ -173,7 +207,7 @@ func _toggle_comparison() -> void:
 
 
 func _toggle_flight() -> void:
-	if combat_active:
+	if combat_active or beast_active:
 		return
 	flight_active = not flight_active
 	if flight_active:
@@ -199,7 +233,7 @@ func _update_flight_path() -> void:
 
 
 func _select_source(key: String) -> void:
-	if (comparison_active or flight_active or combat_active) and key in ["branches", "model_branches"] and record.has(key):
+	if (comparison_active or flight_active or combat_active or beast_active) and key in ["branches", "model_branches"] and record.has(key):
 		source_key = key
 		hud.show_source(key)
 		_update_flight_path()
@@ -220,11 +254,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_SPACE:
 			_toggle_play()
 		KEY_1:
-			set_branch("wait" if combat_active else ("direct" if flight_active else "wet"))
+			set_branch("wait" if combat_active or beast_active else ("direct" if flight_active else "wet"))
 		KEY_2:
-			set_branch("miss" if combat_active else ("graze" if flight_active else "dry"))
+			set_branch("strike" if beast_active else ("miss" if combat_active else ("graze" if flight_active else "dry")))
 		KEY_3:
-			set_branch("light" if combat_active else "avoid")
+			set_branch("visit" if beast_active else ("light" if combat_active else "avoid"))
 		KEY_4:
 			if combat_active:
 				set_branch("heavy")
@@ -252,7 +286,11 @@ func _show_frame(refresh_hud: bool = false) -> void:
 	var following: Dictionary = frames[mini(current_tick + 1, last_tick)]
 	var fraction := position_in_ticks - current_tick
 	var refresh := refresh_hud or previous_tick != current_tick or not playing
-	if combat_active:
+	if beast_active:
+		view.apply_beast_snapshot(snapshot, following, fraction, position_in_ticks / tick_rate, _last_shot(frames))
+		if refresh:
+			hud.show_beast_snapshot(snapshot)
+	elif combat_active:
 		var shot := _last_shot(frames)
 		view.apply_combat_snapshot(snapshot, following, fraction, position_in_ticks / tick_rate, shot)
 		if refresh:
@@ -273,7 +311,7 @@ func _show_frame(refresh_hud: bool = false) -> void:
 
 func _last_shot(frames: Array) -> Dictionary:
 	for tick in range(current_tick, -1, -1):
-		var combat: Dictionary = frames[tick]["combat"]
+		var combat: Dictionary = frames[tick] if beast_active else frames[tick]["combat"]
 		if combat["sword_ray"] != null:
 			return {"result": combat, "age": current_tick - tick}
 	return {}

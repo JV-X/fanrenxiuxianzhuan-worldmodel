@@ -24,6 +24,61 @@ static func read(path: String) -> Dictionary:
 	return record
 
 
+static func read_beasts(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not data is Dictionary or data.get("schema_version") != 1:
+		return {}
+	var initial := _dictionary(data, "initial")
+	if not _valid_initial(initial) or data.get("tick_rate") != 24:
+		return {}
+	var opening_beasts := _dictionary(initial, "beasts")
+	for id in ["fox-1", "crow-1"]:
+		var beast := _dictionary(opening_beasts, id)
+		var entity := _dictionary(initial["entities"], id)
+		if not _vector(beast.get("position"), 3) or entity.get("position") != beast["position"]:
+			return {}
+	var first: Dictionary = initial["entities"]["han-li"]
+	var frame_count := 0
+	for source in ["branches", "model_branches"]:
+		var tracks := _dictionary(data, source)
+		for branch in ["wait", "strike", "visit"]:
+			var frames: Variant = _dictionary(tracks, branch).get("snapshots")
+			if not frames is Array or frames.size() < 2 or (frame_count != 0 and frames.size() != frame_count):
+				return {}
+			frame_count = frames.size()
+			for tick in frame_count:
+				if not _valid_snapshot(frames[tick], tick) or not _valid_beast_frame(frames[tick]):
+					return {}
+			if frames[0]["entities"]["han-li"]["position"] != first["position"]:
+				return {}
+			if frames[0]["beasts"] != initial.get("beasts") or frames[0]["player_injury"] != first.get("injury"):
+				return {}
+	return data
+
+
+static func _valid_beast_frame(frame: Dictionary) -> bool:
+	var animals := _dictionary(frame, "beasts")
+	for id in ["fox-1", "crow-1"]:
+		var animal := _dictionary(animals, id)
+		if not _vector(animal.get("position"), 3) or not _unit_interval(animal.get("injury")):
+			return false
+		if animal.get("phase") not in ["patrol", "charging", "casting", "recovering"]:
+			return false
+		var age: Variant = animal.get("phase_age")
+		if not _number(animal.get("heading")) or absf(animal["heading"]) != 1.0 or not _number(age) or age < 0 or age != floorf(age):
+			return false
+	if not frame.get("away") is bool or not _unit_interval(frame.get("player_injury")):
+		return false
+	if not frame.get("hit") is bool or not frame.get("interrupted") is bool or not frame.has("sword_ray"):
+		return false
+	var ray: Variant = frame["sword_ray"]
+	if ray == null:
+		return not frame["hit"] and not frame["interrupted"]
+	return ray is Array and ray.size() == 2 and _vector(ray[0], 3) and _vector(ray[1], 3) and ray[0] != ray[1]
+
+
 static func read_combat(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}

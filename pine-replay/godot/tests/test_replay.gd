@@ -98,6 +98,7 @@ func _run() -> void:
 	_check_f_comparison(scene)
 	_check_flight_comparison(scene)
 	_check_combat_comparison(scene)
+	_check_beast_comparison(scene)
 
 	if failures == 0:
 		print("Godot 回放集成测试通过")
@@ -233,4 +234,39 @@ func _check_combat_comparison(scene: PackedScene) -> void:
 	_check(not view.get_node("SwordRay").visible, "回到松林后仍显示剑气")
 	replay.seek_tick(960)
 	_check(replay.current_tick == 960, "回到松林后未恢复原时长")
+	replay.free()
+
+func _check_beast_comparison(scene: PackedScene) -> void:
+	var replay = scene.instantiate()
+	root.add_child(replay)
+	var hud = replay.get_node("HUD")
+	var button := hud.controls.find_child("BeastButton", true, false) as Button
+	_check(button != null and button.is_visible_in_tree(), "缺少双灵兽回访入口")
+	if button == null or not button.is_visible_in_tree():
+		replay.free()
+		return
+	replay.seek_tick(300)
+	button.pressed.emit()
+	replay.seek_tick(132)
+	var view = replay.get_node("MountainView")
+	var crow = view.get_node("FireCrow")
+	var fox = view.get_node("FireFox")
+	var crow_before: Vector3 = crow.position
+	hud.branch_buttons["strike"].pressed.emit()
+	_check(replay.active_snapshot()["interrupted"], "没有读取打断事件")
+	_check(not view.get_node("FireStream").visible, "灵狐被打断后仍在喷火")
+	_check(view.get_node("TreeFire").visible, "打断已着火的松树也熄灭了")
+	_check(crow.position == crow_before, "打断影响了离火鸦的位置")
+	hud.branch_buttons["visit"].pressed.emit()
+	replay.seek_tick(240)
+	_check(not crow.visible and not fox.visible, "越岭后仍显示松谷灵兽")
+	replay.seek_tick(960)
+	_check(crow.visible and fox.visible and crow.position != crow_before, "回访未恢复原节点或位置未变")
+	_check(view.get_node("TargetPine/Scorch").visible, "回访丢失原树焦痕")
+	var frame: Dictionary = replay.beast_record["model_branches"]["visit"]["snapshots"][960]
+	frame["beasts"]["fox-1"]["injury"] = 0.52
+	hud.sources["model_branches"].pressed.emit()
+	_check(replay.current_tick == 960 and hud.subject_label.text.contains("52.0%"), "模型来源或回访进度错误")
+	button.pressed.emit()
+	_check(replay.current_tick == 300 and not crow.visible, "退出时没有恢复松林状态")
 	replay.free()

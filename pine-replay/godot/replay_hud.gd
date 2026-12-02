@@ -5,6 +5,7 @@ signal seek_requested(tick: int)
 signal play_requested
 signal comparison_requested
 signal flight_requested
+signal beast_requested
 signal combat_requested
 signal combat_phase_requested(phase: String)
 signal source_requested(source_key: String)
@@ -28,6 +29,10 @@ var flight_button: Button
 var flight_available := false
 var flight_checkpoints: HBoxContainer
 var combat_button: Button
+var beast_button: Button
+var beast_available := false
+var beast_checkpoints: HBoxContainer
+const BEAST_BRANCHES := ["wait", "strike", "visit"]
 var combat_available := false
 var combat_checkpoints: HBoxContainer
 var combat_phase_buttons := {}
@@ -72,7 +77,8 @@ func setup() -> void:
 	var branches := ButtonGroup.new()
 	for choice in [
 		["wet", "雨后组"], ["dry", "干燥组"], ["direct", "直穿"], ["graze", "擦边"], ["avoid", "爬升绕开"],
-		["wait", "停手"], ["miss", "瞄偏"], ["light", "轻击"], ["heavy", "重击"]
+		["wait", "停手"], ["miss", "瞄偏"], ["light", "轻击"], ["heavy", "重击"],
+		["strike", "打断灵狐"], ["visit", "打断后越岭"]
 	]:
 		var button := _button(transport, choice[1])
 		var branch: String = choice[0]
@@ -117,6 +123,10 @@ func setup() -> void:
 	strike.pressed.connect(func() -> void: seek_requested.emit(84 if combat_phase_buttons["cast"].button_pressed else 48))
 	var aftermath := _button(combat_checkpoints, "查看后果")
 	aftermath.pressed.connect(func() -> void: seek_requested.emit(154))
+	beast_checkpoints = HBoxContainer.new()
+	beast_checkpoints.add_theme_constant_override("separation", 8)
+	player.add_child(beast_checkpoints)
+	beast_checkpoints.hide()
 	comparison_row = HBoxContainer.new()
 	comparison_row.add_theme_constant_override("separation", 8)
 	player.add_child(comparison_row)
@@ -133,6 +143,10 @@ func setup() -> void:
 	combat_button.name = "CombatButton"
 	combat_button.hide()
 	combat_button.pressed.connect(func() -> void: combat_requested.emit())
+	beast_button = _button(comparison_row, "双灵兽回访")
+	beast_button.name = "BeastButton"
+	beast_button.hide()
+	beast_button.pressed.connect(func() -> void: beast_requested.emit())
 
 	var source_group := ButtonGroup.new()
 	for choice in [["branches", "参考模拟器"], ["model_branches", "自训 F"]]:
@@ -165,6 +179,7 @@ func show_flight(active: bool, pine_comparison: bool) -> void:
 	combat_button.visible = not active and combat_available
 	checkpoints.visible = not active
 	flight_checkpoints.visible = active
+	beast_button.visible = not active and beast_available
 	_set_visible_branches(FLIGHT_BRANCHES if active else PINE_BRANCHES)
 	for button in sources.values():
 		button.visible = active or pine_comparison
@@ -183,11 +198,55 @@ func show_combat(active: bool, pine_comparison: bool, last_tick: int) -> void:
 	comparison_button.visible = not active and comparison_available
 	checkpoints.visible = not active
 	combat_checkpoints.visible = active
+	beast_button.visible = not active and beast_available
 	_set_visible_branches(COMBAT_BRANCHES if active else PINE_BRANCHES)
 	seek_bar.set_value_no_signal(0)
 	seek_bar.max_value = last_tick
 	for button in sources.values():
 		button.visible = active or pine_comparison
+
+
+func set_beast_available() -> void:
+	beast_available = true
+	beast_button.show()
+	comparison_row.show()
+
+
+func show_beasts(active: bool, pine_comparison: bool, last_tick: int) -> void:
+	title_label.text = "双灵兽与越岭回访" if active else "松林对照回放"
+	beast_button.text = "回到松林" if active else "双灵兽回访"
+	flight_button.visible = not active and flight_available
+	combat_button.visible = not active and combat_available
+	comparison_button.visible = not active and comparison_available
+	checkpoints.visible = not active
+	beast_checkpoints.visible = active
+	_set_visible_branches(BEAST_BRANCHES if active else PINE_BRANCHES)
+	seek_bar.set_value_no_signal(0)
+	seek_bar.max_value = last_tick
+	for button in sources.values():
+		button.visible = active or pine_comparison
+
+
+func show_beast_snapshot(snapshot: Dictionary) -> void:
+	var animals: Dictionary = snapshot["beasts"]
+	var fox: Dictionary = animals["fox-1"]
+	var crow: Dictionary = animals["crow-1"]
+	var phases := {"patrol": "巡游", "charging": "蓄火", "casting": "喷火", "recovering": "恢复"}
+	var tree: Dictionary = snapshot["entities"]["pine-1"]
+	var wood := "松树未燃"
+	if tree["burning"]:
+		wood = "松树燃烧"
+	elif tree["scorched"]:
+		wood = "松树留有焦痕"
+	var player: Dictionary = snapshot["entities"]["han-li"]
+	var location := "山脊" if player["region_id"] == "ridge" else "松谷"
+	if snapshot["away"]:
+		location += " · 松谷状态记录"
+	situation_label.text = "%s  ·  %s" % [location, wood]
+	subject_label.text = "灵狐 %s · 伤势 %.1f%%    离火鸦 %s · 伤势 %.1f%%" % [
+		phases[fox["phase"]], float(fox["injury"]) * 100.0,
+		phases[crow["phase"]], float(crow["injury"]) * 100.0,
+	]
 
 
 func show_combat_phase(phase: String) -> void:
@@ -214,6 +273,7 @@ func show_source(key: String) -> void:
 
 func configure(last_tick: int, tick_rate: int) -> void:
 	seek_bar.max_value = last_tick
+	_add_checkpoints(beast_checkpoints, [[5.5, "打断时刻"], [10.0, "越岭离屏"], [25.0, "离屏中"], [40.0, "折返松谷"]], 44 * tick_rate, tick_rate)
 	_add_checkpoints(checkpoints, [[6.0, "岭上观雨"], [14.5, "灵狐喷火"], [36.0, "折返看焦痕"]], last_tick, tick_rate)
 	_add_checkpoints(flight_checkpoints, [[0.0, "起点"], [3.58, "经过火流"], [5.0, "飞离火流"], [12.0, "伤势恢复"]], last_tick, tick_rate)
 
