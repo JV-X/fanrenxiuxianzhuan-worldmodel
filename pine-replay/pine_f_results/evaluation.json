@@ -1,0 +1,651 @@
+{
+  "seed": 20261202,
+  "tick_rate": 24,
+  "training_transition_count": 307200,
+  "fit_and_reload_seconds": 1.1776228330054437,
+  "mlx_version": "0.32.4",
+  "default_device": "Device(gpu, 0)",
+  "limits": {
+    "moisture": 0.03,
+    "heat": 0.1,
+    "event_seconds": 0.5
+  },
+  "trained": {
+    "case_count": 12,
+    "passed_count": 12,
+    "cases": [
+      {
+        "case_id": "hold-wet",
+        "group": "雨刚停后强火",
+        "passed": true,
+        "max_moisture_error": 3.4618849846901334e-05,
+        "max_heat_error": 5.1546992501594335e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-wet-2",
+        "group": "雨刚停后强火",
+        "passed": true,
+        "max_moisture_error": 4.4694989902283044e-05,
+        "max_heat_error": 4.719260447208842e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 152
+          },
+          {
+            "kind": "scorched",
+            "tick": 182
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 248
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 152
+          },
+          {
+            "kind": "scorched",
+            "tick": 182
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 248
+          }
+        ]
+      },
+      {
+        "case_id": "hold-wet-3",
+        "group": "雨刚停后强火",
+        "passed": true,
+        "max_moisture_error": 4.2367114661989724e-05,
+        "max_heat_error": 2.708108943252907e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-wet-4",
+        "group": "雨刚停后强火",
+        "passed": true,
+        "max_moisture_error": 4.5291271778324926e-05,
+        "max_heat_error": 2.165213456128967e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 164
+          },
+          {
+            "kind": "scorched",
+            "tick": 194
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 260
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 164
+          },
+          {
+            "kind": "scorched",
+            "tick": 194
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 260
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-1",
+        "group": "初始高湿长时间受火",
+        "passed": true,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 9.062433087292376e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 213
+          },
+          {
+            "kind": "scorched",
+            "tick": 243
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 309
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 213
+          },
+          {
+            "kind": "scorched",
+            "tick": 243
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 309
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-2",
+        "group": "初始高湿长时间受火",
+        "passed": true,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 0.00010441598030697108,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-long-3",
+        "group": "初始高湿长时间受火",
+        "passed": true,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 0.0001844205114553965,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 261
+          },
+          {
+            "kind": "scorched",
+            "tick": 291
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 357
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 261
+          },
+          {
+            "kind": "scorched",
+            "tick": 291
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 357
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-4",
+        "group": "初始高湿长时间受火",
+        "passed": true,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 6.0784896606880245e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-dry",
+        "group": "干湿配对",
+        "passed": true,
+        "max_moisture_error": 1.5893876552583452e-05,
+        "max_heat_error": 0.00017835477842068417,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 306
+          },
+          {
+            "kind": "scorched",
+            "tick": 336
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 402
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 306
+          },
+          {
+            "kind": "scorched",
+            "tick": 336
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 402
+          }
+        ]
+      },
+      {
+        "case_id": "hold-no-fire-1",
+        "group": "无火反例",
+        "passed": true,
+        "max_moisture_error": 4.206910447679402e-05,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-no-fire-2",
+        "group": "无火反例",
+        "passed": true,
+        "max_moisture_error": 1.9867345690729316e-06,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-no-fire-3",
+        "group": "无火反例",
+        "passed": true,
+        "max_moisture_error": 4.5891577001522244e-05,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      }
+    ]
+  },
+  "action_masked": {
+    "case_count": 12,
+    "passed_count": 1,
+    "cases": [
+      {
+        "case_id": "hold-wet",
+        "group": "雨刚停后强火",
+        "passed": false,
+        "max_moisture_error": 0.9857369372202084,
+        "max_heat_error": 0.2605499999999716,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-wet-2",
+        "group": "雨刚停后强火",
+        "passed": false,
+        "max_moisture_error": 0.30749468548502806,
+        "max_heat_error": 4.177749999999985,
+        "max_event_error_ticks": null,
+        "predicted_events": [],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 152
+          },
+          {
+            "kind": "scorched",
+            "tick": 182
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 248
+          }
+        ]
+      },
+      {
+        "case_id": "hold-wet-3",
+        "group": "雨刚停后强火",
+        "passed": false,
+        "max_moisture_error": 0.5267446854850277,
+        "max_heat_error": 0.13688437499998485,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-wet-4",
+        "group": "雨刚停后强火",
+        "passed": false,
+        "max_moisture_error": 0.29279408946466,
+        "max_heat_error": 1.7190731249999822,
+        "max_event_error_ticks": null,
+        "predicted_events": [],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 164
+          },
+          {
+            "kind": "scorched",
+            "tick": 194
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 260
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-1",
+        "group": "初始高湿长时间受火",
+        "passed": false,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 2.9917124999999483,
+        "max_event_error_ticks": null,
+        "predicted_events": [],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 213
+          },
+          {
+            "kind": "scorched",
+            "tick": 243
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 309
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-2",
+        "group": "初始高湿长时间受火",
+        "passed": false,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 0.877249999999942,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-long-3",
+        "group": "初始高湿长时间受火",
+        "passed": false,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 3.4334296874998973,
+        "max_event_error_ticks": null,
+        "predicted_events": [],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 261
+          },
+          {
+            "kind": "scorched",
+            "tick": 291
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 357
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-4",
+        "group": "初始高湿长时间受火",
+        "passed": false,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 0.7308984374999663,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-dry",
+        "group": "干湿配对",
+        "passed": false,
+        "max_moisture_error": 1.5893876552583452e-05,
+        "max_heat_error": 10.790099999999986,
+        "max_event_error_ticks": null,
+        "predicted_events": [],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 306
+          },
+          {
+            "kind": "scorched",
+            "tick": 336
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 402
+          }
+        ]
+      },
+      {
+        "case_id": "hold-no-fire-1",
+        "group": "无火反例",
+        "passed": false,
+        "max_moisture_error": 0.38824438747484236,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-no-fire-2",
+        "group": "无火反例",
+        "passed": true,
+        "max_moisture_error": 1.9867345690729316e-06,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-no-fire-3",
+        "group": "无火反例",
+        "passed": false,
+        "max_moisture_error": 0.09809349344428644,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      }
+    ]
+  },
+  "untrained": {
+    "case_count": 12,
+    "passed_count": 1,
+    "cases": [
+      {
+        "case_id": "hold-wet",
+        "group": "雨刚停后强火",
+        "passed": false,
+        "max_moisture_error": 0.92,
+        "max_heat_error": 0.2605499999999716,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-wet-2",
+        "group": "雨刚停后强火",
+        "passed": false,
+        "max_moisture_error": 0.28075000000000033,
+        "max_heat_error": 4.177749999999985,
+        "max_event_error_ticks": null,
+        "predicted_events": [],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 152
+          },
+          {
+            "kind": "scorched",
+            "tick": 182
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 248
+          }
+        ]
+      },
+      {
+        "case_id": "hold-wet-3",
+        "group": "雨刚停后强火",
+        "passed": false,
+        "max_moisture_error": 0.5,
+        "max_heat_error": 0.13688437499998485,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-wet-4",
+        "group": "雨刚停后强火",
+        "passed": false,
+        "max_moisture_error": 0.263050000000003,
+        "max_heat_error": 1.7190731249999822,
+        "max_event_error_ticks": null,
+        "predicted_events": [],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 164
+          },
+          {
+            "kind": "scorched",
+            "tick": 194
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 260
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-1",
+        "group": "初始高湿长时间受火",
+        "passed": false,
+        "max_moisture_error": 0.23999999999997357,
+        "max_heat_error": 2.9917124999999483,
+        "max_event_error_ticks": null,
+        "predicted_events": [],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 213
+          },
+          {
+            "kind": "scorched",
+            "tick": 243
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 309
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-2",
+        "group": "初始高湿长时间受火",
+        "passed": false,
+        "max_moisture_error": 0.23999999999997357,
+        "max_heat_error": 0.877249999999942,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-long-3",
+        "group": "初始高湿长时间受火",
+        "passed": false,
+        "max_moisture_error": 0.23999999999997357,
+        "max_heat_error": 3.4334296874998973,
+        "max_event_error_ticks": null,
+        "predicted_events": [],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 261
+          },
+          {
+            "kind": "scorched",
+            "tick": 291
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 357
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-4",
+        "group": "初始高湿长时间受火",
+        "passed": false,
+        "max_moisture_error": 0.23999999999997357,
+        "max_heat_error": 0.7308984374999663,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-dry",
+        "group": "干湿配对",
+        "passed": false,
+        "max_moisture_error": 0.08,
+        "max_heat_error": 10.790099999999986,
+        "max_event_error_ticks": null,
+        "predicted_events": [],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 306
+          },
+          {
+            "kind": "scorched",
+            "tick": 336
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 402
+          }
+        ]
+      },
+      {
+        "case_id": "hold-no-fire-1",
+        "group": "无火反例",
+        "passed": false,
+        "max_moisture_error": 0.36,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-no-fire-2",
+        "group": "无火反例",
+        "passed": true,
+        "max_moisture_error": 0.01,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-no-fire-3",
+        "group": "无火反例",
+        "passed": false,
+        "max_moisture_error": 0.1418999999999961,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      }
+    ]
+  }
+}
