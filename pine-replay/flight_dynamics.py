@@ -102,7 +102,7 @@ class FlightCase:
         )
 
 
-def _segment_point_squared(start: Vec3, end: Vec3, point: Vec3) -> float:
+def segment_point_squared(start: Vec3, end: Vec3, point: Vec3) -> float:
     axis = sub(end, start)
     offset = sub(point, start)
     length = dot(axis, axis)
@@ -116,10 +116,10 @@ def swept_distance(start: Vec3, end: Vec3, action: FlightAction) -> float:
     u, v, w = sub(end, start), sub(b, a), sub(start, a)
     uu, uv, vv, uw, vw = dot(u, u), dot(u, v), dot(v, v), dot(u, w), dot(v, w)
     nearest = min(
-        _segment_point_squared(start, end, a),
-        _segment_point_squared(start, end, b),
-        _segment_point_squared(a, b, start),
-        _segment_point_squared(a, b, end),
+        segment_point_squared(start, end, a),
+        segment_point_squared(start, end, b),
+        segment_point_squared(a, b, start),
+        segment_point_squared(a, b, end),
     )
     denominator = uu * vv - uv * uv
     if denominator > 1e-12:

@@ -1,0 +1,1624 @@
+{
+  "independent_held_inputs": {
+    "case_count": 11,
+    "passed_count": {
+      "trained": 11,
+      "masked_sword": 4
+    }
+  },
+  "boundary_calibration": {
+    "hit_bisection_steps": 18,
+    "interruption_bisection_steps": 18,
+    "interruption_injuries": [
+      0.07,
+      0.27,
+      0.47,
+      0.67
+    ]
+  },
+  "seed": 20261202,
+  "tick_rate": 24,
+  "mlx_version": "0.32.4",
+  "training_trajectories": 1200,
+  "limits": {
+    "injury": 0.025,
+    "moisture": 0.03,
+    "heat": 0.1
+  },
+  "trained": {
+    "case_count": 12,
+    "passed_count": 12,
+    "cases": [
+      {
+        "case_id": "charge_wait",
+        "group": "蓄火分支",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 0.0,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 5.019222671087675e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "charge_miss",
+        "group": "蓄火分支",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 0.0,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 5.019222671087675e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "charge_light",
+        "group": "蓄火分支",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [
+              48
+            ],
+            "interrupt": [
+              48
+            ],
+            "pine": []
+          },
+          "reference": {
+            "hit": [
+              48
+            ],
+            "interrupt": [
+              48
+            ],
+            "pine": []
+          }
+        },
+        "max_fox_injury_error": 9.059906019848185e-09,
+        "max_player_injury_error": 0.0,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 0.0,
+        "phase_agrees": true,
+        "fox_injury_final": 0.12800000905990602,
+        "player_injury_peak": 0.0
+      },
+      {
+        "case_id": "charge_heavy",
+        "group": "蓄火分支",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [
+              48
+            ],
+            "interrupt": [
+              48
+            ],
+            "pine": []
+          },
+          "reference": {
+            "hit": [
+              48
+            ],
+            "interrupt": [
+              48
+            ],
+            "pine": []
+          }
+        },
+        "max_fox_injury_error": 1.993179321591043e-08,
+        "max_player_injury_error": 0.0,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 0.0,
+        "phase_agrees": true,
+        "fox_injury_final": 0.28160001993179323,
+        "player_injury_peak": 0.0
+      },
+      {
+        "case_id": "cast_wait",
+        "group": "喷火分支",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 0.0,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 5.019222671087675e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "cast_miss",
+        "group": "喷火分支",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 0.0,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 5.019222671087675e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "cast_light",
+        "group": "喷火分支",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [
+              84
+            ],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [
+              84
+            ],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 9.059906019848185e-09,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 5.019222671087675e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.12800000905990602,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "cast_heavy",
+        "group": "喷火分支",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [
+              84
+            ],
+            "interrupt": [
+              84
+            ],
+            "pine": []
+          },
+          "reference": {
+            "hit": [
+              84
+            ],
+            "interrupt": [
+              84
+            ],
+            "pine": []
+          }
+        },
+        "max_fox_injury_error": 1.993179321591043e-08,
+        "max_player_injury_error": 0.0,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 1.291181756660903e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.28160001993179323,
+        "player_injury_peak": 0.0
+      },
+      {
+        "case_id": "short_range",
+        "group": "够不到的目标",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 0.0,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 5.019222671087675e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "weak_charge",
+        "group": "蓄火时命中但未打断",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [
+              54
+            ],
+            "interrupt": [],
+            "pine": [
+              [
+                121,
+                "ignited"
+              ],
+              [
+                151,
+                "scorched"
+              ],
+              [
+                217,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [
+              54
+            ],
+            "interrupt": [],
+            "pine": [
+              [
+                121,
+                "ignited"
+              ],
+              [
+                151,
+                "scorched"
+              ],
+              [
+                217,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 4.5299530099240926e-09,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 7.189172315236192e-06,
+        "max_pine_heat_error": 1.40265072605672e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.06400000452995301,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "injured_cast",
+        "group": "带伤灵狐受击",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [
+              90
+            ],
+            "interrupt": [
+              90
+            ],
+            "pine": []
+          },
+          "reference": {
+            "hit": [
+              90
+            ],
+            "interrupt": [
+              90
+            ],
+            "pine": []
+          }
+        },
+        "max_fox_injury_error": 1.5262365371526698e-08,
+        "max_player_injury_error": 0.0,
+        "max_pine_moisture_error": 7.185987194513466e-06,
+        "max_pine_heat_error": 7.961188883274378e-06,
+        "phase_agrees": true,
+        "fox_injury_final": 0.8161599847376346,
+        "player_injury_peak": 0.0
+      },
+      {
+        "case_id": "late_hit",
+        "group": "收招后命中",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [
+              198
+            ],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [
+              198
+            ],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 2.0384788468330584e-08,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 5.019222671087675e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.2880000203847885,
+        "player_injury_peak": 0.39012971813736524
+      }
+    ]
+  },
+  "masked_sword": {
+    "case_count": 12,
+    "passed_count": 5,
+    "cases": [
+      {
+        "case_id": "charge_wait",
+        "group": "蓄火分支",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 0.0,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 5.019222671087675e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "charge_miss",
+        "group": "蓄火分支",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 0.0,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 5.019222671087675e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "charge_light",
+        "group": "蓄火分支",
+        "passed": false,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [
+              48
+            ],
+            "interrupt": [
+              48
+            ],
+            "pine": []
+          }
+        },
+        "max_fox_injury_error": 0.128,
+        "max_player_injury_error": 0.39012971813736524,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 8.337606057773288,
+        "phase_agrees": false,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "charge_heavy",
+        "group": "蓄火分支",
+        "passed": false,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [
+              48
+            ],
+            "interrupt": [
+              48
+            ],
+            "pine": []
+          }
+        },
+        "max_fox_injury_error": 0.2816,
+        "max_player_injury_error": 0.39012971813736524,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 8.337606057773288,
+        "phase_agrees": false,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "cast_wait",
+        "group": "喷火分支",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 0.0,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 5.019222671087675e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "cast_miss",
+        "group": "喷火分支",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 0.0,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 5.019222671087675e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "cast_light",
+        "group": "喷火分支",
+        "passed": false,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [
+              84
+            ],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 0.128,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 5.019222671087675e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "cast_heavy",
+        "group": "喷火分支",
+        "passed": false,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [
+              84
+            ],
+            "interrupt": [
+              84
+            ],
+            "pine": []
+          }
+        },
+        "max_fox_injury_error": 0.2816,
+        "max_player_injury_error": 0.39012971813736524,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 8.337606057773288,
+        "phase_agrees": false,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "short_range",
+        "group": "够不到的目标",
+        "passed": true,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 0.0,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 5.019222671087675e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "weak_charge",
+        "group": "蓄火时命中但未打断",
+        "passed": false,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                121,
+                "ignited"
+              ],
+              [
+                151,
+                "scorched"
+              ],
+              [
+                217,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [
+              54
+            ],
+            "interrupt": [],
+            "pine": [
+              [
+                121,
+                "ignited"
+              ],
+              [
+                151,
+                "scorched"
+              ],
+              [
+                217,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 0.064,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 7.189172315236192e-06,
+        "max_pine_heat_error": 1.40265072605672e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "injured_cast",
+        "group": "带伤灵狐受击",
+        "passed": false,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                152,
+                "ignited"
+              ],
+              [
+                182,
+                "scorched"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [
+              90
+            ],
+            "interrupt": [
+              90
+            ],
+            "pine": []
+          }
+        },
+        "max_fox_injury_error": 0.16615999999999997,
+        "max_player_injury_error": 0.39012971813736524,
+        "max_pine_moisture_error": 7.185987194513466e-06,
+        "max_pine_heat_error": 2.0514224854046588,
+        "phase_agrees": false,
+        "fox_injury_final": 0.65,
+        "player_injury_peak": 0.39012971813736524
+      },
+      {
+        "case_id": "late_hit",
+        "group": "收招后命中",
+        "passed": false,
+        "events": {
+          "model": {
+            "hit": [],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          },
+          "reference": {
+            "hit": [
+              198
+            ],
+            "interrupt": [],
+            "pine": [
+              [
+                92,
+                "ignited"
+              ],
+              [
+                122,
+                "scorched"
+              ],
+              [
+                188,
+                "fire_ended"
+              ]
+            ]
+          }
+        },
+        "max_fox_injury_error": 0.28800000000000003,
+        "max_player_injury_error": 7.922409676341946e-06,
+        "max_pine_moisture_error": 1.1920407414489631e-05,
+        "max_pine_heat_error": 5.019222671087675e-05,
+        "phase_agrees": true,
+        "fox_injury_final": 0.0,
+        "player_injury_peak": 0.39012971813736524
+      }
+    ]
+  },
+  "pine_regression": {
+    "case_count": 12,
+    "passed_count": 12,
+    "cases": [
+      {
+        "case_id": "hold-wet",
+        "group": "雨刚停后强火",
+        "passed": true,
+        "max_moisture_error": 3.4618849846901334e-05,
+        "max_heat_error": 5.1546992501594335e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-wet-2",
+        "group": "雨刚停后强火",
+        "passed": true,
+        "max_moisture_error": 4.4694989902283044e-05,
+        "max_heat_error": 4.719260447208842e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 152
+          },
+          {
+            "kind": "scorched",
+            "tick": 182
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 248
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 152
+          },
+          {
+            "kind": "scorched",
+            "tick": 182
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 248
+          }
+        ]
+      },
+      {
+        "case_id": "hold-wet-3",
+        "group": "雨刚停后强火",
+        "passed": true,
+        "max_moisture_error": 4.2367114661989724e-05,
+        "max_heat_error": 2.708108943252907e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-wet-4",
+        "group": "雨刚停后强火",
+        "passed": true,
+        "max_moisture_error": 4.5291271778324926e-05,
+        "max_heat_error": 2.165213456128967e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 164
+          },
+          {
+            "kind": "scorched",
+            "tick": 194
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 260
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 164
+          },
+          {
+            "kind": "scorched",
+            "tick": 194
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 260
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-1",
+        "group": "初始高湿长时间受火",
+        "passed": true,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 9.062433087292376e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 213
+          },
+          {
+            "kind": "scorched",
+            "tick": 243
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 309
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 213
+          },
+          {
+            "kind": "scorched",
+            "tick": 243
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 309
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-2",
+        "group": "初始高湿长时间受火",
+        "passed": true,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 0.00010441598030697108,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-long-3",
+        "group": "初始高湿长时间受火",
+        "passed": true,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 0.0001844205114553965,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 261
+          },
+          {
+            "kind": "scorched",
+            "tick": 291
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 357
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 261
+          },
+          {
+            "kind": "scorched",
+            "tick": 291
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 357
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-4",
+        "group": "初始高湿长时间受火",
+        "passed": true,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 6.0784896606880245e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-dry",
+        "group": "干湿配对",
+        "passed": true,
+        "max_moisture_error": 1.5893876552583452e-05,
+        "max_heat_error": 0.00017835477842068417,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 306
+          },
+          {
+            "kind": "scorched",
+            "tick": 336
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 402
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 306
+          },
+          {
+            "kind": "scorched",
+            "tick": 336
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 402
+          }
+        ]
+      },
+      {
+        "case_id": "hold-no-fire-1",
+        "group": "无火反例",
+        "passed": true,
+        "max_moisture_error": 4.206910447679402e-05,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-no-fire-2",
+        "group": "无火反例",
+        "passed": true,
+        "max_moisture_error": 1.9867345690729316e-06,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-no-fire-3",
+        "group": "无火反例",
+        "passed": true,
+        "max_moisture_error": 4.5891577001522244e-05,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      }
+    ]
+  },
+  "flight_regression": {
+    "case_count": 12,
+    "passed_count": 12,
+    "cases": [
+      {
+        "case_id": "show-direct",
+        "group": "窄火流与强火",
+        "passed": true,
+        "max_position_error_m": 4.76837158203125e-07,
+        "max_injury_error": 2.661335469105765e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [
+          [
+            81,
+            93
+          ]
+        ],
+        "predicted_contact_ticks": [
+          [
+            81,
+            93
+          ]
+        ],
+        "reference_peak_injury": 0.24906648396826692,
+        "predicted_peak_injury": 0.24906558038126161,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "show-graze",
+        "group": "窄火流与强火",
+        "passed": true,
+        "max_position_error_m": 4.776247791781125e-07,
+        "max_injury_error": 5.841509565266095e-06,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [
+          [
+            83,
+            91
+          ]
+        ],
+        "predicted_contact_ticks": [
+          [
+            83,
+            91
+          ]
+        ],
+        "reference_peak_injury": 0.05007162524123194,
+        "predicted_peak_injury": 0.05007198367016417,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "show-avoid",
+        "group": "窄火流与强火",
+        "passed": true,
+        "max_position_error_m": 4.81323653192625e-07,
+        "max_injury_error": 0.0,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.0,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "fast-direct",
+        "group": "高速穿越与强火",
+        "passed": true,
+        "max_position_error_m": 4.76837158203125e-07,
+        "max_injury_error": 4.141372779662106e-06,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [
+          [
+            50,
+            50
+          ]
+        ],
+        "predicted_contact_ticks": [
+          [
+            50,
+            50
+          ]
+        ],
+        "reference_peak_injury": 0.04025,
+        "predicted_peak_injury": 0.040249775215979305,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "fast-graze",
+        "group": "高速穿越与强火",
+        "passed": true,
+        "max_position_error_m": 4.779627300983808e-07,
+        "max_injury_error": 9.429636266335443e-07,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [
+          [
+            50,
+            50
+          ]
+        ],
+        "predicted_contact_ticks": [
+          [
+            50,
+            50
+          ]
+        ],
+        "reference_peak_injury": 0.008624999999999971,
+        "predicted_peak_injury": 0.008625029116854442,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "fast-avoid",
+        "group": "高速穿越与强火",
+        "passed": true,
+        "max_position_error_m": 4.80926754040731e-07,
+        "max_injury_error": 0.0,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.0,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "angled-direct",
+        "group": "斜向火流与高起始伤势",
+        "passed": true,
+        "max_position_error_m": 4.76837158203125e-07,
+        "max_injury_error": 7.016703996378683e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [
+          [
+            65,
+            75
+          ]
+        ],
+        "predicted_contact_ticks": [
+          [
+            65,
+            75
+          ]
+        ],
+        "reference_peak_injury": 0.5816837857617867,
+        "predicted_peak_injury": 0.5816895773735732,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "angled-graze",
+        "group": "斜向火流与高起始伤势",
+        "passed": true,
+        "max_position_error_m": 4.78176384831312e-07,
+        "max_injury_error": 7.20806530196907e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [
+          [
+            73,
+            82
+          ]
+        ],
+        "predicted_contact_ticks": [
+          [
+            73,
+            82
+          ]
+        ],
+        "reference_peak_injury": 0.5811208531463277,
+        "predicted_peak_injury": 0.5811286599097003,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "angled-avoid",
+        "group": "斜向火流与高起始伤势",
+        "passed": true,
+        "max_position_error_m": 4.8173866327858e-07,
+        "max_injury_error": 7.31077417731596e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.66,
+        "predicted_peak_injury": 0.66,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "no-fire",
+        "group": "火流缺席",
+        "passed": true,
+        "max_position_error_m": 4.76837158203125e-07,
+        "max_injury_error": 2.5384632561098702e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.23,
+        "predicted_peak_injury": 0.23,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "late-fire",
+        "group": "抵达早于喷火",
+        "passed": true,
+        "max_position_error_m": 4.768371573149466e-07,
+        "max_injury_error": 1.990155192755662e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.18,
+        "predicted_peak_injury": 0.18,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "far-side",
+        "group": "飞过有限火轴外侧",
+        "passed": true,
+        "max_position_error_m": 4.768371599794818e-07,
+        "max_injury_error": 5.483080633037168e-06,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.05,
+        "predicted_peak_injury": 0.05,
+        "predicted_final_injury": 0
+      }
+    ]
+  }
+}

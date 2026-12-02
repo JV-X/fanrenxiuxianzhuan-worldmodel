@@ -2,6 +2,7 @@ extends Node
 
 const ReplayRecord = preload("res://replay_record.gd")
 const COMPARISON_PATH := "res://data/pine_f_comparison.json"
+const COMBAT_PATH := "res://data/combat_f_comparison.json"
 const FLIGHT_PATH := "res://data/flight_f_comparison.json"
 
 @export_file("*.json") var replay_path := "res://data/pine_replay.json"
@@ -19,6 +20,11 @@ var record: Dictionary
 var original_record: Dictionary
 var comparison_record: Dictionary
 var flight_record: Dictionary
+var combat_record: Dictionary
+var combat_active := false
+var combat_phase := "charge"
+var pine_last_tick := 0
+var pine_position := 0.0
 var comparison_active := false
 var flight_active := false
 var pine_branch := "wet"
@@ -36,6 +42,7 @@ func _ready() -> void:
 
 	tick_rate = int(record["tick_rate"])
 	last_tick = record["branches"]["wet"]["snapshots"].size() - 1
+	pine_last_tick = last_tick
 	view.build(record["initial"])
 	hud.configure(last_tick, tick_rate)
 	hud.branch_requested.connect(set_branch)
@@ -51,6 +58,12 @@ func _ready() -> void:
 			view.build_flight(flight_record["fire"])
 			hud.flight_requested.connect(_toggle_flight)
 			hud.set_flight_available()
+		combat_record = ReplayRecord.read_combat(COMBAT_PATH)
+		if not combat_record.is_empty() and combat_record["tick_rate"] == tick_rate and _same_scenery(combat_record["initial"]):
+			view.build_combat(combat_record["fire"])
+			hud.combat_requested.connect(_toggle_combat)
+			hud.combat_phase_requested.connect(_set_combat_phase)
+			hud.set_combat_available()
 		hud.source_requested.connect(_select_source)
 	_show_frame()
 
@@ -60,7 +73,7 @@ func is_ready_to_play() -> bool:
 
 
 func active_snapshot() -> Dictionary:
-	return record[source_key][branch_id]["snapshots"][current_tick]
+	return _active_frames()[current_tick]
 
 
 func seek_tick(tick: int) -> void:
@@ -72,9 +85,52 @@ func seek_tick(tick: int) -> void:
 
 
 func set_branch(requested: String) -> void:
-	if is_ready_to_play() and record["branches"].has(requested):
+	if is_ready_to_play() and record["branches"].has(_branch_key(requested)):
 		branch_id = requested
 		_update_flight_path()
+		_show_frame(true)
+
+
+func _branch_key(branch: String) -> String:
+	return combat_phase + "_" + branch if combat_active else branch
+
+
+func _active_frames() -> Array:
+	return record[source_key][_branch_key(branch_id)]["snapshots"]
+
+
+func _toggle_combat() -> void:
+	if flight_active:
+		return
+	combat_active = not combat_active
+	playing = false
+	if combat_active:
+		pine_branch = branch_id
+		pine_source = source_key
+		pine_position = position_in_ticks
+		combat_phase = "charge"
+		branch_id = "wait"
+		source_key = "branches"
+		record = combat_record
+		last_tick = _active_frames().size() - 1
+		position_in_ticks = 0.0
+	else:
+		record = comparison_record if comparison_active else original_record
+		branch_id = pine_branch
+		source_key = pine_source
+		last_tick = pine_last_tick
+		position_in_ticks = pine_position
+	view.set_combat_visible(combat_active)
+	hud.show_combat(combat_active, comparison_active, last_tick)
+	hud.show_combat_phase(combat_phase)
+	hud.show_source(source_key)
+	_show_frame(true)
+
+
+func _set_combat_phase(phase: String) -> void:
+	if combat_active and phase in ["charge", "cast"]:
+		combat_phase = phase
+		hud.show_combat_phase(phase)
 		_show_frame(true)
 
 
@@ -107,6 +163,8 @@ func _same_scenery(candidate: Dictionary) -> bool:
 
 
 func _toggle_comparison() -> void:
+	if flight_active or combat_active:
+		return
 	comparison_active = not comparison_active
 	record = comparison_record if comparison_active else original_record
 	source_key = "branches"
@@ -115,6 +173,8 @@ func _toggle_comparison() -> void:
 
 
 func _toggle_flight() -> void:
+	if combat_active:
+		return
 	flight_active = not flight_active
 	if flight_active:
 		pine_branch = branch_id
@@ -139,7 +199,7 @@ func _update_flight_path() -> void:
 
 
 func _select_source(key: String) -> void:
-	if (comparison_active or flight_active) and record.has(key):
+	if (comparison_active or flight_active or combat_active) and key in ["branches", "model_branches"] and record.has(key):
 		source_key = key
 		hud.show_source(key)
 		_update_flight_path()
@@ -160,12 +220,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_SPACE:
 			_toggle_play()
 		KEY_1:
-			set_branch("direct" if flight_active else "wet")
+			set_branch("wait" if combat_active else ("direct" if flight_active else "wet"))
 		KEY_2:
-			set_branch("graze" if flight_active else "dry")
+			set_branch("miss" if combat_active else ("graze" if flight_active else "dry"))
 		KEY_3:
-			if flight_active:
-				set_branch("avoid")
+			set_branch("light" if combat_active else "avoid")
+		KEY_4:
+			if combat_active:
+				set_branch("heavy")
 		KEY_R:
 			seek_tick(0)
 		_:
@@ -185,12 +247,17 @@ func _toggle_play() -> void:
 func _show_frame(refresh_hud: bool = false) -> void:
 	var previous_tick := current_tick
 	current_tick = floori(position_in_ticks)
-	var frames: Array = record[source_key][branch_id]["snapshots"]
+	var frames := _active_frames()
 	var snapshot: Dictionary = frames[current_tick]
 	var following: Dictionary = frames[mini(current_tick + 1, last_tick)]
 	var fraction := position_in_ticks - current_tick
 	var refresh := refresh_hud or previous_tick != current_tick or not playing
-	if flight_active:
+	if combat_active:
+		var shot := _last_shot(frames)
+		view.apply_combat_snapshot(snapshot, following, fraction, position_in_ticks / tick_rate, shot)
+		if refresh:
+			hud.show_combat_snapshot(snapshot, shot)
+	elif flight_active:
 		view.apply_flight_snapshot(snapshot, following, fraction, position_in_ticks / tick_rate)
 		if refresh:
 			hud.show_flight_snapshot(snapshot)
@@ -202,3 +269,11 @@ func _show_frame(refresh_hud: bool = false) -> void:
 			hud.show_snapshot(snapshot, region_name)
 	if refresh:
 		hud.show_transport(branch_id, current_tick, last_tick, tick_rate, playing)
+
+
+func _last_shot(frames: Array) -> Dictionary:
+	for tick in range(current_tick, -1, -1):
+		var combat: Dictionary = frames[tick]["combat"]
+		if combat["sword_ray"] != null:
+			return {"result": combat, "age": current_tick - tick}
+	return {}

@@ -1,0 +1,14 @@
+[
+  {"case_id":"charge_wait", "group":"蓄火分支", "strike_s":2.0},
+  {"case_id":"charge_miss", "group":"蓄火分支", "strike_s":2.0, "offset":0.72, "effort":0.88},
+  {"case_id":"charge_light", "group":"蓄火分支", "strike_s":2.0, "offset":0.12, "effort":0.40},
+  {"case_id":"charge_heavy", "group":"蓄火分支", "strike_s":2.0, "offset":0.12, "effort":0.88},
+  {"case_id":"cast_wait", "group":"喷火分支", "strike_s":3.5},
+  {"case_id":"cast_miss", "group":"喷火分支", "strike_s":3.5, "offset":0.72, "effort":0.88},
+  {"case_id":"cast_light", "group":"喷火分支", "strike_s":3.5, "offset":0.12, "effort":0.40},
+  {"case_id":"cast_heavy", "group":"喷火分支", "strike_s":3.5, "offset":0.12, "effort":0.88},
+  {"case_id":"short_range", "group":"够不到的目标", "strike_s":3.5, "effort":0.92, "reach":3.0},
+  {"case_id":"weak_charge", "group":"蓄火时命中但未打断", "strike_s":2.25, "offset":-0.18, "effort":0.20, "rain":0.8},
+  {"case_id":"injured_cast", "group":"带伤灵狐受击", "strike_s":3.75, "offset":-0.22, "effort":0.62, "fox_injury":0.65, "rain":1.0},
+  {"case_id":"late_hit", "group":"收招后命中", "strike_s":8.25, "offset":0.20, "effort":0.90}
+]

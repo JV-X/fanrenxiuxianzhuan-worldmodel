@@ -97,6 +97,7 @@ func _run() -> void:
 
 	_check_f_comparison(scene)
 	_check_flight_comparison(scene)
+	_check_combat_comparison(scene)
 
 	if failures == 0:
 		print("Godot 回放集成测试通过")
@@ -194,4 +195,42 @@ func _check_flight_comparison(scene: PackedScene) -> void:
 	button.pressed.emit()
 	_check(replay.branch_id == "wet" and replay.active_snapshot().has("entities"), "离开御剑回放后未回到松林")
 	_check(not view.get_node("FlightAvatar").visible, "离开御剑回放后仍显示韩立模型")
+	replay.free()
+
+
+func _check_combat_comparison(scene: PackedScene) -> void:
+	var replay = scene.instantiate()
+	root.add_child(replay)
+	var hud = replay.get_node("HUD")
+	var button := hud.controls.find_child("CombatButton", true, false) as Button
+	_check(button != null and button.is_visible_in_tree(), "缺少剑气回放入口")
+	if button == null or not button.is_visible_in_tree():
+		replay.free()
+		return
+	button.pressed.emit()
+	hud.branch_buttons["light"].pressed.emit()
+	replay.seek_tick(48)
+	var view = replay.get_node("MountainView")
+	_check(replay.active_snapshot()["combat"]["interrupt"], "轻击蓄火没有打断")
+	_check(view.get_node("SwordRay").visible, "出剑帧没有剑气")
+	hud.combat_phase_buttons["cast"].pressed.emit()
+	_check(replay.branch_id == "light" and replay.current_tick == 48, "切换时机没有保留分支和进度")
+	replay.seek_tick(84)
+	_check(replay.active_snapshot()["combat"]["hit"], "喷火时轻击没有命中")
+	_check(view.get_node("FireStream").visible, "未打断时火流消失")
+	hud.branch_buttons["heavy"].pressed.emit()
+	_check(not view.get_node("FireStream").visible, "打断时火流仍继续")
+	var target_frame: Dictionary = replay.combat_record["model_branches"]["cast_heavy"]["snapshots"][84]
+	target_frame["combat"]["fox_injury"] = 0.42
+	hud.sources["model_branches"].pressed.emit()
+	_check(hud.subject_label.text.contains("42.0%"), "剑气回放未读取模型来源")
+	_check(replay.current_tick == 84, "切换模型来源时进度改变")
+	replay.seek_tick(192)
+	_check(not replay.active_snapshot()["entities"]["pine-1"]["scorched"], "重击打断后松树留下焦痕")
+	hud.branch_buttons["wait"].pressed.emit()
+	_check(replay.active_snapshot()["entities"]["pine-1"]["scorched"], "停手分支没有保存松树焦痕")
+	button.pressed.emit()
+	_check(not view.get_node("SwordRay").visible, "回到松林后仍显示剑气")
+	replay.seek_tick(960)
+	_check(replay.current_tick == 960, "回到松林后未恢复原时长")
 	replay.free()

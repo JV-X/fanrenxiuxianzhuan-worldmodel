@@ -5,6 +5,8 @@ signal seek_requested(tick: int)
 signal play_requested
 signal comparison_requested
 signal flight_requested
+signal combat_requested
+signal combat_phase_requested(phase: String)
 signal source_requested(source_key: String)
 
 const INK := Color("#f3ecda")
@@ -23,7 +25,15 @@ var comparison_row: HBoxContainer
 var comparison_button: Button
 var comparison_available := false
 var flight_button: Button
+var flight_available := false
 var flight_checkpoints: HBoxContainer
+var combat_button: Button
+var combat_available := false
+var combat_checkpoints: HBoxContainer
+var combat_phase_buttons := {}
+const PINE_BRANCHES := ["wet", "dry"]
+const FLIGHT_BRANCHES := ["direct", "graze", "avoid"]
+const COMBAT_BRANCHES := ["wait", "miss", "light", "heavy"]
 var sources := {}
 
 
@@ -60,13 +70,16 @@ func setup() -> void:
 	play_button.pressed.connect(func() -> void: play_requested.emit())
 
 	var branches := ButtonGroup.new()
-	for choice in [["wet", "雨后组"], ["dry", "干燥组"], ["direct", "直穿"], ["graze", "擦边"], ["avoid", "爬升绕开"]]:
+	for choice in [
+		["wet", "雨后组"], ["dry", "干燥组"], ["direct", "直穿"], ["graze", "擦边"], ["avoid", "爬升绕开"],
+		["wait", "停手"], ["miss", "瞄偏"], ["light", "轻击"], ["heavy", "重击"]
+	]:
 		var button := _button(transport, choice[1])
 		var branch: String = choice[0]
 		button.toggle_mode = true
 		button.button_group = branches
 		button.pressed.connect(func() -> void: branch_requested.emit(branch))
-		button.visible = branch in ["wet", "dry"]
+		button.visible = branch in PINE_BRANCHES
 		branch_buttons[branch] = button
 
 	time_label = _label(transport, "", 16, INK)
@@ -88,6 +101,22 @@ func setup() -> void:
 	flight_checkpoints.add_theme_constant_override("separation", 8)
 	player.add_child(flight_checkpoints)
 	flight_checkpoints.hide()
+	combat_checkpoints = HBoxContainer.new()
+	combat_checkpoints.add_theme_constant_override("separation", 8)
+	player.add_child(combat_checkpoints)
+	combat_checkpoints.hide()
+	var timing_group := ButtonGroup.new()
+	for choice in [["charge", "蓄火时出剑"], ["cast", "喷火时出剑"]]:
+		var button := _button(combat_checkpoints, choice[1])
+		var phase: String = choice[0]
+		button.toggle_mode = true
+		button.button_group = timing_group
+		button.pressed.connect(func() -> void: combat_phase_requested.emit(phase))
+		combat_phase_buttons[phase] = button
+	var strike := _button(combat_checkpoints, "跳到出剑")
+	strike.pressed.connect(func() -> void: seek_requested.emit(84 if combat_phase_buttons["cast"].button_pressed else 48))
+	var aftermath := _button(combat_checkpoints, "查看后果")
+	aftermath.pressed.connect(func() -> void: seek_requested.emit(154))
 	comparison_row = HBoxContainer.new()
 	comparison_row.add_theme_constant_override("separation", 8)
 	player.add_child(comparison_row)
@@ -100,6 +129,10 @@ func setup() -> void:
 	flight_button.name = "FlightButton"
 	flight_button.hide()
 	flight_button.pressed.connect(func() -> void: flight_requested.emit())
+	combat_button = _button(comparison_row, "剑气对照")
+	combat_button.name = "CombatButton"
+	combat_button.hide()
+	combat_button.pressed.connect(func() -> void: combat_requested.emit())
 
 	var source_group := ButtonGroup.new()
 	for choice in [["branches", "参考模拟器"], ["model_branches", "自训 F"]]:
@@ -120,6 +153,7 @@ func set_comparison_available() -> void:
 
 
 func set_flight_available() -> void:
+	flight_available = true
 	flight_button.show()
 	comparison_row.show()
 
@@ -128,12 +162,42 @@ func show_flight(active: bool, pine_comparison: bool) -> void:
 	title_label.text = "御剑避火与伤势" if active else "松林对照回放"
 	flight_button.text = "回到松林" if active else "御剑避火"
 	comparison_button.visible = not active and comparison_available
+	combat_button.visible = not active and combat_available
 	checkpoints.visible = not active
 	flight_checkpoints.visible = active
-	for branch in branch_buttons:
-		branch_buttons[branch].visible = active == (branch in ["direct", "graze", "avoid"])
+	_set_visible_branches(FLIGHT_BRANCHES if active else PINE_BRANCHES)
 	for button in sources.values():
 		button.visible = active or pine_comparison
+
+
+func set_combat_available() -> void:
+	combat_available = true
+	combat_button.show()
+	comparison_row.show()
+
+
+func show_combat(active: bool, pine_comparison: bool, last_tick: int) -> void:
+	title_label.text = "剑气命中与打断" if active else "松林对照回放"
+	combat_button.text = "回到松林" if active else "剑气对照"
+	flight_button.visible = not active and flight_available
+	comparison_button.visible = not active and comparison_available
+	checkpoints.visible = not active
+	combat_checkpoints.visible = active
+	_set_visible_branches(COMBAT_BRANCHES if active else PINE_BRANCHES)
+	seek_bar.set_value_no_signal(0)
+	seek_bar.max_value = last_tick
+	for button in sources.values():
+		button.visible = active or pine_comparison
+
+
+func show_combat_phase(phase: String) -> void:
+	for key in combat_phase_buttons:
+		combat_phase_buttons[key].set_pressed_no_signal(key == phase)
+
+
+func _set_visible_branches(visible_branches: Array) -> void:
+	for branch in branch_buttons:
+		branch_buttons[branch].visible = branch in visible_branches
 
 
 func show_comparison(active: bool) -> void:
@@ -194,6 +258,25 @@ func show_flight_snapshot(snapshot: Dictionary) -> void:
 	situation_label.text = "%s  ·  %s" % [casting, contact]
 	subject_label.text = "韩立伤势 %.1f%%  ·  受火程度 %.0f%%" % [
 		float(snapshot["injury"]) * 100.0, float(snapshot["exposure"]) * 100.0
+	]
+
+
+func show_combat_snapshot(snapshot: Dictionary, shot: Dictionary) -> void:
+	var state: Dictionary = snapshot["combat"]
+	var phases := {"idle": "灵狐静候", "charging": "灵狐蓄火", "casting": "灵狐喷火", "recovering": "灵狐收招", "interrupted": "灵狐施法中断"}
+	var result := "尚未出剑"
+	if not shot.is_empty():
+		var attack: Dictionary = shot["result"]
+		result = "命中并打断" if attack["interrupt"] else ("命中" if attack["hit"] else "剑气落空")
+	var tree: Dictionary = snapshot["entities"]["pine-1"]
+	var wood := "松树未燃"
+	if tree["burning"]:
+		wood = "松树燃烧"
+	elif tree["scorched"]:
+		wood = "松树留有焦痕"
+	situation_label.text = "%s  ·  %s  ·  %s" % [phases[state["phase"]], result, wood]
+	subject_label.text = "灵狐伤势 %.1f%%  ·  韩立伤势 %.1f%%" % [
+		float(state["fox_injury"]) * 100.0, float(state["player_injury"]) * 100.0
 	]
 
 

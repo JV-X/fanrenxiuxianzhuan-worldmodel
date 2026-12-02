@@ -24,6 +24,55 @@ static func read(path: String) -> Dictionary:
 	return record
 
 
+static func read_combat(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var record: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not record is Dictionary or record.get("schema_version") != 1:
+		return {}
+	var initial := _dictionary(record, "initial")
+	var fire := _dictionary(record, "fire")
+	if not _valid_initial(initial) or not _positive(record.get("tick_rate")):
+		return {}
+	if not _vector(fire.get("start"), 3) or not _vector(fire.get("end"), 3):
+		return {}
+	if fire["start"] == fire["end"] or not _positive(fire.get("radius")):
+		return {}
+	var player: Dictionary = initial["entities"]["han-li"]
+	if not _unit_interval(player.get("injury")):
+		return {}
+	var frame_count := 0
+	for source in ["branches", "model_branches"]:
+		var tracks := _dictionary(record, source)
+		for phase in ["charge", "cast"]:
+			for branch in ["wait", "miss", "light", "heavy"]:
+				var frames: Variant = _dictionary(tracks, phase + "_" + branch).get("snapshots")
+				if not frames is Array or frames.size() < 2 or (frame_count and frames.size() != frame_count):
+					return {}
+				frame_count = frames.size()
+				for tick in frame_count:
+					if not _valid_snapshot(frames[tick], tick) or not _valid_combat_frame(frames[tick]):
+						return {}
+				if frames[0]["entities"]["han-li"]["position"] != player["position"] or frames[0]["combat"]["player_injury"] != player["injury"]:
+					return {}
+	return record
+
+
+static func _valid_combat_frame(frame: Dictionary) -> bool:
+	var combat := _dictionary(frame, "combat")
+	if combat.get("phase") not in ["idle", "charging", "casting", "recovering", "interrupted"]:
+		return false
+	for field in ["fox_injury", "player_injury", "exposure"]:
+		if not _unit_interval(combat.get(field)):
+			return false
+	if not combat.get("hit") is bool or not combat.get("interrupt") is bool or not combat.has("sword_ray"):
+		return false
+	var ray: Variant = combat["sword_ray"]
+	if ray == null:
+		return not combat["hit"] and not combat["interrupt"]
+	return ray is Array and ray.size() == 2 and _vector(ray[0], 3) and _vector(ray[1], 3) and ray[0] != ray[1]
+
+
 static func read_flight(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}

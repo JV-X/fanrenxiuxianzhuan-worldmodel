@@ -14,6 +14,8 @@ var flame_tongues: Array[MeshInstance3D] = []
 var cast_sparks: Array[MeshInstance3D] = []
 var fire_origin: Vector3
 var fire_target: Vector3
+var scenery_fire_origin: Vector3
+var scenery_fire_target: Vector3
 var flight_mid: Vector3
 var flight_avatar: Node3D
 var flight_contact: MeshInstance3D
@@ -22,6 +24,12 @@ var flight_axis: MeshInstance3D
 var flight_route: MeshInstance3D
 var flight_start: Vector3
 var flight_end: Vector3
+var combat_avatar: Node3D
+var sword_ray: MeshInstance3D
+var sword_hit: MeshInstance3D
+var combat_fire_start: Vector3
+var combat_fire_end: Vector3
+var fire_core: MeshInstance3D
 
 
 func build(initial: Dictionary) -> void:
@@ -44,6 +52,8 @@ func build(initial: Dictionary) -> void:
 	var fox := _make_fox(_point(entities["fox-1"]["position"]), target.position)
 	fire_origin = fox.to_global(Vector3(0, 0.73, -0.96))
 	fire_target = target.position + Vector3(0, 0.95, 0)
+	scenery_fire_origin = fire_origin
+	scenery_fire_target = fire_target
 	_make_fire(target.position)
 	_make_rain(initial["regions"]["pine_valley"]["x_range"])
 
@@ -96,16 +106,7 @@ func build_flight(fire: Dictionary) -> void:
 	flight_end = _point(fire["end"])
 	flight_mid = (flight_start + flight_end) * 0.5
 
-	flight_avatar = Node3D.new()
-	flight_avatar.name = "FlightAvatar"
-	add_child(flight_avatar)
-	var robe := _material(Color("#278a92"))
-	var silver := _material(Color("#b8fcf1"), true)
-	_cone(flight_avatar, "Robe", Vector3(0, 0.16, 0), 0.86, 0.38, 0.23, robe)
-	_sphere(flight_avatar, "Head", Vector3(0, 0.77, 0), Vector3.ONE * 0.4, _material(Color("#f1c290")))
-	var sword := BoxMesh.new()
-	sword.size = Vector3(0.23, 0.08, 1.55)
-	_mesh(flight_avatar, "Sword", sword, Vector3(0, -0.34, 0), silver)
+	flight_avatar = _make_rider("FlightAvatar")
 	var contact_mesh := TorusMesh.new()
 	contact_mesh.inner_radius = 0.47
 	contact_mesh.outer_radius = 0.58
@@ -130,6 +131,70 @@ func build_flight(fire: Dictionary) -> void:
 	flight_route = _mesh(self, "FlightRoute", ImmediateMesh.new(), Vector3.ZERO, _material(Color("#85e0df"), true))
 	flight_route.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	set_flight_visible(false)
+
+
+func _make_rider(label: String) -> Node3D:
+	var rider := Node3D.new()
+	rider.name = label
+	add_child(rider)
+	var robe := _material(Color("#278a92"))
+	var silver := _material(Color("#b8fcf1"), true)
+	_cone(rider, "Robe", Vector3(0, 0.16, 0), 0.86, 0.38, 0.23, robe)
+	_sphere(rider, "Head", Vector3(0, 0.77, 0), Vector3.ONE * 0.4, _material(Color("#f1c290")))
+	var sword := BoxMesh.new()
+	sword.size = Vector3(0.23, 0.08, 1.55)
+	_mesh(rider, "Sword", sword, Vector3(0, -0.34, 0), silver)
+	return rider
+
+
+func build_combat(fire: Dictionary) -> void:
+	combat_fire_start = _point(fire["start"])
+	combat_fire_end = _point(fire["end"])
+	combat_avatar = _make_rider("CombatAvatar")
+	sword_ray = _cone(self, "SwordRay", Vector3.ZERO, 1.0, 0.11, 0.04, _material(Color("#9ef3ff"), true))
+	sword_ray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sword_hit = _sphere(self, "SwordHit", Vector3.ZERO, Vector3.ONE, _material(Color("#f9cf7d"), true))
+	sword_hit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	set_combat_visible(false)
+
+
+func set_combat_visible(active: bool) -> void:
+	combat_avatar.visible = active
+	sword_ray.hide()
+	sword_hit.hide()
+	fire_origin = combat_fire_start if active else scenery_fire_origin
+	fire_target = combat_fire_end if active else scenery_fire_target
+	_place_fire_core()
+	get_node("TargetPine/TargetRing").visible = not active
+
+
+func apply_combat_snapshot(
+	snapshot: Dictionary, following: Dictionary, blend: float, seconds: float, shot: Dictionary
+) -> void:
+	apply_snapshot(snapshot, following, blend, seconds)
+	var focus := (combat_fire_start + combat_fire_end) * 0.5
+	camera.position = focus + Vector3(-3.4, 4.6, 10.3)
+	camera.look_at(focus + Vector3(0, 0.35, 0), Vector3.UP)
+	combat_avatar.position = _point(snapshot["entities"]["han-li"]["position"]).lerp(
+		_point(following["entities"]["han-li"]["position"]), blend
+	)
+	if snapshot["combat"]["phase"] == "interrupted":
+		charge.hide()
+
+	var visible_shot: bool = not shot.is_empty() and shot["age"] < 8
+	sword_ray.visible = visible_shot
+	sword_hit.visible = visible_shot and shot["result"]["hit"]
+	if visible_shot:
+		var ray: Array = shot["result"]["sword_ray"]
+		var start := _point(ray[0])
+		var end := _point(ray[1])
+		if shot["result"]["hit"]:
+			end = get_node("FireFox").position + Vector3(0, 0.85, 0)
+		sword_ray.position = (start + end) * 0.5
+		var axis := end - start
+		sword_ray.basis = Basis(Quaternion(Vector3.UP, axis.normalized())).scaled_local(Vector3(1, axis.length(), 1))
+		sword_hit.position = end
+		sword_hit.scale = Vector3.ONE * (0.65 + float(shot["age"]) * 0.09)
 
 
 func set_flight_visible(active: bool) -> void:
@@ -297,11 +362,11 @@ func _make_fire(tree_position: Vector3) -> void:
 	fire_stream.name = "FireStream"
 	add_child(fire_stream)
 	var axis := fire_target - fire_origin
-	var core := _cone(
+	fire_core = _cone(
 		fire_stream, "Core", (fire_origin + fire_target) * 0.5,
 		axis.length(), 0.10, 0.22, _material(Color("#f47b37"), true)
 	)
-	core.basis = Basis(Quaternion(Vector3.UP, axis.normalized()))
+	_place_fire_core()
 	var spark_material := _material(Color("#ffc464"), true)
 	for index in 12:
 		var spark := _sphere(fire_stream, "Spark", Vector3.ZERO, Vector3(0.28, 0.23, 0.28), spark_material)
@@ -319,6 +384,13 @@ func _make_fire(tree_position: Vector3) -> void:
 		var tongue := _cone(tree_fire, "Flame", position_at, 1.75, 0.27, 0.0, hot if index % 2 == 0 else edge)
 		tongue.rotation.z = 0.19 * sin(angle)
 		flame_tongues.append(tongue)
+
+
+func _place_fire_core() -> void:
+	var axis := fire_target - fire_origin
+	fire_core.position = (fire_origin + fire_target) * 0.5
+	(fire_core.mesh as CylinderMesh).height = axis.length()
+	fire_core.basis = Basis(Quaternion(Vector3.UP, axis.normalized()))
 
 
 func _make_rain(x_range: Array) -> void:
