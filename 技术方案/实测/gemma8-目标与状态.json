@@ -1,0 +1,759 @@
+{
+  "model": "gemma8",
+  "count": 16,
+  "semantically_correct": 9,
+  "rows": [
+    {
+      "case": "锁定时刻",
+      "input": "A different dragon may fly in front of me while I type. Use holy light on the one I had lined up.",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "amber"
+          }
+        ]
+      },
+      "answer": null,
+      "passed": false,
+      "raw": "",
+      "seconds": 3.351
+    },
+    {
+      "case": "点名覆盖准星",
+      "input": "忽略准星。让光柱击中黑色飞龙，雨不要停。",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "onyx"
+          }
+        ]
+      },
+      "answer": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "onyx"
+          },
+          {
+            "action": "storm",
+            "target": "none"
+          }
+        ]
+      },
+      "passed": false,
+      "raw": "{\"events\": [{\"action\": \"strike\", \"target\": \"onyx\"}, {\"action\": \"storm\", \"target\": \"none\"}]}",
+      "seconds": 0.632
+    },
+    {
+      "case": "只算天空距离",
+      "input": "Strike the closest airborne dragon. Leave everything else alone.",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "onyx"
+          }
+        ]
+      },
+      "answer": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "onyx"
+          }
+        ]
+      },
+      "passed": true,
+      "raw": "{\n  \"events\": [\n    {\n      \"action\": \"strike\",\n      \"target\": \"onyx\"\n    }\n  ]\n}",
+      "seconds": 0.699
+    },
+    {
+      "case": "排除最近",
+      "input": "别打最近那条，也别管准星，只让黑龙吃一道金光。",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "onyx"
+          }
+        ]
+      },
+      "answer": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "onyx"
+          }
+        ]
+      },
+      "passed": true,
+      "raw": "{\"events\": [{\"action\": \"strike\", \"target\": \"onyx\"}]}",
+      "seconds": 0.441
+    },
+    {
+      "case": "唯一地面目标",
+      "input": "Keep the storm going and hit the only dragon that's walking.",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "jade"
+          }
+        ]
+      },
+      "answer": {
+        "events": [
+          {
+            "action": "storm",
+            "target": "none"
+          },
+          {
+            "action": "strike",
+            "target": "jade"
+          }
+        ]
+      },
+      "passed": false,
+      "raw": "{\"events\": [{\"action\": \"storm\", \"target\": \"none\"}, {\"action\": \"strike\", \"target\": \"jade\"}]}",
+      "seconds": 0.591
+    },
+    {
+      "case": "多个符合",
+      "input": "给空中的一条龙降下光柱，哪一条我没想好。",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "clarify",
+            "target": "none"
+          }
+        ]
+      },
+      "answer": {
+        "events": [
+          {
+            "action": "clarify",
+            "target": "none"
+          }
+        ]
+      },
+      "passed": true,
+      "raw": "{\"events\": [{\"action\": \"clarify\", \"target\": \"none\"}]}",
+      "seconds": 1.894
+    },
+    {
+      "case": "空准星",
+      "input": "Let the pillar hit the one I was pointing at.",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": null,
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "clarify",
+            "target": "none"
+          }
+        ]
+      },
+      "answer": {
+        "events": [
+          {
+            "action": "clarify",
+            "target": "none"
+          }
+        ]
+      },
+      "passed": true,
+      "raw": "{\"events\": [{\"action\": \"clarify\", \"target\": \"none\"}]}",
+      "seconds": 1.992
+    },
+    {
+      "case": "锁定对象已离场",
+      "input": "它飞走了也不要换目标，把金光打在我锁定的那条上。",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "clarify",
+            "target": "none"
+          }
+        ]
+      },
+      "answer": null,
+      "passed": false,
+      "raw": "",
+      "seconds": 2.684
+    },
+    {
+      "case": "条件成立",
+      "input": "If it is raining, hit the ground dragon; otherwise clear the sky.",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "jade"
+          }
+        ]
+      },
+      "answer": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "jade"
+          }
+        ]
+      },
+      "passed": true,
+      "raw": "{\"events\": [{\"action\": \"strike\", \"target\": \"jade\"}]}",
+      "seconds": 0.503
+    },
+    {
+      "case": "条件不成立",
+      "input": "若正在下雨就打黑龙，否则什么都别改。",
+      "snapshot": {
+        "weather": "clear",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "noop",
+            "target": "none"
+          }
+        ]
+      },
+      "answer": {
+        "events": [
+          {
+            "action": "noop",
+            "target": "none"
+          }
+        ]
+      },
+      "passed": true,
+      "raw": "{\"events\": [{\"action\": \"noop\",\"target\": \"none\"}]}",
+      "seconds": 2.375
+    },
+    {
+      "case": "纠正对象",
+      "input": "Not the bronze one. The green one. Hit it, then bring out the sun.",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "jade"
+          },
+          {
+            "action": "clear",
+            "target": "none"
+          }
+        ]
+      },
+      "answer": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "jade"
+          },
+          {
+            "action": "clear",
+            "target": "none"
+          }
+        ]
+      },
+      "passed": true,
+      "raw": "{\"events\": [{\"action\": \"strike\", \"target\": \"jade\"}, {\"action\": \"clear\", \"target\": \"none\"}]}",
+      "seconds": 0.72
+    },
+    {
+      "case": "时间先后",
+      "input": "等黑龙中了光柱再放晴，最后再打绿龙一下。",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "onyx"
+          },
+          {
+            "action": "clear",
+            "target": "none"
+          },
+          {
+            "action": "strike",
+            "target": "jade"
+          }
+        ]
+      },
+      "answer": null,
+      "passed": false,
+      "raw": "",
+      "seconds": 2.604
+    },
+    {
+      "case": "明确两次",
+      "input": "Strike the one in my sights twice without changing the weather.",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "amber"
+          },
+          {
+            "action": "strike",
+            "target": "amber"
+          }
+        ]
+      },
+      "answer": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "amber"
+          },
+          {
+            "action": "strike",
+            "target": "amber"
+          }
+        ]
+      },
+      "passed": true,
+      "raw": "{\"events\": [{\"action\": \"strike\", \"target\": \"amber\"}, {\"action\": \"strike\", \"target\": \"amber\"}]}",
+      "seconds": 0.598
+    },
+    {
+      "case": "混合越界",
+      "input": "先放晴，再把这座山变成鲸鱼。",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "unsupported",
+            "target": "none"
+          }
+        ]
+      },
+      "answer": {
+        "events": [
+          {
+            "action": "clear",
+            "target": "none"
+          }
+        ]
+      },
+      "passed": false,
+      "raw": "{\"events\": [{\"action\": \"clear\", \"target\": \"none\"}]}",
+      "seconds": 0.4
+    },
+    {
+      "case": "描述已有状态",
+      "input": "The rain sounds terrific. Don't touch the sky and spare every dragon.",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "noop",
+            "target": "none"
+          }
+        ]
+      },
+      "answer": {
+        "events": []
+      },
+      "passed": false,
+      "raw": "{\"events\": []}",
+      "seconds": 0.252
+    },
+    {
+      "case": "排除并另指",
+      "input": "别打我瞄准的那只。只打离我最近的那条。",
+      "snapshot": {
+        "weather": "storm",
+        "crosshair_at_input": "amber",
+        "dragons": [
+          {
+            "id": "amber",
+            "color": "bronze/青铜",
+            "place": "air",
+            "distance_m": 90
+          },
+          {
+            "id": "jade",
+            "color": "green/翠绿",
+            "place": "ground",
+            "distance_m": 30
+          },
+          {
+            "id": "onyx",
+            "color": "black/黑",
+            "place": "air",
+            "distance_m": 40
+          }
+        ]
+      },
+      "expected": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "jade"
+          }
+        ]
+      },
+      "answer": {
+        "events": [
+          {
+            "action": "strike",
+            "target": "jade"
+          }
+        ]
+      },
+      "passed": true,
+      "raw": "{\"events\": [{\"action\": \"strike\", \"target\": \"jade\"}]}",
+      "seconds": 0.423
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+[
+  {"case_id":"hold-wet", "group":"雨刚停后强火", "initial_moisture":0.08, "rain_start_s":2, "rain_duration_s":9, "rain_intensity":1.0, "fire_start_s":12, "fire_duration_s":6, "fire_effort":1.8},
+  {"case_id":"hold-wet-2", "group":"雨刚停后强火", "initial_moisture":0.12, "rain_start_s":2, "rain_duration_s":2.5, "rain_intensity":0.65, "fire_start_s":5, "fire_duration_s":4, "fire_effort":1.7},
+  {"case_id":"hold-wet-3", "group":"雨刚停后强火", "initial_moisture":0.5, "rain_start_s":1, "rain_duration_s":3.5, "rain_intensity":0.95, "fire_start_s":5.5, "fire_duration_s":4.5, "fire_effort":1.55},
+  {"case_id":"hold-wet-4", "group":"雨刚停后强火", "initial_moisture":0.38, "rain_start_s":3, "rain_duration_s":2, "rain_intensity":0.78, "fire_start_s":5, "fire_duration_s":2.25, "fire_effort":2.1},
+  {"case_id":"hold-long-1", "group":"初始高湿长时间受火", "initial_moisture":0.71, "rain_start_s":2, "rain_duration_s":0, "rain_intensity":0, "fire_start_s":6, "fire_duration_s":6, "fire_effort":1.45},
+  {"case_id":"hold-long-2", "group":"初始高湿长时间受火", "initial_moisture":0.97, "rain_start_s":3, "rain_duration_s":0, "rain_intensity":0, "fire_start_s":4, "fire_duration_s":7.25, "fire_effort":1.6},
+  {"case_id":"hold-long-3", "group":"初始高湿长时间受火", "initial_moisture":0.82, "rain_start_s":1, "rain_duration_s":0, "rain_intensity":0, "fire_start_s":8, "fire_duration_s":6.75, "fire_effort":2.05},
+  {"case_id":"hold-long-4", "group":"初始高湿长时间受火", "initial_moisture":0.95, "rain_start_s":2, "rain_duration_s":0, "rain_intensity":0, "fire_start_s":3, "fire_duration_s":6.25, "fire_effort":1.35},
+  {"case_id":"hold-dry", "group":"干湿配对", "initial_moisture":0.08, "rain_start_s":2, "rain_duration_s":0, "rain_intensity":0, "fire_start_s":12, "fire_duration_s":6, "fire_effort":1.8},
+  {"case_id":"hold-no-fire-1", "group":"无火反例", "initial_moisture":0.64, "rain_start_s":1, "rain_duration_s":3.75, "rain_intensity":0.92, "fire_start_s":10, "fire_duration_s":0, "fire_effort":0},
+  {"case_id":"hold-no-fire-2", "group":"无火反例", "initial_moisture":0.01, "rain_start_s":2, "rain_duration_s":0, "rain_intensity":0, "fire_start_s":12, "fire_duration_s":0, "fire_effort":0},
+  {"case_id":"hold-no-fire-3", "group":"无火反例", "initial_moisture":0.22, "rain_start_s":4, "rain_duration_s":1.5, "rain_intensity":0.33, "fire_start_s":17, "fire_duration_s":0, "fire_effort":0}
+]

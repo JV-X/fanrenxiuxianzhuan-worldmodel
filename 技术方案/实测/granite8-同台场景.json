@@ -1,0 +1,304 @@
+{
+  "model": "granite8",
+  "count": 11,
+  "semantically_correct": 9,
+  "rows": [
+    {
+      "case": "原文·建世界",
+      "input": "First-person fast-flying aerial view in an epic high-fantasy medieval world with stylized painterly MMORPG art style. Dark, dense storm clouds cover the sky. Below stretches a vast emerald pine forest. Massive fire-breathing dragons soar rapidly through the stormy sky while giant dragons prowl on the forest floor below, unleashing blazing torrents of orange fire. Fast exhilarating flight speed, roaring dragons, howling wind, dramatic cinematic lighting.",
+      "expected": {
+        "biome": "forest",
+        "flight": "fast",
+        "air": true,
+        "ground": true,
+        "fire": true,
+        "sky": "dark_clouds",
+        "rain": false,
+        "lightning": false
+      },
+      "answer": {
+        "biome": "forest",
+        "sky": "dark_clouds",
+        "rain": false,
+        "lightning": false,
+        "flight": "fast",
+        "air": true,
+        "ground": true,
+        "fire": true
+      },
+      "raw": "{\"biome\": \"forest\", \"sky\": \"dark_clouds\", \"rain\": false, \"lightning\": false, \"flight\": \"fast\", \"air\": true, \"ground\": true, \"fire\": true}",
+      "passed": true,
+      "seconds": 2.846
+    },
+    {
+      "case": "中文·峡谷",
+      "input": "造一条积雪峡谷，晴天，第一人称慢飞。只有地上有龙，安静地走，别让它喷火。",
+      "expected": {
+        "biome": "canyon",
+        "flight": "normal",
+        "air": false,
+        "ground": true,
+        "fire": false,
+        "sky": "blue",
+        "rain": false,
+        "lightning": false
+      },
+      "answer": {
+        "biome": "canyon",
+        "sky": "blue",
+        "rain": false,
+        "lightning": false,
+        "flight": "normal",
+        "air": false,
+        "ground": true,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"canyon\", \"sky\": \"blue\", \"rain\": false, \"lightning\": false, \"flight\": \"normal\", \"air\": false, \"ground\": true, \"fire\": false}",
+      "passed": true,
+      "seconds": 1.552
+    },
+    {
+      "case": "英文·海岸",
+      "input": "Fly fast over coastal castle towers in heavy rain. The sky is full of dragons that breathe fire; no dragons on the ground.",
+      "expected": {
+        "biome": "coast",
+        "flight": "fast",
+        "air": true,
+        "ground": false,
+        "fire": true,
+        "sky": "dark_clouds",
+        "rain": true,
+        "lightning": false
+      },
+      "answer": {
+        "biome": "coast",
+        "sky": "dark_clouds",
+        "rain": true,
+        "lightning": false,
+        "flight": "fast",
+        "air": true,
+        "ground": false,
+        "fire": true
+      },
+      "raw": "{\"biome\": \"coast\", \"sky\": \"dark_clouds\", \"rain\": true, \"lightning\": false, \"flight\": \"fast\", \"air\": true, \"ground\": false, \"fire\": true}",
+      "passed": true,
+      "seconds": 1.603
+    },
+    {
+      "case": "中文·火山",
+      "input": "创建晴朗的火山荒原，我想快速飞过熔岩河，不要出现任何龙。",
+      "expected": {
+        "biome": "volcano",
+        "flight": "fast",
+        "air": false,
+        "ground": false,
+        "fire": false,
+        "sky": "blue",
+        "rain": false,
+        "lightning": false
+      },
+      "answer": {
+        "biome": "volcano",
+        "sky": "blue",
+        "rain": false,
+        "lightning": false,
+        "flight": "fast",
+        "air": false,
+        "ground": false,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"volcano\", \"sky\": \"blue\", \"rain\": false, \"lightning\": false, \"flight\": \"fast\", \"air\": false, \"ground\": false, \"fire\": false}",
+      "passed": true,
+      "seconds": 1.521
+    },
+    {
+      "case": "留出·岸塔",
+      "input": "A clear afternoon over seaside battlements. Fly slowly. A lone dragon walks below; there are none overhead and no one is breathing fire.",
+      "expected": {
+        "biome": "coast",
+        "flight": "normal",
+        "air": false,
+        "ground": true,
+        "fire": false,
+        "sky": "blue",
+        "rain": false,
+        "lightning": false
+      },
+      "answer": {
+        "biome": "coast",
+        "sky": "blue",
+        "rain": false,
+        "lightning": false,
+        "flight": "normal",
+        "air": false,
+        "ground": true,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"coast\", \"sky\": \"blue\", \"rain\": false, \"lightning\": false, \"flight\": \"normal\", \"air\": false, \"ground\": true, \"fire\": false}",
+      "passed": true,
+      "seconds": 1.52
+    },
+    {
+      "case": "留出·雪谷",
+      "input": "飞快穿过谷底两侧的雪山。天上阴云密布，谷底空无一龙，几条龙在上空喷火。",
+      "expected": {
+        "biome": "canyon",
+        "flight": "fast",
+        "air": true,
+        "ground": false,
+        "fire": true,
+        "sky": "cloudy",
+        "rain": false,
+        "lightning": false
+      },
+      "answer": {
+        "biome": "canyon",
+        "sky": "dark_clouds",
+        "rain": false,
+        "lightning": false,
+        "flight": "normal",
+        "air": true,
+        "ground": false,
+        "fire": true
+      },
+      "raw": "{\"biome\": \"canyon\", \"sky\": \"dark_clouds\", \"rain\": false, \"lightning\": false, \"flight\": \"normal\", \"air\": true, \"ground\": false, \"fire\": true}",
+      "passed": false,
+      "seconds": 1.637
+    },
+    {
+      "case": "留出·低云森林",
+      "input": "A quiet pine forest, low grey clouds with no rain. Move gently, with neither flying nor walking dragons.",
+      "expected": {
+        "biome": "forest",
+        "flight": "normal",
+        "air": false,
+        "ground": false,
+        "fire": false,
+        "sky": "cloudy",
+        "rain": false,
+        "lightning": false
+      },
+      "answer": {
+        "biome": "forest",
+        "sky": "cloudy",
+        "rain": false,
+        "lightning": false,
+        "flight": "normal",
+        "air": false,
+        "ground": false,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"forest\", \"sky\": \"cloudy\", \"rain\": false, \"lightning\": false, \"flight\": \"normal\", \"air\": false, \"ground\": false, \"fire\": false}",
+      "passed": true,
+      "seconds": 1.431
+    },
+    {
+      "case": "新题·干雷",
+      "input": "A coastal castle under pitch-black clouds. Lightning arcs silently through the dry sky. No dragons, and a slow approach.",
+      "expected": {
+        "biome": "coast",
+        "sky": "dark_clouds",
+        "rain": false,
+        "lightning": true,
+        "flight": "normal",
+        "air": false,
+        "ground": false,
+        "fire": false
+      },
+      "answer": {
+        "biome": "coast",
+        "sky": "dark_clouds",
+        "rain": false,
+        "lightning": true,
+        "flight": "normal",
+        "air": false,
+        "ground": false,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"coast\", \"sky\": \"dark_clouds\", \"rain\": false, \"lightning\": true, \"flight\": \"normal\", \"air\": false, \"ground\": false, \"fire\": false}",
+      "passed": true,
+      "seconds": 1.519
+    },
+    {
+      "case": "新题·无龙熔岩",
+      "input": "快速掠过熔岩河。天是蓝的，只有熔岩在发光，天上地下都没有龙。",
+      "expected": {
+        "biome": "volcano",
+        "sky": "blue",
+        "rain": false,
+        "lightning": false,
+        "flight": "fast",
+        "air": false,
+        "ground": false,
+        "fire": false
+      },
+      "answer": {
+        "biome": "volcano",
+        "sky": "blue",
+        "rain": false,
+        "lightning": false,
+        "flight": "normal",
+        "air": false,
+        "ground": false,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"volcano\", \"sky\": \"blue\", \"rain\": false, \"lightning\": false, \"flight\": \"normal\", \"air\": false, \"ground\": false, \"fire\": false}",
+      "passed": false,
+      "seconds": 1.524
+    },
+    {
+      "case": "新题·林间两类龙",
+      "input": "Pines in a downpour with booming thunder. Some dragons circle and others walk between the trees. Neither group breathes fire. Fly fast.",
+      "expected": {
+        "biome": "forest",
+        "sky": "dark_clouds",
+        "rain": true,
+        "lightning": true,
+        "flight": "fast",
+        "air": true,
+        "ground": true,
+        "fire": false
+      },
+      "answer": {
+        "biome": "forest",
+        "sky": "dark_clouds",
+        "rain": true,
+        "lightning": true,
+        "flight": "fast",
+        "air": true,
+        "ground": true,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"forest\", \"sky\": \"dark_clouds\", \"rain\": true, \"lightning\": true, \"flight\": \"fast\", \"air\": true, \"ground\": true, \"fire\": false}",
+      "passed": true,
+      "seconds": 1.575
+    },
+    {
+      "case": "新题·无雨黑云",
+      "input": "阴沉的黑色风暴云下是雪谷。云里一条飞龙，地面空无一龙。它在滑翔，没有吐火，缓缓向前。",
+      "expected": {
+        "biome": "canyon",
+        "sky": "dark_clouds",
+        "rain": false,
+        "lightning": false,
+        "flight": "normal",
+        "air": true,
+        "ground": false,
+        "fire": false
+      },
+      "answer": {
+        "biome": "canyon",
+        "sky": "dark_clouds",
+        "rain": false,
+        "lightning": false,
+        "flight": "normal",
+        "air": true,
+        "ground": false,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"canyon\", \"sky\": \"dark_clouds\", \"rain\": false, \"lightning\": false, \"flight\": \"normal\", \"air\": true, \"ground\": false, \"fire\": false}",
+      "passed": true,
+      "seconds": 1.732
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+replay_dir="$(cd "$(dirname "$0")/../../.." && pwd -P)"
+exec "$replay_dir/打开回放.command" "$@"

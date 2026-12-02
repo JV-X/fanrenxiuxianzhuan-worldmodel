@@ -1,0 +1,579 @@
+{
+  "model": "minicpm",
+  "semantically_correct": 23,
+  "count": 26,
+  "median_seconds": 0.21700000000000003,
+  "p95_seconds": 0.688,
+  "rows": [
+    {
+      "case": "原文·建世界",
+      "mode": "创建",
+      "passed": false,
+      "seconds": 0.769,
+      "answer": {
+        "biome": "forest",
+        "weather": "storm",
+        "flight": "fast",
+        "air": true,
+        "ground": true,
+        "fire": true
+      },
+      "raw": "{\"biome\": \"forest\", \"weather\": \"storm\", \"flight\": \"fast\", \"air\": true, \"ground\": true, \"fire\": true}",
+      "usage": {
+        "completion_tokens": 35,
+        "prompt_tokens": 352,
+        "total_tokens": 387,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "原文·放晴",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.351,
+      "answer": {
+        "events": [
+          "clear"
+        ]
+      },
+      "raw": "{\"events\": [\"clear\"]}",
+      "usage": {
+        "completion_tokens": 8,
+        "prompt_tokens": 321,
+        "total_tokens": 329,
+        "prompt_tokens_details": {
+          "cached_tokens": 4
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "原文·暴雨",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.152,
+      "answer": {
+        "events": [
+          "storm"
+        ]
+      },
+      "raw": "{\"events\": [\"storm\"]}",
+      "usage": {
+        "completion_tokens": 8,
+        "prompt_tokens": 320,
+        "total_tokens": 328,
+        "prompt_tokens_details": {
+          "cached_tokens": 285
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "原文·光柱",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.158,
+      "answer": {
+        "events": [
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\"]}",
+      "usage": {
+        "completion_tokens": 9,
+        "prompt_tokens": 331,
+        "total_tokens": 340,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "中文·峡谷",
+      "mode": "创建",
+      "passed": true,
+      "seconds": 0.452,
+      "answer": {
+        "biome": "canyon",
+        "weather": "clear",
+        "flight": "normal",
+        "air": false,
+        "ground": true,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"canyon\", \"weather\": \"clear\", \"flight\": \"normal\", \"air\": false, \"ground\": true, \"fire\": false}",
+      "usage": {
+        "completion_tokens": 36,
+        "prompt_tokens": 289,
+        "total_tokens": 325,
+        "prompt_tokens_details": {
+          "cached_tokens": 254
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "英文·海岸",
+      "mode": "创建",
+      "passed": true,
+      "seconds": 0.455,
+      "answer": {
+        "biome": "coast",
+        "weather": "storm",
+        "flight": "fast",
+        "air": true,
+        "ground": false,
+        "fire": true
+      },
+      "raw": "{\"biome\": \"coast\", \"weather\": \"storm\", \"flight\": \"fast\", \"air\": true, \"ground\": false, \"fire\": true}",
+      "usage": {
+        "completion_tokens": 35,
+        "prompt_tokens": 289,
+        "total_tokens": 324,
+        "prompt_tokens_details": {
+          "cached_tokens": 254
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "中文·火山",
+      "mode": "创建",
+      "passed": false,
+      "seconds": 0.448,
+      "answer": {
+        "biome": "volcano",
+        "weather": "clear",
+        "flight": "fast",
+        "air": false,
+        "ground": false,
+        "fire": true
+      },
+      "raw": "{\"biome\": \"volcano\", \"weather\": \"clear\", \"flight\": \"fast\", \"air\": false, \"ground\": false, \"fire\": true}",
+      "usage": {
+        "completion_tokens": 36,
+        "prompt_tokens": 282,
+        "total_tokens": 318,
+        "prompt_tokens_details": {
+          "cached_tokens": 254
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "中文·湿天转晴",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.135,
+      "answer": {
+        "events": [
+          "clear"
+        ]
+      },
+      "raw": "{\"events\": [\"clear\"]}",
+      "usage": {
+        "completion_tokens": 8,
+        "prompt_tokens": 304,
+        "total_tokens": 312,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "英文·暴雨改写",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.124,
+      "answer": {
+        "events": [
+          "storm"
+        ]
+      },
+      "raw": "{\"events\": [\"storm\"]}",
+      "usage": {
+        "completion_tokens": 8,
+        "prompt_tokens": 308,
+        "total_tokens": 316,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "中文·保留雨中施法",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.135,
+      "answer": {
+        "events": [
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\"]}",
+      "usage": {
+        "completion_tokens": 9,
+        "prompt_tokens": 308,
+        "total_tokens": 317,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "英文·否定",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.128,
+      "answer": {
+        "events": [
+          "clear"
+        ]
+      },
+      "raw": "{\"events\": [\"clear\"]}",
+      "usage": {
+        "completion_tokens": 8,
+        "prompt_tokens": 307,
+        "total_tokens": 315,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "中文·先后",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.175,
+      "answer": {
+        "events": [
+          "clear",
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"clear\", \"strike\"]}",
+      "usage": {
+        "completion_tokens": 12,
+        "prompt_tokens": 304,
+        "total_tokens": 316,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "英文·反序",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.178,
+      "answer": {
+        "events": [
+          "strike",
+          "storm"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\", \"storm\"]}",
+      "usage": {
+        "completion_tokens": 12,
+        "prompt_tokens": 311,
+        "total_tokens": 323,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "中文·能力外",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.15,
+      "answer": {
+        "events": [
+          "unsupported"
+        ]
+      },
+      "raw": "{\"events\": [\"unsupported\"]}",
+      "usage": {
+        "completion_tokens": 9,
+        "prompt_tokens": 302,
+        "total_tokens": 311,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "英文·无操作",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.14,
+      "answer": {
+        "events": [
+          "noop"
+        ]
+      },
+      "raw": "{\"events\": [\"noop\"]}",
+      "usage": {
+        "completion_tokens": 8,
+        "prompt_tokens": 304,
+        "total_tokens": 312,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "中文·指代省略",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.157,
+      "answer": {
+        "events": [
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\"]}",
+      "usage": {
+        "completion_tokens": 9,
+        "prompt_tokens": 301,
+        "total_tokens": 310,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "留出·岸塔",
+      "mode": "创建",
+      "passed": true,
+      "seconds": 0.526,
+      "answer": {
+        "biome": "coast",
+        "weather": "clear",
+        "flight": "normal",
+        "air": false,
+        "ground": true,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"coast\", \"weather\": \"clear\", \"flight\": \"normal\", \"air\": false, \"ground\": true, \"fire\": false}",
+      "usage": {
+        "completion_tokens": 35,
+        "prompt_tokens": 291,
+        "total_tokens": 326,
+        "prompt_tokens_details": {
+          "cached_tokens": 254
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "留出·雪谷",
+      "mode": "创建",
+      "passed": false,
+      "seconds": 0.622,
+      "answer": {
+        "biome": "canyon",
+        "weather": "overcast",
+        "flight": "fast",
+        "air": false,
+        "ground": false,
+        "fire": true
+      },
+      "raw": "{\"biome\": \"canyon\", \"weather\": \"overcast\", \"flight\": \"fast\", \"air\": false, \"ground\": false, \"fire\": true}",
+      "usage": {
+        "completion_tokens": 37,
+        "prompt_tokens": 290,
+        "total_tokens": 327,
+        "prompt_tokens_details": {
+          "cached_tokens": 254
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "留出·低云森林",
+      "mode": "创建",
+      "passed": true,
+      "seconds": 0.688,
+      "answer": {
+        "biome": "forest",
+        "weather": "overcast",
+        "flight": "normal",
+        "air": false,
+        "ground": false,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"forest\", \"weather\": \"overcast\", \"flight\": \"normal\", \"air\": false, \"ground\": false, \"fire\": false}",
+      "usage": {
+        "completion_tokens": 36,
+        "prompt_tokens": 285,
+        "total_tokens": 321,
+        "prompt_tokens_details": {
+          "cached_tokens": 254
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "留出·别打它",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.235,
+      "answer": {
+        "events": [
+          "clear"
+        ]
+      },
+      "raw": "{\"events\": [\"clear\"]}",
+      "usage": {
+        "completion_tokens": 8,
+        "prompt_tokens": 304,
+        "total_tokens": 312,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "留出·雨中指代",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.274,
+      "answer": {
+        "events": [
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\"]}",
+      "usage": {
+        "completion_tokens": 9,
+        "prompt_tokens": 316,
+        "total_tokens": 325,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "留出·先雷后光",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.321,
+      "answer": {
+        "events": [
+          "storm",
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"storm\", \"strike\"]}",
+      "usage": {
+        "completion_tokens": 12,
+        "prompt_tokens": 308,
+        "total_tokens": 320,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "留出·不改",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.244,
+      "answer": {
+        "events": [
+          "noop"
+        ]
+      },
+      "raw": "{\"events\": [\"noop\"]}",
+      "usage": {
+        "completion_tokens": 8,
+        "prompt_tokens": 301,
+        "total_tokens": 309,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "留出·能力外",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.234,
+      "answer": {
+        "events": [
+          "unsupported"
+        ]
+      },
+      "raw": "{\"events\": [\"unsupported\"]}",
+      "usage": {
+        "completion_tokens": 9,
+        "prompt_tokens": 302,
+        "total_tokens": 311,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "留出·恢复阳光",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.2,
+      "answer": {
+        "events": [
+          "clear"
+        ]
+      },
+      "raw": "{\"events\": [\"clear\"]}",
+      "usage": {
+        "completion_tokens": 8,
+        "prompt_tokens": 310,
+        "total_tokens": 318,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "case": "留出·只要雨",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.191,
+      "answer": {
+        "events": [
+          "storm"
+        ]
+      },
+      "raw": "{\"events\": [\"storm\"]}",
+      "usage": {
+        "completion_tokens": 8,
+        "prompt_tokens": 305,
+        "total_tokens": 313,
+        "prompt_tokens_details": {
+          "cached_tokens": 284
+        }
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}

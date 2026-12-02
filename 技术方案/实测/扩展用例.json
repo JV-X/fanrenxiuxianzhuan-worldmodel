@@ -1,0 +1,98 @@
+[
+  {
+    "name": "留出·岸塔",
+    "mode": "创建",
+    "input": "A clear afternoon over seaside battlements. Fly slowly. A lone dragon walks below; there are none overhead and no one is breathing fire.",
+    "expected": {
+      "biome": "coast",
+      "weather": "clear",
+      "flight": "normal",
+      "air": false,
+      "ground": true,
+      "fire": false
+    }
+  },
+  {
+    "name": "留出·雪谷",
+    "mode": "创建",
+    "input": "飞快穿过谷底两侧的雪山。天上阴云密布，谷底空无一龙，几条龙在上空喷火。",
+    "expected": {
+      "biome": "canyon",
+      "weather": "overcast",
+      "flight": "fast",
+      "air": true,
+      "ground": false,
+      "fire": true
+    }
+  },
+  {
+    "name": "留出·低云森林",
+    "mode": "创建",
+    "input": "A quiet pine forest, low grey clouds with no rain. Move gently, with neither flying nor walking dragons.",
+    "expected": {
+      "biome": "forest",
+      "weather": "overcast",
+      "flight": "normal",
+      "air": false,
+      "ground": false,
+      "fire": false
+    }
+  },
+  {
+    "name": "留出·别打它",
+    "mode": "交互",
+    "input": "先别打那条龙。我只想让云散开。",
+    "expected": [
+      "clear"
+    ]
+  },
+  {
+    "name": "留出·雨中指代",
+    "mode": "交互",
+    "input": "The downpour is perfect as it is. Bring a column of divine light down on the creature I'm following.",
+    "expected": [
+      "strike"
+    ]
+  },
+  {
+    "name": "留出·先雷后光",
+    "mode": "交互",
+    "input": "先来一场电闪雷鸣的暴雨，然后用圣光击中它。",
+    "expected": [
+      "storm",
+      "strike"
+    ]
+  },
+  {
+    "name": "留出·不改",
+    "mode": "交互",
+    "input": "这片蓝天很好，先什么都别动。",
+    "expected": [
+      "noop"
+    ]
+  },
+  {
+    "name": "留出·能力外",
+    "mode": "交互",
+    "input": "Make the castle play chess with the moon.",
+    "expected": [
+      "unsupported"
+    ]
+  },
+  {
+    "name": "留出·恢复阳光",
+    "mode": "交互",
+    "input": "Let the sunlight back through. I want to see the wings against a blue sky.",
+    "expected": [
+      "clear"
+    ]
+  },
+  {
+    "name": "留出·只要雨",
+    "mode": "交互",
+    "input": "不用对龙施法，换成雷雨天气就行。",
+    "expected": [
+      "storm"
+    ]
+  }
+]

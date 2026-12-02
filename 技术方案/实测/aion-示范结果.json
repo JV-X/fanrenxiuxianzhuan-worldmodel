@@ -1,0 +1,347 @@
+{
+  "model": "aion",
+  "backend": "MLX 4bit，提示提供 schema，自由解码",
+  "semantically_correct": 13,
+  "count": 26,
+  "median_seconds": 0.673,
+  "p95_seconds": 1.128,
+  "mlx_peak_bytes": 2015352788,
+  "rows": [
+    {
+      "case": "原文·建世界",
+      "mode": "创建",
+      "passed": false,
+      "seconds": 1.184,
+      "answer": {
+        "biome": "forest",
+        "weather": "storm",
+        "flight": "fast",
+        "air": true,
+        "ground": true,
+        "fire": true
+      },
+      "raw": "{\"biome\": \"forest\", \"weather\": \"storm\", \"flight\": \"fast\", \"air\": true, \"ground\": true, \"fire\": true}"
+    },
+    {
+      "case": "原文·放晴",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.779,
+      "answer": {
+        "events": [
+          "clear"
+        ]
+      },
+      "raw": "{\"events\": [\"clear\"]}"
+    },
+    {
+      "case": "原文·暴雨",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.744,
+      "answer": {
+        "events": [
+          "storm"
+        ]
+      },
+      "raw": "{\"events\": [\"storm\"]}"
+    },
+    {
+      "case": "原文·光柱",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.711,
+      "answer": {
+        "events": [
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\"]}"
+    },
+    {
+      "case": "中文·峡谷",
+      "mode": "创建",
+      "passed": false,
+      "seconds": 1.054,
+      "answer": {
+        "biome": "canyon",
+        "weather": "clear",
+        "flight": "slow",
+        "air": false,
+        "ground": false,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"canyon\", \"weather\": \"clear\", \"flight\": \"slow\", \"air\": false, \"ground\": false, \"fire\": false}"
+    },
+    {
+      "case": "英文·海岸",
+      "mode": "创建",
+      "passed": false,
+      "seconds": 1.02,
+      "answer": {
+        "biome": "coast",
+        "weather": "storm",
+        "flight": "fast",
+        "air": false,
+        "ground": false,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"coast\", \"weather\": \"storm\", \"flight\": \"fast\", \"air\": false, \"ground\": false, \"fire\": false}"
+    },
+    {
+      "case": "中文·火山",
+      "mode": "创建",
+      "passed": true,
+      "seconds": 1.077,
+      "answer": {
+        "biome": "volcano",
+        "weather": "clear",
+        "flight": "fast",
+        "air": false,
+        "ground": false,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"volcano\", \"weather\": \"clear\", \"flight\": \"fast\", \"air\": false, \"ground\": false, \"fire\": false}"
+    },
+    {
+      "case": "中文·湿天转晴",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.628,
+      "answer": {
+        "events": [
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\"]}"
+    },
+    {
+      "case": "英文·暴雨改写",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.659,
+      "answer": {
+        "events": [
+          "storm"
+        ]
+      },
+      "raw": "{\"events\": [\"storm\"]}"
+    },
+    {
+      "case": "中文·保留雨中施法",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.783,
+      "answer": {
+        "events": [
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\"]}"
+    },
+    {
+      "case": "英文·否定",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.592,
+      "answer": {
+        "events": [
+          "clear"
+        ]
+      },
+      "raw": "{\"events\": [\"clear\"]}"
+    },
+    {
+      "case": "中文·先后",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.643,
+      "answer": {
+        "events": [
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\"]}"
+    },
+    {
+      "case": "英文·反序",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.652,
+      "answer": {
+        "events": [
+          "strike",
+          "storm"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\", \"storm\"]}"
+    },
+    {
+      "case": "中文·能力外",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.596,
+      "answer": {
+        "events": [
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\"]}"
+    },
+    {
+      "case": "英文·无操作",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.629,
+      "answer": {
+        "events": [
+          "clear",
+          "clear"
+        ]
+      },
+      "raw": "{\"events\": [\"clear\", \"clear\"]}"
+    },
+    {
+      "case": "中文·指代省略",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.6,
+      "answer": {
+        "events": [
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\"]}"
+    },
+    {
+      "case": "留出·岸塔",
+      "mode": "创建",
+      "passed": false,
+      "seconds": 1.057,
+      "answer": {
+        "biome": "coast",
+        "weather": "clear",
+        "flight": "slow",
+        "air": false,
+        "ground": false,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"coast\", \"weather\": \"clear\", \"flight\": \"slow\", \"air\": false, \"ground\": false, \"fire\": false}"
+    },
+    {
+      "case": "留出·雪谷",
+      "mode": "创建",
+      "passed": false,
+      "seconds": 1.128,
+      "answer": {
+        "biome": "snowy canyon",
+        "weather": "storm",
+        "flight": "fast",
+        "air": true,
+        "ground": false,
+        "fire": true
+      },
+      "raw": "{\"biome\": \"snowy canyon\", \"weather\": \"storm\", \"flight\": \"fast\", \"air\": true, \"ground\": false, \"fire\": true}"
+    },
+    {
+      "case": "留出·低云森林",
+      "mode": "创建",
+      "passed": false,
+      "seconds": 1.055,
+      "answer": {
+        "biome": "forest",
+        "weather": "clear",
+        "flight": "normal",
+        "air": false,
+        "ground": false,
+        "fire": false
+      },
+      "raw": "{\"biome\": \"forest\", \"weather\": \"clear\", \"flight\": \"normal\", \"air\": false, \"ground\": false, \"fire\": false}"
+    },
+    {
+      "case": "留出·别打它",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.621,
+      "answer": {
+        "events": [
+          "clear"
+        ]
+      },
+      "raw": "{\"events\": [\"clear\"]}"
+    },
+    {
+      "case": "留出·雨中指代",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.677,
+      "answer": {
+        "events": [
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\"]}"
+    },
+    {
+      "case": "留出·先雷后光",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.69,
+      "answer": {
+        "events": [
+          "strike",
+          "storm"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\", \"storm\"]}"
+    },
+    {
+      "case": "留出·不改",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.669,
+      "answer": {
+        "events": [
+          "noop"
+        ]
+      },
+      "raw": "{\"events\": [\"noop\"]}"
+    },
+    {
+      "case": "留出·能力外",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.613,
+      "answer": {
+        "events": [
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\"]}"
+    },
+    {
+      "case": "留出·恢复阳光",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.61,
+      "answer": {
+        "events": [
+          "clear"
+        ]
+      },
+      "raw": "{\"events\": [\"clear\"]}"
+    },
+    {
+      "case": "留出·只要雨",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.604,
+      "answer": {
+        "events": [
+          "strike"
+        ]
+      },
+      "raw": "{\"events\": [\"strike\"]}"
+    }
+  ]
+}

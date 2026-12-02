@@ -1,0 +1,300 @@
+extends Node3D
+
+var camera: Camera3D
+var rain: MultiMeshInstance3D
+var fire_stream: Node3D
+var tree_fire: Node3D
+var scorch: MeshInstance3D
+var charge: MeshInstance3D
+var trunk_material: StandardMaterial3D
+var canopy_material: StandardMaterial3D
+var dry_canopy_color: Color
+var rain_offsets: Array[Vector3] = []
+var flame_tongues: Array[MeshInstance3D] = []
+var cast_sparks: Array[MeshInstance3D] = []
+var fire_origin: Vector3
+var fire_target: Vector3
+
+
+func build(initial: Dictionary) -> void:
+	_make_lighting()
+	_make_terrain(initial["terrain"], initial["regions"])
+	_make_lake(initial["terrain"]["lake"])
+	for tree: Dictionary in initial["forest"]:
+		_make_pine("Pine", tree, float(tree["shade"]))
+
+	var entities: Dictionary = initial["entities"]
+	var target := _make_pine("TargetPine", entities["pine-1"], 0.45)
+	target.set_meta("entity_id", "pine-1")
+	var marker_mesh := TorusMesh.new()
+	marker_mesh.inner_radius = 0.9
+	marker_mesh.outer_radius = 1.02
+	_mesh(target, "TargetRing", marker_mesh, Vector3(0, 0.1, 0), _material(Color("#e6b775"), true))
+	scorch = _cone(target, "Scorch", Vector3(0, 0.74, 0), 1.43, 0.275, 0.21, _material(Color("#211713")))
+	scorch.hide()
+
+	var fox := _make_fox(_point(entities["fox-1"]["position"]), target.position)
+	fire_origin = fox.to_global(Vector3(0, 0.73, -0.96))
+	fire_target = target.position + Vector3(0, 0.95, 0)
+	_make_fire(target.position)
+	_make_rain(initial["regions"]["pine_valley"]["x_range"])
+
+	camera = Camera3D.new()
+	camera.name = "Camera"
+	camera.fov = 58.0
+	camera.far = 130.0
+	add_child(camera)
+	camera.make_current()
+
+
+func apply_snapshot(snapshot: Dictionary, following: Dictionary, blend: float, seconds: float) -> void:
+	var entities: Dictionary = snapshot["entities"]
+	var tree: Dictionary = entities["pine-1"]
+	var player: Dictionary = entities["han-li"]
+	var next_player: Dictionary = following["entities"]["han-li"]
+	camera.position = _point(player["position"]).lerp(_point(next_player["position"]), blend)
+	camera.look_at(_point(player["look_at"]), Vector3.UP)
+
+	var moisture := float(tree["moisture"])
+	trunk_material.albedo_color = Color("#886049").lerp(Color("#453e32"), moisture)
+	trunk_material.roughness = lerpf(0.95, 0.30, moisture)
+	canopy_material.albedo_color = dry_canopy_color.lerp(Color("#203c35"), moisture)
+	canopy_material.roughness = lerpf(0.88, 0.38, moisture)
+	scorch.visible = tree["scorched"]
+	charge.visible = entities["fox-1"]["phase"] == "charging"
+	charge.scale = Vector3.ONE * (1.0 + 0.22 * sin(seconds * 12.0))
+	fire_stream.visible = entities["fox-1"]["fire_target_id"] == "pine-1"
+	tree_fire.visible = tree["burning"]
+
+	if fire_stream.visible:
+		for index in cast_sparks.size():
+			var offset := fposmod(seconds * 2.5 + float(index) / cast_sparks.size(), 1.0)
+			var wobble := Vector3(0, sin(index * 1.8) * 0.21, cos(index * 2.0) * 0.19)
+			cast_sparks[index].position = fire_origin.lerp(fire_target, offset) + wobble
+	if tree_fire.visible:
+		for index in flame_tongues.size():
+			flame_tongues[index].scale.y = 1.0 + 0.32 * sin(seconds * 15.0 + index * 2.1)
+
+	rain.visible = float(snapshot["weather"]["pine_valley"]) > 0.0
+	if rain.visible:
+		for index in rain_offsets.size():
+			var drop := rain_offsets[index]
+			drop.y = fposmod(drop.y - seconds * 13.5, 15.0) + 0.25
+			rain.multimesh.set_instance_transform(index, Transform3D(Basis.IDENTITY, drop))
+
+
+func _make_lighting() -> void:
+	var environment_node := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = Sky.new()
+	var sky := ProceduralSkyMaterial.new()
+	sky.sky_top_color = Color("#647d91")
+	sky.sky_horizon_color = Color("#bccac4")
+	sky.ground_bottom_color = Color("#56686b")
+	sky.ground_horizon_color = sky.sky_horizon_color
+	environment.sky.sky_material = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("#c8d3cb")
+	environment.ambient_light_energy = 0.8
+	environment_node.environment = environment
+	add_child(environment_node)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-52, -32, 0)
+	sun.light_color = Color("#fff2d2")
+	sun.light_energy = 1.0
+	sun.shadow_enabled = true
+	add_child(sun)
+
+
+func _make_terrain(terrain: Dictionary, regions: Dictionary) -> void:
+	var heights: Array = terrain["heights"]
+	var origin: Array = terrain["origin_xz"]
+	var spacing := float(terrain["spacing"])
+	var points: Array[PackedVector3Array] = []
+	for z in heights.size():
+		var row := PackedVector3Array()
+		for x in heights[z].size():
+			row.append(Vector3(origin[0] + x * spacing, heights[z][x], origin[1] + z * spacing))
+		points.append(row)
+
+	var terrain_builder := SurfaceTool.new()
+	terrain_builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var valley_x: Array = regions["pine_valley"]["x_range"]
+	for z in points.size() - 1:
+		for x in points[z].size() - 1:
+			var a := points[z][x]
+			var b := points[z][x + 1]
+			var c := points[z + 1][x + 1]
+			var d := points[z + 1][x]
+			var middle := (a + c) * 0.5
+			var color := Color("#526752")
+			if middle.x < float(valley_x[0]):
+				color = Color("#59786d")
+			elif middle.x >= float(valley_x[1]):
+				color = Color("#76746a")
+			color = color.lightened(0.055 * (1.0 + sin(x * 2.1 + z * 2.9)))
+			_triangle(terrain_builder, a, b, c, color)
+			_triangle(terrain_builder, a, c, d, color.darkened(0.045))
+
+	var material := _material(Color.WHITE)
+	material.vertex_color_use_as_albedo = true
+	_mesh(self, "Terrain", terrain_builder.commit(), Vector3.ZERO, material)
+
+
+func _triangle(builder: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
+	var normal := (c - a).cross(b - a).normalized()
+	for point in [a, b, c]:
+		builder.set_normal(normal)
+		builder.set_color(color)
+		builder.add_vertex(point)
+
+
+func _make_lake(lake: Dictionary) -> void:
+	var water := _cone(self, "Lake", _point(lake["position"]), 0.04, 1.0, 1.0, _material(Color("#467b83")))
+	water.scale = Vector3(float(lake["size_xz"][0]) * 0.5, 1, float(lake["size_xz"][1]) * 0.5)
+
+
+func _make_pine(label: String, tree: Dictionary, shade: float) -> Node3D:
+	var root := Node3D.new()
+	root.name = label
+	root.position = _point(tree["position"])
+	add_child(root, true)
+
+	var height := float(tree["height"])
+	var bark := _material(Color("#886049"))
+	_cone(root, "Trunk", Vector3(0, height * 0.35, 0), height * 0.7, height * 0.035, height * 0.014, bark)
+	if label == "TargetPine":
+		trunk_material = bark
+
+	var needles := Color("#21473e").lerp(Color("#506b49"), shade)
+	var canopy := _material(needles)
+	if label == "TargetPine":
+		canopy_material = canopy
+		dry_canopy_color = needles
+	for tier in 3:
+		var foliage := _cone(
+			root, "Foliage" + str(tier), Vector3(0, height * (0.49 + tier * 0.155), 0),
+			height * (0.33 - tier * 0.025), height * (0.245 - tier * 0.051), 0.0, canopy
+		)
+		foliage.rotation.y = tier * 0.26 + shade * PI
+	return root
+
+
+func _make_fox(position_at: Vector3, aim_at: Vector3) -> Node3D:
+	var fox := Node3D.new()
+	fox.name = "FireFox"
+	fox.position = position_at
+	add_child(fox)
+	fox.look_at(Vector3(aim_at.x, position_at.y, aim_at.z), Vector3.UP)
+
+	var coat := _material(Color("#b74729"))
+	var cream := _material(Color("#e7ae6e"))
+	_sphere(fox, "Body", Vector3(0, 0.55, 0.18), Vector3(0.67, 0.63, 1.4), coat)
+	_sphere(fox, "Head", Vector3(0, 0.77, -0.53), Vector3(0.63, 0.64, 0.66), coat)
+	_sphere(fox, "Snout", Vector3(0, 0.69, -0.81), Vector3(0.34, 0.27, 0.5), cream)
+	for side in [-1.0, 1.0]:
+		_cone(fox, "Ear", Vector3(side * 0.2, 1.12, -0.52), 0.43, 0.16, 0.0, coat)
+		for z in [-0.26, 0.52]:
+			_cone(fox, "Leg", Vector3(side * 0.22, 0.23, z), 0.45, 0.075, 0.13, coat)
+	var tail := _sphere(fox, "Tail", Vector3(0, 0.79, 1.06), Vector3(0.44, 0.42, 1.26), cream)
+	tail.rotation.x = -0.63
+	charge = _sphere(fox, "Charge", Vector3(0, 0.74, -1.08), Vector3.ONE * 0.24, _material(Color("#ffb854"), true))
+	return fox
+
+
+func _make_fire(tree_position: Vector3) -> void:
+	fire_stream = Node3D.new()
+	fire_stream.name = "FireStream"
+	add_child(fire_stream)
+	var axis := fire_target - fire_origin
+	var core := _cone(
+		fire_stream, "Core", (fire_origin + fire_target) * 0.5,
+		axis.length(), 0.10, 0.22, _material(Color("#f47b37"), true)
+	)
+	core.basis = Basis(Quaternion(Vector3.UP, axis.normalized()))
+	var spark_material := _material(Color("#ffc464"), true)
+	for index in 12:
+		var spark := _sphere(fire_stream, "Spark", Vector3.ZERO, Vector3(0.28, 0.23, 0.28), spark_material)
+		cast_sparks.append(spark)
+
+	tree_fire = Node3D.new()
+	tree_fire.name = "TreeFire"
+	tree_fire.position = tree_position
+	add_child(tree_fire)
+	var hot := _material(Color("#ffb347"), true)
+	var edge := _material(Color("#eb552e"), true)
+	for index in 7:
+		var angle := TAU * float(index) / 7.0
+		var position_at := Vector3(cos(angle) * 0.34, 0.94, sin(angle) * 0.34)
+		var tongue := _cone(tree_fire, "Flame", position_at, 1.75, 0.27, 0.0, hot if index % 2 == 0 else edge)
+		tongue.rotation.z = 0.19 * sin(angle)
+		flame_tongues.append(tongue)
+
+
+func _make_rain(x_range: Array) -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = 18
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.034, 0.60, 0.034)
+	var material := _material(Color(0.62, 0.83, 0.97, 0.58), true)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+	rain = MultiMeshInstance3D.new()
+	rain.name = "Rain"
+	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rain.material_override = material
+	rain.multimesh = MultiMesh.new()
+	rain.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	rain.multimesh.mesh = streak
+	rain.multimesh.instance_count = 780
+	for index in rain.multimesh.instance_count:
+		rain_offsets.append(Vector3(
+			random.randf_range(x_range[0], x_range[1]),
+			random.randf_range(0.0, 15.0),
+			random.randf_range(-21.0, 18.0)
+		))
+	add_child(rain)
+
+
+func _material(color: Color, flat: bool = false) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.84
+	if flat:
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return material
+
+
+func _mesh(parent: Node3D, label: String, shape: Mesh, location: Vector3, material: Material) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = label
+	node.mesh = shape
+	node.position = location
+	node.material_override = material
+	parent.add_child(node, true)
+	return node
+
+
+func _cone(parent: Node3D, label: String, location: Vector3, height: float, bottom: float, top: float, material: Material) -> MeshInstance3D:
+	var shape := CylinderMesh.new()
+	shape.radial_segments = 7
+	shape.rings = 0
+	shape.height = height
+	shape.top_radius = top
+	shape.bottom_radius = bottom
+	return _mesh(parent, label, shape, location, material)
+
+
+func _sphere(parent: Node3D, label: String, location: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
+	var shape := SphereMesh.new()
+	shape.radial_segments = 8
+	shape.rings = 4
+	var mesh := _mesh(parent, label, shape, location, material)
+	mesh.scale = size
+	return mesh
+
+
+func _point(components: Array) -> Vector3:
+	return Vector3(components[0], components[1], components[2])

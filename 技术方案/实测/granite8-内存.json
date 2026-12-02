@@ -1,0 +1,35 @@
+{
+  "model": "granite8",
+  "weight_bytes": 5347917952,
+  "seconds_until_healthy": 1.016,
+  "memory_bytes": {
+    "ready": {
+      "phys_footprint": 762524800,
+      "phys_footprint_peak": 762524800,
+      "rss": 6155452416
+    },
+    "commands": {
+      "phys_footprint": 897185216,
+      "phys_footprint_peak": 897217984,
+      "rss": 6290735104
+    },
+    "weather": {
+      "phys_footprint": 902198720,
+      "phys_footprint_peak": 902198720,
+      "rss": 6295748608
+    }
+  },
+  "server_log_extract": [
+    "0.00.069.237 I cmn  common_param:   - MTL0    : Apple M1 Max (53084 MiB, 53083 MiB free)",
+    "0.00.150.269 I common_memory_breakdown_print: |   - MTL0 (Apple M1 Max) | 53084 = 53083 + (5627 =  4876 +     640 +     111) +       -5626 |",
+    "0.00.172.254 I llama_prepare_model_devices: using device MTL0 (Apple M1 Max) (unknown id) - 53083 MiB free",
+    "0.00.572.931 I load_tensors: offloaded 41/41 layers to GPU",
+    "0.00.572.936 I load_tensors:   CPU_Mapped model buffer size =   220.50 MiB",
+    "0.00.572.937 I load_tensors:  MTL0_Mapped model buffer size =   321.58 MiB",
+    "0.00.572.937 I load_tensors:  MTL0_Mapped model buffer size =  4554.69 MiB",
+    "0.00.574.927 I llama_context:        CPU  output buffer size =     0.38 MiB",
+    "0.00.650.035 I llama_kv_cache:       MTL0 KV buffer size =   640.00 MiB",
+    "0.00.666.755 I sched_reserve:       MTL0 compute buffer size =   111.01 MiB",
+    "0.00.666.758 I sched_reserve:        CPU compute buffer size =    36.02 MiB"
+  ]
+}

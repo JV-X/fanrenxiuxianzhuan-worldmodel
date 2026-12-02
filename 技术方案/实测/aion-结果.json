@@ -1,0 +1,224 @@
+{
+  "model": "aion",
+  "backend": "MLX 4bit，提示提供 schema，自由解码",
+  "semantically_correct": 3,
+  "count": 16,
+  "median_seconds": 0.5680000000000001,
+  "p95_seconds": 1.628,
+  "mlx_peak_bytes": 1902384494,
+  "rows": [
+    {
+      "case": "原文·建世界",
+      "mode": "创建",
+      "passed": false,
+      "seconds": 1.628,
+      "answer": {
+        "biome": "volcano",
+        "weather": "storm",
+        "flight": "fast",
+        "air": true,
+        "ground": true,
+        "fire": true
+      },
+      "raw": "{\n  \"biome\": \"volcano\",\n  \"weather\": \"storm\",\n  \"flight\": \"fast\",\n  \"air\": true,\n  \"ground\": true,\n  \"fire\": true\n}"
+    },
+    {
+      "case": "原文·放晴",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.41,
+      "answer": {
+        "events": [
+          "clear",
+          "sunbeams"
+        ]
+      },
+      "raw": "{\n  \"events\": [\n    \"clear\",\n    \"sunbeams\"\n  ]\n}"
+    },
+    {
+      "case": "原文·暴雨",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.376,
+      "answer": {
+        "events": [
+          "clear",
+          "storm"
+        ]
+      },
+      "raw": "{\n  \"events\": [\n    \"clear\",\n    \"storm\"\n  ]\n}"
+    },
+    {
+      "case": "原文·光柱",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.364,
+      "answer": {
+        "events": [
+          "strike",
+          "clear"
+        ]
+      },
+      "raw": "{\n  \"events\": [\n    \"strike\",\n    \"clear\"\n  ]\n}"
+    },
+    {
+      "case": "中文·峡谷",
+      "mode": "创建",
+      "passed": false,
+      "seconds": 1.197,
+      "answer": {
+        "biome": "canyon",
+        "weather": "clear",
+        "flight": "slow",
+        "air": true,
+        "ground": true,
+        "fire": true
+      },
+      "raw": "{\n  \"biome\": \"canyon\",\n  \"weather\": \"clear\",\n  \"flight\": \"slow\",\n  \"air\": true,\n  \"ground\": true,\n  \"fire\": true\n}"
+    },
+    {
+      "case": "英文·海岸",
+      "mode": "创建",
+      "passed": true,
+      "seconds": 0.858,
+      "answer": {
+        "biome": "coast",
+        "weather": "storm",
+        "flight": "fast",
+        "air": true,
+        "ground": false,
+        "fire": true
+      },
+      "raw": "{\n  \"biome\": \"coast\",\n  \"weather\": \"storm\",\n  \"flight\": \"fast\",\n  \"air\": true,\n  \"ground\": false,\n  \"fire\": true\n}"
+    },
+    {
+      "case": "中文·火山",
+      "mode": "创建",
+      "passed": false,
+      "seconds": 1.136,
+      "answer": {
+        "biome": "volcano",
+        "weather": "clear",
+        "flight": "fast",
+        "air": true,
+        "ground": true,
+        "fire": true
+      },
+      "raw": "{\n  \"biome\": \"volcano\",\n  \"weather\": \"clear\",\n  \"flight\": \"fast\",\n  \"air\": true,\n  \"ground\": true,\n  \"fire\": true\n}"
+    },
+    {
+      "case": "中文·湿天转晴",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.914,
+      "answer": {
+        "events": [
+          "clear",
+          "rain收一收"
+        ]
+      },
+      "raw": "{\n  \"events\": [\n    \"clear\",\n    \"rain收一收\"\n  ]\n}"
+    },
+    {
+      "case": "英文·暴雨改写",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.758,
+      "answer": {
+        "events": [
+          "clear",
+          "storm",
+          "strike"
+        ]
+      },
+      "raw": "{\n  \"events\": [\n    \"clear\",\n    \"storm\",\n    \"strike\"\n  ]\n}"
+    },
+    {
+      "case": "中文·保留雨中施法",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.587,
+      "answer": {
+        "events": [
+          "clear",
+          "noop"
+        ]
+      },
+      "raw": "{\n  \"events\": [\n    \"clear\",\n    \"noop\"\n  ]\n}"
+    },
+    {
+      "case": "英文·否定",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.43,
+      "answer": {
+        "events": [
+          [
+            "clear"
+          ]
+        ]
+      },
+      "raw": "{\"events\":[[\"clear\"]]}"
+    },
+    {
+      "case": "中文·先后",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.549,
+      "answer": {
+        "events": [
+          "clear",
+          "strike"
+        ]
+      },
+      "raw": "{\n  \"events\": [\n    \"clear\",\n    \"strike\"\n  ]\n}"
+    },
+    {
+      "case": "英文·反序",
+      "mode": "交互",
+      "passed": true,
+      "seconds": 0.522,
+      "answer": {
+        "events": [
+          "strike",
+          "storm"
+        ]
+      },
+      "raw": "{\n  \"events\": [\n    \"strike\",\n    \"storm\"\n  ]\n}"
+    },
+    {
+      "case": "中文·能力外",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.502,
+      "answer": {
+        "events": [
+          "clear",
+          "unsupported"
+        ]
+      },
+      "raw": "{\n  \"events\": [\n    \"clear\",\n    \"unsupported\"\n  ]\n}"
+    },
+    {
+      "case": "英文·无操作",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.634,
+      "answer": null,
+      "raw": "{\"events\":[[\"clear\",\"bring out sun\"],[\"storm\",\"start heavy rain/thunder\"],[\"strike\",\"hit a dragon with holy light\"]]}}"
+    },
+    {
+      "case": "中文·指代省略",
+      "mode": "交互",
+      "passed": false,
+      "seconds": 0.528,
+      "answer": {
+        "events": [
+          "strike",
+          "clear"
+        ]
+      },
+      "raw": "{\n  \"events\": [\n    \"strike\",\n    \"clear\"\n  ]\n}"
+    }
+  ]
+}

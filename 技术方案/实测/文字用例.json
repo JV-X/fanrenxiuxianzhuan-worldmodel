@@ -1,0 +1,152 @@
+[
+  {
+    "name": "原文·建世界",
+    "mode": "创建",
+    "input": "First-person fast-flying aerial view in an epic high-fantasy medieval world with stylized painterly MMORPG art style. Dark, dense storm clouds cover the sky. Below stretches a vast emerald pine forest. Massive fire-breathing dragons soar rapidly through the stormy sky while giant dragons prowl on the forest floor below, unleashing blazing torrents of orange fire. Fast exhilarating flight speed, roaring dragons, howling wind, dramatic cinematic lighting.",
+    "expected": {
+      "biome": "forest",
+      "weather": "overcast",
+      "flight": "fast",
+      "air": true,
+      "ground": true,
+      "fire": true
+    }
+  },
+  {
+    "name": "原文·放晴",
+    "mode": "交互",
+    "input": "The dark storm clouds rapidly part and vanish, revealing a brilliant sunny blue sky with warm golden sunbeams pouring over the forest and dragons.",
+    "expected": [
+      "clear"
+    ]
+  },
+  {
+    "name": "原文·暴雨",
+    "mode": "交互",
+    "input": "The sky turns pitch-dark and ominous as torrential rain pours down heavily, with bright lightning bolts flashing across the clouds and booming thunder.",
+    "expected": [
+      "storm"
+    ]
+  },
+  {
+    "name": "原文·光柱",
+    "mode": "交互",
+    "input": "A massive blinding pillar of golden holy light strikes down from the heavens directly onto the dragon, erupting in radiant golden shockwaves and sparks as the dragon recoils and roars in pain.",
+    "expected": [
+      "strike"
+    ]
+  },
+  {
+    "name": "中文·峡谷",
+    "mode": "创建",
+    "input": "造一条积雪峡谷，晴天，第一人称慢飞。只有地上有龙，安静地走，别让它喷火。",
+    "expected": {
+      "biome": "canyon",
+      "weather": "clear",
+      "flight": "normal",
+      "air": false,
+      "ground": true,
+      "fire": false
+    }
+  },
+  {
+    "name": "英文·海岸",
+    "mode": "创建",
+    "input": "Fly fast over coastal castle towers in heavy rain. The sky is full of dragons that breathe fire; no dragons on the ground.",
+    "expected": {
+      "biome": "coast",
+      "weather": "storm",
+      "flight": "fast",
+      "air": true,
+      "ground": false,
+      "fire": true
+    }
+  },
+  {
+    "name": "中文·火山",
+    "mode": "创建",
+    "input": "创建晴朗的火山荒原，我想快速飞过熔岩河，不要出现任何龙。",
+    "expected": {
+      "biome": "volcano",
+      "weather": "clear",
+      "flight": "fast",
+      "air": false,
+      "ground": false,
+      "fire": false
+    }
+  },
+  {
+    "name": "中文·湿天转晴",
+    "mode": "交互",
+    "input": "把雨收一收，让阳光落到林子里。",
+    "expected": [
+      "clear"
+    ]
+  },
+  {
+    "name": "英文·暴雨改写",
+    "mode": "交互",
+    "input": "Make the heavens burst into a downpour, with flashes and deep thunder.",
+    "expected": [
+      "storm"
+    ]
+  },
+  {
+    "name": "中文·保留雨中施法",
+    "mode": "交互",
+    "input": "维持现在的雨，让天上的金光击中我正看着的那条龙。",
+    "expected": [
+      "strike"
+    ]
+  },
+  {
+    "name": "英文·否定",
+    "mode": "交互",
+    "input": "Don't strike the dragon. Just give us the blue sky back.",
+    "expected": [
+      "clear"
+    ]
+  },
+  {
+    "name": "中文·先后",
+    "mode": "交互",
+    "input": "先放晴，再用金色光柱击中瞄准的龙。",
+    "expected": [
+      "clear",
+      "strike"
+    ]
+  },
+  {
+    "name": "英文·反序",
+    "mode": "交互",
+    "input": "Strike the dragon I am looking at with holy light, then call in a thunderstorm.",
+    "expected": [
+      "strike",
+      "storm"
+    ]
+  },
+  {
+    "name": "中文·能力外",
+    "mode": "交互",
+    "input": "把这座城堡变成一艘宇宙飞船。",
+    "expected": [
+      "unsupported"
+    ]
+  },
+  {
+    "name": "英文·无操作",
+    "mode": "交互",
+    "input": "Leave both the weather and the dragons as they are.",
+    "expected": [
+      "noop"
+    ]
+  },
+  {
+    "name": "中文·指代省略",
+    "mode": "交互",
+    "input": "让那条龙挨一道圣光。",
+    "expected": [
+      "strike"
+    ]
+  }
+]
