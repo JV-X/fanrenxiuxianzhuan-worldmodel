@@ -14,6 +14,14 @@ var flame_tongues: Array[MeshInstance3D] = []
 var cast_sparks: Array[MeshInstance3D] = []
 var fire_origin: Vector3
 var fire_target: Vector3
+var flight_mid: Vector3
+var flight_avatar: Node3D
+var flight_contact: MeshInstance3D
+var flight_fire: Node3D
+var flight_axis: MeshInstance3D
+var flight_route: MeshInstance3D
+var flight_start: Vector3
+var flight_end: Vector3
 
 
 func build(initial: Dictionary) -> void:
@@ -81,6 +89,86 @@ func apply_snapshot(snapshot: Dictionary, following: Dictionary, blend: float, s
 			var drop := rain_offsets[index]
 			drop.y = fposmod(drop.y - seconds * 13.5, 15.0) + 0.25
 			rain.multimesh.set_instance_transform(index, Transform3D(Basis.IDENTITY, drop))
+
+
+func build_flight(fire: Dictionary) -> void:
+	flight_start = _point(fire["start"])
+	flight_end = _point(fire["end"])
+	flight_mid = (flight_start + flight_end) * 0.5
+
+	flight_avatar = Node3D.new()
+	flight_avatar.name = "FlightAvatar"
+	add_child(flight_avatar)
+	var robe := _material(Color("#278a92"))
+	var silver := _material(Color("#b8fcf1"), true)
+	_cone(flight_avatar, "Robe", Vector3(0, 0.16, 0), 0.86, 0.38, 0.23, robe)
+	_sphere(flight_avatar, "Head", Vector3(0, 0.77, 0), Vector3.ONE * 0.4, _material(Color("#f1c290")))
+	var sword := BoxMesh.new()
+	sword.size = Vector3(0.23, 0.08, 1.55)
+	_mesh(flight_avatar, "Sword", sword, Vector3(0, -0.34, 0), silver)
+	var contact_mesh := TorusMesh.new()
+	contact_mesh.inner_radius = 0.47
+	contact_mesh.outer_radius = 0.58
+	flight_contact = _mesh(flight_avatar, "Contact", contact_mesh, Vector3(0, 0.2, 0), _material(Color("#ffa14e"), true))
+	flight_contact.rotation.x = PI / 2.0
+
+	var axis := flight_end - flight_start
+	var radius := float(fire["radius"])
+	flight_fire = Node3D.new()
+	flight_fire.name = "FlightFire"
+	add_child(flight_fire)
+	var shell := CapsuleMesh.new()
+	shell.height = axis.length() + 2.0 * radius
+	shell.radius = radius
+	var haze := _material(Color(1.0, 0.37, 0.09, 0.32), true)
+	haze.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var volume := _mesh(flight_fire, "FireVolume", shell, flight_mid, haze)
+	volume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	volume.basis = Basis(Quaternion(Vector3.UP, axis.normalized()))
+	flight_axis = _cone(flight_fire, "FireCore", flight_mid, axis.length(), 0.18, 0.09, _material(Color("#ff8249"), true))
+	flight_axis.basis = volume.basis
+	flight_route = _mesh(self, "FlightRoute", ImmediateMesh.new(), Vector3.ZERO, _material(Color("#85e0df"), true))
+	flight_route.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	set_flight_visible(false)
+
+
+func set_flight_visible(active: bool) -> void:
+	flight_avatar.visible = active
+	flight_fire.hide()
+	flight_route.visible = active
+	get_node("TargetPine/TargetRing").visible = not active
+
+
+func set_flight_path(frames: Array) -> void:
+	var route := flight_route.mesh as ImmediateMesh
+	route.clear_surfaces()
+	route.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
+	var last := Vector3.INF
+	for snapshot in frames:
+		var current := _point(snapshot["position"])
+		if not current.is_equal_approx(last):
+			route.surface_add_vertex(current)
+			last = current
+	route.surface_end()
+
+
+func apply_flight_snapshot(snapshot: Dictionary, following: Dictionary, blend: float, seconds: float) -> void:
+	camera.position = flight_mid + Vector3(-3.4, 4.6, 10.3)
+	camera.look_at(flight_mid + Vector3(0, 0.35, 0), Vector3.UP)
+	flight_avatar.position = _point(snapshot["position"]).lerp(_point(following["position"]), blend)
+	flight_contact.visible = snapshot["contact"]
+	flight_fire.visible = snapshot["casting"]
+	var flicker := 1.0 + 0.18 * sin(seconds * 24.0)
+	flight_axis.scale = Vector3(flicker, 1.0, flicker)
+	rain.hide()
+	fire_stream.hide()
+	tree_fire.hide()
+	scorch.hide()
+	charge.hide()
+	trunk_material.albedo_color = Color("#886049")
+	trunk_material.roughness = 0.95
+	canopy_material.albedo_color = dry_canopy_color
+	canopy_material.roughness = 0.88
 
 
 func _make_lighting() -> void:

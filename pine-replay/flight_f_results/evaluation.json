@@ -1,0 +1,886 @@
+{
+  "seed": 20261202,
+  "tick_rate": 24,
+  "mlx_version": "0.32.4",
+  "training_transition_count": 230400,
+  "fit_and_reload_seconds": 1.45029741700273,
+  "limits": {
+    "position_m": 0.03,
+    "injury": 0.025,
+    "contact_ticks": 1
+  },
+  "trained": {
+    "case_count": 12,
+    "passed_count": 12,
+    "cases": [
+      {
+        "case_id": "show-direct",
+        "group": "窄火流与强火",
+        "passed": true,
+        "max_position_error_m": 4.76837158203125e-07,
+        "max_injury_error": 2.661335469105765e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [
+          [
+            81,
+            93
+          ]
+        ],
+        "predicted_contact_ticks": [
+          [
+            81,
+            93
+          ]
+        ],
+        "reference_peak_injury": 0.24906648396826692,
+        "predicted_peak_injury": 0.24906558038126161,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "show-graze",
+        "group": "窄火流与强火",
+        "passed": true,
+        "max_position_error_m": 4.776247791781125e-07,
+        "max_injury_error": 5.841509565266095e-06,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [
+          [
+            83,
+            91
+          ]
+        ],
+        "predicted_contact_ticks": [
+          [
+            83,
+            91
+          ]
+        ],
+        "reference_peak_injury": 0.05007162524123194,
+        "predicted_peak_injury": 0.05007198367016417,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "show-avoid",
+        "group": "窄火流与强火",
+        "passed": true,
+        "max_position_error_m": 4.81323653192625e-07,
+        "max_injury_error": 0.0,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.0,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "fast-direct",
+        "group": "高速穿越与强火",
+        "passed": true,
+        "max_position_error_m": 4.76837158203125e-07,
+        "max_injury_error": 4.141372779662106e-06,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [
+          [
+            50,
+            50
+          ]
+        ],
+        "predicted_contact_ticks": [
+          [
+            50,
+            50
+          ]
+        ],
+        "reference_peak_injury": 0.04025,
+        "predicted_peak_injury": 0.040249775215979305,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "fast-graze",
+        "group": "高速穿越与强火",
+        "passed": true,
+        "max_position_error_m": 4.779627300983808e-07,
+        "max_injury_error": 9.429636266335443e-07,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [
+          [
+            50,
+            50
+          ]
+        ],
+        "predicted_contact_ticks": [
+          [
+            50,
+            50
+          ]
+        ],
+        "reference_peak_injury": 0.008624999999999971,
+        "predicted_peak_injury": 0.008625029116854442,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "fast-avoid",
+        "group": "高速穿越与强火",
+        "passed": true,
+        "max_position_error_m": 4.80926754040731e-07,
+        "max_injury_error": 0.0,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.0,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "angled-direct",
+        "group": "斜向火流与高起始伤势",
+        "passed": true,
+        "max_position_error_m": 4.76837158203125e-07,
+        "max_injury_error": 7.016703996378683e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [
+          [
+            65,
+            75
+          ]
+        ],
+        "predicted_contact_ticks": [
+          [
+            65,
+            75
+          ]
+        ],
+        "reference_peak_injury": 0.5816837857617867,
+        "predicted_peak_injury": 0.5816895773735732,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "angled-graze",
+        "group": "斜向火流与高起始伤势",
+        "passed": true,
+        "max_position_error_m": 4.78176384831312e-07,
+        "max_injury_error": 7.20806530196907e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [
+          [
+            73,
+            82
+          ]
+        ],
+        "predicted_contact_ticks": [
+          [
+            73,
+            82
+          ]
+        ],
+        "reference_peak_injury": 0.5811208531463277,
+        "predicted_peak_injury": 0.5811286599097003,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "angled-avoid",
+        "group": "斜向火流与高起始伤势",
+        "passed": true,
+        "max_position_error_m": 4.8173866327858e-07,
+        "max_injury_error": 7.31077417731596e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.66,
+        "predicted_peak_injury": 0.66,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "no-fire",
+        "group": "火流缺席",
+        "passed": true,
+        "max_position_error_m": 4.76837158203125e-07,
+        "max_injury_error": 2.5384632561098702e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.23,
+        "predicted_peak_injury": 0.23,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "late-fire",
+        "group": "抵达早于喷火",
+        "passed": true,
+        "max_position_error_m": 4.768371573149466e-07,
+        "max_injury_error": 1.990155192755662e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.18,
+        "predicted_peak_injury": 0.18,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "far-side",
+        "group": "飞过有限火轴外侧",
+        "passed": true,
+        "max_position_error_m": 4.768371599794818e-07,
+        "max_injury_error": 5.483080633037168e-06,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.05,
+        "predicted_peak_injury": 0.05,
+        "predicted_final_injury": 0
+      }
+    ]
+  },
+  "masked_flight": {
+    "case_count": 12,
+    "passed_count": 0,
+    "cases": [
+      {
+        "case_id": "show-direct",
+        "group": "窄火流与强火",
+        "passed": false,
+        "max_position_error_m": 8.0,
+        "max_injury_error": 0.24906648396826692,
+        "max_contact_error_ticks": null,
+        "reference_contact_ticks": [
+          [
+            81,
+            93
+          ]
+        ],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.24906648396826692,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "show-graze",
+        "group": "窄火流与强火",
+        "passed": false,
+        "max_position_error_m": 8.013214086744469,
+        "max_injury_error": 0.05007162524123194,
+        "max_contact_error_ticks": null,
+        "reference_contact_ticks": [
+          [
+            83,
+            91
+          ]
+        ],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.05007162524123194,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "show-avoid",
+        "group": "窄火流与强火",
+        "passed": false,
+        "max_position_error_m": 8.075270893288968,
+        "max_injury_error": 0.0,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.0,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "fast-direct",
+        "group": "高速穿越与强火",
+        "passed": false,
+        "max_position_error_m": 8.0,
+        "max_injury_error": 0.04025,
+        "max_contact_error_ticks": null,
+        "reference_contact_ticks": [
+          [
+            50,
+            50
+          ]
+        ],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.04025,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "fast-graze",
+        "group": "高速穿越与强火",
+        "passed": false,
+        "max_position_error_m": 8.018883962248113,
+        "max_injury_error": 0.008624999999999971,
+        "max_contact_error_ticks": null,
+        "reference_contact_ticks": [
+          [
+            50,
+            50
+          ]
+        ],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.008624999999999971,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "fast-avoid",
+        "group": "高速穿越与强火",
+        "passed": false,
+        "max_position_error_m": 8.068612024381888,
+        "max_injury_error": 0.0,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.0,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "angled-direct",
+        "group": "斜向火流与高起始伤势",
+        "passed": false,
+        "max_position_error_m": 8.0,
+        "max_injury_error": 0.21042617037201866,
+        "max_contact_error_ticks": null,
+        "reference_contact_ticks": [
+          [
+            65,
+            75
+          ]
+        ],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.5816837857617867,
+        "predicted_peak_injury": 0.44,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "angled-graze",
+        "group": "斜向火流与高起始伤势",
+        "passed": false,
+        "max_position_error_m": 8.022468448052631,
+        "max_injury_error": 0.07627919365351465,
+        "max_contact_error_ticks": null,
+        "reference_contact_ticks": [
+          [
+            73,
+            82
+          ]
+        ],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.5811208531463277,
+        "predicted_peak_injury": 0.58,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "angled-avoid",
+        "group": "斜向火流与高起始伤势",
+        "passed": false,
+        "max_position_error_m": 8.082233602167163,
+        "max_injury_error": 7.31077417731596e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.66,
+        "predicted_peak_injury": 0.66,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "no-fire",
+        "group": "火流缺席",
+        "passed": false,
+        "max_position_error_m": 8.0,
+        "max_injury_error": 2.5384632561098702e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.23,
+        "predicted_peak_injury": 0.23,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "late-fire",
+        "group": "抵达早于喷火",
+        "passed": false,
+        "max_position_error_m": 8.0,
+        "max_injury_error": 1.990155192755662e-05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.18,
+        "predicted_peak_injury": 0.18,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "far-side",
+        "group": "飞过有限火轴外侧",
+        "passed": false,
+        "max_position_error_m": 8.0,
+        "max_injury_error": 5.483080633037168e-06,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.05,
+        "predicted_peak_injury": 0.05,
+        "predicted_final_injury": 0
+      }
+    ]
+  },
+  "untrained": {
+    "case_count": 12,
+    "passed_count": 0,
+    "cases": [
+      {
+        "case_id": "show-direct",
+        "group": "窄火流与强火",
+        "passed": false,
+        "max_position_error_m": 8.0,
+        "max_injury_error": 0.24906648396826692,
+        "max_contact_error_ticks": null,
+        "reference_contact_ticks": [
+          [
+            81,
+            93
+          ]
+        ],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.24906648396826692,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "show-graze",
+        "group": "窄火流与强火",
+        "passed": false,
+        "max_position_error_m": 8.013214086744469,
+        "max_injury_error": 0.05007162524123194,
+        "max_contact_error_ticks": null,
+        "reference_contact_ticks": [
+          [
+            83,
+            91
+          ]
+        ],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.05007162524123194,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "show-avoid",
+        "group": "窄火流与强火",
+        "passed": false,
+        "max_position_error_m": 8.075270893288968,
+        "max_injury_error": 0.0,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.0,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "fast-direct",
+        "group": "高速穿越与强火",
+        "passed": false,
+        "max_position_error_m": 8.0,
+        "max_injury_error": 0.04025,
+        "max_contact_error_ticks": null,
+        "reference_contact_ticks": [
+          [
+            50,
+            50
+          ]
+        ],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.04025,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "fast-graze",
+        "group": "高速穿越与强火",
+        "passed": false,
+        "max_position_error_m": 8.018883962248113,
+        "max_injury_error": 0.008624999999999971,
+        "max_contact_error_ticks": null,
+        "reference_contact_ticks": [
+          [
+            50,
+            50
+          ]
+        ],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.008624999999999971,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "fast-avoid",
+        "group": "高速穿越与强火",
+        "passed": false,
+        "max_position_error_m": 8.068612024381888,
+        "max_injury_error": 0.0,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.0,
+        "predicted_peak_injury": 0.0,
+        "predicted_final_injury": 0
+      },
+      {
+        "case_id": "angled-direct",
+        "group": "斜向火流与高起始伤势",
+        "passed": false,
+        "max_position_error_m": 8.0,
+        "max_injury_error": 0.44,
+        "max_contact_error_ticks": null,
+        "reference_contact_ticks": [
+          [
+            65,
+            75
+          ]
+        ],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.5816837857617867,
+        "predicted_peak_injury": 0.44,
+        "predicted_final_injury": 0.44
+      },
+      {
+        "case_id": "angled-graze",
+        "group": "斜向火流与高起始伤势",
+        "passed": false,
+        "max_position_error_m": 8.022468448052631,
+        "max_injury_error": 0.58,
+        "max_contact_error_ticks": null,
+        "reference_contact_ticks": [
+          [
+            73,
+            82
+          ]
+        ],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.5811208531463277,
+        "predicted_peak_injury": 0.58,
+        "predicted_final_injury": 0.58
+      },
+      {
+        "case_id": "angled-avoid",
+        "group": "斜向火流与高起始伤势",
+        "passed": false,
+        "max_position_error_m": 8.082233602167163,
+        "max_injury_error": 0.66,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.66,
+        "predicted_peak_injury": 0.66,
+        "predicted_final_injury": 0.66
+      },
+      {
+        "case_id": "no-fire",
+        "group": "火流缺席",
+        "passed": false,
+        "max_position_error_m": 8.0,
+        "max_injury_error": 0.23,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.23,
+        "predicted_peak_injury": 0.23,
+        "predicted_final_injury": 0.23
+      },
+      {
+        "case_id": "late-fire",
+        "group": "抵达早于喷火",
+        "passed": false,
+        "max_position_error_m": 8.0,
+        "max_injury_error": 0.18,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.18,
+        "predicted_peak_injury": 0.18,
+        "predicted_final_injury": 0.18
+      },
+      {
+        "case_id": "far-side",
+        "group": "飞过有限火轴外侧",
+        "passed": false,
+        "max_position_error_m": 8.0,
+        "max_injury_error": 0.05,
+        "max_contact_error_ticks": 0,
+        "reference_contact_ticks": [],
+        "predicted_contact_ticks": [],
+        "reference_peak_injury": 0.05,
+        "predicted_peak_injury": 0.05,
+        "predicted_final_injury": 0.05
+      }
+    ]
+  },
+  "route_comparison": {
+    "direct": 0.24906558038126161,
+    "graze": 0.05007198367016417,
+    "avoid": 0.0,
+    "passed": true
+  },
+  "masked_route_comparison": {
+    "direct": 0.0,
+    "graze": 0.0,
+    "avoid": 0.0,
+    "passed": false
+  },
+  "pine_regression": {
+    "case_count": 12,
+    "passed_count": 12,
+    "cases": [
+      {
+        "case_id": "hold-wet",
+        "group": "雨刚停后强火",
+        "passed": true,
+        "max_moisture_error": 3.4618849846901334e-05,
+        "max_heat_error": 5.1546992501594335e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-wet-2",
+        "group": "雨刚停后强火",
+        "passed": true,
+        "max_moisture_error": 4.4694989902283044e-05,
+        "max_heat_error": 4.719260447208842e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 152
+          },
+          {
+            "kind": "scorched",
+            "tick": 182
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 248
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 152
+          },
+          {
+            "kind": "scorched",
+            "tick": 182
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 248
+          }
+        ]
+      },
+      {
+        "case_id": "hold-wet-3",
+        "group": "雨刚停后强火",
+        "passed": true,
+        "max_moisture_error": 4.2367114661989724e-05,
+        "max_heat_error": 2.708108943252907e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-wet-4",
+        "group": "雨刚停后强火",
+        "passed": true,
+        "max_moisture_error": 4.5291271778324926e-05,
+        "max_heat_error": 2.165213456128967e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 164
+          },
+          {
+            "kind": "scorched",
+            "tick": 194
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 260
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 164
+          },
+          {
+            "kind": "scorched",
+            "tick": 194
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 260
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-1",
+        "group": "初始高湿长时间受火",
+        "passed": true,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 9.062433087292376e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 213
+          },
+          {
+            "kind": "scorched",
+            "tick": 243
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 309
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 213
+          },
+          {
+            "kind": "scorched",
+            "tick": 243
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 309
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-2",
+        "group": "初始高湿长时间受火",
+        "passed": true,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 0.00010441598030697108,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-long-3",
+        "group": "初始高湿长时间受火",
+        "passed": true,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 0.0001844205114553965,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 261
+          },
+          {
+            "kind": "scorched",
+            "tick": 291
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 357
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 261
+          },
+          {
+            "kind": "scorched",
+            "tick": 291
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 357
+          }
+        ]
+      },
+      {
+        "case_id": "hold-long-4",
+        "group": "初始高湿长时间受火",
+        "passed": true,
+        "max_moisture_error": 4.768162963131317e-05,
+        "max_heat_error": 6.0784896606880245e-05,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-dry",
+        "group": "干湿配对",
+        "passed": true,
+        "max_moisture_error": 1.5893876552583452e-05,
+        "max_heat_error": 0.00017835477842068417,
+        "max_event_error_ticks": 0,
+        "predicted_events": [
+          {
+            "kind": "ignited",
+            "tick": 306
+          },
+          {
+            "kind": "scorched",
+            "tick": 336
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 402
+          }
+        ],
+        "reference_events": [
+          {
+            "kind": "ignited",
+            "tick": 306
+          },
+          {
+            "kind": "scorched",
+            "tick": 336
+          },
+          {
+            "kind": "fire_ended",
+            "tick": 402
+          }
+        ]
+      },
+      {
+        "case_id": "hold-no-fire-1",
+        "group": "无火反例",
+        "passed": true,
+        "max_moisture_error": 4.206910447679402e-05,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-no-fire-2",
+        "group": "无火反例",
+        "passed": true,
+        "max_moisture_error": 1.9867345690729316e-06,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      },
+      {
+        "case_id": "hold-no-fire-3",
+        "group": "无火反例",
+        "passed": true,
+        "max_moisture_error": 4.5891577001522244e-05,
+        "max_heat_error": 0.0,
+        "max_event_error_ticks": 0,
+        "predicted_events": [],
+        "reference_events": []
+      }
+    ]
+  }
+}

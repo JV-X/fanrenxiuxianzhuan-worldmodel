@@ -24,6 +24,46 @@ static func read(path: String) -> Dictionary:
 	return record
 
 
+static func read_flight(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var record: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not record is Dictionary or record.get("schema_version") != 1:
+		return {}
+	var fire := _dictionary(record, "fire")
+	if not _vector(fire.get("start"), 3) or not _vector(fire.get("end"), 3):
+		return {}
+	if fire["start"] == fire["end"] or not _positive(fire.get("radius")) or not _positive(fire.get("effort")):
+		return {}
+	var rate: Variant = record.get("tick_rate")
+	if not _positive(rate) or rate != floorf(rate) or not _valid_initial(_dictionary(record, "initial")):
+		return {}
+	var player: Dictionary = record["initial"]["entities"]["han-li"]
+	if not _unit_interval(player.get("injury")):
+		return {}
+	var frame_count := 0
+	for source in ["branches", "model_branches"]:
+		var branches := _dictionary(record, source)
+		for branch in ["direct", "graze", "avoid"]:
+			var frames: Variant = _dictionary(branches, branch).get("snapshots")
+			if not frames is Array or frames.size() < 2:
+				return {}
+			if frame_count > 0 and frames.size() != frame_count:
+				return {}
+			frame_count = frames.size()
+			for tick in frame_count:
+				var frame: Variant = frames[tick]
+				if not frame is Dictionary or frame.get("tick") != tick or not _vector(frame.get("position"), 3):
+					return {}
+				if not _unit_interval(frame.get("injury")) or not _unit_interval(frame.get("exposure")):
+					return {}
+				if not frame.get("contact") is bool or not frame.get("casting") is bool:
+					return {}
+			if frames[0]["position"] != player["position"] or frames[0]["injury"] != player["injury"]:
+				return {}
+	return record
+
+
 static func _branch_length(branches: Dictionary) -> int:
 	var frame_count := 0
 	for branch in ["wet", "dry"]:

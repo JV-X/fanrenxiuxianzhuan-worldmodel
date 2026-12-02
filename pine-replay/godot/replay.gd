@@ -2,6 +2,7 @@ extends Node
 
 const ReplayRecord = preload("res://replay_record.gd")
 const COMPARISON_PATH := "res://data/pine_f_comparison.json"
+const FLIGHT_PATH := "res://data/flight_f_comparison.json"
 
 @export_file("*.json") var replay_path := "res://data/pine_replay.json"
 
@@ -17,7 +18,11 @@ var playing := false
 var record: Dictionary
 var original_record: Dictionary
 var comparison_record: Dictionary
+var flight_record: Dictionary
 var comparison_active := false
+var flight_active := false
+var pine_branch := "wet"
+var pine_source := "branches"
 var source_key := "branches"
 
 
@@ -40,8 +45,13 @@ func _ready() -> void:
 		comparison_record = ReplayRecord.read(COMPARISON_PATH)
 		if _compatible_comparison():
 			hud.comparison_requested.connect(_toggle_comparison)
-			hud.source_requested.connect(_select_source)
 			hud.set_comparison_available()
+		flight_record = ReplayRecord.read_flight(FLIGHT_PATH)
+		if _compatible_record(flight_record, "direct"):
+			view.build_flight(flight_record["fire"])
+			hud.flight_requested.connect(_toggle_flight)
+			hud.set_flight_available()
+		hud.source_requested.connect(_select_source)
 	_show_frame()
 
 
@@ -64,6 +74,7 @@ func seek_tick(tick: int) -> void:
 func set_branch(requested: String) -> void:
 	if is_ready_to_play() and record["branches"].has(requested):
 		branch_id = requested
+		_update_flight_path()
 		_show_frame(true)
 
 
@@ -71,9 +82,28 @@ func _compatible_comparison() -> bool:
 	return (
 		comparison_record.has("model_branches")
 		and comparison_record["initial"] == original_record["initial"]
-		and comparison_record["tick_rate"] == tick_rate
-		and comparison_record["branches"]["wet"]["snapshots"].size() == last_tick + 1
+		and _compatible_record(comparison_record, "wet")
 	)
+
+
+func _compatible_record(candidate: Dictionary, first_branch: String) -> bool:
+	return (
+		not candidate.is_empty()
+		and _same_scenery(candidate["initial"])
+		and candidate["tick_rate"] == tick_rate
+		and candidate["branches"][first_branch]["snapshots"].size() == last_tick + 1
+	)
+
+
+func _same_scenery(candidate: Dictionary) -> bool:
+	var initial: Dictionary = original_record["initial"]
+	for key in ["terrain", "regions", "forest"]:
+		if candidate[key] != initial[key]:
+			return false
+	for id in ["fox-1", "pine-1"]:
+		if candidate["entities"][id] != initial["entities"][id]:
+			return false
+	return true
 
 
 func _toggle_comparison() -> void:
@@ -84,10 +114,35 @@ func _toggle_comparison() -> void:
 	_show_frame(true)
 
 
+func _toggle_flight() -> void:
+	flight_active = not flight_active
+	if flight_active:
+		pine_branch = branch_id
+		pine_source = source_key
+		branch_id = "direct"
+		source_key = "branches"
+		record = flight_record
+	else:
+		branch_id = pine_branch
+		source_key = pine_source
+		record = comparison_record if comparison_active else original_record
+	view.set_flight_visible(flight_active)
+	hud.show_flight(flight_active, comparison_active)
+	hud.show_source(source_key)
+	_update_flight_path()
+	_show_frame(true)
+
+
+func _update_flight_path() -> void:
+	if flight_active:
+		view.set_flight_path(record[source_key][branch_id]["snapshots"])
+
+
 func _select_source(key: String) -> void:
-	if comparison_active and record.has(key):
+	if (comparison_active or flight_active) and record.has(key):
 		source_key = key
 		hud.show_source(key)
+		_update_flight_path()
 		_show_frame(true)
 
 
@@ -105,9 +160,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_SPACE:
 			_toggle_play()
 		KEY_1:
-			set_branch("wet")
+			set_branch("direct" if flight_active else "wet")
 		KEY_2:
-			set_branch("dry")
+			set_branch("graze" if flight_active else "dry")
+		KEY_3:
+			if flight_active:
+				set_branch("avoid")
 		KEY_R:
 			seek_tick(0)
 		_:
@@ -131,8 +189,16 @@ func _show_frame(refresh_hud: bool = false) -> void:
 	var snapshot: Dictionary = frames[current_tick]
 	var following: Dictionary = frames[mini(current_tick + 1, last_tick)]
 	var fraction := position_in_ticks - current_tick
-	view.apply_snapshot(snapshot, following, fraction, position_in_ticks / tick_rate)
-	if refresh_hud or previous_tick != current_tick or not playing:
-		var region: String = snapshot["entities"]["han-li"]["region_id"]
-		var region_name: String = record["initial"]["regions"][region]["name"]
-		hud.show_snapshot(snapshot, region_name, branch_id, current_tick, last_tick, tick_rate, playing)
+	var refresh := refresh_hud or previous_tick != current_tick or not playing
+	if flight_active:
+		view.apply_flight_snapshot(snapshot, following, fraction, position_in_ticks / tick_rate)
+		if refresh:
+			hud.show_flight_snapshot(snapshot)
+	else:
+		view.apply_snapshot(snapshot, following, fraction, position_in_ticks / tick_rate)
+		if refresh:
+			var region: String = snapshot["entities"]["han-li"]["region_id"]
+			var region_name: String = record["initial"]["regions"][region]["name"]
+			hud.show_snapshot(snapshot, region_name)
+	if refresh:
+		hud.show_transport(branch_id, current_tick, last_tick, tick_rate, playing)

@@ -96,6 +96,7 @@ func _run() -> void:
 	DirAccess.remove_absolute(bad_path)
 
 	_check_f_comparison(scene)
+	_check_flight_comparison(scene)
 
 	if failures == 0:
 		print("Godot 回放集成测试通过")
@@ -151,4 +152,46 @@ func _check_f_comparison(scene: PackedScene) -> void:
 		_check(hud.subject_label.text.contains("蓄热"), "模型对照缺少蓄热状态")
 	comparison_button.pressed.emit()
 	_check(model_button == null or not model_button.is_visible_in_tree(), "回到普通回放后仍显示来源切换")
+	replay.free()
+
+
+func _check_flight_comparison(scene: PackedScene) -> void:
+	var replay = scene.instantiate()
+	root.add_child(replay)
+	var hud = replay.get_node("HUD")
+	var button := hud.controls.find_child("FlightButton", true, false) as Button
+	_check(button != null, "缺少御剑避火入口")
+	if button == null:
+		replay.free()
+		return
+	button.pressed.emit()
+	hud.seek_bar.value = 86
+	var view = replay.get_node("MountainView")
+	_check(replay.active_snapshot()["contact"], "直穿没有显示受火")
+	_check(view.get_node("FlightAvatar/Contact").visible, "角色缺少受火提示")
+	var direct_injury: float = replay.active_snapshot()["injury"]
+	var camera := view.get_node("Camera") as Camera3D
+	var viewpoint := camera.position
+	hud.branch_buttons["graze"].pressed.emit()
+	_check(replay.current_tick == 86 and camera.position == viewpoint, "路线切换改变了回放时刻或观察视角")
+	_check(replay.active_snapshot()["contact"] and replay.active_snapshot()["injury"] < direct_injury, "擦边没有显示更轻的伤势")
+	hud.branch_buttons["avoid"].pressed.emit()
+	_check(not replay.active_snapshot()["contact"] and replay.active_snapshot()["injury"] == 0, "爬升绕开错误受伤")
+	_check(not view.get_node("FlightAvatar/Contact").visible, "避开后保留了受火提示")
+
+	var model_frame: Dictionary = replay.flight_record["model_branches"]["avoid"]["snapshots"][86]
+	model_frame["injury"] = 0.25
+	hud.sources["model_branches"].pressed.emit()
+	_check(replay.current_tick == 86 and replay.branch_id == "avoid", "来源切换改变了路线或回放进度")
+	_check(hud.subject_label.text.contains("25.0%"), "伤势面板没有读取模型轨迹")
+	hud.branch_buttons["direct"].pressed.emit()
+	replay.seek_tick(120)
+	var after_fire: float = replay.active_snapshot()["injury"]
+	replay.seek_tick(240)
+	_check(replay.active_snapshot()["injury"] < after_fire, "离开火流后伤势没有恢复")
+	replay.seek_tick(960)
+	_check(replay.active_snapshot()["injury"] == 0, "恢复结束后伤势未归零")
+	button.pressed.emit()
+	_check(replay.branch_id == "wet" and replay.active_snapshot().has("entities"), "离开御剑回放后未回到松林")
+	_check(not view.get_node("FlightAvatar").visible, "离开御剑回放后仍显示韩立模型")
 	replay.free()

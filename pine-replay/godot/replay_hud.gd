@@ -4,11 +4,13 @@ signal branch_requested(branch_id: String)
 signal seek_requested(tick: int)
 signal play_requested
 signal comparison_requested
+signal flight_requested
 signal source_requested(source_key: String)
 
 const INK := Color("#f3ecda")
 const MUTED := Color("#b7c3b7")
 
+var title_label: Label
 var situation_label: Label
 var subject_label: Label
 var time_label: Label
@@ -19,6 +21,9 @@ var controls: PanelContainer
 var checkpoints: HBoxContainer
 var comparison_row: HBoxContainer
 var comparison_button: Button
+var comparison_available := false
+var flight_button: Button
+var flight_checkpoints: HBoxContainer
 var sources := {}
 
 
@@ -35,7 +40,7 @@ func setup() -> void:
 	var title_panel := _panel(layout)
 	title_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var title_box := _panel_contents(title_panel)
-	_label(title_box, "松林对照回放", 26, INK)
+	title_label = _label(title_box, "松林对照回放", 26, INK)
 	situation_label = _label(title_box, "", 16, MUTED)
 	subject_label = _label(title_box, "", 16, INK)
 
@@ -55,12 +60,13 @@ func setup() -> void:
 	play_button.pressed.connect(func() -> void: play_requested.emit())
 
 	var branches := ButtonGroup.new()
-	for choice in [["wet", "雨后组"], ["dry", "干燥组"]]:
+	for choice in [["wet", "雨后组"], ["dry", "干燥组"], ["direct", "直穿"], ["graze", "擦边"], ["avoid", "爬升绕开"]]:
 		var button := _button(transport, choice[1])
 		var branch: String = choice[0]
 		button.toggle_mode = true
 		button.button_group = branches
 		button.pressed.connect(func() -> void: branch_requested.emit(branch))
+		button.visible = branch in ["wet", "dry"]
 		branch_buttons[branch] = button
 
 	time_label = _label(transport, "", 16, INK)
@@ -78,13 +84,22 @@ func setup() -> void:
 	checkpoints = HBoxContainer.new()
 	checkpoints.add_theme_constant_override("separation", 8)
 	player.add_child(checkpoints)
+	flight_checkpoints = HBoxContainer.new()
+	flight_checkpoints.add_theme_constant_override("separation", 8)
+	player.add_child(flight_checkpoints)
+	flight_checkpoints.hide()
 	comparison_row = HBoxContainer.new()
 	comparison_row.add_theme_constant_override("separation", 8)
 	player.add_child(comparison_row)
 	comparison_row.hide()
 	comparison_button = _button(comparison_row, "F 留出对照")
 	comparison_button.name = "ComparisonButton"
+	comparison_button.hide()
 	comparison_button.pressed.connect(func() -> void: comparison_requested.emit())
+	flight_button = _button(comparison_row, "御剑避火")
+	flight_button.name = "FlightButton"
+	flight_button.hide()
+	flight_button.pressed.connect(func() -> void: flight_requested.emit())
 
 	var source_group := ButtonGroup.new()
 	for choice in [["branches", "参考模拟器"], ["model_branches", "自训 F"]]:
@@ -99,7 +114,26 @@ func setup() -> void:
 
 
 func set_comparison_available() -> void:
+	comparison_available = true
+	comparison_button.show()
 	comparison_row.show()
+
+
+func set_flight_available() -> void:
+	flight_button.show()
+	comparison_row.show()
+
+
+func show_flight(active: bool, pine_comparison: bool) -> void:
+	title_label.text = "御剑避火与伤势" if active else "松林对照回放"
+	flight_button.text = "回到松林" if active else "御剑避火"
+	comparison_button.visible = not active and comparison_available
+	checkpoints.visible = not active
+	flight_checkpoints.visible = active
+	for branch in branch_buttons:
+		branch_buttons[branch].visible = active == (branch in ["direct", "graze", "avoid"])
+	for button in sources.values():
+		button.visible = active or pine_comparison
 
 
 func show_comparison(active: bool) -> void:
@@ -116,10 +150,15 @@ func show_source(key: String) -> void:
 
 func configure(last_tick: int, tick_rate: int) -> void:
 	seek_bar.max_value = last_tick
-	for checkpoint in [[6.0, "岭上观雨"], [14.5, "灵狐喷火"], [36.0, "折返看焦痕"]]:
+	_add_checkpoints(checkpoints, [[6.0, "岭上观雨"], [14.5, "灵狐喷火"], [36.0, "折返看焦痕"]], last_tick, tick_rate)
+	_add_checkpoints(flight_checkpoints, [[0.0, "起点"], [3.58, "经过火流"], [5.0, "飞离火流"], [12.0, "伤势恢复"]], last_tick, tick_rate)
+
+
+func _add_checkpoints(row: HBoxContainer, points: Array, last_tick: int, tick_rate: int) -> void:
+	for checkpoint in points:
 		var tick := roundi(float(checkpoint[0]) * tick_rate)
 		if tick <= last_tick:
-			var button := _button(checkpoints, checkpoint[1])
+			var button := _button(row, checkpoint[1])
 			button.pressed.connect(func() -> void: seek_requested.emit(tick))
 
 
@@ -129,10 +168,7 @@ func show_error() -> void:
 	controls.hide()
 
 
-func show_snapshot(
-	snapshot: Dictionary, region_name: String, branch_id: String,
-	tick: int, last_tick: int, tick_rate: int, playing: bool
-) -> void:
+func show_snapshot(snapshot: Dictionary, region_name: String) -> void:
 	var entities: Dictionary = snapshot["entities"]
 	var fox: Dictionary = entities["fox-1"]
 	var tree: Dictionary = entities["pine-1"]
@@ -150,6 +186,18 @@ func show_snapshot(
 	if tree.has("heat"):
 		subject_label.text += "  ·  蓄热 %.2f" % float(tree["heat"])
 
+
+
+func show_flight_snapshot(snapshot: Dictionary) -> void:
+	var contact := "正在受火" if snapshot["contact"] else "当前未受火"
+	var casting := "灵狐喷火" if snapshot["casting"] else "当前无火流"
+	situation_label.text = "%s  ·  %s" % [casting, contact]
+	subject_label.text = "韩立伤势 %.1f%%  ·  受火程度 %.0f%%" % [
+		float(snapshot["injury"]) * 100.0, float(snapshot["exposure"]) * 100.0
+	]
+
+
+func show_transport(branch_id: String, tick: int, last_tick: int, tick_rate: int, playing: bool) -> void:
 	seek_bar.set_value_no_signal(tick)
 	time_label.text = "%s / %s" % [_clock(float(tick) / tick_rate), _clock(float(last_tick) / tick_rate)]
 	play_button.text = "暂停" if playing else ("重播" if tick == last_tick else "播放")

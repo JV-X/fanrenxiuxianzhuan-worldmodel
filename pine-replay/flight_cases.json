@@ -1,0 +1,14 @@
+[
+  {"case_id":"show-direct", "group":"窄火流与强火", "speed":2.5, "lift":0.0, "effort":1.8, "radius":0.6},
+  {"case_id":"show-graze", "group":"窄火流与强火", "speed":2.5, "lift":0.46, "effort":1.8, "radius":0.6},
+  {"case_id":"show-avoid", "group":"窄火流与强火", "speed":2.5, "lift":1.1, "effort":1.8, "radius":0.6},
+  {"case_id":"fast-direct", "group":"高速穿越与强火", "speed":64, "lift":0, "effort":2.1, "yaw":0.0, "radius":0.7},
+  {"case_id":"fast-graze", "group":"高速穿越与强火", "speed":64, "lift":0.55, "effort":2.1, "yaw":0.0, "radius":0.7},
+  {"case_id":"fast-avoid", "group":"高速穿越与强火", "speed":64, "lift":1.05, "effort":2.1, "yaw":0.0, "radius":0.7},
+  {"case_id":"angled-direct", "group":"斜向火流与高起始伤势", "speed":4.5, "yaw":-0.58, "initial_injury":0.44, "effort":1.75},
+  {"case_id":"angled-graze", "group":"斜向火流与高起始伤势", "speed":3.35, "lift":0.60, "yaw":0.67, "initial_injury":0.58, "effort":2.2},
+  {"case_id":"angled-avoid", "group":"斜向火流与高起始伤势", "speed":3.75, "lift":1.15, "yaw":-0.59, "initial_injury":0.66, "effort":1.7},
+  {"case_id":"no-fire", "group":"火流缺席", "speed":4.5, "yaw":0.39, "initial_injury":0.23, "effort":0.0},
+  {"case_id":"late-fire", "group":"抵达早于喷火", "speed":7.2, "fire_on_s":4.0, "initial_injury":0.18, "effort":2.1},
+  {"case_id":"far-side", "group":"飞过有限火轴外侧", "speed":3.2, "lateral":3.4, "yaw":0.0, "initial_injury":0.05, "effort":1.85}
+]
