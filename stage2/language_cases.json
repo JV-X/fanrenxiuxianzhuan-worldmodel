@@ -1,0 +1,410 @@
+{
+  "version": "stage2-language-v1",
+  "reference_context": {
+    "request_id": 1,
+    "submitted_tick": 8,
+    "submitted": {"world_id": "language-example", "region_id": "wetland", "aim_target": "fox-1", "aim_ray": [0, 0, 1]},
+    "opened": {"world_id": "language-example", "region_id": "pine_valley", "aim_target": "crow-1", "aim_ray": [1, 0, 0]}
+  },
+  "genesis": [
+    {
+      "id": "genesis-omitted-weather",
+      "group": "omission",
+      "text": "我在溪边。",
+      "status": "ready",
+      "conditions": {"spawn_region": "wetland"},
+      "claims": [{"phrase": "我在溪边", "field": "spawn_region", "value": "wetland"}]
+    },
+    {
+      "id": "genesis-no-rain",
+      "group": "negation",
+      "text": "我在溪边，天上没下雨。",
+      "status": "ready",
+      "conditions": {"spawn_region": "wetland", "rain": 0},
+      "claims": [{"phrase": "我在溪边", "field": "spawn_region", "value": "wetland"}, {"phrase": "天上没下雨", "field": "rain", "value": 0}]
+    },
+    {
+      "id": "genesis-pine-after-rain",
+      "group": "weather-history",
+      "text": "久雨初晴，我在松谷，松枝还是湿的。",
+      "status": "ready",
+      "conditions": {"spawn_region": "pine_valley", "rain": 0, "recent_rain": true, "wet_pines": true},
+      "claims": [{"phrase": "久雨初晴", "field": "rain", "value": 0}, {"phrase": "久雨初晴", "field": "recent_rain", "value": true}, {"phrase": "我在松谷", "field": "spawn_region", "value": "pine_valley"}, {"phrase": "松枝还是湿的", "field": "wet_pines", "value": true}]
+    },
+    {
+      "id": "genesis-pine-after-rain-alt",
+      "group": "weather-history",
+      "text": "我从松林山谷出发。下了很久的雨已经停了，松枝还带着水。",
+      "status": "ready",
+      "conditions": {"spawn_region": "pine_valley", "rain": 0, "recent_rain": true, "wet_pines": true},
+      "claims": [{"phrase": "松林山谷出发", "field": "spawn_region", "value": "pine_valley"}, {"phrase": "下了很久的雨已经停了", "field": "rain", "value": 0}, {"phrase": "下了很久的雨已经停了", "field": "recent_rain", "value": true}, {"phrase": "松枝还带着水", "field": "wet_pines", "value": true}]
+    },
+    {
+      "id": "genesis-wetland-cloud-with-rain-omitted",
+      "group": "weather-omission",
+      "text": "我在溪潭，那里低云压着水面。",
+      "status": "ready",
+      "conditions": {"spawn_region": "wetland", "cloud": {"wetland": 0.85}},
+      "claims": [{"phrase": "我在溪潭", "field": "spawn_region", "value": "wetland"}, {"phrase": "那里低云压着水面", "field": "cloud.wetland", "value": 0.85}]
+    },
+    {
+      "id": "genesis-wetland-cloud-without-rain",
+      "group": "weather-omission",
+      "text": "我在溪潭，那里低云压着水面，尚没下雨。",
+      "status": "ready",
+      "conditions": {"spawn_region": "wetland", "cloud": {"wetland": 0.85}, "rain": {"wetland": 0}},
+      "claims": [{"phrase": "我在溪潭", "field": "spawn_region", "value": "wetland"}, {"phrase": "那里低云压着水面", "field": "cloud.wetland", "value": 0.85}, {"phrase": "尚没下雨", "field": "rain.wetland", "value": 0}]
+    },
+    {
+      "id": "genesis-east-flow-west-ridge",
+      "group": "ridge-and-stream",
+      "text": "溪水向东淌，岩脊在溪西。",
+      "status": "ready",
+      "conditions": {"stream_direction": "east", "ridge_side": "west"},
+      "claims": [{"phrase": "溪水向东淌", "field": "stream_direction", "value": "east"}, {"phrase": "岩脊在溪西", "field": "ridge_side", "value": "west"}]
+    },
+    {
+      "id": "genesis-east-flow-east-ridge",
+      "group": "ridge-and-stream",
+      "text": "溪水向东淌，岩脊在溪东。",
+      "status": "ready",
+      "conditions": {"stream_direction": "east", "ridge_side": "east"},
+      "claims": [{"phrase": "溪水向东淌", "field": "stream_direction", "value": "east"}, {"phrase": "岩脊在溪东", "field": "ridge_side", "value": "east"}]
+    },
+    {
+      "id": "genesis-ridge-conflict",
+      "group": "conflict",
+      "text": "唯一一道岩脊在溪西，这道岩脊又在同一条溪的东边。溪水往南流。",
+      "status": "conflict",
+      "conditions": {"stream_direction": "south"},
+      "claims": [{"phrase": "唯一一道岩脊在溪西", "field": "ridge_side", "value": "west"}, {"phrase": "这道岩脊又在同一条溪的东边", "field": "ridge_side", "value": "east"}, {"phrase": "溪水往南流", "field": "stream_direction", "value": "south"}],
+      "conflicting_field": "ridge_side"
+    },
+    {
+      "id": "genesis-rain-conflict",
+      "group": "conflict",
+      "text": "开局松谷一滴雨也没有，同时松谷正下着暴雨。",
+      "status": "conflict",
+      "conditions": {},
+      "claims": [{"phrase": "开局松谷一滴雨也没有", "field": "rain.pine_valley", "value": 0}, {"phrase": "松谷正下着暴雨", "field": "rain.pine_valley", "value": 0.95}],
+      "conflicting_field": "rain.pine_valley"
+    },
+    {
+      "id": "genesis-split-rain",
+      "group": "scope",
+      "text": "松谷滴雨未下，溪潭这时正下着暴雨。",
+      "status": "ready",
+      "conditions": {"rain": {"pine_valley": 0, "wetland": 0.95}},
+      "claims": [{"phrase": "松谷滴雨未下", "field": "rain.pine_valley", "value": 0}, {"phrase": "溪潭这时正下着暴雨", "field": "rain.wetland", "value": 0.95}]
+    },
+    {
+      "id": "genesis-fast-valley-entry",
+      "group": "motion",
+      "text": "开局我正高速御剑冲进松谷。",
+      "status": "ready",
+      "conditions": {"spawn_region": "pine_valley", "spawn_speed": 12.0, "entering_valley": true},
+      "claims": [{"phrase": "冲进松谷", "field": "spawn_region", "value": "pine_valley"}, {"phrase": "高速御剑", "field": "spawn_speed", "value": 12.0}, {"phrase": "冲进松谷", "field": "entering_valley", "value": true}]
+    },
+    {
+      "id": "genesis-ridge-wind",
+      "group": "wind",
+      "text": "我在岩脊上，岭上有每秒五米向西吹的风。",
+      "status": "ready",
+      "conditions": {"spawn_region": "ridge", "wind": {"ridge": [-5.0, 0, 0]}},
+      "claims": [{"phrase": "我在岩脊上", "field": "spawn_region", "value": "ridge"}, {"phrase": "岭上有每秒五米向西吹的风", "field": "wind.ridge", "value": [-5.0, 0, 0]}]
+    },
+    {
+      "id": "genesis-fox-charging",
+      "group": "initial-beast-phase",
+      "text": "我在松林，林中的赤焰灵狐正在蓄火，还没喷出来。",
+      "status": "ready",
+      "conditions": {"spawn_region": "pine_valley", "entities": {"fox-1": {"phase": "charging", "region": "pine_valley"}}},
+      "claims": [{"phrase": "我在松林", "field": "spawn_region", "value": "pine_valley"}, {"phrase": "赤焰灵狐正在蓄火，还没喷出来", "field": "entities.fox-1.phase", "value": "charging"}, {"phrase": "林中的赤焰灵狐", "field": "entities.fox-1.region", "value": "pine_valley"}]
+    },
+    {
+      "id": "genesis-crow-patrol",
+      "group": "initial-beast-phase",
+      "text": "一只离火鸦正在裸岩山脊上盘旋巡游。",
+      "status": "ready",
+      "conditions": {"entities": {"crow-1": {"region": "ridge", "phase": "patrol"}}},
+      "claims": [{"phrase": "离火鸦正在裸岩山脊上", "field": "entities.crow-1.region", "value": "ridge"}, {"phrase": "盘旋巡游", "field": "entities.crow-1.phase", "value": "patrol"}]
+    },
+    {
+      "id": "genesis-zi-ling-unveiled",
+      "group": "character-state",
+      "text": "紫灵就在岩脊上，脸上并没有戴面纱。",
+      "status": "ready",
+      "conditions": {"entities": {"zi-ling": {"region": "ridge", "veiled": false}}},
+      "claims": [{"phrase": "紫灵就在岩脊上", "field": "entities.zi-ling.region", "value": "ridge"}, {"phrase": "脸上并没有戴面纱", "field": "entities.zi-ling.veiled", "value": false}]
+    },
+    {
+      "id": "genesis-zi-ling-across",
+      "group": "pronoun",
+      "text": "我在溪边，紫灵戴着面纱。她站在我对岸。",
+      "status": "ready",
+      "conditions": {"spawn_region": "wetland", "entities": {"zi-ling": {"veiled": true, "stream_bank": "opposite"}}},
+      "claims": [{"phrase": "我在溪边", "field": "spawn_region", "value": "wetland"}, {"phrase": "紫灵戴着面纱", "field": "entities.zi-ling.veiled", "value": true}, {"phrase": "她站在我对岸", "field": "entities.zi-ling.stream_bank", "value": "opposite"}]
+    },
+    {
+      "id": "genesis-pronoun-ambiguous",
+      "group": "pronoun",
+      "text": "我在溪边，紫灵与南宫婉均在附近。她在我对岸。",
+      "status": "ambiguous",
+      "conditions": {"spawn_region": "wetland"},
+      "claims": [{"phrase": "我在溪边", "field": "spawn_region", "value": "wetland"}],
+      "clarify": {"phrase": "她在我对岸", "candidates": ["zi-ling", "nangong-wan"]}
+    },
+    {
+      "id": "genesis-landmark-ambiguous",
+      "group": "pronoun",
+      "text": "溪潭和岩脊都在眼前，南宫婉就在那里。",
+      "status": "ambiguous",
+      "conditions": {},
+      "claims": [],
+      "clarify": {"phrase": "南宫婉就在那里", "candidates": ["wetland", "ridge"]}
+    },
+    {
+      "id": "genesis-across-and-behind",
+      "group": "character-location",
+      "text": "我在溪边，戴面纱的紫灵在对岸。南宫婉和墨蛟在山脊背后。",
+      "status": "ready",
+      "conditions": {"spawn_region": "wetland", "entities": {"zi-ling": {"stream_bank": "opposite", "veiled": true}, "nangong-wan": {"behind_ridge": true}, "mo-jiao": {"behind_ridge": true}}},
+      "claims": [{"phrase": "我在溪边", "field": "spawn_region", "value": "wetland"}, {"phrase": "紫灵在对岸", "field": "entities.zi-ling.stream_bank", "value": "opposite"}, {"phrase": "戴面纱的紫灵", "field": "entities.zi-ling.veiled", "value": true}, {"phrase": "南宫婉和墨蛟在山脊背后", "field": "entities.nangong-wan.behind_ridge", "value": true}, {"phrase": "南宫婉和墨蛟在山脊背后", "field": "entities.mo-jiao.behind_ridge", "value": true}]
+    },
+    {
+      "id": "genesis-together",
+      "group": "encounter",
+      "text": "韩立、南宫婉和活着的墨蛟开局已经在一起。",
+      "status": "ready",
+      "conditions": {"together": true, "entities": {"mo-jiao": {"alive": true}}},
+      "claims": [{"phrase": "韩立、南宫婉和活着的墨蛟开局已经在一起", "field": "together", "value": true}, {"phrase": "活着的墨蛟", "field": "entities.mo-jiao.alive", "value": true}]
+    },
+    {
+      "id": "genesis-injured-idle",
+      "group": "character-state",
+      "text": "开局的韩立有两成伤，墨蛟趴在一旁，已经死了。",
+      "status": "ready",
+      "conditions": {"entities": {"han-li": {"injury": 0.2}, "mo-jiao": {"alive": false}}},
+      "claims": [{"phrase": "韩立有两成伤", "field": "entities.han-li.injury", "value": 0.2}, {"phrase": "已经死了", "field": "entities.mo-jiao.alive", "value": false}]
+    }
+  ],
+  "play": [
+    {
+      "id": "play-local-rain",
+      "group": "weather-scope",
+      "text": "让这里下雨。",
+      "status": "ready",
+      "actions": [{"kind": "set_weather", "scope": "current", "goal": "rain"}],
+      "ready_kinds": ["set_weather"]
+    },
+    {
+      "id": "play-local-rain-alt",
+      "group": "weather-scope",
+      "text": "我所在这片地方落点雨吧。",
+      "status": "ready",
+      "actions": [{"kind": "set_weather", "scope": "current", "goal": "rain"}],
+      "ready_kinds": ["set_weather"]
+    },
+    {
+      "id": "play-global-rain",
+      "group": "weather-scope",
+      "text": "整片山域都下雨，眼下看不到的地方也算。",
+      "status": "ready",
+      "actions": [{"kind": "set_weather", "scope": "global", "goal": "rain"}],
+      "ready_kinds": ["set_weather"]
+    },
+    {
+      "id": "play-named-rain",
+      "group": "weather-scope",
+      "text": "只让松谷落雨，其他地方别动。",
+      "status": "ready",
+      "actions": [{"kind": "set_weather", "scope": "region", "region_id": "pine_valley", "goal": "rain"}],
+      "ready_kinds": ["set_weather"]
+    },
+    {
+      "id": "play-wetland-only",
+      "group": "weather-scope",
+      "text": "溪潭下雨，松谷照旧。",
+      "status": "ready",
+      "actions": [{"kind": "set_weather", "scope": "region", "region_id": "wetland", "goal": "rain"}],
+      "ready_kinds": ["set_weather"]
+    },
+    {
+      "id": "play-split-weather",
+      "group": "weather-scope",
+      "text": "松谷收雨，溪潭下雨。",
+      "status": "ready",
+      "actions": [{"kind": "set_weather", "scope": "region", "region_id": "pine_valley", "goal": "stop_rain"}, {"kind": "set_weather", "scope": "region", "region_id": "wetland", "goal": "rain"}],
+      "ready_kinds": ["set_weather", "set_weather"]
+    },
+    {
+      "id": "play-stop-keep-cloud",
+      "group": "weather-goal",
+      "text": "这里雨停了就好，乌云不用驱散。",
+      "status": "ready",
+      "actions": [{"kind": "set_weather", "scope": "current", "goal": "stop_rain"}],
+      "ready_kinds": ["set_weather"]
+    },
+    {
+      "id": "play-clear-cloud-without-rain-change",
+      "group": "weather-goal",
+      "text": "把岭上的乌云散开，雨势别动。",
+      "status": "ready",
+      "actions": [{"kind": "set_weather", "scope": "region", "region_id": "ridge", "cloud": 0, "light": 1}],
+      "ready_kinds": ["set_weather"]
+    },
+    {
+      "id": "play-storm",
+      "group": "weather-goal",
+      "text": "让溪潭起雷雨。",
+      "status": "ready",
+      "actions": [{"kind": "set_weather", "scope": "region", "region_id": "wetland", "goal": "storm"}],
+      "ready_kinds": ["set_weather"]
+    },
+    {
+      "id": "play-rain-no-thunder",
+      "group": "negation",
+      "text": "就让这里落雨，别打雷，也别出剑。",
+      "status": "ready",
+      "actions": [{"kind": "set_weather", "scope": "current", "goal": "rain", "thunder": 0}],
+      "ready_kinds": ["set_weather"]
+    },
+    {
+      "id": "play-sword-light",
+      "group": "effort",
+      "text": "朝准星轻轻出一道剑气。",
+      "status": "ready",
+      "actions": [{"kind": "cast", "spell": "sword_qi", "target": "aim", "effort": "light"}],
+      "ready_kinds": ["cast"]
+    },
+    {
+      "id": "play-sword-heavy",
+      "group": "effort",
+      "text": "朝准星重重出一道剑气。",
+      "status": "ready",
+      "actions": [{"kind": "cast", "spell": "sword_qi", "target": "aim", "effort": "heavy"}],
+      "ready_kinds": ["cast"]
+    },
+    {
+      "id": "play-heavy-purpose",
+      "group": "intent-and-outcome",
+      "text": "朝刚才我瞄着的那只狠狠出一剑，一定要打断它。",
+      "status": "ready",
+      "actions": [{"kind": "cast", "spell": "sword_qi", "target": "recent_aim", "effort": "heavy"}],
+      "ready_kinds": ["cast"]
+    },
+    {
+      "id": "play-bind-open-aim-and-submit-region",
+      "group": "context-binding",
+      "text": "让这里下雨，再朝刚才我瞄的那只重重出一剑。",
+      "status": "ready",
+      "actions": [{"kind": "set_weather", "scope": "current", "goal": "rain"}, {"kind": "cast", "spell": "sword_qi", "target": "recent_aim", "effort": "heavy"}],
+      "ready_kinds": ["set_weather", "cast"],
+      "bound_fields": [{"region_id": "wetland"}, {"target": "crow-1", "aim_ray": [1, 0, 0]}]
+    },
+    {
+      "id": "play-stop-without-cast",
+      "group": "negation",
+      "text": "别朝那只灵兽出剑，只把这里的雨停了。",
+      "status": "ready",
+      "actions": [{"kind": "set_weather", "scope": "current", "goal": "stop_rain"}],
+      "ready_kinds": ["set_weather"]
+    },
+    {
+      "id": "play-negative-all",
+      "group": "negation",
+      "text": "先别施法，天气也原样保留。",
+      "status": "noop",
+      "actions": [],
+      "ready_kinds": []
+    },
+    {
+      "id": "play-summon-one",
+      "group": "summon",
+      "text": "把南宫婉唤到我这来，不要动天气。",
+      "status": "ready",
+      "actions": [{"kind": "summon", "target": "nangong-wan"}],
+      "ready_kinds": ["summon"]
+    },
+    {
+      "id": "play-summon-in-order",
+      "group": "summon",
+      "text": "先召墨蛟，再召南宫婉。",
+      "status": "ready",
+      "actions": [{"kind": "summon", "target": "mo-jiao"}, {"kind": "summon", "target": "nangong-wan"}],
+      "ready_kinds": ["summon", "summon"]
+    },
+    {
+      "id": "play-summon-reverse-order",
+      "group": "summon",
+      "text": "先叫南宫婉过来，然后召墨蛟。",
+      "status": "ready",
+      "actions": [{"kind": "summon", "target": "nangong-wan"}, {"kind": "summon", "target": "mo-jiao"}],
+      "ready_kinds": ["summon", "summon"]
+    },
+    {
+      "id": "play-hit-then-stop",
+      "group": "hit-versus-cast",
+      "text": "朝准星出剑，打中它才收雨。",
+      "status": "ready",
+      "actions": [{"kind": "cast", "spell": "sword_qi", "target": "aim"}, {"kind": "wait_for_hit", "spell": "sword_qi", "target": "aim", "cast_index": 0}, {"kind": "set_weather", "scope": "current", "goal": "stop_rain"}],
+      "ready_kinds": ["cast"],
+      "matching_hit": {"kind": "spell_hit", "tick": 8, "details": {"spell": "sword_qi", "target": "fox-1", "action_id": "1:0"}},
+      "on_matching_hit": ["set_weather"]
+    },
+    {
+      "id": "play-cast-then-stop",
+      "group": "hit-versus-cast",
+      "text": "朝准星出剑，出手就收雨，不用等打中。",
+      "status": "ready",
+      "actions": [{"kind": "cast", "spell": "sword_qi", "target": "aim"}, {"kind": "set_weather", "scope": "current", "goal": "stop_rain"}],
+      "ready_kinds": ["cast", "set_weather"],
+      "matching_hit": {"kind": "spell_hit", "tick": 8, "details": {"spell": "sword_qi", "target": "fox-1", "action_id": "1:0"}},
+      "on_matching_hit": []
+    },
+    {
+      "id": "play-external-hit",
+      "group": "external-hit",
+      "text": "等墨蛟中了引雷再放晴，最后再打我刚才瞄准的那只离火鸦一下。",
+      "status": "ready",
+      "actions": [{"kind": "wait_for_hit", "spell": "lightning", "target": "mo-jiao"}, {"kind": "set_weather", "scope": "current", "goal": "clear"}, {"kind": "cast", "spell": "sword_qi", "target": "recent_aim"}],
+      "ready_kinds": [],
+      "matching_hit": {"kind": "spell_hit", "tick": 8, "details": {"spell": "lightning", "target": "mo-jiao", "action_id": "2:0"}},
+      "on_matching_hit": ["set_weather", "cast"]
+    },
+    {
+      "id": "play-cast-and-own-hit",
+      "group": "external-hit",
+      "text": "先引雷打墨蛟，只有这道雷打中它才让溪潭放晴。",
+      "status": "ready",
+      "actions": [{"kind": "cast", "spell": "lightning", "target": "mo-jiao"}, {"kind": "wait_for_hit", "spell": "lightning", "target": "mo-jiao", "cast_index": 0}, {"kind": "set_weather", "scope": "region", "region_id": "wetland", "goal": "clear"}],
+      "ready_kinds": ["cast"],
+      "matching_hit": {"kind": "spell_hit", "tick": 8, "details": {"spell": "lightning", "target": "mo-jiao", "action_id": "1:0"}},
+      "on_matching_hit": ["set_weather"]
+    },
+    {
+      "id": "play-repeated-local-goals",
+      "group": "ordering",
+      "text": "先让山脊下雨，再召南宫婉，然后把山脊的雨收了。",
+      "status": "ready",
+      "actions": [{"kind": "set_weather", "scope": "region", "region_id": "ridge", "goal": "rain"}, {"kind": "summon", "target": "nangong-wan"}, {"kind": "set_weather", "scope": "region", "region_id": "ridge", "goal": "stop_rain"}],
+      "ready_kinds": ["set_weather", "summon", "set_weather"]
+    },
+    {
+      "id": "play-conflicting-goals",
+      "group": "conflict",
+      "text": "现在让同一片松谷开始下雨，同时要求松谷一滴雨都不下。",
+      "status": "conflict",
+      "actions": [],
+      "conflicting_phrases": ["让同一片松谷开始下雨", "松谷一滴雨都不下"]
+    },
+    {
+      "id": "play-ambiguous-pronoun",
+      "group": "pronoun",
+      "text": "眼前有赤焰灵狐和离火鸦，给它一剑。",
+      "status": "ambiguous",
+      "actions": [],
+      "clarify": {"phrase": "给它一剑", "candidates": ["fox-1", "crow-1"]}
+    }
+  ]
+}

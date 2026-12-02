@@ -1,0 +1,120 @@
+{
+  "record_type": "第二阶段训练数据实跑与验收",
+  "data_path": "/Users/mac/code/worldmodel-stage2-data",
+  "format_version": 1,
+  "rules_version": "stage2-reference-v1",
+  "tick_rate": 24,
+  "master_seed": 20261202,
+  "size_bytes": 378128002,
+  "file_count": 1259,
+  "manifest_sha256": "6a13efcf142a665f20ef9438099e22485488d3a72e88673c3ce01bd8d83c76dc",
+  "bundle_sha256": "0ab77068d064a0287160aa11a088f7b415f07ab7c97aba098c1d6d0369375aba",
+  "bundle_sha256_method": "按相对路径排序，依次拼接路径、空字节和各文件 SHA-256 的原始字节再求 SHA-256",
+  "short_layouts": 1000,
+  "short_trajectories": 4000,
+  "long_layouts": 6,
+  "long_trajectories": 12,
+  "trajectories": 4012,
+  "steps": 2925504,
+  "verified_shards_and_trajectories": {
+    "train": {
+      "layout_families": 403,
+      "shards": 201,
+      "trajectories": 3206,
+      "steps": 2326752,
+      "snapshots": 2329958,
+      "variants": {
+        "active_lightning": 200,
+        "encounter_return": 200,
+        "fire_avoid": 100,
+        "fire_cross": 100,
+        "four_together": 100,
+        "heavy": 100,
+        "initial_together": 100,
+        "light": 100,
+        "long_dry": 3,
+        "long_rain": 3,
+        "miss": 100,
+        "no_tree_contact": 98,
+        "ordinary_death": 100,
+        "paired_pines": 98,
+        "resummon": 100,
+        "summon": 100,
+        "summon_reverse": 100,
+        "veil": 100,
+        "wait": 502,
+        "weather_clear": 198,
+        "weather_global": 102,
+        "weather_local": 400,
+        "weather_storm": 202
+      }
+    },
+    "dev": {
+      "layout_families": 103,
+      "shards": 51,
+      "trajectories": 806,
+      "steps": 598752,
+      "snapshots": 599558,
+      "variants": {
+        "active_lightning": 50,
+        "encounter_return": 50,
+        "fire_avoid": 25,
+        "fire_cross": 25,
+        "four_together": 25,
+        "heavy": 25,
+        "initial_together": 25,
+        "light": 25,
+        "long_dry": 3,
+        "long_rain": 3,
+        "miss": 25,
+        "no_tree_contact": 26,
+        "ordinary_death": 25,
+        "paired_pines": 26,
+        "resummon": 25,
+        "summon": 25,
+        "summon_reverse": 25,
+        "veil": 25,
+        "wait": 124,
+        "weather_clear": 51,
+        "weather_global": 24,
+        "weather_local": 100,
+        "weather_storm": 49
+      }
+    }
+  },
+  "observed_return_ticks": {
+    "30": {
+      "721": 4
+    },
+    "120": {
+      "2881": 4
+    },
+    "300": {
+      "7201": 4
+    }
+  },
+  "training_normalization_position_count": 23299580,
+  "duplicate_action_schedules_per_layout": 0,
+  "regeneration_skips": {
+    "illegal_layout": 2
+  },
+  "replayed_examples": [
+    "layout-00000-light",
+    "layout-00005-paired_pines",
+    "layout-01005-long_dry"
+  ],
+  "no_tree_contact_without_ignition": 124,
+  "formal_isolation": {
+    "exam_sha256": "04b330e0367f0ae9becac53cfb3e84d515e4589b38d974a8c27c14b178c9f88f",
+    "layout_families": 170,
+    "primary_and_backup_seeds": 510,
+    "overlapping_layout_families": 0,
+    "overlapping_seeds": 0,
+    "detected_positive_trajectories": {
+      "rain_after_crow": 20,
+      "rainy_wetland_trio": 20,
+      "ridge_zi_ling": 20,
+      "fire_across_rain": 20
+    }
+  }
+}

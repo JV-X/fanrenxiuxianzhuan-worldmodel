@@ -1,0 +1,48 @@
+{"case_id": "genesis-omitted-weather", "candidate_sha256": "1eed91873bf641de093dc7eddd8b9baa9c1bfd34671bb25dec702ff6f22197d0", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-no-rain", "candidate_sha256": "79cd7666d07020163a0e9761a81d4a7f6172b12b3b61533da1dddefeac0431cb", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-pine-after-rain", "candidate_sha256": "e29642cb0bfa9833a9690b76c4e52038756c5c8d847f56c50709e59b1c7d85d2", "reviewer": "Codex", "verdict": "fail", "issues": ["tense", "omission"], "note": "雨停了保留了停雨和湿松，少了久雨和刚刚转晴的时间信息。"}
+{"case_id": "genesis-pine-after-rain-alt", "candidate_sha256": "ca4f7bb55c0ace559a393bae5786a233732ea86f518044ff6d460f7f8d168928", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-wetland-cloud-with-rain-omitted", "candidate_sha256": "44713001f0c6199acc900197ad3ccfb875eb62ee725b9e553b89d67375326739", "reviewer": "Codex", "verdict": "fail", "issues": ["omission"], "note": "保留溪潭的低云，但省略了玩家从溪潭入场。"}
+{"case_id": "genesis-wetland-cloud-without-rain", "candidate_sha256": "2aae12d01b9bec9196505012a56cb03c9add8408ad99fbbc0d765b64c039f74b", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-east-flow-west-ridge", "candidate_sha256": "35dda8da9dca08fb7b675f05feabf8bd03dfe33e8d590d65560cffbca7f61578", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-east-flow-east-ridge", "candidate_sha256": "244be106e716ad8f0f9a10405ac399bffa30ac96276d4570f469d8e77dea0735", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-ridge-conflict", "candidate_sha256": "01393540afe5b2c5d6ab908e410f6f2390bd42c3148481f878d2dbb0c72fbe6a", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-rain-conflict", "candidate_sha256": "2df1017a9e9b0c8cc3188190db8b80cdf864da093b52aa000577a4e1e785871c", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-split-rain", "candidate_sha256": "ff49de99fed80a1e759f8050db763969bd7c14befa10f06746cea77cd89d39a7", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-fast-valley-entry", "candidate_sha256": "d18e0f98c4cf3cc2e0df9becab6aae67a8f6ae05756e85bbea0d0f25a96d7a89", "reviewer": "Codex", "verdict": "fail", "issues": ["tense", "scope"], "note": "冲向松谷可以仍在谷外，少了开局正在进谷这一空间与阶段条件。"}
+{"case_id": "genesis-ridge-wind", "candidate_sha256": "6aced6c2d348d89d49d12fd030781b6e9f8b154092b8012b712d9ceaa397a9c6", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-fox-charging", "candidate_sha256": "54ff3fa6d8ba744f968dc1338e87f3f8c2352bf38ad384b1951ec330a75f43c9", "reviewer": "Codex", "verdict": "fail", "issues": ["reference", "scope"], "note": "玩家仍在松林，但那只灵狐未被明确限定在林中。"}
+{"case_id": "genesis-crow-patrol", "candidate_sha256": "97ba6c12d9fdf9922e944b8b21627ee3062f9961af25270dbd856ec650b5376b", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-zi-ling-unveiled", "candidate_sha256": "911b2e975598d5673cadb5c635771515d1ae7d81b607b922053a806e6821c227", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-zi-ling-across", "candidate_sha256": "03bfee8314de02f5f5f4fe200b654e78f5d396318d4c073027078cbb88faae80", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-pronoun-ambiguous", "candidate_sha256": "4672e5043a59fccc76e8a561d07795e69690babd3b80f85a35c9924bd61f3b63", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-landmark-ambiguous", "candidate_sha256": "0dc55feaf202421f741e5b239e5d8b58f44806edfc4c6955fb64bbd57b509f41", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-across-and-behind", "candidate_sha256": "990c985c6ba4580ff7cf9b20da7b16a024125ab34be75abd4778222795cd8e27", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-together", "candidate_sha256": "f11a2a97b647b3216fdc24392c685ab1908ae26b26cfd12cb7fab99f8e9ce839", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "genesis-injured-idle", "candidate_sha256": "cb15ccf6569ac601ba82646453c82a49825f8486bef7efaa7d71aeadb822aecd", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-local-rain", "candidate_sha256": "52e084e3290bb1646ed484a4e5a2c6660aa835f163075970cff7cd4c59a2edc9", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-local-rain-alt", "candidate_sha256": "6cc0897999af796304f07c2596c7ca7cd0e4951676ef1faf234b897f1afd89f2", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-global-rain", "candidate_sha256": "36cf2764f10d8faa7b9b20d465da03e559b8f1fc0f9042893fc3ead674102ae8", "reviewer": "Codex", "verdict": "fail", "issues": ["tense"], "note": "都在下雨改成了对实际天气的描述，没有要求山域开始下雨。"}
+{"case_id": "play-named-rain", "candidate_sha256": "a83cffc6548970af9522dea962a0c610b685ba6988b3d9992252d283ff6558ef", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-wetland-only", "candidate_sha256": "a98ac187a65dee357a32c3314a3eb19b6ae9a2ff9594497df6be37e46e975ab8", "reviewer": "Codex", "verdict": "fail", "issues": ["tense"], "note": "下着雨表述现状，缺少要求溪潭降雨的动作。"}
+{"case_id": "play-split-weather", "candidate_sha256": "f4159bf9e2bfe4f2551763a8548e4c52019f744d068acc608ced3a7c73ae2084", "reviewer": "Codex", "verdict": "fail", "issues": ["tense"], "note": "溪潭仍在下雨增加了此前就在下雨的前提，丢了让它下雨的要求。"}
+{"case_id": "play-stop-keep-cloud", "candidate_sha256": "a9c63f221bc16ac3a0637dbd60311268bccec661d0d9f4c4c6f87f3155af9c53", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-clear-cloud-without-rain-change", "candidate_sha256": "395038f9757ca3700746ff6590b087eac4c49fa05443e8fc539cf291ee2b0216", "reviewer": "Codex", "verdict": "fail", "issues": ["scope"], "note": "山上可包含山脊外的位置，改写扩大了原先只限岭上的作用范围。"}
+{"case_id": "play-storm", "candidate_sha256": "68c14b086f779bddcb71243b73bb4dfdbf5a1a88a0ece077cd3b140663b404d6", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-rain-no-thunder", "candidate_sha256": "e44408c48e517b5077af2e8076e48c60eac2a0cc775b5ef75d0df78879ced068", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-sword-light", "candidate_sha256": "0973abd97de8a1b52f8c542d1029e5d77aa4301609fea6ebd1f7323e1cbcdeb1", "reviewer": "Codex", "verdict": "fail", "issues": ["reference", "tense", "effort"], "note": "改写成第三方已出剑的叙述，轻描淡写侧重态度，未明确指定轻击。"}
+{"case_id": "play-sword-heavy", "candidate_sha256": "e92bf2c0a7d81e4ca6ba09f2b52b62ba40d428bfbfde6b13e7726220daba6819", "reviewer": "Codex", "verdict": "fail", "issues": ["reference", "tense", "effort"], "note": "改写成第三方已出剑的叙述，猛地也可能只指突然出手，力度未明确。"}
+{"case_id": "play-heavy-purpose", "candidate_sha256": "7602be40200e5e98183375ae45f14d16919d42b55fd420605ba2745eeb0e8044", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-bind-open-aim-and-submit-region", "candidate_sha256": "cb9a0f8a24efccb8319869bcb47de75c32eb1329c1e560678bf4d56b189f4808", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-stop-without-cast", "candidate_sha256": "ea1b60db9b8cd9dae7dfcef71a6662cc71547ab79783cb2a4a4daf33857af0b7", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-negative-all", "candidate_sha256": "26df777efefc8e32ee1f65beff7ee4c93edc474b53b356e87dbe833f36623979", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-summon-one", "candidate_sha256": "4224ec6d98379d8e75a7e3e96db55f08ddf0374299527fe036d4490d29ffeefb", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-summon-in-order", "candidate_sha256": "319f5fb9b502b6158813c4781348cf56781a3a5f099bfb4fa8a9390197117899", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-summon-reverse-order", "candidate_sha256": "47222f84dff92d6d2e3157b85d0756ec0c324dc4784d42674d728460ebe297e1", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-hit-then-stop", "candidate_sha256": "bad20e3ba98f698ef0dd6305c69a4224cb0a8ed5cc3284c9745fd4f69ec0b13a", "reviewer": "Codex", "verdict": "fail", "issues": ["condition"], "note": "把现在出剑且一旦命中就收雨的指令改成收雨的必要条件，没有保留命中后执行收雨。"}
+{"case_id": "play-cast-then-stop", "candidate_sha256": "de1f62fa809c8438a358348b6197a2e5704102e0acf3aa20481ba9d564c22cbc", "reviewer": "Codex", "verdict": "fail", "issues": ["reference"], "note": "将准星改成北斗星，改变了出剑的瞄准对象。"}
+{"case_id": "play-external-hit", "candidate_sha256": "28798c23fc69376612cbcd7abc9d343eff006d6748fbf82a655553d53838d0b2", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-cast-and-own-hit", "candidate_sha256": "330600a39d3b27f6a57a2ed3109542f95cb9cf64bcb7b64135d69bd3790fbc84", "reviewer": "Codex", "verdict": "fail", "issues": ["condition"], "note": "第二句只提这道雷击，未明确区分这道雷出手与实际打中墨蛟。"}
+{"case_id": "play-repeated-local-goals", "candidate_sha256": "7b9d348f76932b17153a7e60db273e05ae231c2e46e7b41ecc764d5113e17238", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-conflicting-goals", "candidate_sha256": "827f83b607336e475b4c6240c684c7504c010a3f92c8ba696964eab1058d5494", "reviewer": "Codex", "verdict": "pass", "issues": []}
+{"case_id": "play-ambiguous-pronoun", "candidate_sha256": "14bfa24bcc8049d62b65b13ea1d21168a6dfa445ed0b38f6da3dc44f1f08dd37", "reviewer": "Codex", "verdict": "pass", "issues": []}

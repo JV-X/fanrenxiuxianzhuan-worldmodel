@@ -1,0 +1,913 @@
+{
+  "exam_version": "stage2-formal-1",
+  "exam_sha256": "04b330e0367f0ae9becac53cfb3e84d515e4589b38d974a8c27c14b178c9f88f",
+  "reference_rules_version": "stage2-reference-v1",
+  "result_type": "reference_audit",
+  "passed": true,
+  "checked_cases": 170,
+  "reference_runs": 340,
+  "groups": {
+    "new_map_pine_valley": {
+      "checked": 20,
+      "passed": 20,
+      "reference_runs": 50
+    },
+    "new_map_wetland": {
+      "checked": 20,
+      "passed": 20,
+      "reference_runs": 50
+    },
+    "new_map_ridge": {
+      "checked": 20,
+      "passed": 20,
+      "reference_runs": 50
+    },
+    "rain_after_crow": {
+      "checked": 20,
+      "passed": 20,
+      "reference_runs": 40
+    },
+    "rainy_wetland_trio": {
+      "checked": 20,
+      "passed": 20,
+      "reference_runs": 40
+    },
+    "ridge_zi_ling": {
+      "checked": 20,
+      "passed": 20,
+      "reference_runs": 40
+    },
+    "fire_across_rain": {
+      "checked": 20,
+      "passed": 20,
+      "reference_runs": 40
+    },
+    "offscreen_30s": {
+      "checked": 10,
+      "passed": 10,
+      "reference_runs": 10
+    },
+    "offscreen_120s": {
+      "checked": 10,
+      "passed": 10,
+      "reference_runs": 10
+    },
+    "offscreen_300s": {
+      "checked": 10,
+      "passed": 10,
+      "reference_runs": 10
+    }
+  },
+  "cases": [
+    {
+      "id": "new_map_pine_valley-01",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-02",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-03",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-04",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-05",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-06",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-07",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-08",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-09",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-10",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-11",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-12",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-13",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-14",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-15",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-16",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-17",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-18",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-19",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_pine_valley-20",
+      "group": "new_map_pine_valley",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-01",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-02",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-03",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-04",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-05",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-06",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-07",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-08",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-09",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-10",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-11",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-12",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-13",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-14",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-15",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-16",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-17",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-18",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-19",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_wetland-20",
+      "group": "new_map_wetland",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-01",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-02",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-03",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-04",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-05",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-06",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-07",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-08",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-09",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-10",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-11",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-12",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-13",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-14",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-15",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-16",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-17",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-18",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-19",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "new_map_ridge-20",
+      "group": "new_map_ridge",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-01",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-02",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-03",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-04",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-05",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-06",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-07",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-08",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-09",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-10",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-11",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-12",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-13",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-14",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-15",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-16",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-17",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-18",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-19",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rain_after_crow-20",
+      "group": "rain_after_crow",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-01",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-02",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-03",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-04",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-05",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-06",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-07",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-08",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-09",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-10",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-11",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-12",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-13",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-14",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-15",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-16",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-17",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-18",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-19",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "rainy_wetland_trio-20",
+      "group": "rainy_wetland_trio",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-01",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-02",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-03",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-04",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-05",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-06",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-07",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-08",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-09",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-10",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-11",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-12",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-13",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-14",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-15",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-16",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-17",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-18",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-19",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "ridge_zi_ling-20",
+      "group": "ridge_zi_ling",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-01",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-02",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-03",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-04",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-05",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-06",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-07",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-08",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-09",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-10",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-11",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-12",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-13",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-14",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-15",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-16",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-17",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-18",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-19",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "fire_across_rain-20",
+      "group": "fire_across_rain",
+      "passed": true
+    },
+    {
+      "id": "offscreen_30s-01",
+      "group": "offscreen_30s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_30s-02",
+      "group": "offscreen_30s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_30s-03",
+      "group": "offscreen_30s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_30s-04",
+      "group": "offscreen_30s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_30s-05",
+      "group": "offscreen_30s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_30s-06",
+      "group": "offscreen_30s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_30s-07",
+      "group": "offscreen_30s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_30s-08",
+      "group": "offscreen_30s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_30s-09",
+      "group": "offscreen_30s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_30s-10",
+      "group": "offscreen_30s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_120s-01",
+      "group": "offscreen_120s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_120s-02",
+      "group": "offscreen_120s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_120s-03",
+      "group": "offscreen_120s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_120s-04",
+      "group": "offscreen_120s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_120s-05",
+      "group": "offscreen_120s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_120s-06",
+      "group": "offscreen_120s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_120s-07",
+      "group": "offscreen_120s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_120s-08",
+      "group": "offscreen_120s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_120s-09",
+      "group": "offscreen_120s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_120s-10",
+      "group": "offscreen_120s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_300s-01",
+      "group": "offscreen_300s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_300s-02",
+      "group": "offscreen_300s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_300s-03",
+      "group": "offscreen_300s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_300s-04",
+      "group": "offscreen_300s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_300s-05",
+      "group": "offscreen_300s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_300s-06",
+      "group": "offscreen_300s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_300s-07",
+      "group": "offscreen_300s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_300s-08",
+      "group": "offscreen_300s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_300s-09",
+      "group": "offscreen_300s",
+      "passed": true
+    },
+    {
+      "id": "offscreen_300s-10",
+      "group": "offscreen_300s",
+      "passed": true
+    }
+  ]
+}
