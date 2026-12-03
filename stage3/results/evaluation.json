@@ -1,0 +1,4476 @@
+{
+  "run_type": "创世模型 G 首轮调参",
+  "seed": 20261203,
+  "epochs": 80,
+  "batch_size": 48,
+  "device": "Device(gpu, 0)",
+  "mlx_version": "0.32.4",
+  "stage2_manifest_sha256": "6a13efcf142a665f20ef9438099e22485488d3a72e88673c3ce01bd8d83c76dc",
+  "formal_manifest_sha256": "04b330e0367f0ae9becac53cfb3e84d515e4589b38d974a8c27c14b178c9f88f",
+  "split_audit": {
+    "train_families": 1403,
+    "dev_families": 263,
+    "formal_families_checked": 170,
+    "formal_seeds_checked": 510
+  },
+  "weights_sha256": "fc0f5b7ca1e80d078b29c030a398f92cd3c76af9287ed5e0deccf05f60929319",
+  "weights_bytes": 2507224,
+  "base": {
+    "train": 803,
+    "dev": 203
+  },
+  "supplemental": {
+    "train": 1000,
+    "dev": 160
+  },
+  "data_seconds": 16.432,
+  "fit_seconds": 10.783,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.19389070155170318,
+      "dev_reconstruction_loss": 0.0777445062994957
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.07725093557116593,
+      "dev_reconstruction_loss": 0.06907622516155243
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.0694397281539222,
+      "dev_reconstruction_loss": 0.06408415734767914
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.06634031676264253,
+      "dev_reconstruction_loss": 0.06205711513757706
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.06502704366967206,
+      "dev_reconstruction_loss": 0.059855327010154724
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.06367063372335498,
+      "dev_reconstruction_loss": 0.05953315272927284
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.0622514925661579,
+      "dev_reconstruction_loss": 0.05834145471453667
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.0619417933589111,
+      "dev_reconstruction_loss": 0.05938613414764404
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.06085938876634231,
+      "dev_reconstruction_loss": 0.05732507258653641
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.06032920853171293,
+      "dev_reconstruction_loss": 0.05700603872537613
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.05884019898470745,
+      "dev_reconstruction_loss": 0.055706270039081573
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.058348746390737435,
+      "dev_reconstruction_loss": 0.05535401031374931
+    },
+    {
+      "epoch": 13,
+      "train_loss": 0.05672118479320888,
+      "dev_reconstruction_loss": 0.054336633533239365
+    },
+    {
+      "epoch": 14,
+      "train_loss": 0.05594527384207372,
+      "dev_reconstruction_loss": 0.05263684317469597
+    },
+    {
+      "epoch": 15,
+      "train_loss": 0.054371343284051944,
+      "dev_reconstruction_loss": 0.05187685042619705
+    },
+    {
+      "epoch": 16,
+      "train_loss": 0.053655793050462114,
+      "dev_reconstruction_loss": 0.051356665790081024
+    },
+    {
+      "epoch": 17,
+      "train_loss": 0.05271961464982065,
+      "dev_reconstruction_loss": 0.0503460094332695
+    },
+    {
+      "epoch": 18,
+      "train_loss": 0.052428750820247186,
+      "dev_reconstruction_loss": 0.05020419508218765
+    },
+    {
+      "epoch": 19,
+      "train_loss": 0.051052204148840784,
+      "dev_reconstruction_loss": 0.0492403544485569
+    },
+    {
+      "epoch": 20,
+      "train_loss": 0.05082972809523592,
+      "dev_reconstruction_loss": 0.04898843541741371
+    },
+    {
+      "epoch": 21,
+      "train_loss": 0.04978669616401493,
+      "dev_reconstruction_loss": 0.048028022050857544
+    },
+    {
+      "epoch": 22,
+      "train_loss": 0.049489235589141256,
+      "dev_reconstruction_loss": 0.04810109734535217
+    },
+    {
+      "epoch": 23,
+      "train_loss": 0.04915907029403426,
+      "dev_reconstruction_loss": 0.046661242842674255
+    },
+    {
+      "epoch": 24,
+      "train_loss": 0.04833615653700321,
+      "dev_reconstruction_loss": 0.04677435755729675
+    },
+    {
+      "epoch": 25,
+      "train_loss": 0.047163394575755725,
+      "dev_reconstruction_loss": 0.04637350142002106
+    },
+    {
+      "epoch": 26,
+      "train_loss": 0.04735606872227148,
+      "dev_reconstruction_loss": 0.04531320184469223
+    },
+    {
+      "epoch": 27,
+      "train_loss": 0.046555845051408806,
+      "dev_reconstruction_loss": 0.04503527656197548
+    },
+    {
+      "epoch": 28,
+      "train_loss": 0.04599211260849942,
+      "dev_reconstruction_loss": 0.044509533792734146
+    },
+    {
+      "epoch": 29,
+      "train_loss": 0.04573106870501489,
+      "dev_reconstruction_loss": 0.043830230832099915
+    },
+    {
+      "epoch": 30,
+      "train_loss": 0.044647987243934796,
+      "dev_reconstruction_loss": 0.04313928633928299
+    },
+    {
+      "epoch": 31,
+      "train_loss": 0.04404944554591139,
+      "dev_reconstruction_loss": 0.042705196887254715
+    },
+    {
+      "epoch": 32,
+      "train_loss": 0.04353989831818122,
+      "dev_reconstruction_loss": 0.042244087904691696
+    },
+    {
+      "epoch": 33,
+      "train_loss": 0.043671399522293826,
+      "dev_reconstruction_loss": 0.041577354073524475
+    },
+    {
+      "epoch": 34,
+      "train_loss": 0.0432498931711208,
+      "dev_reconstruction_loss": 0.04091176390647888
+    },
+    {
+      "epoch": 35,
+      "train_loss": 0.04286576100871488,
+      "dev_reconstruction_loss": 0.040624357759952545
+    },
+    {
+      "epoch": 36,
+      "train_loss": 0.041642304565664534,
+      "dev_reconstruction_loss": 0.04081704095005989
+    },
+    {
+      "epoch": 37,
+      "train_loss": 0.04206802842893735,
+      "dev_reconstruction_loss": 0.04068794846534729
+    },
+    {
+      "epoch": 38,
+      "train_loss": 0.04191397397644111,
+      "dev_reconstruction_loss": 0.040023788809776306
+    },
+    {
+      "epoch": 39,
+      "train_loss": 0.041036649974382264,
+      "dev_reconstruction_loss": 0.040210552513599396
+    },
+    {
+      "epoch": 40,
+      "train_loss": 0.04086765941362611,
+      "dev_reconstruction_loss": 0.0392204187810421
+    },
+    {
+      "epoch": 41,
+      "train_loss": 0.041008275305966964,
+      "dev_reconstruction_loss": 0.03941449150443077
+    },
+    {
+      "epoch": 42,
+      "train_loss": 0.04038989597841626,
+      "dev_reconstruction_loss": 0.03841405361890793
+    },
+    {
+      "epoch": 43,
+      "train_loss": 0.040623715764125455,
+      "dev_reconstruction_loss": 0.039118409156799316
+    },
+    {
+      "epoch": 44,
+      "train_loss": 0.04031658813530911,
+      "dev_reconstruction_loss": 0.038990121334791183
+    },
+    {
+      "epoch": 45,
+      "train_loss": 0.03978959100317836,
+      "dev_reconstruction_loss": 0.03893132507801056
+    },
+    {
+      "epoch": 46,
+      "train_loss": 0.040185024940134484,
+      "dev_reconstruction_loss": 0.037906646728515625
+    },
+    {
+      "epoch": 47,
+      "train_loss": 0.03943535195858824,
+      "dev_reconstruction_loss": 0.037924762815237045
+    },
+    {
+      "epoch": 48,
+      "train_loss": 0.03941353766275523,
+      "dev_reconstruction_loss": 0.03763414919376373
+    },
+    {
+      "epoch": 49,
+      "train_loss": 0.039081004304120225,
+      "dev_reconstruction_loss": 0.03796308487653732
+    },
+    {
+      "epoch": 50,
+      "train_loss": 0.03904783436269213,
+      "dev_reconstruction_loss": 0.03769708424806595
+    },
+    {
+      "epoch": 51,
+      "train_loss": 0.03873665551476788,
+      "dev_reconstruction_loss": 0.03735873103141785
+    },
+    {
+      "epoch": 52,
+      "train_loss": 0.03873734687534029,
+      "dev_reconstruction_loss": 0.03745516762137413
+    },
+    {
+      "epoch": 53,
+      "train_loss": 0.038753210537495114,
+      "dev_reconstruction_loss": 0.03757133334875107
+    },
+    {
+      "epoch": 54,
+      "train_loss": 0.03867783586489976,
+      "dev_reconstruction_loss": 0.03733104094862938
+    },
+    {
+      "epoch": 55,
+      "train_loss": 0.03842563428815312,
+      "dev_reconstruction_loss": 0.03776764124631882
+    },
+    {
+      "epoch": 56,
+      "train_loss": 0.03849723917151648,
+      "dev_reconstruction_loss": 0.03744811564683914
+    },
+    {
+      "epoch": 57,
+      "train_loss": 0.03821937367320061,
+      "dev_reconstruction_loss": 0.03684570640325546
+    },
+    {
+      "epoch": 58,
+      "train_loss": 0.038484743202783896,
+      "dev_reconstruction_loss": 0.0373711884021759
+    },
+    {
+      "epoch": 59,
+      "train_loss": 0.03827695304314031,
+      "dev_reconstruction_loss": 0.03702283650636673
+    },
+    {
+      "epoch": 60,
+      "train_loss": 0.037686132427658295,
+      "dev_reconstruction_loss": 0.037108130753040314
+    },
+    {
+      "epoch": 61,
+      "train_loss": 0.037928000098704895,
+      "dev_reconstruction_loss": 0.03699508309364319
+    },
+    {
+      "epoch": 62,
+      "train_loss": 0.03779450633536758,
+      "dev_reconstruction_loss": 0.03679404407739639
+    },
+    {
+      "epoch": 63,
+      "train_loss": 0.03790792923253308,
+      "dev_reconstruction_loss": 0.03721747174859047
+    },
+    {
+      "epoch": 64,
+      "train_loss": 0.03771896790496125,
+      "dev_reconstruction_loss": 0.037506215274333954
+    },
+    {
+      "epoch": 65,
+      "train_loss": 0.03727687260573002,
+      "dev_reconstruction_loss": 0.03736356645822525
+    },
+    {
+      "epoch": 66,
+      "train_loss": 0.03810722598443412,
+      "dev_reconstruction_loss": 0.036333609372377396
+    },
+    {
+      "epoch": 67,
+      "train_loss": 0.03736707949995399,
+      "dev_reconstruction_loss": 0.03662421554327011
+    },
+    {
+      "epoch": 68,
+      "train_loss": 0.037508894204349566,
+      "dev_reconstruction_loss": 0.037231188267469406
+    },
+    {
+      "epoch": 69,
+      "train_loss": 0.03696427063492689,
+      "dev_reconstruction_loss": 0.036526381969451904
+    },
+    {
+      "epoch": 70,
+      "train_loss": 0.037395593082646957,
+      "dev_reconstruction_loss": 0.036712318658828735
+    },
+    {
+      "epoch": 71,
+      "train_loss": 0.03669498092223721,
+      "dev_reconstruction_loss": 0.036551039665937424
+    },
+    {
+      "epoch": 72,
+      "train_loss": 0.03684970641046911,
+      "dev_reconstruction_loss": 0.036365970969200134
+    },
+    {
+      "epoch": 73,
+      "train_loss": 0.03707479353925948,
+      "dev_reconstruction_loss": 0.036658868193626404
+    },
+    {
+      "epoch": 74,
+      "train_loss": 0.036774016910553375,
+      "dev_reconstruction_loss": 0.03696013242006302
+    },
+    {
+      "epoch": 75,
+      "train_loss": 0.036963189154020366,
+      "dev_reconstruction_loss": 0.03692079335451126
+    },
+    {
+      "epoch": 76,
+      "train_loss": 0.036440571109933186,
+      "dev_reconstruction_loss": 0.036110155284404755
+    },
+    {
+      "epoch": 77,
+      "train_loss": 0.03648037710126347,
+      "dev_reconstruction_loss": 0.03665628284215927
+    },
+    {
+      "epoch": 78,
+      "train_loss": 0.03634949559082406,
+      "dev_reconstruction_loss": 0.03690686076879501
+    },
+    {
+      "epoch": 79,
+      "train_loss": 0.037030000332587965,
+      "dev_reconstruction_loss": 0.03641699627041817
+    },
+    {
+      "epoch": 80,
+      "train_loss": 0.03655148547967143,
+      "dev_reconstruction_loss": 0.036722224205732346
+    }
+  ],
+  "base_dev": {
+    "count": 203,
+    "first_valid": 192,
+    "accepted": 198,
+    "first_failure_fields": {
+      "spawn_region": 9,
+      "ridge_side": 1,
+      "han-li": 1
+    },
+    "raw_first_valid": 23,
+    "raw_first_failure_fields": {
+      "wetland.rain": 113,
+      "ridge.rain": 112,
+      "pine_valley.rain": 140,
+      "spawn_region": 9,
+      "ridge_side": 1,
+      "han-li": 1,
+      "fox-1.injury": 3,
+      "pine-1.moisture": 3
+    },
+    "raw_rain_mae": 0.01901730110529316,
+    "cases": [
+      {
+        "family": "data-20261202-short-00002",
+        "seed": 40013048245488,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00002",
+        "seed": 199423495837696,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00007",
+        "seed": 44156952851369,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00007",
+        "seed": 54909035960463,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00012",
+        "seed": 278805057867588,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00012",
+        "seed": 143562090583208,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00017",
+        "seed": 109917704822824,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00017",
+        "seed": 135841728828183,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00022",
+        "seed": 264936018855295,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00022",
+        "seed": 111185737416892,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00027",
+        "seed": 153006917948023,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ]
+        ]
+      },
+      {
+        "family": "data-20261202-short-00027",
+        "seed": 16995936649743,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ]
+        ]
+      },
+      {
+        "family": "data-20261202-short-00032",
+        "seed": 55486081940833,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00032",
+        "seed": 36007050238108,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00037",
+        "seed": 259921042470807,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00037",
+        "seed": 170418264264604,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00042",
+        "seed": 124903260801064,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00042",
+        "seed": 180424563394639,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00047",
+        "seed": 115072071202821,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00047",
+        "seed": 226114982394419,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00052",
+        "seed": 42390757857931,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00052",
+        "seed": 7208990202782,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00057",
+        "seed": 18087398482587,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00057",
+        "seed": 150538920842164,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00062",
+        "seed": 126577127410545,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00062",
+        "seed": 77910096587693,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00067",
+        "seed": 50458054788894,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00067",
+        "seed": 18528535844477,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00072",
+        "seed": 46820645021894,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00072",
+        "seed": 204194423668253,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00077",
+        "seed": 163014159483211,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00077",
+        "seed": 199735423896300,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00082",
+        "seed": 121617029808103,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00082",
+        "seed": 176966047869978,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00087",
+        "seed": 99438348629931,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ]
+        ]
+      },
+      {
+        "family": "data-20261202-short-00087",
+        "seed": 220060732950029,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00092",
+        "seed": 242043408532348,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00092",
+        "seed": 279647708048504,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00097",
+        "seed": 192916522449198,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00097",
+        "seed": 163491272750924,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00102",
+        "seed": 81804898063696,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00102",
+        "seed": 228657129539862,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00107",
+        "seed": 95962481539820,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00107",
+        "seed": 5874956332558,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00112",
+        "seed": 120695596359833,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00112",
+        "seed": 123296751646299,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00117",
+        "seed": 257530077008504,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00117",
+        "seed": 12577696933284,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00122",
+        "seed": 191623582994193,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00122",
+        "seed": 26794390170549,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00127",
+        "seed": 62667135064325,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00127",
+        "seed": 269711052297133,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "ridge_side 预期 'south'，实测主峰 [-24, 5.8513336181640625, 0] 与最近溪段中心 [-16.257, -2.176]，方位 ['west']"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00132",
+        "seed": 57323706362929,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00132",
+        "seed": 257804657975815,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00137",
+        "seed": 184779457106506,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00137",
+        "seed": 252686109109397,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00142",
+        "seed": 130031561123664,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00142",
+        "seed": 266235040789857,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00147",
+        "seed": 267861938247807,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00147",
+        "seed": 178861008676038,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00152",
+        "seed": 236108193698424,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00152",
+        "seed": 272327830513258,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00157",
+        "seed": 175742382153049,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00157",
+        "seed": 41888035284555,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00162",
+        "seed": 259910252252088,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00162",
+        "seed": 193294954736578,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00167",
+        "seed": 191706112861718,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00167",
+        "seed": 103317411617767,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00172",
+        "seed": 175405026638024,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00172",
+        "seed": 171142770155212,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00177",
+        "seed": 80260502281238,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00177",
+        "seed": 149472691739714,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00182",
+        "seed": 252463571583674,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00182",
+        "seed": 51996088600683,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "spawn_region 预期 'ridge'，实测 'wetland'"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00187",
+        "seed": 22094255697713,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00187",
+        "seed": 141602172353060,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00192",
+        "seed": 121045376524806,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00192",
+        "seed": 221650806203295,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00197",
+        "seed": 72632535180373,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00197",
+        "seed": 73561082992671,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00202",
+        "seed": 56846249353549,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00202",
+        "seed": 29266245879624,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00207",
+        "seed": 258624264486867,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00207",
+        "seed": 212441555914845,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00212",
+        "seed": 154309868123127,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00212",
+        "seed": 22508970614456,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00217",
+        "seed": 137533792627572,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00217",
+        "seed": 18717831997470,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00222",
+        "seed": 246571100391129,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00222",
+        "seed": 108646613595904,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00227",
+        "seed": 234992082257346,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00227",
+        "seed": 266070529294548,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00232",
+        "seed": 172666262528558,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00232",
+        "seed": 105738561260030,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00237",
+        "seed": 225342252925893,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00237",
+        "seed": 65863076752073,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00242",
+        "seed": 78451614924060,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00242",
+        "seed": 269948995905563,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00247",
+        "seed": 124763931700238,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00247",
+        "seed": 180015072949672,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00252",
+        "seed": 42886938313032,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00252",
+        "seed": 94046458994392,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00257",
+        "seed": 145811059245541,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00257",
+        "seed": 246423536231221,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00262",
+        "seed": 249282156170450,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00262",
+        "seed": 264098815254157,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00267",
+        "seed": 126270802188073,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ]
+        ]
+      },
+      {
+        "family": "data-20261202-short-00267",
+        "seed": 245626848012207,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ]
+        ]
+      },
+      {
+        "family": "data-20261202-short-00272",
+        "seed": 231457575619478,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00272",
+        "seed": 142065713695202,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00277",
+        "seed": 135835756548520,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00277",
+        "seed": 180994044911453,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00282",
+        "seed": 96917278113166,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00282",
+        "seed": 165655537243404,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "han-li 与 mo-jiao 初始位置冲突"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00287",
+        "seed": 45342611736606,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00287",
+        "seed": 70195725328227,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00292",
+        "seed": 261332478359885,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00292",
+        "seed": 23987953522328,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00297",
+        "seed": 87748894995064,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00297",
+        "seed": 276330053647749,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00302",
+        "seed": 259655878363070,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00302",
+        "seed": 21470270357933,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00307",
+        "seed": 188395609721272,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00307",
+        "seed": 171315012249936,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00312",
+        "seed": 251749531540610,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00312",
+        "seed": 131238130724492,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00317",
+        "seed": 122243857191022,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00317",
+        "seed": 237288355792566,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00322",
+        "seed": 142146702597037,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00322",
+        "seed": 223405312642674,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00327",
+        "seed": 109929280180704,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00327",
+        "seed": 131892597835061,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00332",
+        "seed": 6804979624556,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00332",
+        "seed": 123303230759564,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00337",
+        "seed": 41910674422986,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00337",
+        "seed": 103720985185589,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00342",
+        "seed": 274048736425589,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00342",
+        "seed": 241682771138210,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00347",
+        "seed": 86145257447637,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00347",
+        "seed": 6710064583407,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00352",
+        "seed": 116419299677481,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00352",
+        "seed": 264239380936457,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00357",
+        "seed": 223632111454366,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00357",
+        "seed": 227518633807961,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00362",
+        "seed": 252258756562587,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00362",
+        "seed": 116997055454757,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00367",
+        "seed": 25839159127615,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00367",
+        "seed": 250545903857902,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00372",
+        "seed": 199336838794902,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00372",
+        "seed": 220768805145653,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00377",
+        "seed": 164955187153309,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00377",
+        "seed": 146828224799438,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00382",
+        "seed": 114193710497220,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00382",
+        "seed": 99297391138573,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00387",
+        "seed": 258526442151074,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00387",
+        "seed": 167149741835948,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00392",
+        "seed": 211526576293053,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00392",
+        "seed": 105782730042891,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00397",
+        "seed": 233124242818682,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00397",
+        "seed": 209503022822196,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00402",
+        "seed": 119110963307605,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00402",
+        "seed": 23509737167604,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00407",
+        "seed": 221628830771175,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00407",
+        "seed": 9209097049271,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00412",
+        "seed": 207437283373267,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00412",
+        "seed": 226754762766779,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00417",
+        "seed": 279792448877738,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00417",
+        "seed": 130552828028997,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00422",
+        "seed": 17750644108678,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00422",
+        "seed": 3825234931612,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00427",
+        "seed": 171607368263317,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00427",
+        "seed": 237424036421962,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00432",
+        "seed": 17556800222392,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00432",
+        "seed": 106598683404305,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00437",
+        "seed": 34406806151356,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00437",
+        "seed": 115908159721217,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00442",
+        "seed": 149276824702359,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00442",
+        "seed": 209295483339222,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00447",
+        "seed": 193342146202058,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00447",
+        "seed": 136781560938552,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00452",
+        "seed": 165618766508299,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00452",
+        "seed": 271774356234378,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00457",
+        "seed": 64753212851050,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00457",
+        "seed": 87049311303296,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00462",
+        "seed": 65575978790389,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00462",
+        "seed": 70136492406955,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00467",
+        "seed": 152492917511263,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00467",
+        "seed": 21308173595493,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00472",
+        "seed": 69119929044642,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00472",
+        "seed": 56920067089027,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00477",
+        "seed": 122256664486148,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00477",
+        "seed": 276968379788250,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00482",
+        "seed": 280726253360549,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00482",
+        "seed": 110344531291123,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00487",
+        "seed": 173610869357103,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00487",
+        "seed": 117421206497434,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00492",
+        "seed": 277049578870521,
+        "raw_first_valid": true,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00492",
+        "seed": 108223126509593,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00497",
+        "seed": 3837705228497,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-short-00497",
+        "seed": 239122349074391,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-long-30-00001",
+        "seed": 275690289620198,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-long-120-00001",
+        "seed": 38165579617381,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "data-20261202-long-300-00001",
+        "seed": 83835296709938,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      }
+    ]
+  },
+  "supplemental_dev": {
+    "count": 160,
+    "first_valid": 117,
+    "accepted": 129,
+    "first_failure_fields": {
+      "zi-ling.stream_bank": 9,
+      "nangong-wan.behind_ridge": 11,
+      "together": 6,
+      "spawn_speed": 8,
+      "spawn_region": 3,
+      "nangong-wan.region": 1,
+      "mo-jiao.behind_ridge": 4,
+      "han-li": 1
+    },
+    "raw_first_valid": 0,
+    "raw_first_failure_fields": {
+      "pine_valley.rain": 137,
+      "wetland.rain": 137,
+      "ridge.rain": 148,
+      "fox-1.injury": 14,
+      "pine-1.moisture": 11,
+      "zi-ling.stream_bank": 9,
+      "nangong-wan.behind_ridge": 11,
+      "together": 6,
+      "spawn_speed": 8,
+      "spawn_region": 3,
+      "nangong-wan.region": 1,
+      "mo-jiao.behind_ridge": 4,
+      "han-li": 1
+    },
+    "raw_rain_mae": 0.052965547807204305,
+    "cases": [
+      {
+        "family": "genesis-dev-20261204-0",
+        "seed": 2305843009213693952,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-1",
+        "seed": 2305843009213694002,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-2",
+        "seed": 2305843009213694052,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-3",
+        "seed": 2305843009213694102,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-4",
+        "seed": 2305843009213694152,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-5",
+        "seed": 2305843009213694202,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-6",
+        "seed": 2305843009213694252,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-7",
+        "seed": 2305843009213694302,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-8",
+        "seed": 2305843009213694352,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-9",
+        "seed": 2305843009213694402,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-10",
+        "seed": 2305843009213694452,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-11",
+        "seed": 2305843009213694502,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-12",
+        "seed": 2305843009213694552,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-13",
+        "seed": 2305843009213694602,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-14",
+        "seed": 2305843009213694652,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-15",
+        "seed": 2305843009213694702,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-16",
+        "seed": 2305843009213694752,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-17",
+        "seed": 2305843009213694802,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-18",
+        "seed": 2305843009213694852,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 'same'"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 'same'"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 'same'"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-19",
+        "seed": 2305843009213694902,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-20",
+        "seed": 2305843009213694952,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-21",
+        "seed": 2305843009213695002,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-22",
+        "seed": 2305843009213695052,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-23",
+        "seed": 2305843009213695102,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-24",
+        "seed": 2305843009213695152,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-25",
+        "seed": 2305843009213695202,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-26",
+        "seed": 2305843009213695252,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-27",
+        "seed": 2305843009213695302,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "together 预期 True，实测 False"
+          ],
+          [
+            "together 预期 True，实测 False"
+          ],
+          [
+            "together 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-28",
+        "seed": 2305843009213695352,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-29",
+        "seed": 2305843009213695402,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 12.818"
+          ],
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 14.926"
+          ],
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 14.659"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-30",
+        "seed": 2305843009213695452,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-31",
+        "seed": 2305843009213695502,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 None"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 'same'"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 None"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-32",
+        "seed": 2305843009213695552,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-33",
+        "seed": 2305843009213695602,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-34",
+        "seed": 2305843009213695652,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-35",
+        "seed": 2305843009213695702,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "together 预期 True，实测 False"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-36",
+        "seed": 2305843009213695752,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-37",
+        "seed": 2305843009213695802,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-38",
+        "seed": 2305843009213695852,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-39",
+        "seed": 2305843009213695902,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-40",
+        "seed": 2305843009213695952,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-41",
+        "seed": 2305843009213696002,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 12.239"
+          ],
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 13.458"
+          ],
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 13.418"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-42",
+        "seed": 2305843009213696052,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-43",
+        "seed": 2305843009213696102,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "zi-ling.stream_bank 预期 'same'，实测 'opposite'"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'same'，实测 None"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'same'，实测 None"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-44",
+        "seed": 2305843009213696152,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-45",
+        "seed": 2305843009213696202,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 'same'"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 'same'"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 'same'"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-46",
+        "seed": 2305843009213696252,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-47",
+        "seed": 2305843009213696302,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "spawn_speed 预期至少 12 米/秒，实测 11.987"
+          ],
+          [
+            "spawn_speed 预期至少 12 米/秒，实测 11.776"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-48",
+        "seed": 2305843009213696352,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-49",
+        "seed": 2305843009213696402,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-50",
+        "seed": 2305843009213696452,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-51",
+        "seed": 2305843009213696502,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-52",
+        "seed": 2305843009213696552,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-53",
+        "seed": 2305843009213696602,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-54",
+        "seed": 2305843009213696652,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-55",
+        "seed": 2305843009213696702,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-56",
+        "seed": 2305843009213696752,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-57",
+        "seed": 2305843009213696802,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-58",
+        "seed": 2305843009213696852,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-59",
+        "seed": 2305843009213696902,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-60",
+        "seed": 2305843009213696952,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-61",
+        "seed": 2305843009213697002,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-62",
+        "seed": 2305843009213697052,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-63",
+        "seed": 2305843009213697102,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-64",
+        "seed": 2305843009213697152,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-65",
+        "seed": 2305843009213697202,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-66",
+        "seed": 2305843009213697252,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "together 预期 True，实测 False"
+          ],
+          [
+            "together 预期 True，实测 False"
+          ],
+          [
+            "together 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-67",
+        "seed": 2305843009213697302,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-68",
+        "seed": 2305843009213697352,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-69",
+        "seed": 2305843009213697402,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-70",
+        "seed": 2305843009213697452,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-71",
+        "seed": 2305843009213697502,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-72",
+        "seed": 2305843009213697552,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "together 预期 True，实测 False"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-73",
+        "seed": 2305843009213697602,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-74",
+        "seed": 2305843009213697652,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-75",
+        "seed": 2305843009213697702,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-76",
+        "seed": 2305843009213697752,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-77",
+        "seed": 2305843009213697802,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-78",
+        "seed": 2305843009213697852,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-79",
+        "seed": 2305843009213697902,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-80",
+        "seed": 2305843009213697952,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-81",
+        "seed": 2305843009213698002,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-82",
+        "seed": 2305843009213698052,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-83",
+        "seed": 2305843009213698102,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-84",
+        "seed": 2305843009213698152,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-85",
+        "seed": 2305843009213698202,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 13.154"
+          ],
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 11.579"
+          ],
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 11.929"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-86",
+        "seed": 2305843009213698252,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-87",
+        "seed": 2305843009213698302,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 13.079"
+          ],
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 14.399"
+          ],
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 14.590"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-88",
+        "seed": 2305843009213698352,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "together 预期 True，实测 False"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-89",
+        "seed": 2305843009213698402,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-90",
+        "seed": 2305843009213698452,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "nangong-wan.region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-91",
+        "seed": 2305843009213698502,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-92",
+        "seed": 2305843009213698552,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-93",
+        "seed": 2305843009213698602,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-94",
+        "seed": 2305843009213698652,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-95",
+        "seed": 2305843009213698702,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-96",
+        "seed": 2305843009213698752,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-97",
+        "seed": 2305843009213698802,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-98",
+        "seed": 2305843009213698852,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-99",
+        "seed": 2305843009213698902,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-100",
+        "seed": 2305843009213698952,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-101",
+        "seed": 2305843009213699002,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-102",
+        "seed": 2305843009213699052,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-103",
+        "seed": 2305843009213699102,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-104",
+        "seed": 2305843009213699152,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-105",
+        "seed": 2305843009213699202,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-106",
+        "seed": 2305843009213699252,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-107",
+        "seed": 2305843009213699302,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-108",
+        "seed": 2305843009213699352,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-109",
+        "seed": 2305843009213699402,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-110",
+        "seed": 2305843009213699452,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-111",
+        "seed": 2305843009213699502,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-112",
+        "seed": 2305843009213699552,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-113",
+        "seed": 2305843009213699602,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "mo-jiao.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "mo-jiao.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "mo-jiao.behind_ridge 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-114",
+        "seed": 2305843009213699652,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-115",
+        "seed": 2305843009213699702,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-116",
+        "seed": 2305843009213699752,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 14.528"
+          ],
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 13.228"
+          ],
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 15.192"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-117",
+        "seed": 2305843009213699802,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-118",
+        "seed": 2305843009213699852,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "mo-jiao.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "mo-jiao.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "mo-jiao.behind_ridge 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-119",
+        "seed": 2305843009213699902,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "mo-jiao.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "mo-jiao.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "mo-jiao.behind_ridge 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-120",
+        "seed": 2305843009213699952,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 None"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-121",
+        "seed": 2305843009213700002,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 13.192"
+          ],
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 14.405"
+          ],
+          [
+            "spawn_speed 预期至少 18 米/秒，实测 13.503"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-122",
+        "seed": 2305843009213700052,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-123",
+        "seed": 2305843009213700102,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-124",
+        "seed": 2305843009213700152,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-125",
+        "seed": 2305843009213700202,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-126",
+        "seed": 2305843009213700252,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-127",
+        "seed": 2305843009213700302,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-128",
+        "seed": 2305843009213700352,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-129",
+        "seed": 2305843009213700402,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 None"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 'same'"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 None"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-130",
+        "seed": 2305843009213700452,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-131",
+        "seed": 2305843009213700502,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "spawn_region 预期 'pine_valley'，实测 'wetland'"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-132",
+        "seed": 2305843009213700552,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-133",
+        "seed": 2305843009213700602,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-134",
+        "seed": 2305843009213700652,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-135",
+        "seed": 2305843009213700702,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-136",
+        "seed": 2305843009213700752,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-137",
+        "seed": 2305843009213700802,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-138",
+        "seed": 2305843009213700852,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-139",
+        "seed": 2305843009213700902,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "mo-jiao.behind_ridge 预期 True，实测 False"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-140",
+        "seed": 2305843009213700952,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "together 预期 True，实测 False"
+          ],
+          [
+            "together 预期 True，实测 False"
+          ],
+          [
+            "together 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-141",
+        "seed": 2305843009213701002,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-142",
+        "seed": 2305843009213701052,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-143",
+        "seed": 2305843009213701102,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False",
+            "mo-jiao.behind_ridge 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-144",
+        "seed": 2305843009213701152,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-145",
+        "seed": 2305843009213701202,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-146",
+        "seed": 2305843009213701252,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 None"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 None"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 None"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-147",
+        "seed": 2305843009213701302,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-148",
+        "seed": 2305843009213701352,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "spawn_speed 预期至少 12 米/秒，实测 11.586"
+          ],
+          [
+            "spawn_speed 预期至少 12 米/秒，实测 11.355"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-149",
+        "seed": 2305843009213701402,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-150",
+        "seed": 2305843009213701452,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-151",
+        "seed": 2305843009213701502,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-152",
+        "seed": 2305843009213701552,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-153",
+        "seed": 2305843009213701602,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "han-li 与 mo-jiao 初始位置冲突"
+          ],
+          [
+            "han-li 与 mo-jiao 初始位置冲突"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-154",
+        "seed": 2305843009213701652,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": true,
+        "errors_by_attempt": [
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 None"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'opposite'，实测 'same'"
+          ],
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-155",
+        "seed": 2305843009213701702,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-156",
+        "seed": 2305843009213701752,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-157",
+        "seed": 2305843009213701802,
+        "raw_first_valid": false,
+        "first_valid": true,
+        "accepted": true,
+        "errors_by_attempt": [
+          []
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-158",
+        "seed": 2305843009213701852,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "zi-ling.stream_bank 预期 'same'，实测 'opposite'"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'same'，实测 'opposite'"
+          ],
+          [
+            "zi-ling.stream_bank 预期 'same'，实测 'opposite'"
+          ]
+        ]
+      },
+      {
+        "family": "genesis-dev-20261204-159",
+        "seed": 2305843009213701902,
+        "raw_first_valid": false,
+        "first_valid": false,
+        "accepted": false,
+        "errors_by_attempt": [
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ],
+          [
+            "nangong-wan.behind_ridge 预期 True，实测 False"
+          ]
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "spawn_region": "pine_valley",
+  "stream_direction": "east",
+  "ridge_side": "west",
+  "rain": {"pine_valley": 0},
+  "recent_rain": {"pine_valley": true}
+}
