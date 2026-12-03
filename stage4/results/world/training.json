@@ -1,0 +1,146 @@
+{
+  "scope": "完整世界 F 分模块校准",
+  "weights_sha256": "6235b3532e2b7bbae63ed15bb76a25543aa6024775ddbb0a120a8bdc91aad1d1",
+  "exam_sha256": "04b330e0367f0ae9becac53cfb3e84d515e4589b38d974a8c27c14b178c9f88f",
+  "seed": 20261203,
+  "count": 12,
+  "combat_count": 48,
+  "fit_seconds": 35.105,
+  "branch_counts": {
+    "fire": 36,
+    "weather": 48,
+    "trees": 24,
+    "summon": 48,
+    "encounter": 24,
+    "veil": 24,
+    "combat": 192,
+    "motion": 6,
+    "atmosphere": 12,
+    "spell": 48
+  },
+  "held_combination_rejections": {},
+  "training_seeds": 186,
+  "motion": {
+    "player.cruise_acceleration": 36.0,
+    "player.boost_acceleration": 55.0,
+    "player.brake_acceleration": 108.0,
+    "player.cruise_speed": 24.0,
+    "player.cruise_injury": 0.4000000059604645,
+    "player.boost_speed": 72.0,
+    "player.boost_injury": 0.4000000059604645,
+    "fox.patrol_speed": 1.75,
+    "fox.patrol_injury": 0.44999998807907104,
+    "fox.healing": 0.010999999940395355,
+    "fox.charging_ticks": 30.0,
+    "fox.casting_ticks": 120.0,
+    "fox.recovery_ticks": 34.0,
+    "crow.patrol_speed": 3.799999952316284,
+    "crow.patrol_injury": 0.44999998807907104,
+    "crow.healing": 0.017000000923871994,
+    "crow.charging_ticks": 18.0,
+    "crow.casting_ticks": 76.0,
+    "crow.recovery_ticks": 27.0
+  },
+  "multistep_fit": [
+    {
+      "horizon_ticks": 24,
+      "branches": 16,
+      "starting_mae": 5.844237589443694e-11,
+      "selected_mae": 5.844237589443694e-11,
+      "scales": {
+        "thermal.player.0": 1.0,
+        "thermal.heat.0": 1.0,
+        "atmosphere.rates.rain": 1.0
+      }
+    },
+    {
+      "horizon_ticks": 120,
+      "branches": 16,
+      "starting_mae": 8.589610752653006e-10,
+      "selected_mae": 8.589610752653006e-10,
+      "scales": {
+        "thermal.player.0": 1.0,
+        "thermal.heat.0": 1.0,
+        "atmosphere.rates.rain": 1.0
+      }
+    },
+    {
+      "horizon_ticks": 240,
+      "branches": 16,
+      "starting_mae": 1.2499908237007896e-09,
+      "selected_mae": 1.2499908237007896e-09,
+      "scales": {
+        "thermal.player.0": 1.0,
+        "thermal.heat.0": 1.0,
+        "atmosphere.rates.rain": 1.0
+      }
+    }
+  ],
+  "sample_counts": {
+    "thermal": {
+      "player": 30626,
+      "wet": 159952,
+      "heat": 28965,
+      "burn": 27475,
+      "ignition_positive": 145,
+      "ignition_negative": 1971
+    },
+    "atmosphere": {
+      "rates": {
+        "rain": 5544,
+        "cloud": 1445,
+        "light": 1202,
+        "thunder": 3096,
+        "wind": 948
+      },
+      "clipped_rates": {
+        "rain": 108,
+        "cloud": 96,
+        "light": 96,
+        "thunder": 36,
+        "wind": 108
+      },
+      "rain_history": 16844,
+      "lightning": 180,
+      "lightning_positive": 45,
+      "lightning_ranked": 180,
+      "smoke_emission": 2431,
+      "smoke_drift": 206552,
+      "smoke_wind": 206552,
+      "smoke_rain_range": [
+        0.0,
+        1.0
+      ]
+    },
+    "spell": {
+      "sword_qi": 106,
+      "lightning": 15,
+      "pine_heat": 12,
+      "reach": {
+        "lightning": 42,
+        "sword_qi": 114
+      },
+      "interrupt": {
+        "casting": [
+          28,
+          20
+        ],
+        "charging": [
+          1,
+          72
+        ]
+      }
+    },
+    "story": {
+      "summon": 96,
+      "death": [
+        71553,
+        12
+      ],
+      "veil": [
+        72520,
+        12
+      ]
+    }
+  }
+}

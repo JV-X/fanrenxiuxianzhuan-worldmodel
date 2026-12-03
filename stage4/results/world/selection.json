@@ -1,0 +1,71 @@
+{
+  "decision": "根据独立开发结果锁定候选，再运行冻结的双入口考题。沿用冻结题的分母、容差和通过线。",
+  "f": {
+    "path": "stage4/results/world/world_f.json",
+    "sha256": "6235b3532e2b7bbae63ed15bb76a25543aa6024775ddbb0a120a8bdc91aad1d1"
+  },
+  "g": {
+    "path": "stage3/results/v2/genesis_g.safetensors",
+    "sha256": "d523dd09f5921d44ac61d4a33cf84b5973fd9b0542886c535ce1f04f00071327"
+  },
+  "exam": {
+    "path": "stage2/fixtures/formal_exam.json",
+    "sha256": "04b330e0367f0ae9becac53cfb3e84d515e4589b38d974a8c27c14b178c9f88f"
+  },
+  "development": {
+    "passed": 27,
+    "total": 27,
+    "offscreen_schedule_matches": 6
+  },
+  "evidence_sha256": {
+    "training.json": "807b0862fb8ad486fd71eac35b41c9629a7761ead6e40f3e684f066b32a06442",
+    "development.json": "7095046f4feb19a20dbb1a2eb7a0c7bbdbe5408868582cb1bde0eb1e1966c25f",
+    "split-audit.json": "d25bf4511381e7b28cbc9a260e86b62bfb457c8c0217452de2e1e367d82955aa",
+    "offscreen-parity.json": "c0e5eee23b91b99b530d77fe7bb9f3d8bece5b4e447386f0683bde979499a3e7"
+  },
+  "code_sha256": {
+    "stage2/actions.py": "5f2b7799b61a9fe59ade62d625ec35175d5c8d63193e923737a2854a8ad7f29c",
+    "stage2/audit.py": "848a18d42d700b208adbd6a56688b87e4d2f61ba8682776dc33cf7f8bc97cf12",
+    "stage2/dataset.py": "bb41e2d71d671ca2b3b5d8c7b3f4c7aba1afc5507e330570dd26d638491e5f36",
+    "stage2/encounters.py": "36dbc57da7c67ff8ebd64bedfc2256c052519fb7b90df3e55bbffc2bcce5826f",
+    "stage2/exam.py": "04bedef9e71fa32fab206112ccbe27e2d057e3cabd5773731208f1c206e436f2",
+    "stage2/fire_scenario.py": "1ed71eba314b0bd127b1622ded239e3ba12bceb89813a88f4a3c64ce54f3b616",
+    "stage2/language.py": "e840869789372a3272c515c2840f7175fefc713dd23324a7afc4fb2a107a50b4",
+    "stage2/language_batch.py": "a29bc9552f965f26965587dac2bd5d0413373dc02c741d4d652006153dcd03c4",
+    "stage2/layouts.py": "3598addf8c4444a351a5294bb5cdbb10bc6ad1bd7ed9cf0e1af2eb66542c7826",
+    "stage2/replay.py": "6098d96a9b45f7c5cec3fac26a04a7d5349834fb5c5bf645cf20ed9c03b10556",
+    "stage2/scenarios.py": "85c2f76cdb11ece1e00ae53d632697faefb959141178479470ceb8cf17d0bb81",
+    "stage2/simulator.py": "98c2480e14c0a24b0afbedb725b5e02595bd2ebe7a08a99ddbe538d38dbadfed",
+    "stage2/weather.py": "5a79bea435382b41d806366966f10fe2a0c5ba09941e3c2fb625598cdedf12c7",
+    "stage3/assess.py": "0e4a0777a2b71406d6c786951be244b5f8f833550fc28a9483bab858f8f218a8",
+    "stage3/compare.py": "b392d3366babc950b4822b8f5c38bbbe259f83db519c18b15db253f205cfb13f",
+    "stage3/data.py": "a32359264f0d8d0cc4315fb304593a7813a2279bcc81a52882245e128cf092ce",
+    "stage3/focused.py": "81e4cd7200b23102a42076da16ee17fe8ae98525437c62015ca939f4c6d4f6d3",
+    "stage3/generate.py": "2960a638c40a9fc8efdfbde07176d8d7afe9bd4698da71396708731a5ace450e",
+    "stage3/model.py": "4fd80e295a58ced94593175b57c8fddea5430d20e73d3d9e4b5d95cac0cf5f6b",
+    "stage3/spatial.py": "d31c908149c02205bc8e03d3073dcc304baa6ea7fd36004e0d924453f988cf1d",
+    "stage3/train.py": "4f32da9928ec0fbf4313496595335f067cc51b3b54b1524a8b25da5f1247bddb",
+    "stage4/combat.py": "6e0d2d525933c293347bf589ff0590020cc9dd565bcd2d79e1a551a7adc84dcf",
+    "stage4/compare.py": "22904404b4d007d13bfa5fd7896017027aa8df283bae2865cc0a945e6447d319",
+    "stage4/data.py": "b27c7501a61c2f04a503beff5321b20dc494239e70f8d089c6e3a8fb4a18e886",
+    "stage4/fire_features.py": "8903b138a6d49ea4110e666cf45b62235584fb39b4b8e0d5788a61c62fa8e71b",
+    "stage4/joint_assess.py": "a74845674b3bdc02a65e0cf36b278f2ad207241ae2971dc493ec71d7c84604e3",
+    "stage4/model.py": "4906dfde875b1b608b1d7ca9e478e520501e77fa8361b94f7f07b8029bedcfbf",
+    "stage4/runtime.py": "1c8183e39dbb14cfc234b469f26e889f8d8744d1b530e840e99c0a49dfe458dc",
+    "stage4/train.py": "b2664d08d0e625262a67fa9d50cc08929cad5f7797ad400f38973e4f4edd4d64",
+    "stage4/world_atmosphere.py": "3431401f76e221afa5a996f929cc3f2f9da63a48d44e5b26cfb57dd16de1016d",
+    "stage4/world_cases.py": "52d842771667eae4056c57d623d6249fc741d889d9eba7e6999b0eb7bb46bb1f",
+    "stage4/world_control.py": "3c30ad0c1feb1b5bfcc79fb468fe9374cb18b698b5340e8b9a434721a9ec0f54",
+    "stage4/world_eval.py": "5d799bc49b92b7349c412b9bd890e886b547bb59a6e68a782be5fd040bf05651",
+    "stage4/world_events.py": "f538ad791f324287834d79252833cc7c70f6060fb41f1fd4cb4b3215a32e6f2e",
+    "stage4/world_fire.py": "5797ea83b962419adbe8319f120480f202dd40efcd4f3413c03ce631964912d2",
+    "stage4/world_memory.py": "d6e553428a2c33c0d6fd924aa931421f1cb7ccb089fc9939bf256a4fbca8c72a",
+    "stage4/world_model.py": "29027eae3e9d5040ec39a55e658723612adf3ce29788419f8dbcc39eb33bdc9d",
+    "stage4/world_motion.py": "55326a7bd479ca71753c8e283b8a5225ea5e6e1aa6712876e799595c0d413793",
+    "stage4/world_runtime.py": "925f1ba47973cec4cb117ac3a9663cb84ef471e6fd42e51e2e0c62eca51cf2e1",
+    "stage4/world_spell.py": "6d8565aafc3cf056757a1f4d891c033338c10ed4fdd37e9c2d0fc559cb4c304e",
+    "stage4/world_story_fit.py": "0f22ef10cbaac0c871cee063922d6375d4ff1f2cb453cf212b3cd4d5dc6ca706",
+    "stage4/world_thermal.py": "c994f91332cc4d09d71707e44884572dda8612c35ef87a9a75788bbc90f4ebdd",
+    "stage4/world_train.py": "3854351d64b1d9be701be36938bbc0158e0a73c479fd960189f006855770bbc6"
+  }
+}

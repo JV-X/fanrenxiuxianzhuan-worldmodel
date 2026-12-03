@@ -442,7 +442,7 @@ def _reference_errors(case, actual, reference):
         yield _failure("actions", observed, expected)
 
 
-def score_case(case, submission, tolerances=TOLERANCES, *, reference_failures=()):
+def score_case(case, submission, tolerances=TOLERANCES, *, reference_failures=(), include_critical_failures=False):
     submission = _object(submission)
     failures = list(reference_failures)
     genesis = _object(submission.get("g"))
@@ -495,11 +495,18 @@ def score_case(case, submission, tolerances=TOLERANCES, *, reference_failures=()
             if failure:
                 failures.append(dict(failure, entry=entry, branch=comparison["branches"]))
     failures.sort(key=lambda issue: -1 if issue["tick"] is None else issue["tick"])
-    return {
+    score = {
         "id": case["id"], "group": case["group"], "passed": not failures,
         "first_failure": next(iter(failures), None),
         "first_critical_failure": next((failure for failure in failures if failure["critical"]), None),
     }
+    if include_critical_failures:
+        score["critical_failures"] = [failure for failure in failures if failure["critical"]]
+        score["entry_first_failures"] = {
+            entry: next((failure for failure in failures if failure.get("entry") == entry), None)
+            for entry in ENTRIES
+        }
+    return score
 
 
 def _score_submitted_case(case, submission, tolerances):

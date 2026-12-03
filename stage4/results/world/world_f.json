@@ -1,0 +1,184 @@
+{
+  "version": "stage4-full-world-v1",
+  "weights": {
+    "motion": [
+      36.0,
+      55.0,
+      108.0,
+      24.0,
+      0.4000000059604645,
+      72.0,
+      0.4000000059604645,
+      1.75,
+      0.44999998807907104,
+      0.010999999940395355,
+      30.0,
+      120.0,
+      34.0,
+      3.799999952316284,
+      0.44999998807907104,
+      0.017000000923871994,
+      18.0,
+      76.0,
+      27.0
+    ],
+    "thermal": {
+      "player": [
+        0.4600000000000134,
+        -0.02199999999999522
+      ],
+      "wet": [
+        0.17999999999998792,
+        -0.0020000000001736407,
+        -0.005999999999860756,
+        -0.001999999999961635
+      ],
+      "heat": [
+        0.9999999999999947,
+        -0.09999999999998899,
+        -0.4199999999999984,
+        -0.4700000000000255
+      ],
+      "burn": [
+        0.22000000000000425,
+        -0.22000000000001907,
+        -0.07500000000000012
+      ],
+      "ignition": [
+        0.951635048075237,
+        0.9950000000000003
+      ],
+      "ignition_strength": 0.25,
+      "samples": {
+        "player": 30626,
+        "wet": 159952,
+        "heat": 28965,
+        "burn": 27475,
+        "ignition_positive": 145,
+        "ignition_negative": 1971
+      }
+    },
+    "atmosphere": {
+      "rates": {
+        "rain": 0.45,
+        "cloud": 0.5,
+        "light": 0.5,
+        "thunder": 0.5,
+        "wind": 4.0
+      },
+      "rain_gain": 1.0,
+      "lightning_gain": 0.3703898278468551,
+      "smoke": {
+        "wind_gain": 1.0,
+        "rise": 0.5,
+        "decay": 0.06,
+        "rain_decay": 0.1,
+        "release_ticks": 12,
+        "release_height": 1.0,
+        "density_floor": 0.2
+      },
+      "samples": {
+        "rates": {
+          "rain": 5544,
+          "cloud": 1445,
+          "light": 1202,
+          "thunder": 3096,
+          "wind": 948
+        },
+        "clipped_rates": {
+          "rain": 108,
+          "cloud": 96,
+          "light": 96,
+          "thunder": 36,
+          "wind": 108
+        },
+        "rain_history": 16844,
+        "lightning": 180,
+        "lightning_positive": 45,
+        "lightning_ranked": 180,
+        "smoke_emission": 2431,
+        "smoke_drift": 206552,
+        "smoke_wind": 206552,
+        "smoke_rain_range": [
+          0.0,
+          1.0
+        ]
+      }
+    },
+    "spell": {
+      "damage": {
+        "sword_qi": [
+          0.3199999999999986,
+          -0.07999999999999652
+        ],
+        "lightning": [
+          0.48000000000000065,
+          -0.12000000000000188
+        ]
+      },
+      "reach": {
+        "sword_qi": [
+          12.0,
+          8.0
+        ],
+        "lightning": [
+          22.0,
+          12.0
+        ]
+      },
+      "interrupt": {
+        "charging": [
+          0.105,
+          0.14
+        ],
+        "casting": [
+          0.235,
+          0.14
+        ]
+      },
+      "pine_heat": 2.0,
+      "samples": {
+        "sword_qi": 106,
+        "lightning": 15,
+        "pine_heat": 12,
+        "reach": {
+          "lightning": 42,
+          "sword_qi": 114
+        },
+        "interrupt": {
+          "casting": [
+            28,
+            20
+          ],
+          "charging": [
+            1,
+            72
+          ]
+        }
+      }
+    },
+    "story": {
+      "summon": {
+        "1101": 1,
+        "1011": 2
+      },
+      "death": 1.0,
+      "veil": 1.0,
+      "samples": {
+        "summon": 96,
+        "death": [
+          71553,
+          12
+        ],
+        "veil": [
+          72520,
+          12
+        ]
+      }
+    },
+    "fire": {
+      "radius_scale": 1.0,
+      "effort_scale": 1.0
+    }
+  }
+}

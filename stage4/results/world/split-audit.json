@@ -1,0 +1,69 @@
+{
+  "counts": {
+    "stage2": 1006,
+    "formal": 510,
+    "train": 186,
+    "dev": 27,
+    "demo": 18
+  },
+  "layout_families": {
+    "stage2": 506,
+    "formal": 170,
+    "train": 10,
+    "dev": 9,
+    "demo": 9
+  },
+  "intersections": {
+    "stage2/formal": {
+      "seed": 0,
+      "layout_family": 0
+    },
+    "stage2/train": {
+      "seed": 0,
+      "layout_family": 0
+    },
+    "stage2/dev": {
+      "seed": 0,
+      "layout_family": 0
+    },
+    "stage2/demo": {
+      "seed": 0,
+      "layout_family": 0
+    },
+    "formal/train": {
+      "seed": 0,
+      "layout_family": 0
+    },
+    "formal/dev": {
+      "seed": 0,
+      "layout_family": 0
+    },
+    "formal/demo": {
+      "seed": 0,
+      "layout_family": 0
+    },
+    "train/dev": {
+      "seed": 0,
+      "layout_family": 0
+    },
+    "train/demo": {
+      "seed": 0,
+      "layout_family": 0
+    },
+    "dev/demo": {
+      "seed": 0,
+      "layout_family": 0
+    }
+  },
+  "layout_index_sha256": {
+    "stage2": "5ed32e90588250af0ab1c9382a9a9a3a05c04f0d182364a21bc43f7ea4d53287",
+    "formal": "f0496ca348531193e1e53de5c834a4c7fb74abc48e9548c7cef6bfc885b652d4",
+    "train": "00e8fbcbd5ebe9e1428ba3007767f05c7e8377c43d1f2eb06ff6a95091342742",
+    "dev": "7631be65d25360979e1d637d2208572fdb97e0c02f6a6cb595313f4ee0a91628",
+    "demo": "f1b51a76c8661193fe15a9b067bf42aea6fbf84ad4439ac3ac964f5a3a6b8e27"
+  },
+  "stage2_manifest_sha256": "6a13efcf142a665f20ef9438099e22485488d3a72e88673c3ce01bd8d83c76dc",
+  "exam_sha256": "04b330e0367f0ae9becac53cfb3e84d515e4589b38d974a8c27c14b178c9f88f",
+  "checkpoint_sha256": "6235b3532e2b7bbae63ed15bb76a25543aa6024775ddbb0a120a8bdc91aad1d1",
+  "held_combination_rejections": {}
+}

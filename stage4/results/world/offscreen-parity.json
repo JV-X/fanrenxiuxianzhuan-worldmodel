@@ -1,0 +1,191 @@
+{
+  "weights_sha256": "6235b3532e2b7bbae63ed15bb76a25543aa6024775ddbb0a120a8bdc91aad1d1",
+  "branches": [
+    {
+      "case": "stage4-world-dev-long-30-20261203-0000",
+      "offscreen_seconds": 30,
+      "branch": "rain",
+      "equal": true,
+      "checked_fields": [
+        "actions",
+        "applied_actions",
+        "events",
+        "initial_state_id",
+        "language_feedback",
+        "playback_starts",
+        "rules_version",
+        "snapshots",
+        "tick_rate",
+        "visibility"
+      ],
+      "elapsed_seconds": {
+        "fine": 0.1104,
+        "deferred": 0.11
+      },
+      "schedule": {
+        "fine_ticks": 912,
+        "coarse_ticks": 0,
+        "coarse_requested": true,
+        "pine_coarse_interval_ticks": 8,
+        "pine_deferred_ticks": 105,
+        "pine_deferred_updates": 210,
+        "pine_moisture_commits": 48
+      }
+    },
+    {
+      "case": "stage4-world-dev-long-30-20261203-0000",
+      "offscreen_seconds": 30,
+      "branch": "dry",
+      "equal": true,
+      "checked_fields": [
+        "actions",
+        "applied_actions",
+        "events",
+        "initial_state_id",
+        "language_feedback",
+        "playback_starts",
+        "rules_version",
+        "snapshots",
+        "tick_rate",
+        "visibility"
+      ],
+      "elapsed_seconds": {
+        "fine": 0.1092,
+        "deferred": 0.1097
+      },
+      "schedule": {
+        "fine_ticks": 912,
+        "coarse_ticks": 0,
+        "coarse_requested": true,
+        "pine_coarse_interval_ticks": 8,
+        "pine_deferred_ticks": 105,
+        "pine_deferred_updates": 210,
+        "pine_moisture_commits": 48
+      }
+    },
+    {
+      "case": "stage4-world-dev-long-120-20261203-0000",
+      "offscreen_seconds": 120,
+      "branch": "rain",
+      "equal": true,
+      "checked_fields": [
+        "actions",
+        "applied_actions",
+        "events",
+        "initial_state_id",
+        "language_feedback",
+        "playback_starts",
+        "rules_version",
+        "snapshots",
+        "tick_rate",
+        "visibility"
+      ],
+      "elapsed_seconds": {
+        "fine": 0.4487,
+        "deferred": 0.4439
+      },
+      "schedule": {
+        "fine_ticks": 3072,
+        "coarse_ticks": 0,
+        "coarse_requested": true,
+        "pine_coarse_interval_ticks": 8,
+        "pine_deferred_ticks": 73,
+        "pine_deferred_updates": 146,
+        "pine_moisture_commits": 38
+      }
+    },
+    {
+      "case": "stage4-world-dev-long-120-20261203-0000",
+      "offscreen_seconds": 120,
+      "branch": "dry",
+      "equal": true,
+      "checked_fields": [
+        "actions",
+        "applied_actions",
+        "events",
+        "initial_state_id",
+        "language_feedback",
+        "playback_starts",
+        "rules_version",
+        "snapshots",
+        "tick_rate",
+        "visibility"
+      ],
+      "elapsed_seconds": {
+        "fine": 0.4534,
+        "deferred": 0.4394
+      },
+      "schedule": {
+        "fine_ticks": 3072,
+        "coarse_ticks": 0,
+        "coarse_requested": true,
+        "pine_coarse_interval_ticks": 8,
+        "pine_deferred_ticks": 73,
+        "pine_deferred_updates": 146,
+        "pine_moisture_commits": 38
+      }
+    },
+    {
+      "case": "stage4-world-dev-long-300-20261203-0000",
+      "offscreen_seconds": 300,
+      "branch": "rain",
+      "equal": true,
+      "checked_fields": [
+        "actions",
+        "applied_actions",
+        "events",
+        "initial_state_id",
+        "language_feedback",
+        "playback_starts",
+        "rules_version",
+        "snapshots",
+        "tick_rate",
+        "visibility"
+      ],
+      "elapsed_seconds": {
+        "fine": 1.0676,
+        "deferred": 1.0476
+      },
+      "schedule": {
+        "fine_ticks": 7392,
+        "coarse_ticks": 0,
+        "coarse_requested": true,
+        "pine_coarse_interval_ticks": 8,
+        "pine_deferred_ticks": 492,
+        "pine_deferred_updates": 984,
+        "pine_moisture_commits": 236
+      }
+    },
+    {
+      "case": "stage4-world-dev-long-300-20261203-0000",
+      "offscreen_seconds": 300,
+      "branch": "dry",
+      "equal": true,
+      "checked_fields": [
+        "actions",
+        "applied_actions",
+        "events",
+        "initial_state_id",
+        "language_feedback",
+        "playback_starts",
+        "rules_version",
+        "snapshots",
+        "tick_rate",
+        "visibility"
+      ],
+      "elapsed_seconds": {
+        "fine": 1.0331,
+        "deferred": 1.0406
+      },
+      "schedule": {
+        "fine_ticks": 7392,
+        "coarse_ticks": 0,
+        "coarse_requested": true,
+        "pine_coarse_interval_ticks": 8,
+        "pine_deferred_ticks": 492,
+        "pine_deferred_updates": 984,
+        "pine_moisture_commits": 236
+      }
+    }
+  ]
+}
