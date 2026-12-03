@@ -1,4 +1,41 @@
-# 创世模型 G · 首轮本机训练
+# 创世模型 G · 本机训练与验收
+
+## 第二版
+
+第二版保留模型生成的高程和溪流。实体优先使用预测坐标。遇到明确的区域、河岸、岭后或相聚条件时，解码器依距离搜索地形格点和相聚邻域。多个角色的条件需要同时满足时，可以在同一指定区域内重新选择出生点。指定初速作为速度下限，进谷和反向按实际出生点与松谷中心确定。没有可行位置时将候选交给原检查器拒收。
+
+在原有数据上补采 1,600 份训练初态及 192 份独立调参初态。训练共使用 3,403 份初态，在本机 MLX GPU 运行 95 轮。八组定向条件覆盖同岸与对岸、岭前与岭后、三人相聚与不聚，及有指定初速的进谷与反向。
+
+| 调参集 | 首轮模型和解码 | 第二版模型和解码 |
+| --- | ---: | ---: |
+| 原有调参条件 | 309 / 363 | 363 / 363 |
+| 新增空间难例 | 77 / 192 | 192 / 192 |
+
+在新增 192 个难例里，模型直接预测的雨强平均绝对误差从 0.0524 降至 0.0134。在全部 555 个调参条件中，关闭显式状态赋值与空间约束后，严格通过数从 28 降至 6。交付入口的合法性包含解码规则的贡献。[第二版权重](results/v2/genesis_g.safetensors) · [同集对照报告](results/v2/evaluation.json)
+
+### 正式静态验收
+
+按定版后首次运行的结果，170 道冻结题的首采初态均通过原检查器，三地均连通，10 个分组均达到各自的静态门槛。全批未使用后备种子。关闭显式状态赋值和空间解码约束的对照中，170 题三地均连通，严格满足全部条件的有 1 题。报告只计 G 初态，F 对这些初态的自主推演仍需联合考核。[定版摘要](results/v2/selection.json) · [正式静态验收](results/v2/formal-assessment.json)
+
+第二版的训练和正式静态验收可以在仓库根目录复现。
+
+```sh
+uv run --no-project --python 3.12 --with 'mlx==0.32.4' --with numpy \
+  python -B -m stage3.train /Users/mac/code/worldmodel-stage2-data /tmp/worldmodel-genesis-g-v2 \
+  --epochs 95 --focused-train 1600 --focused-dev 192 --condition-loss \
+  --baseline stage3/results/genesis_g.safetensors
+
+uv run --no-project --python 3.12 --with 'mlx==0.32.4' --with numpy \
+  python -B -m stage3.generate stage3/results/v2/genesis_g.safetensors stage3/example_conditions.json \
+  /tmp/worldmodel-genesis-v2.json --seed 41 42 43
+
+uv run --no-project --python 3.12 --with 'mlx==0.32.4' --with numpy \
+  python -B -m stage3.assess stage3/results/v2/genesis_g.safetensors /tmp/worldmodel-genesis-static.json
+```
+
+验收可加 `--submissions <新文件路径>` 导出按题号索引的原始 G 候选。本机已导出到 `/Users/mac/code/worldmodel-stage3-g-v2-final/formal-g-candidates.json`，后续可以补充 F 提交记录。
+
+## 首轮基准
 
 本阶段用布局的第 0 帧训练条件变分自编码器（CVAE）。结构化条件和随机种子进入 G，权重生成高程、溪流、区域锚点、实体配置和环境状态。区域与地表格网、邻接、地面高度由预测的几何确定。生成入口将候选交给第二阶段的静态检查器，只有通过检查的候选才作为可用初态输出。
 
@@ -18,7 +55,7 @@
 
 ## 复现
 
-下列命令在仓库根目录执行，训练输出目录须尚未创建。
+首轮结果对应提交 `e11b30e`。复现首轮时在该版本的仓库根目录执行以下命令，训练输出目录须尚未创建。
 
 ```sh
 uv run --no-project --python 3.12 --with 'mlx==0.32.4' --with numpy \

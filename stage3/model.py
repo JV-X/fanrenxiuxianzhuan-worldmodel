@@ -7,7 +7,7 @@ import mlx.core as mx
 import mlx.nn as nn
 import numpy as np
 
-from .data import CONDITION_SIZE, SHAPES, decode_world, encode_conditions, normalize_conditions
+from .data import CONDITION_SIZE, ENTITY_SIZES, SHAPES, decode_world, encode_conditions, normalize_conditions
 from stage2.layouts import validate_layout
 
 
@@ -16,6 +16,17 @@ HIDDEN_SIZE = 192
 RECONSTRUCTION_WEIGHT = {"height": 1.2, "stream": 1.5, "anchors": 1.5, "lake": 0.12,
                          "weather": 0.4, "entities": 1.4}
 WORLD_SIZE = sum(map(prod, SHAPES.values()))
+
+
+def condition_reconstruction_loss(predictions, worlds):
+    weather_error = predictions["weather"] - worlds["weather"]
+    entity_error = predictions["entities"] - worlds["entities"]
+    story_end = sum(ENTITY_SIZES[key] for key in ("han-li", "nangong-wan", "zi-ling", "mo-jiao"))
+    rain = mx.mean(mx.abs(weather_error[..., 0]))
+    rain_history = mx.mean(mx.square(weather_error[..., 7]))
+    player_velocity = mx.mean(mx.square(entity_error[..., 3:6]))
+    story_positions = mx.mean(mx.square(entity_error[..., :story_end]))
+    return 0.6 * rain + 0.1 * rain_history + 0.3 * player_velocity + 0.4 * story_positions
 
 
 class GenesisG(nn.Module):
@@ -33,7 +44,7 @@ class GenesisG(nn.Module):
         return {key: self.heads[key](hidden).reshape((conditions.shape[0], *shape))
                 for key, shape in SHAPES.items()}
 
-    def objective(self, conditions, worlds, beta, *, sample=True):
+    def objective(self, conditions, worlds, beta, *, sample=True, condition_loss=False):
         targets = [worlds[key].reshape(conditions.shape[0], -1) for key in SHAPES]
         features = mx.concatenate((conditions, *targets), axis=-1)
         mean, logvar = mx.split(self.encoder(features), 2, axis=-1)
@@ -44,6 +55,8 @@ class GenesisG(nn.Module):
         predicted = self.decode(conditions, latent)
         reconstruction = sum(RECONSTRUCTION_WEIGHT[key] * mx.mean(mx.square(predicted[key] - worlds[key]))
                              for key in SHAPES)
+        if condition_loss:
+            reconstruction += condition_reconstruction_loss(predicted, worlds)
         divergence = 0.5 * mx.mean(mx.sum(mx.square(mean) + mx.exp(logvar) - logvar - 1, axis=-1))
         return reconstruction + beta * divergence
 

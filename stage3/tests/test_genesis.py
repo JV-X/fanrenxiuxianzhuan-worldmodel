@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+import mlx.core as mx
 
 from stage2.layouts import generate_layout, validate_layout
 from stage3.data import decode_world, encode_conditions, encode_world, supplemental_samples
@@ -49,6 +50,16 @@ class CodecTests(unittest.TestCase):
 
 
 class ModelTests(unittest.TestCase):
+    def test_condition_loss_weights_rain_and_player_velocity(self):
+        from stage3.data import SHAPES
+        from stage3.model import condition_reconstruction_loss
+
+        target = {key: mx.zeros((2, *shape)) for key, shape in SHAPES.items()}
+        predictions = {**target, "weather": mx.ones_like(target["weather"]),
+                       "entities": mx.ones_like(target["entities"])}
+        self.assertGreater(condition_reconstruction_loss(predictions, target).item(), 0.0)
+        self.assertEqual(condition_reconstruction_loss(target, target).item(), 0.0)
+
     def test_demo_checkpoint_makes_distinct_legal_layouts_for_both_sides(self):
         path = Path(__file__).resolve().parents[1] / "results" / "genesis_g.safetensors"
         model = GenesisG.load(path)

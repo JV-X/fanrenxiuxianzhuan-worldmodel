@@ -1,0 +1,37 @@
+{
+  "scope": "g_static",
+  "weights_sha256": "d523dd09f5921d44ac61d4a33cf84b5973fd9b0542886c535ce1f04f00071327",
+  "exam_sha256": "04b330e0367f0ae9becac53cfb3e84d515e4589b38d974a8c27c14b178c9f88f",
+  "evaluation_sha256": "93f24a4bcd24d5303f8e8b4e3cfa6dc0f9c0f8845b1e1863c74644bc6ca2297f",
+  "implementation_sha256": {
+    "stage3/assess.py": "0e4a0777a2b71406d6c786951be244b5f8f833550fc28a9483bab858f8f218a8",
+    "stage3/data.py": "a32359264f0d8d0cc4315fb304593a7813a2279bcc81a52882245e128cf092ce",
+    "stage3/model.py": "4fd80e295a58ced94593175b57c8fddea5430d20e73d3d9e4b5d95cac0cf5f6b",
+    "stage3/spatial.py": "d31c908149c02205bc8e03d3073dcc304baa6ea7fd36004e0d924453f988cf1d",
+    "stage2/exam.py": "4c7c2d7a1c791d29e70daf474346d5f00450bb0dd5587088fbfbb373ce15ecbe",
+    "stage2/layouts.py": "3598addf8c4444a351a5294bb5cdbb10bc6ad1bd7ed9cf0e1af2eb66542c7826"
+  },
+  "development_groups": {
+    "base_dev": {
+      "count": 203,
+      "first_valid": 203,
+      "accepted": 203,
+      "raw_first_valid": 3,
+      "raw_rain_mae": 0.006567533458590703
+    },
+    "supplemental_dev": {
+      "count": 160,
+      "first_valid": 160,
+      "accepted": 160,
+      "raw_first_valid": 0,
+      "raw_rain_mae": 0.012698143601107098
+    },
+    "focused_dev": {
+      "count": 192,
+      "first_valid": 192,
+      "accepted": 192,
+      "raw_first_valid": 3,
+      "raw_rain_mae": 0.013355179906461947
+    }
+  }
+}

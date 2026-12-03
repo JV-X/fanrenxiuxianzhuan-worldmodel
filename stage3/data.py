@@ -15,6 +15,7 @@ from stage2.layouts import (
     _adjacency, _region_points, _ridge_peak, generate_layout, height_at, region_at, validate_layout,
 )
 from stage2.simulator import fingerprint
+from .spatial import MEETING_ROLES, place_entities
 
 REGIONS = tuple(REGION_NAMES)
 PHASES = ("idle", "patrol", "charging", "casting", "recovering", "dead")
@@ -109,6 +110,10 @@ def encode_conditions(conditions):
         if ((alive is True or entity == "han-li") and phase == "dead"
                 or alive is False and phase not in (None, "dead")):
             raise ValueError(f"entities.{entity} 的生死与动作阶段冲突")
+        if conditions.get("together") is True and entity in MEETING_ROLES and (alive is False or phase == "dead"):
+            raise ValueError(f"entities.{entity} 的生死与三人开局相聚冲突")
+        if entity == "han-li" and conditions.get("spawn_region") and fields.get("region") not in (None, conditions["spawn_region"]):
+            raise ValueError("韩立出生区域的两项条件冲突")
     for field in (*WEATHER_RATIOS, "recent_rain", "wind"):
         if isinstance(conditions.get(field), Mapping):
             unknown.update(f"{field}.{region}" for region in conditions[field].keys() - set(REGIONS))
@@ -256,11 +261,13 @@ def _decode_weather(prediction, conditions):
     return weather
 
 
-def _decode_entity(world, key, kind, row, conditions):
+def _decode_entity(world, key, kind, row, conditions, *, explicit_anchor):
     stated = conditions.get("entities", {}).get(key, {})
-    area = stated.get("region", REGIONS[int(np.argmax(row[6:9]))])
-    if key == "han-li":
-        area = conditions.get("spawn_region", area)
+    area = REGIONS[int(np.argmax(row[6:9]))]
+    if explicit_anchor:
+        area = stated.get("region", area)
+        if key == "han-li":
+            area = conditions.get("spawn_region", area)
     center = world["regions"][area]["center"]
     x = float(np.clip(center[0] + row[0] * ENTITY_OFFSET_SCALE, ORIGIN, -ORIGIN))
     z = float(np.clip(center[2] + row[2] * ENTITY_OFFSET_SCALE, ORIGIN, -ORIGIN))
@@ -312,7 +319,7 @@ def _decode_entity(world, key, kind, row, conditions):
     return entity
 
 
-def decode_world(prediction, conditions, *, seed):
+def decode_world(prediction, conditions, *, seed, spatial_constraints=True):
     terrain, regions = _make_terrain(prediction)
     world = {"schema_version": 1, "tick": 0, "layout_family": f"g-{seed}", "seed": seed,
              "terrain": terrain, "regions": regions, "weather": _decode_weather(prediction["weather"], conditions),
@@ -320,8 +327,16 @@ def decode_world(prediction, conditions, *, seed):
     index = 0
     for key, kind in ENTITY_KINDS.items():
         end = index + ENTITY_SIZES[key]
-        world["entities"][key] = _decode_entity(world, key, kind, prediction["entities"][index:end], conditions)
+        world["entities"][key] = _decode_entity(world, key, kind, prediction["entities"][index:end], conditions,
+                                                 explicit_anchor=not spatial_constraints)
         index = end
+    if spatial_constraints:
+        if conditions.get("together") is True:
+            for role in MEETING_ROLES:
+                actor = world["entities"][role]
+                if not actor["alive"]:
+                    actor.update(alive=True, phase="idle")
+        place_entities(world, conditions)
     world["world_id"] = f"g:{fingerprint(world)}"
     return world
 

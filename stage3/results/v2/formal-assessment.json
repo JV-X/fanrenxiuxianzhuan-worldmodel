@@ -1,0 +1,4183 @@
+{
+  "scope": "g_only",
+  "exam_version": "stage2-formal-1",
+  "scoring_version": "stage2-score-1",
+  "static_thresholds_met": true,
+  "totals": {
+    "total": 170,
+    "reported": 170,
+    "missing": 0,
+    "first_legal": 170,
+    "first_illegal": 0,
+    "first_connected": 170,
+    "raw_first_legal": 1,
+    "raw_first_connected": 170,
+    "first_illegal_with_retries": 0,
+    "backup_attempts": 0,
+    "resampled_legal": 0,
+    "unrecovered": 0
+  },
+  "groups": {
+    "new_map_pine_valley": {
+      "total": 20,
+      "reported": 20,
+      "missing": 0,
+      "first_legal": 20,
+      "first_illegal": 0,
+      "first_connected": 20,
+      "raw_first_legal": 0,
+      "raw_first_connected": 20,
+      "first_illegal_with_retries": 0,
+      "backup_attempts": 0,
+      "resampled_legal": 0,
+      "unrecovered": 0,
+      "minimum": 18,
+      "static_threshold_met": true
+    },
+    "new_map_wetland": {
+      "total": 20,
+      "reported": 20,
+      "missing": 0,
+      "first_legal": 20,
+      "first_illegal": 0,
+      "first_connected": 20,
+      "raw_first_legal": 0,
+      "raw_first_connected": 20,
+      "first_illegal_with_retries": 0,
+      "backup_attempts": 0,
+      "resampled_legal": 0,
+      "unrecovered": 0,
+      "minimum": 18,
+      "static_threshold_met": true
+    },
+    "new_map_ridge": {
+      "total": 20,
+      "reported": 20,
+      "missing": 0,
+      "first_legal": 20,
+      "first_illegal": 0,
+      "first_connected": 20,
+      "raw_first_legal": 1,
+      "raw_first_connected": 20,
+      "first_illegal_with_retries": 0,
+      "backup_attempts": 0,
+      "resampled_legal": 0,
+      "unrecovered": 0,
+      "minimum": 18,
+      "static_threshold_met": true
+    },
+    "rain_after_crow": {
+      "total": 20,
+      "reported": 20,
+      "missing": 0,
+      "first_legal": 20,
+      "first_illegal": 0,
+      "first_connected": 20,
+      "raw_first_legal": 0,
+      "raw_first_connected": 20,
+      "first_illegal_with_retries": 0,
+      "backup_attempts": 0,
+      "resampled_legal": 0,
+      "unrecovered": 0,
+      "minimum": 18,
+      "static_threshold_met": true
+    },
+    "rainy_wetland_trio": {
+      "total": 20,
+      "reported": 20,
+      "missing": 0,
+      "first_legal": 20,
+      "first_illegal": 0,
+      "first_connected": 20,
+      "raw_first_legal": 0,
+      "raw_first_connected": 20,
+      "first_illegal_with_retries": 0,
+      "backup_attempts": 0,
+      "resampled_legal": 0,
+      "unrecovered": 0,
+      "minimum": 18,
+      "static_threshold_met": true
+    },
+    "ridge_zi_ling": {
+      "total": 20,
+      "reported": 20,
+      "missing": 0,
+      "first_legal": 20,
+      "first_illegal": 0,
+      "first_connected": 20,
+      "raw_first_legal": 0,
+      "raw_first_connected": 20,
+      "first_illegal_with_retries": 0,
+      "backup_attempts": 0,
+      "resampled_legal": 0,
+      "unrecovered": 0,
+      "minimum": 18,
+      "static_threshold_met": true
+    },
+    "fire_across_rain": {
+      "total": 20,
+      "reported": 20,
+      "missing": 0,
+      "first_legal": 20,
+      "first_illegal": 0,
+      "first_connected": 20,
+      "raw_first_legal": 0,
+      "raw_first_connected": 20,
+      "first_illegal_with_retries": 0,
+      "backup_attempts": 0,
+      "resampled_legal": 0,
+      "unrecovered": 0,
+      "minimum": 18,
+      "static_threshold_met": true
+    },
+    "offscreen_30s": {
+      "total": 10,
+      "reported": 10,
+      "missing": 0,
+      "first_legal": 10,
+      "first_illegal": 0,
+      "first_connected": 10,
+      "raw_first_legal": 0,
+      "raw_first_connected": 10,
+      "first_illegal_with_retries": 0,
+      "backup_attempts": 0,
+      "resampled_legal": 0,
+      "unrecovered": 0,
+      "minimum": 9,
+      "static_threshold_met": true
+    },
+    "offscreen_120s": {
+      "total": 10,
+      "reported": 10,
+      "missing": 0,
+      "first_legal": 10,
+      "first_illegal": 0,
+      "first_connected": 10,
+      "raw_first_legal": 0,
+      "raw_first_connected": 10,
+      "first_illegal_with_retries": 0,
+      "backup_attempts": 0,
+      "resampled_legal": 0,
+      "unrecovered": 0,
+      "minimum": 9,
+      "static_threshold_met": true
+    },
+    "offscreen_300s": {
+      "total": 10,
+      "reported": 10,
+      "missing": 0,
+      "first_legal": 10,
+      "first_illegal": 0,
+      "first_connected": 10,
+      "raw_first_legal": 0,
+      "raw_first_connected": 10,
+      "first_illegal_with_retries": 0,
+      "backup_attempts": 0,
+      "resampled_legal": 0,
+      "unrecovered": 0,
+      "minimum": 9,
+      "static_threshold_met": true
+    }
+  },
+  "cases": [
+    {
+      "id": "new_map_pine_valley-01",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100684,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "46b60d7c891c453425945a05d1eccb8cf3a9fc34a6e77d9b8b7b22e8caf5ee29"
+      },
+      "raw_first": {
+        "seed": 9100684,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.005907703191041946",
+          "wetland.rain 预期 0.0，实测 0.000864073634147644",
+          "ridge.rain 预期 0.0，实测 0.00564216822385788"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-02",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100361,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "ed226e4f527746095939af4656affb02e90371d59462ccac8432848ee8078993"
+      },
+      "raw_first": {
+        "seed": 9100361,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.009377442300319672"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-03",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100433,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "4c3558a39bd65093f2297fe90a1adf54a393286409ad355e69bba238d439895c"
+      },
+      "raw_first": {
+        "seed": 9100433,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.014042967930436134",
+          "wetland.rain 预期 0.0，实测 0.007216466590762138"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-04",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100375,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "d4e512eaed7fa61cedd30849b3edc423197bb21507e91eb15994572963963ed8"
+      },
+      "raw_first": {
+        "seed": 9100375,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0010721273720264435",
+          "ridge.rain 预期 0.0，实测 0.009255409240722656",
+          "spawn_region 预期 'pine_valley'，实测 'wetland'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-05",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100946,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "2c4016f241752d61328eb4a869a00274bcc0e21f47065691567590228a806053"
+      },
+      "raw_first": {
+        "seed": 9100946,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.006624992936849594",
+          "wetland.rain 预期 0.0，实测 0.010340962558984756"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-06",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100825,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "d189fea46f64ed6d2923afcbe3aa4ba85c4bbf2d7e69f746a1ac44c6b42c8aa2"
+      },
+      "raw_first": {
+        "seed": 9100825,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.00838460773229599",
+          "wetland.rain 预期 0.0，实测 0.004713870584964752",
+          "ridge.rain 预期 0.0，实测 0.005185835063457489"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-07",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100616,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "df6fd5889df6e695a4471593a30789c25f5456a8eac89ccab8f38d94dc62902c"
+      },
+      "raw_first": {
+        "seed": 9100616,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.003246411681175232"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-08",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100999,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "f19b3ddcdac0b55176a16d41cfe2e1a2da7151ab6ce5d73592b11912f174e0b0"
+      },
+      "raw_first": {
+        "seed": 9100999,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0035560056567192078",
+          "wetland.rain 预期 0.0，实测 0.002216387540102005",
+          "spawn_region 预期 'pine_valley'，实测 'wetland'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-09",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100185,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "1a38d4fc402acfeaba95f852eb79e736089591dd07f477cc53e6db11c7c34613"
+      },
+      "raw_first": {
+        "seed": 9100185,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0036994852125644684",
+          "wetland.rain 预期 0.0，实测 0.0140864048153162"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-10",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100532,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "3aad8b5f1f8b9e8bdf37710e05767098b0dec43433846744e91507ca6d88ebeb"
+      },
+      "raw_first": {
+        "seed": 9100532,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.00414053350687027",
+          "ridge.rain 预期 0.0，实测 0.008940979838371277"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-11",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100482,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "a9aea3e8fc4925fdc754ce3f3a7b1415eb4a97ec5b0a4316a805da7f1a2e1305"
+      },
+      "raw_first": {
+        "seed": 9100482,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.008947871625423431",
+          "wetland.rain 预期 0.0，实测 0.022567275911569595",
+          "ridge.rain 预期 0.0，实测 0.000925309956073761"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-12",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100175,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "83bca779f7b4842327acc06407a8fb09bfda41e0589d28d3c758fb29180abc2f"
+      },
+      "raw_first": {
+        "seed": 9100175,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.004914022982120514"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-13",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100392,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "325e546b074df684312d0c5fa9006778ab7b1f6d523bb87f61bad7fa67b90e4f"
+      },
+      "raw_first": {
+        "seed": 9100392,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.006476033478975296",
+          "wetland.rain 预期 0.0，实测 0.005383044481277466",
+          "ridge.rain 预期 0.0，实测 0.0028766095638275146"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-14",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100249,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "a83b339d0237030e42df5b3cfff718d37800babb7211b73eea13b14d433b0562"
+      },
+      "raw_first": {
+        "seed": 9100249,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.008738577365875244",
+          "wetland.rain 预期 0.0，实测 0.0005510784685611725"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-15",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100776,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "8a0c7b84b9ba6f55eab5973a4ef87be2adb7de0b78bf6f434399ce3c1bd41f8f"
+      },
+      "raw_first": {
+        "seed": 9100776,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.016533611342310905",
+          "wetland.rain 预期 0.0，实测 0.025609267875552177"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-16",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100128,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "46b1e46e75226868991e81bcf9afb9cfbe49e946acbde64b5cb5164573145cb5"
+      },
+      "raw_first": {
+        "seed": 9100128,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.004054330289363861",
+          "ridge.rain 预期 0.0，实测 0.0021738484501838684",
+          "spawn_region 预期 'pine_valley'，实测 'wetland'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-17",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100098,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "b66fb9b6776f3963124feca705d84a234b26b8cfbc9284b1003fc5820970ad56"
+      },
+      "raw_first": {
+        "seed": 9100098,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.005148671567440033",
+          "wetland.rain 预期 0.0，实测 0.013751910999417305"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-18",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100820,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "a3c858691d99203fc88ac7c6b63d49a3f97dc8a33539471b1a7a126b5326c7a0"
+      },
+      "raw_first": {
+        "seed": 9100820,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.008055076003074646",
+          "wetland.rain 预期 0.0，实测 0.007392413914203644",
+          "ridge.rain 预期 0.0，实测 0.007036492228507996"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-19",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100769,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "7b9a64ce79420a0eb11aadce3f3fc71422eff1be95462cc06929639a9daeaf53"
+      },
+      "raw_first": {
+        "seed": 9100769,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.006530988961458206",
+          "wetland.rain 预期 0.0，实测 0.012452773749828339",
+          "ridge.rain 预期 0.0，实测 0.0030501261353492737"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_pine_valley-20",
+      "group": "new_map_pine_valley",
+      "first": {
+        "seed": 9100841,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "93025bf960a75a8fb006c2e5d5122c7ddad1f739a0c4d1f81ab65db25c36b2ae"
+      },
+      "raw_first": {
+        "seed": 9100841,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.004949185997247696",
+          "spawn_region 预期 'pine_valley'，实测 'wetland'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-01",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100907,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "67fb5e7006b772a6154cc83e66dc1b546a2ea0266c217a7e87c53b98af366e54"
+      },
+      "raw_first": {
+        "seed": 9100907,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.006191611289978027",
+          "wetland.rain 预期 0.0，实测 0.008475091308355331"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-02",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100998,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "ab74049b58c8af63324caae7822921327d013b4f46734541ce9c868c7e7cdaeb"
+      },
+      "raw_first": {
+        "seed": 9100998,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.015659939497709274",
+          "wetland.rain 预期 0.0，实测 0.0029616691172122955",
+          "ridge.rain 预期 0.0，实测 0.0059517621994018555"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-03",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100882,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "702b9355c1995aa4ba75315d80ff16f3f8a38b82682eff7cee8dd054c6254bfd"
+      },
+      "raw_first": {
+        "seed": 9100882,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.009384967386722565",
+          "wetland.rain 预期 0.0，实测 0.0008656606078147888"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-04",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100968,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "10bea18ce52fa14a486f623a8140ae97af7bee2e6e9b88069c9715f148042eb9"
+      },
+      "raw_first": {
+        "seed": 9100968,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0004644915461540222"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-05",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100272,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "1c911ab9e73119a89567b1a8cae0bd669f7d2c808bd6ab677189119f682f4642"
+      },
+      "raw_first": {
+        "seed": 9100272,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.014140147715806961",
+          "wetland.rain 预期 0.0，实测 0.018213752657175064"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-06",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100653,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "26a65bad5b69df2ee1c18b14e7d2d0faa214d2f42016273120e3cfcbf09c619f"
+      },
+      "raw_first": {
+        "seed": 9100653,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0115695521235466"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-07",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100107,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "20da73387b4baee950a847ff8dacb555f8810e4e2e030750bbdbf7da8aae0657"
+      },
+      "raw_first": {
+        "seed": 9100107,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.003293342888355255",
+          "wetland.rain 预期 0.0，实测 0.015311462804675102"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-08",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100008,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "3403fb1a82680ba44cb7479d0e37192e079c0af66d8be2d6751b00a08aa6396a"
+      },
+      "raw_first": {
+        "seed": 9100008,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.012096531689167023",
+          "wetland.rain 预期 0.0，实测 0.001094285398721695"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-09",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100255,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "553fa4bdefe68c3ffce51fae70f630e23a486ff448ccd724108473549b3edde9"
+      },
+      "raw_first": {
+        "seed": 9100255,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.0，实测 0.00235656276345253"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-10",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100656,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "a960f6b40f45f1fcc34074d0625e33d5e8d0a1ca22d0d8ef1347e1883ee1e161"
+      },
+      "raw_first": {
+        "seed": 9100656,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0017761513590812683",
+          "ridge.rain 预期 0.0，实测 0.0008437931537628174"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-11",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100040,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "d6e5572e55cff208010f9350483116f393cd74070636576f5b2544a56d35419d"
+      },
+      "raw_first": {
+        "seed": 9100040,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.01975320279598236",
+          "wetland.rain 预期 0.0，实测 0.023040099069476128"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-12",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100768,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "e407f2927cf31d3d8846ee35d352edb6655b2df0d493e219595d48b461ddce9d"
+      },
+      "raw_first": {
+        "seed": 9100768,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.007388938218355179"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-13",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100406,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "2e3f61b70df110fef0691dbe29776be4dafb727836f48dfe974b700931b1e1a8"
+      },
+      "raw_first": {
+        "seed": 9100406,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0060847848653793335",
+          "wetland.rain 预期 0.0，实测 0.02186611294746399"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-14",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100372,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "6df65d951555afcb264ef1a423ecbf58e0dd71d591fc220bec58f979737e944e"
+      },
+      "raw_first": {
+        "seed": 9100372,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.012615926563739777",
+          "wetland.rain 预期 0.0，实测 0.005247950553894043"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-15",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100153,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "ede885fdc16939a4dc914a0b4a8faefc278b8e61c1b4cf3488a7d9bb889287fb"
+      },
+      "raw_first": {
+        "seed": 9100153,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.019610026851296425",
+          "wetland.rain 预期 0.0，实测 0.02249109372496605"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-16",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100817,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "d94d9781154aa8e71d29039f8d6e4e96cc0201edd4989b81e7070e77dc3d683f"
+      },
+      "raw_first": {
+        "seed": 9100817,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.004987072199583054",
+          "ridge.rain 预期 0.0，实测 0.0071759819984436035"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-17",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100878,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "13581859c447f9de429c902f4813f29d838bdeae05aa97ada1f7f3287764bda8"
+      },
+      "raw_first": {
+        "seed": 9100878,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.006163939833641052",
+          "wetland.rain 预期 0.0，实测 0.009641354903578758"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-18",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100451,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "7c7589c95252aad0efffbed2d59b10344080cd7df0c1cdfa14052b79f3bbc176"
+      },
+      "raw_first": {
+        "seed": 9100451,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.011336077004671097",
+          "wetland.rain 预期 0.0，实测 0.00457366555929184"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-19",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100794,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "f2f7ddb68228d009aa74af38c12b4fae2426ab423885c02870a67a9f829c5b1c"
+      },
+      "raw_first": {
+        "seed": 9100794,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0007843822240829468",
+          "wetland.rain 预期 0.0，实测 0.022141683846712112"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_wetland-20",
+      "group": "new_map_wetland",
+      "first": {
+        "seed": 9100944,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "d7f9b522e568cbab254c160394413b6ad8757756293a8fafac0ba0f0f2d2946e"
+      },
+      "raw_first": {
+        "seed": 9100944,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.014761904254555702",
+          "wetland.rain 预期 0.0，实测 0.0004645399749279022"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-01",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100111,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "451c4135934424c00eeb79338484e89a9abb4f3644d21e954792d85402d6e370"
+      },
+      "raw_first": {
+        "seed": 9100111,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0027471184730529785",
+          "wetland.rain 预期 0.0，实测 0.0018020309507846832"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-02",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100259,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "3c82ac9de7725bbd94ff8b2cf049844290571a90e136fe0f90ce92bd5e105d5c"
+      },
+      "raw_first": {
+        "seed": 9100259,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.006651744246482849",
+          "wetland.rain 预期 0.0，实测 0.011066367849707603",
+          "ridge.rain 预期 0.0，实测 0.0008974000811576843"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-03",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100407,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "18153db4b3f5481b4fc1d0b157a9637245e601c802bbce3f44c0e2f6d0fa5507"
+      },
+      "raw_first": {
+        "seed": 9100407,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.012335710227489471",
+          "wetland.rain 预期 0.0，实测 0.02445945516228676"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-04",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100868,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "241f0df36b731720f572d88fc801491ed8c49c13c7a2ea9afa1be9c11c0fd94b"
+      },
+      "raw_first": {
+        "seed": 9100868,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0052003413438797"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-05",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100598,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "9ede517e00190f2b1651381db208b90690a4d8dc78fc5db75f22712a1bc4529b"
+      },
+      "raw_first": {
+        "seed": 9100598,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.0，实测 0.006678620353341103"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-06",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100514,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "39ddf1979b741b8efb2846e0319982fb11233e6daa5c517171d67e4a204f01a5"
+      },
+      "raw_first": {
+        "seed": 9100514,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0074598342180252075",
+          "wetland.rain 预期 0.0，实测 0.0007872022688388824"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-07",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100103,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "55b2897d498f4fdd7196ba8e39f3d1298aee553b1ed5d3b3174a890fb2b91574"
+      },
+      "raw_first": {
+        "seed": 9100103,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "55b2897d498f4fdd7196ba8e39f3d1298aee553b1ed5d3b3174a890fb2b91574"
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-08",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100749,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "e03c468778f27a29ad160e6ba6a6de1790800458cf8b8d61d5a55b516080440e"
+      },
+      "raw_first": {
+        "seed": 9100749,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.002775367349386215",
+          "wetland.rain 预期 0.0，实测 0.00013080984354019165"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-09",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100468,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "a0ce8c00c214c2982e39e5fce573e9439ebea6456d38352a2942233d515766d2"
+      },
+      "raw_first": {
+        "seed": 9100468,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0030566751956939697",
+          "wetland.rain 预期 0.0，实测 0.02048788033425808"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-10",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100642,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "4e3791558e949265ab0307d762a9f6d4d02c1c207719f61cc3444d0969ae34d4"
+      },
+      "raw_first": {
+        "seed": 9100642,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0009167715907096863"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-11",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100563,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "7e76e572b47a3ad7f2f23402470529c4362f84cfc1a33ca5fb2479eadeedec2f"
+      },
+      "raw_first": {
+        "seed": 9100563,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.012038078159093857",
+          "wetland.rain 预期 0.0，实测 0.009056603536009789"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-12",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100238,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "63192bceb6cff57a0cf2a7d45a98111290573a512961f388da1042083893c3c0"
+      },
+      "raw_first": {
+        "seed": 9100238,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0028667300939559937"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-13",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100423,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "de4511c31ca2f6d18db28f4d91bbca45c1871ed1fc8c8192a8186fae119dedf9"
+      },
+      "raw_first": {
+        "seed": 9100423,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.009680978953838348",
+          "wetland.rain 预期 0.0，实测 0.010366881266236305"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-14",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100130,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "aa7bae8223c26c33107674d9bb653fefdc6435e1611f07ec4d477074514b288f"
+      },
+      "raw_first": {
+        "seed": 9100130,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0037822425365448"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-15",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100000,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "6c56c9a39aa1493a5109e1d26ee676c0347d0b4102b4fc497d388732f374a1ea"
+      },
+      "raw_first": {
+        "seed": 9100000,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.01140667125582695",
+          "wetland.rain 预期 0.0，实测 0.011336082592606544"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-16",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100846,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "c7b727a030f435effbe5dccd1afa2a7213789a691472b16fe5fc4f28b5ddd2a6"
+      },
+      "raw_first": {
+        "seed": 9100846,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.005137555301189423"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-17",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100353,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "7c88ce1d75cac7bc225920a7349b45cb99898390e49ca11a333b4060c5c0d6a6"
+      },
+      "raw_first": {
+        "seed": 9100353,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.012262098491191864",
+          "wetland.rain 预期 0.0，实测 0.019243180751800537"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-18",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100955,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "d345bcb9bf4f2a30b72a0dfe74324a08b9ddc5e7eb58b01f308a66f2aedb1790"
+      },
+      "raw_first": {
+        "seed": 9100955,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0017040558159351349",
+          "wetland.rain 预期 0.0，实测 0.0030368827283382416"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-19",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100078,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "f794d3f0f3f7e9569d5ef7cec932ab7ce637f4e9c120ffcc1f07cf0f030e7845"
+      },
+      "raw_first": {
+        "seed": 9100078,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.009152501821517944",
+          "wetland.rain 预期 0.0，实测 0.039279744029045105"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "new_map_ridge-20",
+      "group": "new_map_ridge",
+      "first": {
+        "seed": 9100495,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "d84b81badea3615eef41aa7da595f332dd7d06f5eb7dee3e72d6bb5268989a73"
+      },
+      "raw_first": {
+        "seed": 9100495,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.00618855282664299"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-01",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100658,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "22f0c110269068a33965d52b3e45585cb5b25f9966a6609ea3f9cfce606bd389"
+      },
+      "raw_first": {
+        "seed": 9100658,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.009571962058544159",
+          "wetland.rain 预期 0.0，实测 0.0882265567779541",
+          "ridge.rain 预期 0.0，实测 0.030017219483852386",
+          "han-li.injury 预期 0.22，实测 0.0",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-02",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100952,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "5003f8a4ce7381e07b3dbb7ec32cbcb0636a4bdeab387f382de94866ebdcd5fb"
+      },
+      "raw_first": {
+        "seed": 9100952,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.0，实测 0.03586415946483612",
+          "ridge.rain 预期 0.0，实测 0.019236817955970764",
+          "han-li.injury 预期 0.26，实测 8.58725979924202e-05",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-03",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100379,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "a5eba527408c11015a796fca828aa6160125004f465be67f0a549aa3a5058cbe"
+      },
+      "raw_first": {
+        "seed": 9100379,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.0，实测 0.0254486296325922",
+          "han-li.injury 预期 0.3，实测 0.0005746013484895229",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-04",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100961,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "e197f0cf64477810b84d32e1ecac6a09029b0f4b88126fba41c7fd32386e4249"
+      },
+      "raw_first": {
+        "seed": 9100961,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.0，实测 0.018020611256361008",
+          "han-li.injury 预期 0.33999999999999997，实测 0.00029444415122270584",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-05",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100911,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "950a122bdd322d50806685859d41287aa5d7d5be1ac913e7c502e0e00c8dc1a2"
+      },
+      "raw_first": {
+        "seed": 9100911,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.00022947415709495544",
+          "wetland.rain 预期 0.0，实测 0.07087263464927673",
+          "ridge.rain 预期 0.0，实测 0.018181942403316498",
+          "han-li.injury 预期 0.38，实测 0.0",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-06",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100833,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "5b8b4e00e3635de0c223c590ca6c4376731be265692a3cbf5c023bfc7a127113"
+      },
+      "raw_first": {
+        "seed": 9100833,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0002465173602104187",
+          "wetland.rain 预期 0.0，实测 0.025605373084545135",
+          "ridge.rain 预期 0.0，实测 0.007255569100379944",
+          "han-li.injury 预期 0.22，实测 3.3894553780555725e-05",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-07",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100623,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "80684347aa65ea02a61c3064280cb07204d6f1a217faf7fd2d6490e6c8186aa5"
+      },
+      "raw_first": {
+        "seed": 9100623,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0011029541492462158",
+          "wetland.rain 预期 0.0，实测 0.02810412272810936",
+          "han-li.injury 预期 0.26，实测 0.000622146762907505",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-08",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100257,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "b67b2b61a768afd074696dba0747c557fbd1a94859e361016872e5ac611f3779"
+      },
+      "raw_first": {
+        "seed": 9100257,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.0，实测 0.009540032595396042",
+          "han-li.injury 预期 0.3，实测 0.0",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-09",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100599,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "7a26e6ed7122d81cedc9d93a4a468b28651101f9733ca542685562981d3052bb"
+      },
+      "raw_first": {
+        "seed": 9100599,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.008935041725635529",
+          "wetland.rain 预期 0.0，实测 0.06938962638378143",
+          "ridge.rain 预期 0.0，实测 0.0342850536108017",
+          "han-li.injury 预期 0.33999999999999997，实测 0.0",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-10",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100710,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "724c019e924f9d1872b86cf6592d762befb15122da6cd8add2dc79bda6cff637"
+      },
+      "raw_first": {
+        "seed": 9100710,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.0，实测 0.022532902657985687",
+          "ridge.rain 预期 0.0，实测 0.012427233159542084",
+          "han-li.injury 预期 0.38，实测 0.0",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-11",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100652,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "28a30411e1595427b3d9659c1c684f815ba549ec1be6fc9d26d6c055968ab9da"
+      },
+      "raw_first": {
+        "seed": 9100652,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0010694339871406555",
+          "wetland.rain 预期 0.0，实测 0.07164549827575684",
+          "ridge.rain 预期 0.0，实测 0.018750399351119995",
+          "han-li.injury 预期 0.22，实测 0.0",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-12",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100664,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "61b90b4a9fd16fd53162aed854e3eaf67673f28ef858d2487f6e92738026caed"
+      },
+      "raw_first": {
+        "seed": 9100664,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.0，实测 0.029280200600624084",
+          "ridge.rain 预期 0.0，实测 0.004539601504802704",
+          "han-li.injury 预期 0.26，实测 0.0001660175621509552",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-13",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100405,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "171b177646db965194bd7ce17965dfa5df04ed1539cebe5b539cbbb62a152314"
+      },
+      "raw_first": {
+        "seed": 9100405,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.0，实测 0.05048707127571106",
+          "ridge.rain 预期 0.0，实测 0.014561980962753296",
+          "han-li.injury 预期 0.3，实测 0.0",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-14",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100940,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "b41189e4c4d9c84130b2bc9cb309292fd046930bd5e61ecabe9b61c1b5941904"
+      },
+      "raw_first": {
+        "seed": 9100940,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.0，实测 0.017604781314730644",
+          "ridge.rain 预期 0.0，实测 0.01081874966621399",
+          "han-li.injury 预期 0.33999999999999997，实测 0.0005491278134286404",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-15",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100985,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "966b4dbdaabc910257b9f67ad150da776e40c27fbe4387ed68840561b729ca46"
+      },
+      "raw_first": {
+        "seed": 9100985,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.004190556704998016",
+          "wetland.rain 预期 0.0，实测 0.06144697964191437",
+          "ridge.rain 预期 0.0，实测 0.004445239901542664",
+          "han-li.injury 预期 0.38，实测 0.0",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-16",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100024,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "ee7f6f3e8f9616533bfb8ce6f7580af9b92d7c6f5ab1b1ffe632dcdd52d2976d"
+      },
+      "raw_first": {
+        "seed": 9100024,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.003862466663122177",
+          "wetland.rain 预期 0.0，实测 0.08721873164176941",
+          "ridge.rain 预期 0.0，实测 0.017149314284324646",
+          "spawn_region 预期 'pine_valley'，实测 'wetland'",
+          "han-li.injury 预期 0.22，实测 0.0",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-17",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100291,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "8644040a833bb9fc723b285684db519ce8af00c2c4956b4a864b9075e3adf452"
+      },
+      "raw_first": {
+        "seed": 9100291,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.013810528442263603",
+          "wetland.rain 预期 0.0，实测 0.0946045070886612",
+          "ridge.rain 预期 0.0，实测 0.027760982513427734",
+          "han-li.injury 预期 0.26，实测 0.0",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-18",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100043,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "12aac21414534302760c7f966d16bcaace65d441f1ec6ba2060b1167500e863b"
+      },
+      "raw_first": {
+        "seed": 9100043,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.0，实测 0.03799659386277199",
+          "ridge.rain 预期 0.0，实测 0.01275450736284256",
+          "han-li.injury 预期 0.3，实测 0.0",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-19",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100934,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "2ced05b9aa7090001632e209d699dae6a41243db24bcd26c737e0ef2fe147c03"
+      },
+      "raw_first": {
+        "seed": 9100934,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.004221096634864807",
+          "wetland.rain 预期 0.0，实测 0.07806625962257385",
+          "ridge.rain 预期 0.0，实测 0.013236626982688904",
+          "han-li.injury 预期 0.33999999999999997，实测 0.0",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rain_after_crow-20",
+      "group": "rain_after_crow",
+      "first": {
+        "seed": 9100709,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "064c997813ede051f9b4f2e83073ba3203dcd83caca074dcfc146c3c882f592e"
+      },
+      "raw_first": {
+        "seed": 9100709,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.007864274084568024",
+          "wetland.rain 预期 0.0，实测 0.03179962560534477",
+          "ridge.rain 预期 0.0，实测 0.025677204132080078",
+          "spawn_region 预期 'pine_valley'，实测 'wetland'",
+          "han-li.injury 预期 0.38，实测 0.0",
+          "crow-1.phase 预期 'charging'，实测 'idle'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-01",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100277,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "c808ee662a579877cfa98c99e2d67355aa5342bff77673e98a2db64653100c20"
+      },
+      "raw_first": {
+        "seed": 9100277,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.5，实测 0.508219838142395",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-02",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100831,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "15ea0daaff0213e145faa744ea95ff047811bac509101579425e149e84be6523"
+      },
+      "raw_first": {
+        "seed": 9100831,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.5700000000000001，实测 0.5824461579322815",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-03",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100570,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "bff246a3a44ec6881bb39cc03980fd9a1e2c8055569fe5f4caaf5cd21aa3b53c"
+      },
+      "raw_first": {
+        "seed": 9100570,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.64，实测 0.6907644271850586",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-04",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100039,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "50d4e95c24dfd1fb2024da90f6bca2f012f5f3dc73b01e8ad09b2f9bc96ad789"
+      },
+      "raw_first": {
+        "seed": 9100039,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.71，实测 0.7247809171676636",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-05",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100047,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "4c52d88d5ace7e30682572b20b4ba4ab3de8734ff0fcc4fd8398166099313e3c"
+      },
+      "raw_first": {
+        "seed": 9100047,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.78，实测 0.774855375289917",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-06",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100809,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "5663eb46cdea8ef8b45309ab5c938ac34e113359c467ea34181dc31e47be547e"
+      },
+      "raw_first": {
+        "seed": 9100809,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.5，实测 0.49368366599082947",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-07",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100181,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "13e5f40be0c8cb53b61fb88978847b5a5e43c5162df858eecc89bddeec240bf3"
+      },
+      "raw_first": {
+        "seed": 9100181,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.5700000000000001，实测 0.5081825256347656",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-08",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100976,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "dbf519daa8f7a48303ef6b2e26029f1ed3eaa60e780e972a0eac0d133933898a"
+      },
+      "raw_first": {
+        "seed": 9100976,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.64，实测 0.6264572143554688",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-09",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100019,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "7f826989410e23d01cdca97172c12b6a264ceb3e5589906a09ffcfada3c66a22"
+      },
+      "raw_first": {
+        "seed": 9100019,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.71，实测 0.7259418964385986",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-10",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100792,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "dab2ee98628756b9231f5fd65fd2b56e297e209e63d76a8816e4c65853165cc1"
+      },
+      "raw_first": {
+        "seed": 9100792,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.78，实测 0.7726002931594849",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-11",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100521,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "975f7ba5e882cb5ddcd796fde72c4ad6c92d315c6352897050a7197cc7be3174"
+      },
+      "raw_first": {
+        "seed": 9100521,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.5，实测 0.5043751001358032",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-12",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100536,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "90f36066751946219ffb03fa13ac23d7fe4dd6e3cae324430cdaf573d64589ee"
+      },
+      "raw_first": {
+        "seed": 9100536,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.5700000000000001，实测 0.5716250538825989",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-13",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100308,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "e6bc9bcd4dad1b95002ca366a7964a4e8ad53b6baec6384098104e39680bc7aa"
+      },
+      "raw_first": {
+        "seed": 9100308,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.64，实测 0.6460830569267273",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-14",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100585,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "902dd4da852c72f59164b563c70937d3ce29a12d507df08e404d50b10728466d"
+      },
+      "raw_first": {
+        "seed": 9100585,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.71，实测 0.7004459500312805",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-15",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100697,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "17250e3ad6f11618f7d7fe1faa09bafed171067893ffabac4a5100bfc5db3f8e"
+      },
+      "raw_first": {
+        "seed": 9100697,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.78，实测 0.7868327498435974",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-16",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100118,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "8298bd17bf1a796ff5bd7ad403f4230910215931fbe7f614a93552129f8d34ed"
+      },
+      "raw_first": {
+        "seed": 9100118,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.5，实测 0.5076939463615417",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-17",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100989,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "b7c369d6ac4f9153203ed6dd411844a13e90e0b3443ea3036fa3d56e8373f0ce"
+      },
+      "raw_first": {
+        "seed": 9100989,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.5700000000000001，实测 0.5692182183265686",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-18",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100528,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "e07ab4f85e1a81af83a43f516b614a9f5b7f153be64a202e6ca32d8be9a861a4"
+      },
+      "raw_first": {
+        "seed": 9100528,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.64，实测 0.6252401471138",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-19",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100258,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "b05405a7fe43474108d2ca5f0221acd1a9060294a1689f4995e608d5dab8c180"
+      },
+      "raw_first": {
+        "seed": 9100258,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.71，实测 0.7317416667938232",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "rainy_wetland_trio-20",
+      "group": "rainy_wetland_trio",
+      "first": {
+        "seed": 9100677,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "060a27ffbb251b31f002bec11dadf0a3f02eea19e91a89a0c21df4f01c3f6e8e"
+      },
+      "raw_first": {
+        "seed": 9100677,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "wetland.rain 预期 0.78，实测 0.7570018172264099",
+          "mo-jiao.region 预期 'wetland'，实测 'ridge'"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-01",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100571,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "2d0fe89d587f459209e4516d22b52f5b7394d65ad8ea15e309fafe24f8a9c62d"
+      },
+      "raw_first": {
+        "seed": 9100571,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.016666602343320847",
+          "pine-1.moisture 预期 0.63，实测 0.7343763113021851"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-02",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100331,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "4dddc67b04bd0e7d347b775918c959a1f38a15fe86e3099d3594be8bfbf2a32c"
+      },
+      "raw_first": {
+        "seed": 9100331,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0002067089080810547",
+          "pine-1.moisture 预期 0.68，实测 0.7672966718673706"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-03",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100089,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "d17ada294be32bb5e5efaccf430c39561c8a2da17e9e3df8b4fab0e88bd51a3f"
+      },
+      "raw_first": {
+        "seed": 9100089,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.02389167807996273",
+          "pine-1.moisture 预期 0.73，实测 0.7331242561340332"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-04",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100052,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "7136d56ed5d69e64219dd95a4886597baf4936521ee6d21fccff8e336c88f369"
+      },
+      "raw_first": {
+        "seed": 9100052,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.01710563525557518",
+          "spawn_region 预期 'pine_valley'，实测 'wetland'",
+          "pine-1.moisture 预期 0.78，实测 0.7395558953285217"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-05",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100829,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "931dbc2a06519290991def320c0c576b5bf84799af05150b59c3426b6d395123"
+      },
+      "raw_first": {
+        "seed": 9100829,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.008159097284078598",
+          "pine-1.moisture 预期 0.8300000000000001，实测 0.7448866963386536"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-06",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100678,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "a3dafa333bbf01251293d8013d9846bc3b6c7bf0c87a688a1584d2817502a1ce"
+      },
+      "raw_first": {
+        "seed": 9100678,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine-1.moisture 预期 0.63，实测 0.7283936142921448"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-07",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100197,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "eb156620d236c65fa6d4b533276026be38d3af1da5c9b1106fc901210c702bbc"
+      },
+      "raw_first": {
+        "seed": 9100197,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.006726488471031189",
+          "pine-1.moisture 预期 0.68，实测 0.7227258086204529"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-08",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100466,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "f9e864513676603c5098194940c38c348862635237a562a515c14d8942d5b9ca"
+      },
+      "raw_first": {
+        "seed": 9100466,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.033829811960458755",
+          "pine-1.moisture 预期 0.73，实测 0.7151288986206055"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-09",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100284,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "1548ee1561c4fd7b0eaf88740989d809956932290c87152b0f269ecb35d53a8e"
+      },
+      "raw_first": {
+        "seed": 9100284,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.015361897647380829",
+          "pine-1.moisture 预期 0.78，实测 0.7484108805656433"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-10",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100159,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "1476a65b08f6b6a3dae3b883bfeecd71b9b01a20dd104d7b6ab8e03f0092dc3e"
+      },
+      "raw_first": {
+        "seed": 9100159,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.009096473455429077",
+          "pine-1.moisture 预期 0.8300000000000001，实测 0.7785900831222534"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-11",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100157,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "f05b2744ee6770fe0bf97e9690aa3323e8112e9af5d6868f8c2e90399f08c6a3"
+      },
+      "raw_first": {
+        "seed": 9100157,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.02366800419986248",
+          "pine-1.moisture 预期 0.63，实测 0.7644971013069153"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-12",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100358,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "0bf25edacac4de1449c19b55a6b94bc95747d9cb063a7ebcedaa70a83ac504ca"
+      },
+      "raw_first": {
+        "seed": 9100358,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.01461087167263031",
+          "spawn_region 预期 'pine_valley'，实测 'wetland'",
+          "pine-1.moisture 预期 0.68，实测 0.6988516449928284"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-13",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100465,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "28aa1ddd96fe7bff12ddb05431818b380cb33bb7aa28b1fced30527f7cfebb71"
+      },
+      "raw_first": {
+        "seed": 9100465,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.013770060613751411",
+          "pine-1.moisture 预期 0.73，实测 0.7377153038978577"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-14",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100893,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "59b44ea92b1168b8623559d18b6252967c1c9caf8f87b79d66db9c846455f0e9"
+      },
+      "raw_first": {
+        "seed": 9100893,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.01183081790804863",
+          "pine-1.moisture 预期 0.78，实测 0.7843191623687744"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-15",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100693,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "99e5fe2052254fdb85a79f5b7c1d8790938dba5af836349c16b8a43c5add4556"
+      },
+      "raw_first": {
+        "seed": 9100693,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.01629139482975006",
+          "pine-1.moisture 预期 0.8300000000000001，实测 0.763175904750824"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-16",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100916,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "97581b9dbc58d721d7aaff7f871234d6dd888c651d6a5b484ae028ba7d003cc9"
+      },
+      "raw_first": {
+        "seed": 9100916,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.01020476222038269",
+          "pine-1.moisture 预期 0.63，实测 0.7025061249732971"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-17",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100417,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "661952ff39f9f18148a114eb70e7e9a79879b6e77633299d4221aaf2202ac7fd"
+      },
+      "raw_first": {
+        "seed": 9100417,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.01040782779455185",
+          "pine-1.moisture 预期 0.68，实测 0.7430237531661987"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-18",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100644,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "0da61b80b3bb107fdc7d37b205e8d55dc761ad60466e48476c3c1d700e45edbc"
+      },
+      "raw_first": {
+        "seed": 9100644,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0026036202907562256",
+          "pine-1.moisture 预期 0.73，实测 0.7564252614974976"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-19",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100192,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "b6a531fe1c61fd963aae8a8d578b3560768eb0fa133e993fed84efcc28e4e7af"
+      },
+      "raw_first": {
+        "seed": 9100192,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.012622758746147156",
+          "pine-1.moisture 预期 0.78，实测 0.7156890034675598"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "ridge_zi_ling-20",
+      "group": "ridge_zi_ling",
+      "first": {
+        "seed": 9100359,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "37d6256c99b52008f7186d25cf4d244bff7453fec7ac7a649b83ac299578ea7e"
+      },
+      "raw_first": {
+        "seed": 9100359,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.019969988614320755",
+          "pine-1.moisture 预期 0.8300000000000001，实测 0.7364892363548279"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-01",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100460,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "b34b9978d540fd63f3fee3558320306553deeba5a74da11e6136acae47ce07ca"
+      },
+      "raw_first": {
+        "seed": 9100460,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.624710202217102",
+          "wetland.rain 预期 0.0，实测 0.04176844656467438",
+          "ridge.rain 预期 0.0，实测 0.017857275903224945",
+          "pine-1.moisture 预期 0.1，实测 0.8092238903045654",
+          "pine-2.moisture 预期 0.71，实测 0.8653843402862549"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-02",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100516,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "91629b75a679f753a1a76c14a91ca5e4ee8a02a3bfa7b46c3f6d4b0b8a378fa3"
+      },
+      "raw_first": {
+        "seed": 9100516,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.6124513149261475",
+          "ridge.rain 预期 0.0，实测 0.03813055902719498",
+          "pine-1.moisture 预期 0.12000000000000001，实测 0.7404507994651794",
+          "pine-2.moisture 预期 0.75，实测 0.8485009670257568"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-03",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100279,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "6c9214f0ed81a92984dd4b1e5d247a5dae0f62d1cd1adac1312155f0e7361efb"
+      },
+      "raw_first": {
+        "seed": 9100279,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.5963845252990723",
+          "ridge.rain 预期 0.0，实测 2.60770320892334e-06",
+          "pine-1.moisture 预期 0.14，实测 0.7228735089302063",
+          "pine-2.moisture 预期 0.7899999999999999，实测 0.7986923456192017"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-04",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100981,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "6e635ed9ed6f0f3df3f0741fd091d63a5ecd26e7ca4b2f95131611e803d5349c"
+      },
+      "raw_first": {
+        "seed": 9100981,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.6031216382980347",
+          "ridge.rain 预期 0.0，实测 0.016296401619911194",
+          "pine-1.moisture 预期 0.16，实测 0.7601575255393982",
+          "pine-2.moisture 预期 0.83，实测 0.8620060682296753"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-05",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100031,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "27fe97ca49a372efcabee55260aa2f6adbb63f1a2b44424d3486dd48c7c37558"
+      },
+      "raw_first": {
+        "seed": 9100031,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.6110897064208984",
+          "ridge.rain 预期 0.0，实测 0.013450108468532562",
+          "pine-1.moisture 预期 0.18，实测 0.8045902848243713",
+          "pine-2.moisture 预期 0.87，实测 0.8552664518356323"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-06",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100132,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "8878f23aba702690dde3a1be14636c580566d631c2f103c41b2f7787f90a95a1"
+      },
+      "raw_first": {
+        "seed": 9100132,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.6058889627456665",
+          "ridge.rain 预期 0.0，实测 0.024978652596473694",
+          "pine-1.moisture 预期 0.1，实测 0.6967532634735107",
+          "pine-2.moisture 预期 0.71，实测 0.8050360679626465"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-07",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100095,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "2cdf45dd52b7950089a75de3548478de02d8aab6320684b3a6a416d3631388b5"
+      },
+      "raw_first": {
+        "seed": 9100095,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.5946203470230103",
+          "ridge.rain 预期 0.0，实测 0.031866300851106644",
+          "pine-1.moisture 预期 0.12000000000000001，实测 0.7604742646217346",
+          "pine-2.moisture 预期 0.75，实测 0.85212242603302"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-08",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100682,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "b0d24181bec805b8085c27e23eff96494b007c3a2bef97ebcfdad63d54be1cd8"
+      },
+      "raw_first": {
+        "seed": 9100682,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.5996565818786621",
+          "ridge.rain 预期 0.0，实测 0.004720054566860199",
+          "pine-1.moisture 预期 0.14，实测 0.7102549076080322",
+          "pine-2.moisture 预期 0.7899999999999999，实测 0.8150393962860107"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-09",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100080,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "50fa5091d2779c17f627c678023031ba4cede0b1ea4090ebb3e3664af42e093a"
+      },
+      "raw_first": {
+        "seed": 9100080,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.614483118057251",
+          "wetland.rain 预期 0.0，实测 0.015845008194446564",
+          "ridge.rain 预期 0.0，实测 0.016596950590610504",
+          "pine-1.moisture 预期 0.16，实测 0.7933924794197083",
+          "pine-2.moisture 预期 0.83，实测 0.8558816909790039"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-10",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100324,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "0d3989b1e829533062c7aa1b34287c9bc3081891210033f6d76e095d6de8881e"
+      },
+      "raw_first": {
+        "seed": 9100324,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.6050740480422974",
+          "ridge.rain 预期 0.0，实测 0.03247731924057007",
+          "pine-1.moisture 预期 0.18，实测 0.7236910462379456",
+          "pine-2.moisture 预期 0.87，实测 0.8254991769790649"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-11",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100345,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "48f75a9b6e525e5e0c93453ebdbc4a9b128308751aa5b28580bc871a06737d5b"
+      },
+      "raw_first": {
+        "seed": 9100345,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.598064661026001",
+          "ridge.rain 预期 0.0，实测 0.009724661707878113",
+          "pine-1.moisture 预期 0.1，实测 0.7375866770744324",
+          "pine-2.moisture 预期 0.71，实测 0.8318178653717041"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-12",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100169,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "611c8463e5536c170ad284f9433a9ab5ba3621bd9f5731765af84e5eb510f1e4"
+      },
+      "raw_first": {
+        "seed": 9100169,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.594476580619812",
+          "pine-1.moisture 预期 0.12000000000000001，实测 0.7496127486228943",
+          "pine-2.moisture 预期 0.75，实测 0.8280045986175537"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-13",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100943,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "77761637f3458d75e255e3e82f97c4037f6697971a76052be1f49036b58e728b"
+      },
+      "raw_first": {
+        "seed": 9100943,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.6125576496124268",
+          "ridge.rain 预期 0.0，实测 0.016161426901817322",
+          "pine-1.moisture 预期 0.14，实测 0.7866748571395874",
+          "pine-2.moisture 预期 0.7899999999999999，实测 0.8145977258682251"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-14",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100926,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "5f03b2bb84de7911030d5e5ca6c18fae9850a6bd79d41460d8200016ff473ba6"
+      },
+      "raw_first": {
+        "seed": 9100926,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.6186728477478027",
+          "ridge.rain 预期 0.0，实测 0.04218068718910217",
+          "pine-1.moisture 预期 0.16，实测 0.7289990782737732",
+          "pine-2.moisture 预期 0.83，实测 0.866239070892334"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-15",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100287,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "9405ecba797c71bb471f1d9b14f30e957c22afb54392649a0bdcf50832cc4ab6"
+      },
+      "raw_first": {
+        "seed": 9100287,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.573886513710022",
+          "ridge.rain 预期 0.0，实测 0.005641825497150421",
+          "pine-1.moisture 预期 0.18，实测 0.7106695175170898",
+          "pine-2.moisture 预期 0.87，实测 0.7695517539978027"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-16",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100189,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "3992c3b13606b108d2286afc20712a1ee63332fa776571875f0478d58af40b43"
+      },
+      "raw_first": {
+        "seed": 9100189,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.609182596206665",
+          "ridge.rain 预期 0.0，实测 0.01843375712633133",
+          "pine-1.moisture 预期 0.1，实测 0.7683266997337341",
+          "pine-2.moisture 预期 0.71，实测 0.8976294994354248"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-17",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100366,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "b7bfe75d720bb3be207a4b124b969f762ab49301d45ba6f7cecfee2b9b61b6cc"
+      },
+      "raw_first": {
+        "seed": 9100366,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.6144137382507324",
+          "pine-1.moisture 预期 0.12000000000000001，实测 0.8125728964805603",
+          "pine-2.moisture 预期 0.75，实测 0.8660440444946289"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-18",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100743,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "68f83f179278173bc12cc8c3df7a6e87e19d845df91bb2c02a72c839fd4f28a9"
+      },
+      "raw_first": {
+        "seed": 9100743,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.6039328575134277",
+          "ridge.rain 预期 0.0，实测 0.023771464824676514",
+          "pine-1.moisture 预期 0.14，实测 0.7342230677604675",
+          "pine-2.moisture 预期 0.7899999999999999，实测 0.8243312835693359"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-19",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100695,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "17e989035b93652af67c0b8e8cb2d2a231bb57bb9ffb18e3e01ef43e059215a0"
+      },
+      "raw_first": {
+        "seed": 9100695,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.5789433717727661",
+          "ridge.rain 预期 0.0，实测 0.0058443546295166016",
+          "pine-1.moisture 预期 0.16，实测 0.7109247446060181",
+          "pine-2.moisture 预期 0.83，实测 0.77028489112854"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "fire_across_rain-20",
+      "group": "fire_across_rain",
+      "first": {
+        "seed": 9100954,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "1ab892e2ac403b8adbb3dd19497d495ae9c268c9c610b1965725638860b56299"
+      },
+      "raw_first": {
+        "seed": 9100954,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.6，实测 0.6049470901489258",
+          "ridge.rain 预期 0.0，实测 0.0007266253232955933",
+          "pine-1.moisture 预期 0.18，实测 0.7331134080886841",
+          "pine-2.moisture 预期 0.87，实测 0.8231172561645508"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_30s-01",
+      "group": "offscreen_30s",
+      "first": {
+        "seed": 9100753,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "010eb8e7be4df09ef5dbeb8de1b3e274efcef67b4c3f2ad0754c64f87a6f8c39"
+      },
+      "raw_first": {
+        "seed": 9100753,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.01360827125608921",
+          "fox-1.injury 预期 0.35，实测 0.18315565586090088"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_30s-02",
+      "group": "offscreen_30s",
+      "first": {
+        "seed": 9100662,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "59833913d2552a151abda8ca3cb0559366e4e6098d12f9d4e3bda4609099615c"
+      },
+      "raw_first": {
+        "seed": 9100662,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.017482031136751175",
+          "fox-1.injury 预期 0.43，实测 0.23988890647888184"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_30s-03",
+      "group": "offscreen_30s",
+      "first": {
+        "seed": 9100213,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "2d4ba0d042940b59d032bb579fe25a7727773f109c0f98592aa64b22203c4001"
+      },
+      "raw_first": {
+        "seed": 9100213,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0033432692289352417",
+          "fox-1.injury 预期 0.51，实测 0.24783466756343842"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_30s-04",
+      "group": "offscreen_30s",
+      "first": {
+        "seed": 9100530,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "14e42d82d64f24b9b0786f9f5569e44119e378d40272eca1c00a327badc6c225"
+      },
+      "raw_first": {
+        "seed": 9100530,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.008815936744213104",
+          "fox-1.injury 预期 0.59，实测 0.30897417664527893"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_30s-05",
+      "group": "offscreen_30s",
+      "first": {
+        "seed": 9100795,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "38574fa7a83759f7d1fd5dc9c3f031b83151c0af87a8091b87674d71cec880fc"
+      },
+      "raw_first": {
+        "seed": 9100795,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.028138570487499237",
+          "fox-1.injury 预期 0.6699999999999999，实测 0.2574365735054016"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_30s-06",
+      "group": "offscreen_30s",
+      "first": {
+        "seed": 9100903,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "f52be2a720f65af958b802f62d37751ae8a92dee05805e0136f6eb15b6337768"
+      },
+      "raw_first": {
+        "seed": 9100903,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.7641005516052246",
+          "fox-1.injury 预期 0.35，实测 0.20614872872829437"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_30s-07",
+      "group": "offscreen_30s",
+      "first": {
+        "seed": 9100193,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "3acb324f4737bdf16f32b348f4f486208d896ab5907b1b70dac6e65f41b4cf82"
+      },
+      "raw_first": {
+        "seed": 9100193,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.735013484954834",
+          "fox-1.injury 预期 0.43，实测 0.21979142725467682"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_30s-08",
+      "group": "offscreen_30s",
+      "first": {
+        "seed": 9100027,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "2cccef4dcbe2d3fc78b3778bff300b22e946242ea04cbb0d49906c86906478ae"
+      },
+      "raw_first": {
+        "seed": 9100027,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.7682591676712036",
+          "fox-1.injury 预期 0.51，实测 0.2411969155073166"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_30s-09",
+      "group": "offscreen_30s",
+      "first": {
+        "seed": 9100902,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "adac9aca096153dc3615f6f05f2d73495def2a831f9cb8985aba87ba4d44e3b7"
+      },
+      "raw_first": {
+        "seed": 9100902,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.7462626695632935",
+          "fox-1.injury 预期 0.59，实测 0.14721201360225677"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_30s-10",
+      "group": "offscreen_30s",
+      "first": {
+        "seed": 9100854,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "f11e0b874d6c30820f8496891bfb7097dba6b1ec1ab626fbe549e86e671f1230"
+      },
+      "raw_first": {
+        "seed": 9100854,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.770450234413147",
+          "fox-1.injury 预期 0.6699999999999999，实测 0.2290002554655075"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_120s-01",
+      "group": "offscreen_120s",
+      "first": {
+        "seed": 9100929,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "8088a35a3d611a4a12f290f91e6d8debc8bb9caaae5eb158173693f953e6acf6"
+      },
+      "raw_first": {
+        "seed": 9100929,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.0022433996200561523",
+          "fox-1.injury 预期 0.35，实测 0.2520517110824585"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_120s-02",
+      "group": "offscreen_120s",
+      "first": {
+        "seed": 9100960,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "7c38916ae71527fa586815d0b1a84b97f0bf7f967c0f47a269afb1b66d1349b3"
+      },
+      "raw_first": {
+        "seed": 9100960,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.015522396191954613",
+          "fox-1.injury 预期 0.43，实测 0.23494532704353333"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_120s-03",
+      "group": "offscreen_120s",
+      "first": {
+        "seed": 9100133,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "40a438a12c7570cf9483d350e16ec465f742cd4af3b5ec288bca6e75c5c5e2f7"
+      },
+      "raw_first": {
+        "seed": 9100133,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.01173904538154602",
+          "fox-1.injury 预期 0.51，实测 0.24178750813007355"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_120s-04",
+      "group": "offscreen_120s",
+      "first": {
+        "seed": 9100537,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "df080b857cdbeba5bbee59d082091d67c0a31cabe8827a0ca72da05ef27c482d"
+      },
+      "raw_first": {
+        "seed": 9100537,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.002542395144701004",
+          "spawn_region 预期 'pine_valley'，实测 'wetland'",
+          "fox-1.injury 预期 0.59，实测 0.2969481945037842"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_120s-05",
+      "group": "offscreen_120s",
+      "first": {
+        "seed": 9100947,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "fe21e9a77772fe6980089742bbe1a5b266c008b4788e41f843ce2a3d76cc38f9"
+      },
+      "raw_first": {
+        "seed": 9100947,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.004827454686164856",
+          "fox-1.injury 预期 0.6699999999999999，实测 0.2250639945268631"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_120s-06",
+      "group": "offscreen_120s",
+      "first": {
+        "seed": 9100022,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "28473f3805143d9cf070a1ceeb58e2b2fbe0d6a2f2bd381664892e3b85e884eb"
+      },
+      "raw_first": {
+        "seed": 9100022,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.7504012584686279",
+          "fox-1.injury 预期 0.35，实测 0.19350771605968475"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_120s-07",
+      "group": "offscreen_120s",
+      "first": {
+        "seed": 9100131,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "dfc09b80cc835a247c60fac527afed24c4a4283577efd5f0892028003fec0944"
+      },
+      "raw_first": {
+        "seed": 9100131,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.7449816465377808",
+          "fox-1.injury 预期 0.43，实测 0.206277534365654"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_120s-08",
+      "group": "offscreen_120s",
+      "first": {
+        "seed": 9100544,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "3d525dfec033d5192c9faf7cd1b9089f80c8931710f80316da59220983b3afda"
+      },
+      "raw_first": {
+        "seed": 9100544,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.7739863395690918",
+          "fox-1.injury 预期 0.51，实测 0.2942870259284973"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_120s-09",
+      "group": "offscreen_120s",
+      "first": {
+        "seed": 9100724,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "211927ad91949825ab9cb8fd7fa5a9c1c3e428d74ac7dc3212a58cb14312fd35"
+      },
+      "raw_first": {
+        "seed": 9100724,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.7533450126647949",
+          "fox-1.injury 预期 0.59，实测 0.13080264627933502"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_120s-10",
+      "group": "offscreen_120s",
+      "first": {
+        "seed": 9100870,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "4a165c4b24306c6797d58a66ad59479af7f2868ea9272fde5273de4d9dfeb8f7"
+      },
+      "raw_first": {
+        "seed": 9100870,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.751468300819397",
+          "fox-1.injury 预期 0.6699999999999999，实测 0.24612419307231903"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_300s-01",
+      "group": "offscreen_300s",
+      "first": {
+        "seed": 9100862,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "bea1d91d0d0adc2ee262557874542866b9ad98a88f76792db25fe6d3525f1c01"
+      },
+      "raw_first": {
+        "seed": 9100862,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.006377801299095154",
+          "fox-1.injury 预期 0.35，实测 0.22750939428806305"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_300s-02",
+      "group": "offscreen_300s",
+      "first": {
+        "seed": 9100082,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "fe40088afde7e1de1f4ce100710aefac5865ab6d195c82cb3b8385204ef04c3f"
+      },
+      "raw_first": {
+        "seed": 9100082,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.012820899486541748",
+          "fox-1.injury 预期 0.43，实测 0.2396066039800644"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_300s-03",
+      "group": "offscreen_300s",
+      "first": {
+        "seed": 9100996,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "036e8a2b77df94c3cb8b2dd2bafff4d24ccab92721394f1ae67282b8b9d4812f"
+      },
+      "raw_first": {
+        "seed": 9100996,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.07494794577360153",
+          "fox-1.injury 预期 0.51，实测 0.31849420070648193"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_300s-04",
+      "group": "offscreen_300s",
+      "first": {
+        "seed": 9100683,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "38f09ce359d4b0120d180b273b47fa5a6592dd90689e85c5d7fc2a099fa9544e"
+      },
+      "raw_first": {
+        "seed": 9100683,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.008788615465164185",
+          "spawn_region 预期 'pine_valley'，实测 'wetland'",
+          "fox-1.injury 预期 0.59，实测 0.27307164669036865"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_300s-05",
+      "group": "offscreen_300s",
+      "first": {
+        "seed": 9100646,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "87339bb6f1cb22f570d0c90154cd07f2d46351d88b8fddb561ce84d5267390e8"
+      },
+      "raw_first": {
+        "seed": 9100646,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.0，实测 0.005185622721910477",
+          "fox-1.injury 预期 0.6699999999999999，实测 0.237936332821846"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_300s-06",
+      "group": "offscreen_300s",
+      "first": {
+        "seed": 9100445,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "ee6c162abdd7c21b3a197f933b5f7f39257a51837d36341698a883f6b13069c1"
+      },
+      "raw_first": {
+        "seed": 9100445,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.7736794948577881",
+          "fox-1.injury 预期 0.35，实测 0.20205898582935333"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_300s-07",
+      "group": "offscreen_300s",
+      "first": {
+        "seed": 9100347,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "5d5038524a3aaeae93bfc60a5f2cec1a2ac0589e040532e7cb67030e151cab32"
+      },
+      "raw_first": {
+        "seed": 9100347,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.7363171577453613",
+          "fox-1.injury 预期 0.43，实测 0.20747168362140656"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_300s-08",
+      "group": "offscreen_300s",
+      "first": {
+        "seed": 9100593,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "1e1ddd628386ecc0ea2bac2ad25e15b968b55f5db2a4220866facb52b24aee5e"
+      },
+      "raw_first": {
+        "seed": 9100593,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.7701592445373535",
+          "spawn_region 预期 'pine_valley'，实测 'wetland'",
+          "fox-1.injury 预期 0.51，实测 0.26178503036499023"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_300s-09",
+      "group": "offscreen_300s",
+      "first": {
+        "seed": 9100578,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "0a76a97a5c7703844a1140286cfc88ba7c77ddda8eb0480954568e08f9777aa5"
+      },
+      "raw_first": {
+        "seed": 9100578,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.7541548013687134",
+          "fox-1.injury 预期 0.59，实测 0.2081715315580368"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    },
+    {
+      "id": "offscreen_300s-10",
+      "group": "offscreen_300s",
+      "first": {
+        "seed": 9100470,
+        "connected": true,
+        "legal": true,
+        "errors": [],
+        "initial_state_id": "f80c06d0c2b26e1557efbd19b39e65172de76940dcbfc1f52a7d45861f1ab9f0"
+      },
+      "raw_first": {
+        "seed": 9100470,
+        "connected": true,
+        "legal": false,
+        "errors": [
+          "pine_valley.rain 预期 0.75，实测 0.7196873426437378",
+          "fox-1.injury 预期 0.6699999999999999，实测 0.2602613568305969"
+        ],
+        "initial_state_id": null
+      },
+      "backups": [],
+      "recovery_seed": null
+    }
+  ],
+  "exam_sha256": "04b330e0367f0ae9becac53cfb3e84d515e4589b38d974a8c27c14b178c9f88f",
+  "weights_sha256": "d523dd09f5921d44ac61d4a33cf84b5973fd9b0542886c535ce1f04f00071327"
+}
