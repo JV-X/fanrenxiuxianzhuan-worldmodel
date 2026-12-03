@@ -7,7 +7,8 @@ import mlx.core as mx
 import mlx.nn as nn
 import numpy as np
 
-from .data import CONDITION_SIZE, ENTITY_SIZES, SHAPES, decode_world, encode_conditions, normalize_conditions
+from .data import CONDITION_SIZE, ENTITY_SIZES, SHAPES, decode_world, encode_conditions
+from .scenes import SceneUnavailable, apply_scene, split_scene_conditions
 from stage2.layouts import validate_layout
 
 
@@ -70,18 +71,23 @@ class GenesisG(nn.Module):
     def generate(self, conditions, seed):
         if type(seed) is not int or not 0 <= seed < (1 << 63):
             raise ValueError("创世种子须为 0 至 2⁶³−1 的整数")
-        conditions = normalize_conditions(conditions)
-        prediction, = self.prior([conditions], [seed])
-        return decode_world(prediction, conditions, seed=seed)
+        scene, static = split_scene_conditions(conditions)
+        prediction, = self.prior([static], [seed])
+        candidate = decode_world(prediction, static, seed=seed)
+        return apply_scene(candidate, scene, static) if scene is not None else candidate
 
     def attempt(self, conditions, seeds):
         if not 1 <= len(seeds) <= 3 or len(set(seeds)) != len(seeds):
             raise ValueError("创世须提供 1 至 3 个互异种子")
-        conditions = normalize_conditions(conditions)
+        _, static = split_scene_conditions(conditions)
         attempts = []
         for seed in seeds:
-            candidate = self.generate(conditions, seed)
-            errors = validate_layout(candidate, conditions)
+            try:
+                candidate = self.generate(conditions, seed)
+            except SceneUnavailable as error:
+                attempts.append({"seed": seed, "errors": [str(error)]})
+                continue
+            errors = validate_layout(candidate, static)
             attempts.append({"seed": seed, "errors": errors})
             if not errors:
                 return {"accepted": candidate, "attempts": attempts}

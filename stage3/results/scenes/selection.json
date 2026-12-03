@@ -1,0 +1,31 @@
+{
+  "decision": "开发验收结束后锁定候选，用独立种子核验同一份 G、F 权重的短场景链路。",
+  "verification": {
+    "split": "showcase",
+    "count_per_scene": 16,
+    "seed": 681492031,
+    "total": 80,
+    "cases_sha256": "06fc9d2ea253180a21ea3b1b3d4cfd9233b1880733c02452f3335d451bf2fb78"
+  },
+  "weights_sha256": {
+    "g": "d523dd09f5921d44ac61d4a33cf84b5973fd9b0542886c535ce1f04f00071327",
+    "f": "6235b3532e2b7bbae63ed15bb76a25543aa6024775ddbb0a120a8bdc91aad1d1"
+  },
+  "unchanged_original_exam_sha256": "04b330e0367f0ae9becac53cfb3e84d515e4589b38d974a8c27c14b178c9f88f",
+  "stage2_manifest_sha256": "6a13efcf142a665f20ef9438099e22485488d3a72e88673c3ce01bd8d83c76dc",
+  "development_sha256": "3145a2b93c5cf8c9c0b2890dc18d4125f67df8e88e63e7812ab1387c8aeb9d43",
+  "seed_overlap": {
+    "development_vs_verification": 0,
+    "with_stage2_dataset_or_original_exam": 0
+  },
+  "code_sha256": {
+    "stage3/model.py": "72ab64b4a77faa6d4f72a510bc31b7413b2642bb2744a33be643b0203ddbcf83",
+    "stage3/scenes.py": "9ceebb27a775672b234eb7b6198ba3e99fc6ae8f3161254e91dfe60357d4479d",
+    "stage3/scene_eval.py": "44dda368dc4bb8e05b15005219c993cd935e1687a947952cd779699770633fa4",
+    "stage2/fire_scenario.py": "f88e519bbeb4a6f7aee72a3f358baa06fb59c693349177f00120864ed8e344b0",
+    "stage2/exam.py": "04bedef9e71fa32fab206112ccbe27e2d057e3cabd5773731208f1c206e436f2",
+    "stage2/audit.py": "848a18d42d700b208adbd6a56688b87e4d2f61ba8682776dc33cf7f8bc97cf12",
+    "stage2/scenarios.py": "85c2f76cdb11ece1e00ae53d632697faefb959141178479470ceb8cf17d0bb81",
+    "stage4/world_runtime.py": "925f1ba47973cec4cb117ac3a9663cb84ef471e6fd42e51e2e0c62eca51cf2e1"
+  }
+}

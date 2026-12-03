@@ -72,7 +72,7 @@ def _place(initial, entity_id, position, **state):
     initial["entities"][entity_id].update(position=position, region=region_at(initial, position), **state)
 
 
-def prepare_fire(initial):
+def prepare_fire(initial, *, accept_positions=None):
     """保留生成的天气与湿度，在同一雨区边界两侧分别布置干松和湿松。"""
     entities = initial["entities"]
     relocated = {"fox-1", "pine-1", "pine-2"}
@@ -80,6 +80,8 @@ def prepare_fire(initial):
     player = entities["han-li"]["position"]
     candidates = []
     for fox, dry, wet, along_x, along_z, spacing in _boundary_candidates(initial):
+        if accept_positions is not None and not accept_positions(fox, dry, wet):
+            continue
         if not _clear_positions((fox, dry, wet), others):
             continue
         fitted = _fit_fire_axis(initial, fox, dry, wet, along_x, along_z, spacing)

@@ -1,0 +1,1721 @@
+{
+  "scope": "动态创世场景开发验收",
+  "split": "showcase",
+  "seed": 681492031,
+  "weights_sha256": {
+    "g": "d523dd09f5921d44ac61d4a33cf84b5973fd9b0542886c535ce1f04f00071327",
+    "f": "6235b3532e2b7bbae63ed15bb76a25543aa6024775ddbb0a120a8bdc91aad1d1"
+  },
+  "summary": {
+    "sword_qi": {
+      "total": 16,
+      "baseline": 6,
+      "constrained": 16
+    },
+    "crow_fire_lane": {
+      "total": 16,
+      "baseline": 16,
+      "constrained": 16
+    },
+    "fox_fire_boundary": {
+      "total": 16,
+      "baseline": 0,
+      "constrained": 16
+    },
+    "mo_jiao_encounter": {
+      "total": 16,
+      "baseline": 14,
+      "constrained": 16
+    },
+    "zi_ling_encounter": {
+      "total": 16,
+      "baseline": 10,
+      "constrained": 16
+    }
+  },
+  "failure_stages": {},
+  "cases": [
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-000",
+      "seed": 576788625687075924,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "wetland"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "spell_hit.target",
+          "branch": "light",
+          "actual": [],
+          "reference": [
+            "fox-1"
+          ],
+          "tick": null
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-001",
+      "seed": 577018794240680315,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "east",
+        "stream_direction": "west",
+        "spawn_region": "ridge"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "spell_hit.target",
+          "branch": "light",
+          "actual": [],
+          "reference": [
+            "fox-1"
+          ],
+          "tick": null
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-002",
+      "seed": 576920943510236452,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "east",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-003",
+      "seed": 577008880635480342,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "east",
+        "stream_direction": "south",
+        "spawn_region": "wetland"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "spell_hit.target",
+          "branch": "light",
+          "actual": [],
+          "reference": [
+            "fox-1"
+          ],
+          "tick": null
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-004",
+      "seed": 576999241047744740,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "west",
+        "stream_direction": "east",
+        "spawn_region": "ridge"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "spell_hit.target",
+          "branch": "light",
+          "actual": [],
+          "reference": [
+            "fox-1"
+          ],
+          "tick": null
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-005",
+      "seed": 576745999941889083,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "west",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-006",
+      "seed": 576896619003513893,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "wetland"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-007",
+      "seed": 576773981186842231,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "west",
+        "stream_direction": "south",
+        "spawn_region": "ridge"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "spell_hit.target",
+          "branch": "light",
+          "actual": [],
+          "reference": [
+            "fox-1"
+          ],
+          "tick": null
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-008",
+      "seed": 577022761446919930,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "north",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-009",
+      "seed": 576973534007844414,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "wetland"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "spell_hit.target",
+          "branch": "light",
+          "actual": [],
+          "reference": [
+            "fox-1"
+          ],
+          "tick": null
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-010",
+      "seed": 577003124362636122,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "north",
+        "stream_direction": "north",
+        "spawn_region": "ridge"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "spell_hit.target",
+          "branch": "light",
+          "actual": [],
+          "reference": [
+            "fox-1"
+          ],
+          "tick": null
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-011",
+      "seed": 576899142977556313,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "north",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-012",
+      "seed": 576877001200154288,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "south",
+        "stream_direction": "east",
+        "spawn_region": "wetland"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "spell_hit.target",
+          "branch": "light",
+          "actual": [],
+          "reference": [
+            "fox-1"
+          ],
+          "tick": null
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-013",
+      "seed": 576902231309795713,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "south",
+        "stream_direction": "west",
+        "spawn_region": "ridge"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "spell_hit.target",
+          "branch": "light",
+          "actual": [],
+          "reference": [
+            "fox-1"
+          ],
+          "tick": null
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-014",
+      "seed": 576781667778632712,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "south",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-sword_qi-681492031-015",
+      "seed": 576788436040110288,
+      "conditions": {
+        "scene": "sword_qi",
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "wetland"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "spell_hit.target",
+          "branch": "light",
+          "actual": [],
+          "reference": [
+            "fox-1"
+          ],
+          "tick": null
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-000",
+      "seed": 576817535301075866,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "east",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-001",
+      "seed": 576804304060453295,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "east",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-002",
+      "seed": 576746209724398234,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "east",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-003",
+      "seed": 576945892655437685,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "east",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-004",
+      "seed": 576847994100751069,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "west",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-005",
+      "seed": 576762473716829850,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "west",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-006",
+      "seed": 576804375816093250,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "west",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-007",
+      "seed": 577004457061548975,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "west",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-008",
+      "seed": 576797106950863989,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "north",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-009",
+      "seed": 576998690308143810,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "north",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-010",
+      "seed": 577006605871602870,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "north",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-011",
+      "seed": 576963801301928763,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "north",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-012",
+      "seed": 576829736567237762,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "south",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-013",
+      "seed": 576919760473521377,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "south",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-014",
+      "seed": 576997099563903850,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "south",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-crow_fire_lane-681492031-015",
+      "seed": 577014673610599979,
+      "conditions": {
+        "scene": "crow_fire_lane",
+        "ridge_side": "south",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-000",
+      "seed": 576847257608133994,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "east",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "此初态的狐火受距离或地形遮挡，无法同时扫到两棵松"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-001",
+      "seed": 576771289026826194,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "east",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-002",
+      "seed": 576822691098678223,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "east",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-003",
+      "seed": 576921294227952281,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "east",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-004",
+      "seed": 576958298758763154,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "west",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-005",
+      "seed": 576809793452363586,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "west",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-006",
+      "seed": 576971434441751436,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "west",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-007",
+      "seed": 576842986044939114,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "west",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-008",
+      "seed": 577018482217674645,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "north",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-009",
+      "seed": 576864634881655442,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "north",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-010",
+      "seed": 576952323477017503,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "north",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "此初态的狐火受距离或地形遮挡，无法同时扫到两棵松"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-011",
+      "seed": 576771346021155003,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "north",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-012",
+      "seed": 576764946629039634,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "south",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-013",
+      "seed": 576791803751167261,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "south",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-014",
+      "seed": 576938428674041300,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "south",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-fox_fire_boundary-681492031-015",
+      "seed": 576801404846707353,
+      "conditions": {
+        "scene": "fox_fire_boundary",
+        "ridge_side": "south",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "actions",
+          "field": "geometry",
+          "message": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-000",
+      "seed": 576752843997942902,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "east",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-001",
+      "seed": 576894271362667284,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "east",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-002",
+      "seed": 576923647550857036,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "east",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-003",
+      "seed": 576998425864169188,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "east",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "events.veil_removed.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "branch": "trio_near"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-004",
+      "seed": 576800738029223239,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "west",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-005",
+      "seed": 576886271289901376,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "west",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-006",
+      "seed": 576846789548569704,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "west",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-007",
+      "seed": 576955004128642395,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "west",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-008",
+      "seed": 576987687675721723,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "north",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-009",
+      "seed": 576861334122619255,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "north",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-010",
+      "seed": 577009031004544234,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "north",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-011",
+      "seed": 576952370696327740,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "north",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-012",
+      "seed": 576763565403577361,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "south",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-013",
+      "seed": 577004130228979929,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "south",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-014",
+      "seed": 576920965088019362,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "south",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-mo_jiao_encounter-681492031-015",
+      "seed": 576981258888720043,
+      "conditions": {
+        "scene": "mo_jiao_encounter",
+        "ridge_side": "south",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "events.veil_removed.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "branch": "trio_near"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-000",
+      "seed": 576775028330669970,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "east",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "events.entity_death.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "branch": "ziling_near"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-001",
+      "seed": 576848973364240617,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "east",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-002",
+      "seed": 576764658781794809,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "east",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-003",
+      "seed": 576777123180616083,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "east",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "events.entity_death.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "branch": "ziling_near"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-004",
+      "seed": 576903362602195076,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "west",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-005",
+      "seed": 576903456436910233,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "west",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "events.entity_death.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "branch": "ziling_near"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-006",
+      "seed": 576912479550844627,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "west",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-007",
+      "seed": 576841295467384132,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "west",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-008",
+      "seed": 576750435555149523,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "north",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "events.entity_death.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "branch": "ziling_near"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-009",
+      "seed": 576776398605661675,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "north",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-010",
+      "seed": 576932824498117619,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "north",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-011",
+      "seed": 576785853787672438,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "north",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "events.entity_death.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "branch": "ziling_near"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-012",
+      "seed": 576754128526695813,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "south",
+        "stream_direction": "east"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-013",
+      "seed": 576796947763012538,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "south",
+        "stream_direction": "west"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-014",
+      "seed": 576803141591244063,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "south",
+        "stream_direction": "north"
+      },
+      "baseline": {
+        "passed": true,
+        "first_failure": null
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    },
+    {
+      "id": "g-scenes-showcase-zi_ling_encounter-681492031-015",
+      "seed": 576907666715880952,
+      "conditions": {
+        "scene": "zi_ling_encounter",
+        "ridge_side": "south",
+        "stream_direction": "south"
+      },
+      "baseline": {
+        "passed": false,
+        "first_failure": {
+          "stage": "reference",
+          "field": "events.entity_death.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "branch": "ziling_near"
+        }
+      },
+      "constrained": {
+        "passed": true,
+        "first_failure": null
+      },
+      "same_terrain": true
+    }
+  ]
+}
