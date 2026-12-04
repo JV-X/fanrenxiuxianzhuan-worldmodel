@@ -51,6 +51,14 @@ PY
 
 WorkBuddy 会把工具和技能说明一起送入模型。本机 LaunchAgent 启用了 `LLAMA_ARG_KV_UNIFIED=1` 和 `LLAMA_ARG_KV_UNIFIED_PER_SLOT=49152` 来容纳这些说明。多个请求共享同一份容量。WorkBuddy 5.11.3 的新任务实测收到预期回复。本机服务处理了 30,311 个输入 token，WorkBuddy 显示整个任务用时 1 分 25 秒。
 
+## Pi 接入
+
+本机已安装 Pi 1.8.0。在终端进入要处理的目录，运行 `pi` 即可。用户配置位于 `~/.pi/agent/models.json` 和 `~/.pi/agent/settings.json`。默认模型为 `qwen-local/qwen4-35b-a3b`，通过 `http://127.0.0.1:8088/v1` 请求本机服务。Pi 将单次输出上限设为 4,096 token。[Pi 模型配置](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/models.md)
+
+Pi 启动时启用读文件、运行终端命令、编辑和写文件四项工具，关闭思考，不自动加载全局技能目录或内置 MCP。项目的 `AGENTS.md` 照常读取。可以用 `/thinking` 调整思考档位，用 `pi --skill /path/to/SKILL.md` 为本次启动加载指定技能。
+
+正式配置已验证文字回复、`read` 工具和图片输入。本项目目录下的短文本验证首轮输入 1,580 token，从启动 Pi 到得到回复用时 4.75 秒。
+
 ## 复测
 
 ```bash
