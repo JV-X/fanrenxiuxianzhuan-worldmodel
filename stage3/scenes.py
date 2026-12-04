@@ -2,11 +2,11 @@
 
 from collections.abc import Mapping
 from copy import deepcopy
-from math import ceil, dist, hypot
+from math import ceil, dist, floor, hypot
 
 from stage2.actions import EFFORTS, _ground_limit, _ray_entry, _target_body
 from stage2.fire_scenario import prepare_fire
-from stage2.layouts import WET_PINE_MOISTURE, _bank_side, _behind_ridge, _region_points, region_at, validate_layout
+from stage2.layouts import WET_PINE_MOISTURE, _bank_side, _behind_ridge, _grid_position, _region_points, region_at, validate_layout
 from stage2.scenarios import _above, _crow_actions, _free, _nearby_candidates, _place, _quiet_encounter, _ziling_actions
 from stage2.simulator import TICK_RATE, fingerprint
 
@@ -165,6 +165,20 @@ def _isolated(world, key, default_region, anchors, conditions):
     _place(world, key, point)
 
 
+def _approach_in_wetland(world, player, visitor, dragon):
+    destination = [(a + b) / 2 for a, b in zip(visitor, dragon, strict=True)]
+    start, end = (_grid_position(world["terrain"], point) for point in (player, destination))
+    cuts = {0., 1.}
+    for a, b in zip(start, end, strict=True):
+        if a != b:
+            lo, hi = sorted((a, b))
+            cuts.update((cell + .5 - a) / (b - a) for cell in range(floor(lo + .5), floor(hi + .5)))
+    edges = sorted(cuts)
+    samples = (*edges, *((a + b) / 2 for a, b in zip(edges, edges[1:])))
+    return all(region_at(world, [(1 - t) * a + t * b for a, b in zip(player, destination, strict=True)]) == "wetland"
+               for t in samples)
+
+
 def _trio(world, conditions):
     entities = world["entities"]
     if world["weather"]["wetland"]["rain"] <= 0 or any(
@@ -179,7 +193,8 @@ def _trio(world, conditions):
                 continue
             _place(world, "nangong-wan", visitor)
             dragon = next((point for point in _nearby_candidates(world, "mo-jiao", visitor, 2.4, region="wetland")
-                           if _role_constraints(world, "mo-jiao", point, conditions)), None)
+                           if _role_constraints(world, "mo-jiao", point, conditions)
+                           and _approach_in_wetland(world, player, visitor, point)), None)
             if dragon is not None:
                 _place(world, "mo-jiao", dragon)
                 _isolated(world, "zi-ling", "ridge", (player, visitor, dragon), conditions)

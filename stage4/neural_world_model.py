@@ -5,7 +5,9 @@ from pathlib import Path
 
 import mlx.core as mx
 import mlx.nn as nn
+import numpy as np
 
+from .neural_effects import EFFECT_SHAPES, LearnedEffects
 from .neural_world_data import ALIVE, BITS, ENTITY_IDS, EVENT, NODES, PHASES, PINE_NODES, STATE, STEPS, WEATHER_NODES
 
 
@@ -67,6 +69,8 @@ class NeuralWorldF(nn.Module):
 
     @property
     def rules_version(self):
+        if "effect_player" in self:
+            return "stage4-neural-world-v5"
         if self.uses_local_patrol:
             return "stage4-neural-world-v4"
         if self.uses_consistent_state:
@@ -191,7 +195,9 @@ class NeuralWorldF(nn.Module):
     def make_transition(self, initial):
         from .neural_world_runtime import NeuralTransition
 
-        return NeuralTransition(self, initial)
+        effects = (LearnedEffects(*(np.asarray(getattr(self, name)) for name in EFFECT_SHAPES))
+                   if "effect_player" in self else None)
+        return NeuralTransition(self, initial, effects)
 
     @cached_property
     def inference(self):
@@ -205,6 +211,14 @@ class NeuralWorldF(nn.Module):
             model.patrol_rate = mx.zeros((4, 2))
         if "phase_threshold" in weights:
             model.phase_threshold = mx.zeros((2,))
+        if any(name in weights for name in EFFECT_SHAPES):
+            if not {"moisture_rate", "patrol_rate", "phase_threshold"}.issubset(weights) or any(
+                name not in weights or weights[name].shape != shape
+                or not mx.all(mx.isfinite(weights[name])).item() for name, shape in EFFECT_SHAPES.items()
+            ):
+                raise ValueError("世界作用权重与神经网络 F 结构不匹配")
+            for name, shape in EFFECT_SHAPES.items():
+                setattr(model, name, mx.zeros(shape))
         model.load_weights(list(weights.items()), strict=True)
         model.eval()
         mx.eval(model.parameters())

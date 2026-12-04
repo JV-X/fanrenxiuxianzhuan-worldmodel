@@ -5,7 +5,7 @@ from itertools import combinations
 
 import numpy as np
 
-from stage2.actions import MAX_PINE_HEAT, _segment_distance_squared, _steer
+from stage2.actions import EFFORTS, MAX_PINE_HEAT, _bounds, _fire_axis, _ground_limit, _segment_distance_squared, _steer
 from stage2.encounters import _close, commit_mo_jiao_death
 from stage2.layouts import ENTITY_KINDS, height_at, region_at
 from stage2.weather import apply_weather
@@ -14,6 +14,7 @@ from .neural_world_data import (
     PHASES, PINES, REGIONS, SCALARS, SCORCHED, STEPS, VEILED, WEATHER,
 )
 from .runtime import _publish_combat, _view_after_actions
+from .world_motion import _advance_player, _advance_route
 
 def _position(initial, value):
     width = len(initial["terrain"]["heights"][0]) - 1
@@ -46,9 +47,11 @@ def integrate_motion(world, actor, velocity, *, goal=None, limit=96., clearance=
 
 
 class NeuralTransition:
-    def __init__(self, model, initial):
+    def __init__(self, model, initial, effects=None):
         self.consistent = getattr(model, "uses_consistent_state", False)
         self.local_patrol = getattr(model, "uses_local_patrol", False)
+        self.effects = effects
+        self.flight_weights = effects.flight_weights() if effects is not None else None
         self.codec = GraphCodec(initial, consistent=self.consistent, calibrated_patrol=self.local_patrol)
         self.contacts = set()
         self.predict_numpy = getattr(model, "inference_numpy", None)
@@ -96,8 +99,14 @@ class NeuralTransition:
         hits, arrivals = self._action_events(world, actions, inputs, output, tick, emit, publish)
         player_alive_before_exposure = world["entities"]["han-li"]["alive"]
         world["view"] = _view_after_actions(world.get("view"), actions)
-        self._weather(world, state, output["events"], tick, publish)
-        if self.local_patrol:
+        self._weather(world, state, output["events"], tick, publish, context=inputs["context"])
+        if self.effects is not None:
+            self.effects.advance_moisture(world)
+            self._entities(world, state, flags, phases, output, arrivals, hits, tick, publish)
+            self._fire(world, state, flags, tick, start, publish)
+            deaths = output["death"].argmax(axis=-1)
+            self._story(world, flags, deaths[INDEX["mo-jiao"]] == DEATH_ENCOUNTER, publish)
+        elif self.local_patrol:
             pending = []
 
             def defer(kind, ids, **details):
@@ -141,14 +150,36 @@ class NeuralTransition:
                 for index, key in enumerate(ENTITY_IDS):
                     actor = world["entities"].get(key, {})
                     if (key == caster or not actor.get("alive") or
+                            (self.effects is not None and not actor.get("present", True)) or
                             actor["injury"] + hits.get(key, (0., False))[0] >= 1.):
                         score[index] = -100.
                 selected = int(np.argmax(score))
                 hit = selected if score[selected] > 0. and world["entities"].get(caster, {}).get("alive") else None
                 damage = 0. if hit is None else decision["damage"][hit, CAST.index(spell)]
                 interrupted = hit is not None and decision["events"][hit, EVENT[spell + "_interrupt"]] > 0.
+                if self.effects is not None and hit is not None:
+                    actor = world["entities"][ENTITY_IDS[hit]]
+                    effort = action.get("effort", .65)
+                    effort = float(np.clip(EFFORTS.get(effort, 0.) if isinstance(effort, str) else effort, 0., 1.))
+                    damage = self.effects.spell_damage(CAST.index(spell), effort, actor)
+                    interrupted = interrupted and ENTITY_IDS[hit] in BEASTS and actor["phase"] in ("charging", "casting")
                 _publish_combat(tick, ({**action, "spell": spell},),
                                 {"hit": hit, "damage": damage, "interrupted": interrupted}, emit)
+                if self.effects is not None and hit is not None:
+                    target = ENTITY_IDS[hit]
+                    if target in PINES and spell == "lightning":
+                        heat = float(self.effects.spell_heat[0]) * effort * (1. - actor["moisture"])
+                        actor["heat"] = min(MAX_PINE_HEAT, actor["heat"] + heat)
+                        self.effects.ignite(actor, target, tick, publish)
+                    if target not in PINES:
+                        actor["injury"] = min(1., actor["injury"] + float(damage))
+                        if actor["injury"] >= 1.:
+                            self._ordinary_death(world, target, actor, tick, publish)
+                        elif interrupted:
+                            actor.update(phase="recovering", phase_tick=0, phase_started_tick=tick, velocity=[0.] * 3)
+                            publish("beast_phase", [target], target=target, phase="recovering", started_tick=tick)
+                        hits[target] = (0., interrupted)
+                    continue
                 if hit is not None and ENTITY_IDS[hit] not in PINES:
                     target = ENTITY_IDS[hit]
                     previous_damage, previous_interrupt = hits.get(target, (0., False))
@@ -186,7 +217,7 @@ class NeuralTransition:
                     publish("summon_rejected", [target] if reason == "dead" else [], target_id=target, reason=reason)
         return hits, arrivals
 
-    def _weather(self, world, state, events, tick, emit):
+    def _weather(self, world, state, events, tick, emit, *, context=None):
         for key in REGIONS:
             index = INDEX[key]
             row = state[index]
@@ -201,9 +232,13 @@ class NeuralTransition:
                 weather["last_rain_tick"] = tick
             last = weather.get("last_rain_tick")
             weather["recent_rain"] = bool(last is not None and tick - last <= 360)
-            if tick % 24 == 0 and events[index, EVENT["weather_lightning"]] > 0. and weather["rain"] > 0:
+            intensity = weather["rain"] * weather["thunder"]
+            lightning = (intensity > 0. and float(context[index, 33]) < self.effects.lightning[0] * intensity
+                         if self.effects is not None else
+                         events[index, EVENT["weather_lightning"]] > 0. and weather["rain"] > 0.)
+            if tick % 24 == 0 and lightning:
                 emit("weather_lightning", [], region_id=key, source="weather",
-                     intensity=weather["rain"] * weather["thunder"])
+                     intensity=intensity)
 
     def _entities(self, world, state, flags, phases, output, arrivals, hits, tick, emit):
         entities = world["entities"]
@@ -221,20 +256,26 @@ class NeuralTransition:
                 actors_position = arrivals[key]
                 actor.update(position=actors_position, region=region_at(world, actors_position))
                 entities[key] = actor
-            if not actor["alive"]:
+            if not actor["alive"] or (self.effects is not None and key in PINES):
                 continue
             j = INDEX[key]
             row = state[j]
             prior, old_phase = actor["injury"], actor["phase"]
+            if self.effects is not None and key in BEASTS:
+                self.effects.recover_beast(key, actor)
             waiting = key == "han-li" and key not in self.codec.routes and not any(actor["velocity"])
             controls = actor.get("flight_controls", {})
             waiting = waiting and (controls.get("brake") or not any((
                 controls.get("throttle"), controls.get("strafe"), controls.get("lift"), any(controls.get("velocity", ())),
             )))
-            if not waiting and key not in PINES and (key == "han-li" or key in BEASTS or key in self.codec.routes):
+            route = self.codec.routes.get(key)
+            if self.effects is not None and route is not None and key not in PINES:
+                _advance_route(world, actor, route)
+            elif self.effects is not None and key == "han-li":
+                _advance_player(world, actor, self.flight_weights, _bounds(world))
+            elif not waiting and key not in PINES and (key == "han-li" or key in BEASTS or route is not None):
                 prior_position = actor["position"]
                 velocity = np.clip(row[3:6] * 32, -96, 96)
-                route = self.codec.routes.get(key)
                 if self.integrates_motion and route:
                     if self.consistent:
                         velocity = (float(output["route_fraction"][j]) * route["speed"], 0., 0.)
@@ -275,6 +316,8 @@ class NeuralTransition:
             if key in arrivals:
                 actor.update(position=arrivals[key], velocity=[0., 0., 0.], region=region_at(world, arrivals[key]))
             for column, field in enumerate(SCALARS, 9):
+                if self.effects is not None and field in ("injury", "fire_exposure"):
+                    continue
                 if field in actor or field == "fire_exposure":
                     high = MAX_PINE_HEAT if field == "heat" else 8. if field == "fire_exposure" else 1.
                     actor[field] = float(np.clip(row[column], 0., high))
@@ -284,7 +327,7 @@ class NeuralTransition:
             silent_encounter = key == "mo-jiao" and encounter
             ordinary = ((deaths[j] == DEATH_ORDINARY and actor["injury"] >= .95) if self.consistent
                         else not flags[j, ALIVE] and not silent_encounter)
-            if actor["injury"] >= 1. or ordinary:
+            if self.effects is None and (actor["injury"] >= 1. or ordinary):
                 self._ordinary_death(world, key, actor, tick, emit)
                 continue
             phase = "recovering" if interrupted and key in BEASTS else PHASES[phases[j]]
@@ -295,7 +338,8 @@ class NeuralTransition:
             if phase == "dead":
                 phase = old_phase
             actor["phase"] = phase
-            actor["phase_tick"] = actor.get("phase_tick", 0) + 1 if phase == old_phase else 0
+            if self.effects is None or actor.get("phase_started_tick") != tick:
+                actor["phase_tick"] = actor.get("phase_tick", 0) + 1 if phase == old_phase else 0
             if key in BEASTS and phase != old_phase:
                 actor["phase_started_tick"] = tick
                 if not self.consistent or key not in self.codec.routes:
@@ -303,13 +347,14 @@ class NeuralTransition:
                 if old_phase == "patrol" and phase == "charging":
                     actor["patrol_index"] = actor.get("patrol_index", 0) + 1
                 emit("beast_phase", [key], target=key, phase=phase, started_tick=tick)
-            if key in PINES:
+            if key in PINES and self.effects is None:
                 was_burning = actor.get("burning", False)
                 actor["burning"] = bool(flags[j, BURNING])
                 actor["scorched"] = bool(actor.get("scorched") or flags[j, SCORCHED] or actor["burning"])
                 if was_burning != actor["burning"]:
                     emit("pine_ignited" if actor["burning"] else "pine_extinguished", [key], target=key, at_tick=tick)
-        self._story(world, flags, encounter, emit)
+        if self.effects is None:
+            self._story(world, flags, encounter, emit)
 
     @staticmethod
     def _ordinary_death(world, key, actor, tick, emit):
@@ -345,12 +390,15 @@ class NeuralTransition:
                 if not self.consistent and stream in previous:
                     emit("fire_ended", [key], source=key, stream_id=stream, ended_tick=tick)
                 continue
-            row = state[index]
-            start = row[:3] * 32
             started = previous.get(stream, {}).get("started_tick", tick)
-            streams[stream] = {"source": key, "start": start.tolist(), "end": (start + row[3:6] * 16).tolist(),
-                               "intended_end": (start + row[6:9] * 16).tolist(), "radius": float(max(0., row[9] * 2)),
-                               "effort": float(max(0., row[10] * 2)), "started_tick": started}
+            if self.effects is not None:
+                streams[stream] = self._current_stream(world, key, actor, previous.get(stream), started)
+            else:
+                row = state[index]
+                start = row[:3] * 32
+                streams[stream] = {"source": key, "start": start.tolist(), "end": (start + row[3:6] * 16).tolist(),
+                                   "intended_end": (start + row[6:9] * 16).tolist(), "radius": float(max(0., row[9] * 2)),
+                                   "effort": float(max(0., row[10] * 2)), "started_tick": started}
             if stream not in previous:
                 emit("fire_started", [key], source=key, stream_id=stream, started_tick=tick)
         if self.consistent:
@@ -358,6 +406,9 @@ class NeuralTransition:
                 key = previous[stream]["source"]
                 emit("fire_ended", [key], source=key, stream_id=stream, ended_tick=tick)
         world["fire_streams"] = streams
+        if self.effects is not None:
+            self.effects.advance_fire(world, player_start, streams, tick, emit)
+            return
         player = world["entities"]["han-li"]
         if player_alive_before_exposure is False:
             return
@@ -376,6 +427,25 @@ class NeuralTransition:
             emit("fire_contact_ended", ["han-li", source], source=source, target="han-li", stream_id=stream)
         player["active_fire_streams"] = sorted(contacts)
         self.contacts = contacts
+
+    def _current_stream(self, world, key, actor, previous, started):
+        if key in self.codec.fire_aims:
+            field, aim = self.codec.fire_aims[key]
+            actor = {**actor, field: aim}
+            actor.pop("fire_aim" if field == "fire_direction" else "fire_direction", None)
+        start, heading = _fire_axis(world, actor)
+        crow = key.startswith("crow")
+        reach = max(0., actor.get("fire_reach", 20. if crow else 13.))
+        intended = [a + b * reach for a, b in zip(start, heading, strict=True)]
+        start = list(start)
+        if previous and previous["start"] == start and previous["intended_end"] == intended:
+            end = previous["end"]
+        else:
+            length = _ground_limit(world, start, heading, reach)
+            end = [a + b * length for a, b in zip(start, heading, strict=True)]
+        return {"source": key, "start": start, "end": end, "intended_end": intended,
+                "radius": actor.get("fire_radius", .90 if crow else .72),
+                "effort": actor.get("fire_effort", 1.45 if crow else 1.75), "started_tick": started}
 
     def _smoke(self, world, state, flags, tick):
         clouds = {}

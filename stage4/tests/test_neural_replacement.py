@@ -9,7 +9,7 @@ import numpy as np
 from stage2.layouts import generate_layout
 from stage2.simulator import resume_step, run
 from stage4.combat import combat_cases
-from stage4.neural_world_data import ACTIVE, ENTITY_IDS, EVENT, FIRE, GraphCodec, INDEX, STEPS
+from stage4.neural_world_data import ACTIVE, ENTITY_IDS, EVENT, FIRE, GraphCodec, INDEX, PHASES, STEPS
 from stage4.neural_world_model import NeuralWorldF
 from stage4.neural_world_rollout import feedback_samples, group_regressions
 from stage4.neural_world_runtime import NeuralTransition, integrate_motion
@@ -18,6 +18,137 @@ from stage4.world_runtime import WorldSession
 
 
 class ReplacementTests(unittest.TestCase):
+    def test_ignition_boundary_is_fit_from_examples_on_both_sides(self):
+        from stage4.neural_effects_train import fit_ignition_boundary
+
+        initial = generate_layout("test-ignition-boundary", 79, {"rain": .25})
+        boundary, counts = fit_ignition_boundary([initial])
+        self.assertGreater(counts["ignited"], 0)
+        self.assertGreater(counts["stayed_off"], 0)
+        np.testing.assert_allclose(boundary, [.95, 1.], rtol=0., atol=2e-6)
+
+    def test_scripted_route_uses_the_speed_in_the_action(self):
+        from stage4.neural_effects import EFFECT_SHAPES
+
+        initial = generate_layout("test-effects-route", 72, {})
+        player = initial["entities"]["han-li"]
+        player["position"][1] = max(map(max, initial["terrain"]["heights"])) + 10.
+        destination = [player["position"][0], player["position"][1] + 10., player["position"][2]]
+        action = {"kind": "navigate", "entity": "han-li", "speed": 12., "destination": destination}
+        model = NeuralWorldF(consistent=True)
+        model.patrol_rate = mx.ones((4, 2))
+        model.phase_threshold = mx.zeros(2)
+        for name, shape in EFFECT_SHAPES.items():
+            setattr(model, name, mx.full(shape, .1))
+        session = WorldSession(model, initial)
+        original = session.transition._network
+
+        def slower(inputs):
+            output = original(inputs)
+            output["route_fraction"][INDEX["han-li"]] = .999
+            return output
+
+        with patch.object(session.transition, "_network", slower):
+            frame = session.step([action])["snapshot"]
+        self.assertAlmostEqual(frame["entities"]["han-li"]["position"][1], player["position"][1] + .5)
+
+    def test_unstruck_roles_and_pines_keep_unaffected_state(self):
+        from stage4.neural_effects import EFFECT_SHAPES
+
+        initial = generate_layout("test-effects-persistence", 40, {})
+        model = NeuralWorldF(consistent=True)
+        model.patrol_rate = mx.ones((4, 2))
+        model.phase_threshold = mx.zeros(2)
+        for name, shape in EFFECT_SHAPES.items():
+            setattr(model, name, mx.full(shape, .1))
+        session = WorldSession(model, initial)
+        original = session.transition._network
+
+        def drift(inputs):
+            output = original(inputs)
+            output["delta"][INDEX["zi-ling"], 9] = 40.
+            output["phase"][INDEX["pine-1"], PHASES.index("casting")] = 100.
+            return output
+
+        with patch.object(session.transition, "_network", drift):
+            session.step(())
+        self.assertTrue(session.world["entities"]["zi-ling"]["alive"])
+        self.assertEqual(session.world["entities"]["zi-ling"]["injury"], initial["entities"]["zi-ling"]["injury"])
+        self.assertEqual(session.world["entities"]["pine-1"]["phase"], initial["entities"]["pine-1"]["phase"])
+
+    def test_feedback_keeps_first_fire_contact_and_extinction(self):
+        from stage4.neural_world_rollout import feedback_starts
+
+        case = {"duration_ticks": 144}
+        trace = {"events": [{"kind": "fire_contact", "tick": 30},
+                            {"kind": "pine_ignited", "tick": 47},
+                            {"kind": "pine_extinguished", "tick": 96}]}
+        windows = feedback_starts(case, (), trace, 24)
+        for tick in (30, 47, 96):
+            self.assertIn(tick - 8, windows)
+
+    def test_effect_weights_survive_both_model_loaders(self):
+        from stage4.neural_effects import EFFECT_SHAPES
+        from stage4.portable_neural_world import PortableNeuralWorldF
+
+        model = NeuralWorldF(consistent=True)
+        model.patrol_rate = mx.ones((4, 2))
+        model.phase_threshold = mx.zeros(2)
+        for name, shape in EFFECT_SHAPES.items():
+            setattr(model, name, mx.full(shape, .125))
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "effects.safetensors"
+            model.save_weights(str(path))
+            for restored in (NeuralWorldF.load(path), PortableNeuralWorldF.load(path)):
+                self.assertEqual(restored.rules_version, "stage4-neural-world-v5")
+                transition = restored.make_transition(generate_layout("test-effects-weights", 31, {}))
+                self.assertEqual(transition.effects.player.tolist(), [.125, .125])
+
+    def test_ordinary_rain_cannot_publish_lightning_with_effect_weights(self):
+        from stage4.neural_effects import LearnedEffects
+
+        initial = generate_layout("test-effects-rain", 10, {"rain": .6})
+        world = WorldSession(NeuralWorldF(consistent=True), initial).world
+        transition = NeuralTransition(NeuralWorldF(consistent=True), initial)
+        transition.effects = LearnedEffects(np.zeros((2, 2)), np.zeros(2), np.zeros(4),
+                                            np.zeros(3), np.zeros(3), np.ones(1), np.zeros(1), np.zeros(9), np.zeros(4))
+        encoded = transition.codec.inputs(world, (), 24)
+        encoded["context"][:, 33] = 0.
+        events = []
+        transition._weather(world, encoded["state"], np.ones((len(INDEX), len(EVENT))), 24,
+                            lambda kind, *args, **kwargs: events.append(kind), context=encoded["context"])
+        self.assertNotIn("weather_lightning", events)
+
+    def test_same_step_contact_heats_tree_and_burning_drives_extinction(self):
+        from stage4.neural_effects import LearnedEffects
+
+        initial = generate_layout("test-effects-contact", 21, {"rain": 0.})
+        world = WorldSession(NeuralWorldF(consistent=True), initial).world
+        player = world["entities"]["han-li"]
+        tree = world["entities"]["pine-1"]
+        player["position"] = [0., 1.1, 0.]
+        player["injury"] = .1
+        tree.update(position=[0., 0., 0.], moisture=0., heat=.9, fire=0., burning=False)
+        effects = LearnedEffects(np.zeros((2, 2)), np.array([.46, -.022]),
+                                 np.array([1., -.1, -.42, -.47]), np.array([.22, -.22, -.075]),
+                                 np.array([.95, 1., .25]), np.zeros(1), np.zeros(1), np.zeros(9), np.zeros(4))
+        streams = {"fire-crow-1": {"source": "crow-1", "start": [-2., 1.1, 0.],
+                                  "end": [2., 1.1, 0.], "radius": 1., "effort": 2.}}
+        events = []
+        emit = lambda kind, ids, **details: events.append((kind, ids))
+        effects.advance_fire(world, player["position"], streams, 1, emit)
+        self.assertGreater(player["injury"], .1)
+        self.assertEqual(player["fire_exposure"], 2.)
+        self.assertTrue(tree["burning"])
+        self.assertEqual(tree["fire"], .25)
+        self.assertIn(("fire_contact", ["han-li", "crow-1"]), events)
+        self.assertIn(("pine_ignited", ["pine-1"]), events)
+        tree.update(heat=.1, fire=.001)
+        effects.advance_fire(world, player["position"], {}, 2, emit)
+        self.assertEqual(tree["fire"], 0.)
+        self.assertFalse(tree["burning"])
+        self.assertIn(("pine_extinguished", ["pine-1"]), events)
+
     def test_group_guard_counts_even_one_regression(self):
         self.assertEqual(group_regressions({"trees": 2., "weather": 5.}, {"trees": 3., "weather": 1.}),
                          {"trees": 1.})

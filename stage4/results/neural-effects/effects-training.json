@@ -1,0 +1,620 @@
+{
+  "groups": {
+    "fire": {
+      "branches": 18,
+      "fire_contact": 12
+    },
+    "weather": {
+      "branches": 48,
+      "weather_lightning": 21
+    },
+    "trees": {
+      "branches": 12,
+      "pine_ignited": 6
+    },
+    "combat": {
+      "branches": 64,
+      "fire_contact": 48,
+      "pine_ignited": 43,
+      "spell_hit": 32,
+      "pine_extinguished": 4
+    },
+    "spell": {
+      "branches": 96,
+      "spell_hit": 37,
+      "pine_ignited": 4
+    },
+    "atmosphere": {
+      "branches": 12,
+      "weather_lightning": 45,
+      "pine_ignited": 3
+    },
+    "motion": {
+      "branches": 15
+    },
+    "long": {
+      "branches": 6,
+      "pine_ignited": 6,
+      "pine_extinguished": 3
+    }
+  },
+  "contact_sources": {
+    "fire": {
+      "crow-1": 6,
+      "fox-1": 6
+    },
+    "combat": {
+      "fox-1": 48
+    }
+  },
+  "thermal_samples": {
+    "player": 12922,
+    "wet": 71888,
+    "heat": 15845,
+    "burn": 16090,
+    "ignition_positive": 58,
+    "ignition_negative": 749
+  },
+  "spell_samples": {
+    "sword_qi": 42,
+    "lightning": 15,
+    "pine_heat": 12,
+    "reach": {
+      "sword_qi": 50,
+      "lightning": 30
+    },
+    "interrupt": {
+      "casting": [
+        11,
+        5
+      ],
+      "charging": [
+        0,
+        41
+      ]
+    }
+  },
+  "lightning_samples": 234,
+  "motion_samples": {
+    "player.cruise_acceleration": 199,
+    "fox.healing": 4239,
+    "crow.healing": 3945,
+    "fox.patrol_speed": 2156,
+    "crow.patrol_speed": 3744,
+    "player.cruise_speed": 356,
+    "player.boost_acceleration": 184,
+    "player.boost_speed": 357,
+    "fox.charging_ticks": 46,
+    "crow.charging_ticks": 54,
+    "player.brake_acceleration": 157,
+    "crow.casting_ticks": 30,
+    "crow.recovery_ticks": 30,
+    "fox.casting_ticks": 30,
+    "fox.recovery_ticks": 30
+  },
+  "identities": [
+    [
+      "f-spell-fit-202612407",
+      9007199254740992
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254740993
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254740994
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254740995
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254740996
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254740997
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254740998
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254740999
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741000
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741001
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741002
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741003
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741004
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741005
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741006
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741007
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741008
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741009
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741010
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741011
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741012
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741013
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741014
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741015
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741016
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741017
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741018
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741019
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741020
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741021
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741022
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741023
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741024
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741025
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741026
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741027
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741028
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741029
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741030
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741031
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741032
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741033
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741034
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741035
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741036
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741037
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741038
+    ],
+    [
+      "f-spell-fit-202612407",
+      9007199254741039
+    ],
+    [
+      "stage4-combat-train",
+      841363541453
+    ],
+    [
+      "stage4-combat-train",
+      35827739536272
+    ],
+    [
+      "stage4-combat-train",
+      38254362911618
+    ],
+    [
+      "stage4-combat-train",
+      61778698100260
+    ],
+    [
+      "stage4-combat-train",
+      83058804225239
+    ],
+    [
+      "stage4-combat-train",
+      83260849783618
+    ],
+    [
+      "stage4-combat-train",
+      97138236633344
+    ],
+    [
+      "stage4-combat-train",
+      164800080341432
+    ],
+    [
+      "stage4-combat-train",
+      181241727722888
+    ],
+    [
+      "stage4-combat-train",
+      202214355878834
+    ],
+    [
+      "stage4-combat-train",
+      207701445304552
+    ],
+    [
+      "stage4-combat-train",
+      226090348015496
+    ],
+    [
+      "stage4-combat-train",
+      253863519101358
+    ],
+    [
+      "stage4-combat-train",
+      261962634786336
+    ],
+    [
+      "stage4-combat-train",
+      270610399052172
+    ],
+    [
+      "stage4-combat-train",
+      274306115326650
+    ],
+    [
+      "stage4-world-train-atmosphere",
+      18014398509481984
+    ],
+    [
+      "stage4-world-train-atmosphere",
+      18014398509481985
+    ],
+    [
+      "stage4-world-train-atmosphere",
+      18014398509481986
+    ],
+    [
+      "stage4-world-train-atmosphere",
+      18014398509481987
+    ],
+    [
+      "stage4-world-train-atmosphere",
+      18014398509481988
+    ],
+    [
+      "stage4-world-train-atmosphere",
+      18014398509481989
+    ],
+    [
+      "stage4-world-train-atmosphere",
+      18014398509481990
+    ],
+    [
+      "stage4-world-train-atmosphere",
+      18014398509481991
+    ],
+    [
+      "stage4-world-train-atmosphere",
+      18014398509481992
+    ],
+    [
+      "stage4-world-train-atmosphere",
+      18014398509481993
+    ],
+    [
+      "stage4-world-train-atmosphere",
+      18014398509481994
+    ],
+    [
+      "stage4-world-train-atmosphere",
+      18014398509481995
+    ],
+    [
+      "stage4-world-train-fire",
+      -141281128814311
+    ],
+    [
+      "stage4-world-train-fire",
+      -122455270507041
+    ],
+    [
+      "stage4-world-train-fire",
+      -112129637798165
+    ],
+    [
+      "stage4-world-train-fire",
+      -89196243799187
+    ],
+    [
+      "stage4-world-train-fire",
+      -20599899238309
+    ],
+    [
+      "stage4-world-train-fire",
+      -13622474437658
+    ],
+    [
+      "stage4-world-train-ignition",
+      -202612409
+    ],
+    [
+      "stage4-world-train-ignition",
+      -202612408
+    ],
+    [
+      "stage4-world-train-ignition",
+      -202612407
+    ],
+    [
+      "stage4-world-train-long-120",
+      -27954492433416
+    ],
+    [
+      "stage4-world-train-long-30",
+      -235737465094594
+    ],
+    [
+      "stage4-world-train-long-300",
+      -149421136213402
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963968
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963969
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963970
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963971
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963972
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963973
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963974
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963975
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963976
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963977
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963978
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963980
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963981
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963982
+    ],
+    [
+      "stage4-world-train-motion",
+      36028797018963983
+    ],
+    [
+      "stage4-world-train-trees",
+      -203360472793715
+    ],
+    [
+      "stage4-world-train-trees",
+      -154759037084657
+    ],
+    [
+      "stage4-world-train-trees",
+      -126598823947177
+    ],
+    [
+      "stage4-world-train-trees",
+      -114561344831884
+    ],
+    [
+      "stage4-world-train-trees",
+      -63566681991972
+    ],
+    [
+      "stage4-world-train-trees",
+      -39372992839331
+    ],
+    [
+      "stage4-world-train-weather",
+      -226753242075733
+    ],
+    [
+      "stage4-world-train-weather",
+      -195108600323378
+    ],
+    [
+      "stage4-world-train-weather",
+      -150013506294504
+    ],
+    [
+      "stage4-world-train-weather",
+      -140181675804268
+    ],
+    [
+      "stage4-world-train-weather",
+      -94839705781597
+    ],
+    [
+      "stage4-world-train-weather",
+      -79517795966293
+    ]
+  ],
+  "coefficients": {
+    "effect_damage": [
+      [
+        0.3199999999999996,
+        -0.0799999999999983
+      ],
+      [
+        0.48000000000000065,
+        -0.12000000000000188
+      ]
+    ],
+    "effect_player": [
+      0.4600000000000029,
+      -0.02199999999999943
+    ],
+    "effect_heat": [
+      0.9999999999997895,
+      -0.0999999999996053,
+      -0.42000000000001286,
+      -0.4700000000003355
+    ],
+    "effect_burn": [
+      0.21999999999998515,
+      -0.22000000000002398,
+      -0.07499999999998579
+    ],
+    "effect_ignition": [
+      0.9500000199191637,
+      0.9999999613006472,
+      0.25
+    ],
+    "effect_lightning": [
+      0.3703898278468551
+    ],
+    "effect_spell_heat": [
+      2.0
+    ],
+    "effect_motion": [
+      36.0,
+      55.0,
+      108.0,
+      24.0,
+      0.4000000059604645,
+      72.0,
+      0.4000000059604645,
+      0.01100000000000012,
+      0.017000000000000126
+    ],
+    "effect_wet": [
+      0.17999999999999167,
+      -0.0020000000000813256,
+      -0.005999999999916017,
+      -0.0019999999999855637
+    ]
+  },
+  "ignition_boundary_samples": {
+    "ignited": 479,
+    "stayed_off": 457
+  },
+  "weights_sha256": "868ba86d013b55a6391a6ddc50e8ca1f4e0db2c0ba91147fa9ad40acd5d627e0",
+  "exam_sha256": "1962abf195c3e77573bf7eb938183d518dbe2b7f97d0b91de26e01f60e114cc2",
+  "base_weights": "stage4/results/neural-consistent-patrol/world_f.safetensors",
+  "seed": 202612407
+}

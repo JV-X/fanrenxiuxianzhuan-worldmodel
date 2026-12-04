@@ -5,6 +5,7 @@ from math import erf, sqrt
 import numpy as np
 from safetensors.numpy import load_file
 
+from .neural_effects import EFFECT_SHAPES, LearnedEffects
 from .neural_world_data import BITS, CONTEXT, EVENT, NODES, PHASES, PINE_NODES, STATE, STEPS, WEATHER_NODES
 
 
@@ -25,9 +26,12 @@ class PortableNeuralWorldF:
         self.uses_local_weather = "weather_rate" in weights
         self.uses_consistent_state = "moisture_rate" in weights
         self.uses_local_patrol = "patrol_rate" in weights
-        version = 4 if self.uses_local_patrol else 3 if self.uses_consistent_state else 2 if self.uses_local_weather else 1
-        self.rules_version = f"stage4-neural-world-v{version}"
         self._validate_weights()
+        self.effects = (LearnedEffects(*(weights[name] for name in EFFECT_SHAPES))
+                        if "effect_player" in weights else None)
+        version = (5 if self.effects is not None else 4 if self.uses_local_patrol else
+                   3 if self.uses_consistent_state else 2 if self.uses_local_weather else 1)
+        self.rules_version = f"stage4-neural-world-v{version}"
 
     def _validate_weights(self):
         width = 96
@@ -63,6 +67,10 @@ class PortableNeuralWorldF:
             expected["patrol_rate"] = (4, 2)
         if "phase_threshold" in self.weights:
             expected["phase_threshold"] = (2,)
+        if any(name in self.weights for name in EFFECT_SHAPES):
+            if not {"moisture_rate", "patrol_rate", "phase_threshold"}.issubset(self.weights):
+                raise ValueError("世界作用权重需要经过校准的移动模型")
+            expected.update(EFFECT_SHAPES)
         if set(expected) != set(self.weights) or any(
             self.weights[key].shape != shape or not np.isfinite(self.weights[key]).all()
             for key, shape in expected.items()
@@ -76,7 +84,7 @@ class PortableNeuralWorldF:
     def make_transition(self, initial):
         from .neural_world_runtime import NeuralTransition
 
-        return NeuralTransition(self, initial)
+        return NeuralTransition(self, initial, self.effects)
 
     def _linear(self, values, name):
         return values @ self.weights[f"{name}.weight"].T + self.weights[f"{name}.bias"]

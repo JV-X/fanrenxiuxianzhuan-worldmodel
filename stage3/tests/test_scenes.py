@@ -81,6 +81,17 @@ class SceneGenerationTests(unittest.TestCase):
         player, witch = [initial["entities"][key]["position"] for key in ("han-li", "zi-ling")]
         self.assertEqual(_bank_side(terrain, player) * _bank_side(terrain, witch), 1)
 
+    def test_trio_scene_places_the_approach_inside_the_rainy_wetland(self):
+        from stage2.audit import audit_branch_outcomes
+        from stage2.exam import load_exam
+        from stage2.scenarios import reference_case
+
+        exam = load_exam(WEIGHTS.parents[3] / "stage2/fixtures/effects_final_exam.json",
+                         expected_sha256="1962abf195c3e77573bf7eb938183d518dbe2b7f97d0b91de26e01f60e114cc2")
+        case = next(case for case in exam["cases"] if case["id"] == "rainy_wetland_trio-17")
+        initial = self.model.generate({**case["genesis"], "scene": case["scene"]}, case["seed"])
+        self.assertIsNone(audit_branch_outcomes(case, initial, reference_case(case, initial)))
+
     def test_fox_fire_places_dry_tree_in_the_available_dry_neighbour(self):
         initial = self.model.generate({"scene": "fox_fire_boundary", "rain": {"wetland": 0.3}}, 288230376160914092)
         dry = initial["entities"]["pine-1"]

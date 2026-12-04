@@ -52,13 +52,14 @@ def _score_formal(arguments):
 
 def _event_counts(reference, replay):
     def signatures(record):
-        return Counter((event["kind"], event["tick"], tuple(event["entity_ids"])) for event in record["events"]
-                       if event["kind"] in EVENTS)
+        return Counter((event["kind"], event["tick"], tuple(event["entity_ids"]),
+                        event["details"].get("region_id"), event["details"].get("stream_id"))
+                       for event in record["events"] if event["kind"] in EVENTS)
 
     expected, predicted = signatures(reference), signatures(replay)
     counts = defaultdict(lambda: [0, 0, 0])
     for i, values in enumerate((expected, predicted, expected & predicted)):
-        for (kind, _, _), amount in values.items():
+        for (kind, *_), amount in values.items():
             counts[kind][i] += amount
     return dict(counts)
 

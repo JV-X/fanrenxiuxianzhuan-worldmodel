@@ -1,5 +1,32 @@
 # 完整世界神经网络 F
 
+## 同步受火、伤势与燃烧
+
+第 5 版保留图网络的创世后状态推演、术法判断和剧情预测。它在同一份 Safetensors 权重中增加从轨迹拟合的局部响应。运行时先提交动作、天气、位置和火流的实际范围，然后用当步的接触更新受火量、伤势和松木热量。起火与熄火从持续燃烧状态发布。航点按动作指定的速度推进，自由飞行的加速和灵兽恢复速度从离线轨迹拟合。运行时复用几何与事件协议，训练参考模拟器单独生成监督。
+
+局部响应训练使用 115 个开局。专门的穿火训练含离火鸦和火狐接触各 6 次。6 条回访分支包含 6 次起火、3 次熄火。另外从 3 个独立开局提取 936 条临界温度记录，拟合不同湿度下的起火边界。
+
+旧清单双入口通过 169/170，新冻结清单双入口通过 168/170，关键错误均为零。新清单的参考入口通过 170/170，G 入口通过 168/170。两道失分分别来自 G 开局下额外发生的墨蛟相遇晚两步，以及 G 开局的标记灵狐在参考推演和模型推演中均越出指定巡逻区域。独立开发的 12 条回访分支全通过，剑气开发对照仍有 4 次把落空判为命中。270 项测试及本机试玩服务的开局、降雨、召唤和连续 240 步均通过。默认试玩使用规则 F。
+
+[权重](results/neural-effects/world_f.safetensors) · [训练记录](results/neural-effects/effects-training.json) · [旧题复测](results/neural-effects/regression.json) · [新题验收](results/neural-effects/formal-assessment.json) · [独立开发回放](results/neural-effects/development.json) · [新题清单](../stage2/fixtures/effects_release_exam.json)
+
+可用下列命令复现局部训练和新题验收。命令从仓库根目录运行，输出位置须尚未存在。
+
+```sh
+uv run --no-project --python 3.12 --with 'mlx==0.32.4' --with numpy \
+  python -B -m stage4.neural_effects_train \
+  stage4/results/neural-consistent-patrol/world_f.safetensors /tmp/worldmodel-neural-effects \
+  --exam stage2/fixtures/effects_final_exam.json \
+  --exam-sha256 1962abf195c3e77573bf7eb938183d518dbe2b7f97d0b91de26e01f60e114cc2
+
+uv run --no-project --python 3.12 --with 'mlx==0.32.4' --with numpy --with safetensors \
+  python -B -m stage4.neural_world_eval \
+  /tmp/worldmodel-neural-effects/world_f.safetensors /tmp/worldmodel-effects-exam.json \
+  --formal stage3/results/v2/genesis_g.safetensors --portable --workers 8 --leakage-check-passed \
+  --exam stage2/fixtures/effects_release_exam.json \
+  --exam-sha256 ae0ccc04470424d26dd6cc768020be986f196719884658d91ca7e264620fcfd4
+```
+
 ## 状态一致性与回访复验
 
 本轮沿用同一个动作条件实体图网络。训练把模型已经走到的状态、当前动作和持续航点交给参考模拟器，离线补出下一步标签。松木湿度读本地天气，航点移动预测速度比例，普通死亡和相遇致死用同一个分类头。灵兽进入、退出喷火阶段时提交相应的火流事件。试玩依然每步加载上一帧预测，通过 `WorldSession` 提交状态和事件。

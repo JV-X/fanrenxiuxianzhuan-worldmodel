@@ -93,18 +93,32 @@ def _filtered_references(source, held_cases):
             yield (case, name, actions, trace)
 
 
+def feedback_starts(case, actions, trace, horizon):
+    duration = case["duration_ticks"]
+    pivots = {action["tick"] for action in actions}
+    for kind in ("spell_hit", "entity_death", "mo_jiao_encounter", "veil_removed", "weather_lightning",
+                 "fire_started", "fire_contact", "fire_contact_ended", "pine_ignited", "pine_extinguished"):
+        ticks = [event["tick"] for event in trace["events"] if event["kind"] == kind]
+        if ticks:
+            pivots.update((ticks[0], ticks[-1]))
+    frames = trace.get("snapshots", ())
+    for pine in ("pine-1", "pine-2"):
+        contacts = [after["tick"] for before, after in zip(frames, frames[1:])
+                    if (before["entities"][pine].get("fire_exposure", 0.) == 0.
+                        and after["entities"][pine].get("fire_exposure", 0.) > 0.)]
+        if contacts:
+            pivots.update((contacts[0], contacts[-1]))
+    if "offscreen_seconds" in case:
+        pivots.update(case["check_ticks"])
+    last = max(0, duration - horizon)
+    return sorted({0, last, *(max(0, min(last, tick - horizon // 3)) for tick in pivots)})
+
+
 def collect_feedback(model, source, horizon):
     chunks = defaultdict(list)
     coverage = Counter()
     for case, _name, actions, trace in source:
-        duration = case["duration_ticks"]
-        pivots = {action["tick"] for action in actions}
-        pivots.update(event["tick"] for event in trace["events"] if event["kind"] in (
-            "spell_hit", "entity_death", "mo_jiao_encounter", "pine_ignited", "veil_removed",
-        ))
-        starts = {0, max(0, duration - horizon)}
-        starts.update(max(0, min(duration - horizon, tick - horizon // 3)) for tick in sorted(pivots)[:6])
-        for start in sorted(starts):
+        for start in feedback_starts(case, actions, trace, horizon):
             rows = feedback_samples(model, case["initial"], actions, trace, start=start, horizon=horizon)
             coverage[case["group"]] += len(rows)
             for row in rows:
@@ -118,8 +132,8 @@ def _selection(model, probes):
     critical_kinds = {"entity_death", "mo_jiao_encounter", "veil_removed", "summon_arrival", "summon_rejected"}
     critical_errors = 0
     for case, _name, actions, reference in probes:
-        ticks = min(240, case["duration_ticks"])
-        keep = {*range(24, ticks + 1, 24), ticks}
+        ticks = case["duration_ticks"]
+        keep = {*range(24, ticks + 1, 24), *case.get("check_ticks", ()), ticks}
         actual = roll_world(model, case["initial"], [a for a in actions if a["tick"] <= ticks], ticks, keep_ticks=keep)
         metrics = _measure(reference, actual, keep)
         events = _event_counts({"events": [e for e in reference["events"] if e["tick"] <= ticks]}, actual)
@@ -132,11 +146,16 @@ def _selection(model, probes):
                            for kind, (expected, predicted, aligned) in events.items() if kind in (
                                "spell_hit", "spell_miss", "summon_arrival", "summon_rejected",
                                "mo_jiao_encounter", "veil_removed", "pine_ignited", "pine_extinguished",
-                               "fire_started", "fire_ended", "entity_death",
+                               "fire_started", "fire_ended", "fire_contact", "fire_contact_ended",
+                               "weather_lightning", "entity_death",
                            ))
         value = (metrics.get("player_position_m", 0.) / 3 + metrics.get("rain", 0.) * 10
-                 + metrics.get("pine_moisture", 0.) * 10 + metrics.get("injury", 0.) * 10 + event_errors)
-        by_group[case["group"]].append(value)
+                 + metrics.get("pine_moisture", 0.) * 10 + metrics.get("pine_heat", 0.) / .3
+                 + metrics.get("injury", 0.) * 10 + event_errors)
+        group = case["group"]
+        if "offscreen_seconds" in case:
+            group = f"long-{case['offscreen_seconds']}"
+        by_group[group].append(value)
     means = {key: float(np.mean(values)) for key, values in by_group.items()}
     return (critical_errors, max(means.values()), float(np.mean(list(means.values())))), means
 
@@ -166,7 +185,7 @@ def main():
     held = holdout_cases(args.exam, args.exam_sha256)
     baseline = NeuralWorldF.load(args.initial_weights)
     source = list(cases("train", args.count, args.count * 2, args.seed, long_count=1))
-    dev = list(cases("dev", 2, 4, args.seed))
+    dev = list(cases("dev", 2, 4, args.seed, long_count=1))
     train_anchor, train_report = collect(source, args.workers, 8, held_cases=held,
                                          consistent=baseline.uses_consistent_state)
     validation, dev_report = collect(dev, args.workers, 8, held_cases=held,
