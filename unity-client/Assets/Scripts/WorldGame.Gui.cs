@@ -139,7 +139,7 @@ namespace WorldModel
                 PlayerPrefs.SetString("EncounterVideo", videoPath);
             }
             GUILayout.EndHorizontal();
-            GUILayout.Label("可填本地 MP4 文件路径，留空时仅显示相遇提示。", dim);
+            GUILayout.Label("默认播放内置过场。可填本地 MP4 路径更换视频。", dim);
             GUILayout.Space(10);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("进入实时试玩", GUILayout.Height(32)))

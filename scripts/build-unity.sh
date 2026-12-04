@@ -26,6 +26,13 @@ if [[ -n "${WORLDMODEL_NEURAL_WEIGHTS:-}" ]]; then
   set -- --neural-weights "$WORLDMODEL_NEURAL_WEIGHTS"
 fi
 uv run --no-project --python 3.12 python -B -m runtime.package_unity "$platform" "$staging/Assets/StreamingAssets" "$@"
+encounter_video="$root/assets/encounters/mo-jiao-encounter.mp4"
+if [[ -s "$encounter_video" ]]; then
+  mkdir -p "$staging/Assets/StreamingAssets/encounters"
+  cp -- "$encounter_video" "$staging/Assets/StreamingAssets/encounters/"
+else
+  printf '未找到墨蛟相遇视频，构建将缺少内置过场：%s\n' "$encounter_video" >&2
+fi
 "$unity_bin" --non-interactive build "$staging" --target "$unity_target" \
   --output "$dest/$output_name" --log-file "$dest/build.log" --no-tail
 if [[ "$platform" == macOS && -f "$dest/$output_name/unity-build.provenance.json" ]]; then

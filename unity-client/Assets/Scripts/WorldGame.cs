@@ -128,8 +128,12 @@ namespace WorldModel
             video.playOnAwake = false;
             video.renderMode = VideoRenderMode.APIOnly;
             video.audioOutputMode = VideoAudioOutputMode.Direct;
-            video.loopPointReached += _ => EndVideo();
-            video.errorReceived += (_, message) => { notice = "播片失败：" + message; EndVideo(); };
+            video.loopPointReached += player =>
+            {
+                Debug.Log($"墨蛟相遇过场播完（第 {player.frame} 帧）");
+                EndVideo();
+            };
+            video.errorReceived += (_, message) => FailVideo("墨蛟相遇过场播放失败：" + message);
             video.prepareCompleted += player => { if (showingVideo) { videoDeadline = double.PositiveInfinity; player.Play(); } };
             if (bindings.LoadError != null)
                 notice = bindings.LoadError;
@@ -144,8 +148,10 @@ namespace WorldModel
             var keyboard = smokeRun ? smokeKeyboard : Keyboard.current;
             if (showingVideo)
             {
-                if (keyboard?.escapeKey.wasPressedThisFrame == true || Time.realtimeSinceStartupAsDouble > videoDeadline)
+                if (keyboard?.escapeKey.wasPressedThisFrame == true)
                     EndVideo();
+                else if (Time.realtimeSinceStartupAsDouble > videoDeadline)
+                    FailVideo("墨蛟相遇过场加载超时");
                 return;
             }
             if (keyboard != null)
@@ -153,7 +159,7 @@ namespace WorldModel
             PollPreparation();
             if (live)
                 UpdateLive(keyboard);
-            if (smokeRun)
+            if (smokeRun && !showingVideo)
                 AdvanceSmokeTest();
         }
 
@@ -497,17 +503,38 @@ namespace WorldModel
                 || entity["death_tick"].Number() != tick || !playedEncounters.Add(target + ":" + tick))
                 return;
             view.Render(snapshot, snapshot, 0, Rotation, flight, zoom: cameraZoom);
-            if (!File.Exists(videoPath))
+            string path = File.Exists(videoPath) ? videoPath : DefaultEncounterVideoPath();
+            if (!File.Exists(path))
             {
-                notice = "墨蛟已到场 · 三人相遇，墨蛟已死";
+                notice = "三人相遇，墨蛟已死 · 缺少过场视频";
+                Debug.LogWarning(notice);
                 return;
             }
             showingVideo = true;
             view.SetAudioPaused(true);
-            video.url = new Uri(Path.GetFullPath(videoPath)).AbsoluteUri;
+            video.url = new Uri(Path.GetFullPath(path)).AbsoluteUri;
             videoDeadline = Time.realtimeSinceStartupAsDouble + 8;
             SyncCursor();
+            Debug.Log($"墨蛟相遇过场开始加载（第 {tick} 步）");
             video.Prepare();
+        }
+
+        private static string DefaultEncounterVideoPath()
+        {
+            string relative = Path.Combine("encounters", "mo-jiao-encounter.mp4");
+            string bundled = Path.Combine(Application.streamingAssetsPath, relative);
+            return Application.isEditor && !File.Exists(bundled)
+                ? Path.Combine(Application.dataPath, "..", "..", "assets", relative)
+                : bundled;
+        }
+
+        private void FailVideo(string message)
+        {
+            if (!showingVideo)
+                return;
+            notice = message;
+            Debug.LogWarning(notice);
+            EndVideo();
         }
 
         private void EndVideo()
