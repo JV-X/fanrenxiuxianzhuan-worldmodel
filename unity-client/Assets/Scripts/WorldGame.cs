@@ -121,9 +121,7 @@ namespace WorldModel
             videoPath = PlayerPrefs.GetString("EncounterVideo");
             video = gameObject.AddComponent<VideoPlayer>();
             video.playOnAwake = false;
-            video.renderMode = VideoRenderMode.CameraNearPlane;
-            video.targetCamera = eyes;
-            video.aspectRatio = VideoAspectRatio.FitInside;
+            video.renderMode = VideoRenderMode.APIOnly;
             video.audioOutputMode = VideoAudioOutputMode.Direct;
             video.loopPointReached += _ => EndVideo();
             video.errorReceived += (_, message) => { notice = "播片失败：" + message; EndVideo(); };
@@ -454,6 +452,7 @@ namespace WorldModel
                 return;
             }
             showingVideo = true;
+            view.SetAudioPaused(true);
             video.url = new Uri(Path.GetFullPath(videoPath)).AbsoluteUri;
             videoDeadline = Time.realtimeSinceStartupAsDouble + 8;
             SyncCursor();
@@ -464,6 +463,7 @@ namespace WorldModel
         {
             video.Stop();
             showingVideo = false;
+            view.SetAudioPaused(false);
             nextStep = Time.realtimeSinceStartupAsDouble;
             SyncCursor();
         }

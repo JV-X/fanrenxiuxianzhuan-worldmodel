@@ -300,6 +300,20 @@ namespace WorldModel
 
         public void PlayHit() => effectsAudio.PlayOneShot(hitSound, 0.65f);
 
+        public void SetAudioPaused(bool paused)
+        {
+            if (paused)
+            {
+                rainAudio.Pause();
+                effectsAudio.Pause();
+            }
+            else
+            {
+                rainAudio.UnPause();
+                effectsAudio.UnPause();
+            }
+        }
+
         public void Release()
         {
             if (root != null) Object.Destroy(root);

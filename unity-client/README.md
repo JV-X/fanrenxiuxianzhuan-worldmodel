@@ -19,6 +19,16 @@
 
 文本支持本地命令词和常用组合，例如「让这里下雨，再朝准星使重剑气」「朝准星出剑，命中后收雨」和「全域放晴」。界面会提示超出词表的内容。
 
+## 墨蛟相遇过场
+
+从仓库根目录运行下面的命令，从第 15 集重制版的 `04:44–05:10` 导出 26 秒过场。需要本机安装 FFmpeg。
+
+```sh
+./scripts/prepare-encounter.sh assets/fanren-episodes-4k/015\ *.mp4
+```
+
+把命令打印的本地 MP4 路径填入游戏菜单的「相遇视频」。选择「墨蛟相遇」，用种子 `37` 进入实时试玩，御剑靠近南宫婉和墨蛟。三人相遇后，墨蛟死亡，过场播放一次。播放期间世界暂停，播完或按 `Esc` 后恢复操作。短片保存在 Git 忽略的 `assets/encounters`。
+
 ## 构建与测试
 
 在运行 Unity 的 Mac 上，从仓库根目录执行以下命令。macOS 目标为 Apple 芯片，Windows 目标为 x64，后者需要编辑器的 Windows Build Support（Mono）。脚本在临时 Unity 工程内暂存运行时，产物写入 `unity-client/Builds`。Windows 试玩时解压完整发行包，运行 `WorldModel.exe`。

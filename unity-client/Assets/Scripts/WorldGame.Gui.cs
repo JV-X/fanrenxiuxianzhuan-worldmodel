@@ -27,7 +27,18 @@ namespace WorldModel
 
         private void OnGUI()
         {
-            if (view == null || showingVideo)
+            if (showingVideo)
+            {
+                if (Event.current.type == EventType.Repaint)
+                {
+                    var screen = new Rect(0, 0, Screen.width, Screen.height);
+                    DrawRect(screen, Color.black);
+                    if (video.isPrepared && video.frame >= 0 && video.texture != null)
+                        GUI.DrawTexture(screen, video.texture, ScaleMode.ScaleToFit, false);
+                }
+                return;
+            }
+            if (view == null)
                 return;
             MakeStyles();
             var matrix = GUI.matrix;
