@@ -6,6 +6,8 @@ namespace WorldModel
 {
     internal static class WorldData
     {
+        public const float SpellOriginHeight = 0.42f;
+
         public static Vector3 Point(this JToken value, Vector3 fallback = default)
         {
             if (value is not JArray { Count: 3 } coordinates)

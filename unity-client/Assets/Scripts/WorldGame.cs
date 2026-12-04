@@ -229,7 +229,7 @@ namespace WorldModel
             var commands = (JArray)template.DeepClone();
             foreach (JObject command in commands.OfType<JObject>())
                 if (command["kind"].Text() == "summon")
-                    command["arrival_direction"] = action["aim_ray"]?.DeepClone();
+                    command["arrival_direction"] = action["view_direction"]?.DeepClone();
             action["template"] = commands;
             if (request?.Opened != null)
                 action["opened_context"] = request.Opened;
@@ -239,10 +239,10 @@ namespace WorldModel
 
         private JObject AimContext()
         {
-            Vector3 direction = Rotation * Vector3.forward;
-            string target = view.AimTarget(eyes.transform.position, direction, snapshot);
+            Vector3 direction = view.AimFromPlayer(snapshot, out string target);
             return new JObject { ["region_id"] = snapshot?["entities"]?["han-li"]?["region"].Text("pine_valley"),
-                ["aim_ray"] = WorldData.ProtocolPoint(direction), ["aim_target"] = target };
+                ["aim_ray"] = WorldData.ProtocolPoint(direction), ["aim_target"] = target,
+                ["view_direction"] = WorldData.ProtocolPoint(eyes.transform.forward) };
         }
 
         private void StartWorld()
@@ -316,7 +316,7 @@ namespace WorldModel
                     }
                     if (result["events"] is JArray events)
                         foreach (JObject item in events.OfType<JObject>())
-                            ReceiveEvent(item);
+                            ReceiveEvent(item, events, result["applied_actions"] as JArray);
                     if (result["language_feedback"] is JArray feedback && feedback.Count > 0)
                     {
                         string kind = feedback[^1]["kind"].Text(feedback[^1]["reason"].Text());
@@ -333,7 +333,7 @@ namespace WorldModel
             if (snapshot == null || showingVideo)
                 return;
             double now = Time.realtimeSinceStartupAsDouble;
-            view.Render(previous ?? snapshot, snapshot, Mathf.Clamp01((float)((now - lastFrameAt) / WorldStep)), Rotation);
+            view.Render(previous ?? snapshot, snapshot, Mathf.Clamp01((float)((now - lastFrameAt) / WorldStep)), Rotation, flight);
             if (pending != null || now < nextStep)
                 return;
             nextStep = Math.Max(nextStep + WorldStep, now - WorldStep * 2);
@@ -363,16 +363,14 @@ namespace WorldModel
             pending = client.Call(new JObject { ["op"] = "step", ["actions"] = actions });
         }
 
-        private void ReceiveEvent(JObject item)
+        private void ReceiveEvent(JObject item, JArray events, JArray applied)
         {
             string kind = item["kind"].Text();
             JToken details = item["details"];
             switch (kind)
             {
                 case "spell_cast":
-                    Vector3 eyesAt = snapshot["entities"]["han-li"]["position"].Point() + Vector3.up * 0.42f;
-                    view.PlaySpell(eyesAt + Rotation * new Vector3(0.19f, -0.15f, 0.4f),
-                        eyesAt + Rotation * Vector3.forward * 15, details["spell"].Text());
+                    PlayCast(item, events, applied);
                     if (details["spell"].Text() == "sword_qi")
                         smokeCast = true;
                     break;
@@ -406,6 +404,40 @@ namespace WorldModel
             }
         }
 
+        private void PlayCast(JObject item, JArray events, JArray applied)
+        {
+            JToken details = item["details"];
+            string id = details["action_id"].Text();
+            string spell = details["spell"].Text();
+            var entities = (previous ?? snapshot)["entities"];
+            string caster = item["entity_ids"]?[0].Text("han-li") ?? "han-li";
+            Vector3 feet = entities[caster]?["position"].Point() ?? default;
+            Vector3 origin = feet + Vector3.up * WorldData.SpellOriginHeight;
+            JToken action = applied?.FirstOrDefault(candidate => candidate["kind"].Text() == "cast" &&
+                candidate["action_id"].Text() == id && candidate["spell"].Text() == spell);
+            string target = action?["target"].Text() ?? "";
+            Vector3 direction = (action?["direction"] ?? action?["aim_ray"]).Point();
+            if (direction == Vector3.zero)
+            {
+                Vector3 aim = action?["aim"].Point() ?? default;
+                if (action?["aim"] is not JArray)
+                    aim = entities[target] is JObject named ? WorldView.SpellTargetCenter(named) : origin + eyes.transform.forward;
+                direction = aim - origin;
+            }
+            direction.Normalize();
+            float effort = details["effort"].Number(0.65f);
+            float reach = spell == "lightning" ? 22 + 12 * effort : 12 + 8 * effort;
+            reach = Mathf.Clamp(action?["reach"].Number(reach) ?? reach, 0, reach);
+            Ray path = new(origin, direction);
+            Vector3 end = path.GetPoint(view.TerrainDistance(path, reach));
+            JToken contact = events.FirstOrDefault(eventItem => eventItem["kind"].Text() == "spell_hit" &&
+                eventItem["details"]?["action_id"].Text() == id && eventItem["details"]?["spell"].Text() == spell);
+            end = contact?["details"]?["position"].Point(end) ?? end;
+            Vector3 right = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(direction, Vector3.up)).normalized;
+            Vector3 hand = feet + Vector3.up * 0.83f + right * 0.36f;
+            view.PlaySpell(hand, end, spell);
+        }
+
         private void StartEncounterVideo(JObject item, JToken details)
         {
             string target = details["target_id"].Text();
@@ -415,7 +447,7 @@ namespace WorldModel
                 || entity == null || entity["alive"].Flag(true) || entity["death_cause"].Text() != "encounter"
                 || entity["death_tick"].Number() != tick || !playedEncounters.Add(target + ":" + tick))
                 return;
-            view.Render(snapshot, snapshot, 0, Rotation);
+            view.Render(snapshot, snapshot, 0, Rotation, flight);
             if (!File.Exists(videoPath))
             {
                 notice = "墨蛟已到场 · 三人相遇，墨蛟已死";
@@ -559,6 +591,7 @@ namespace WorldModel
             try
             {
                 AssertBindings();
+                AssertThirdPersonAim();
                 bindings = new ShortcutBindings(Path.Combine(Application.temporaryCachePath, Guid.NewGuid() + ".json"));
                 videoPath = "";
                 smokeKeyboard.MakeCurrent();
@@ -593,6 +626,55 @@ namespace WorldModel
             }
         }
 
+        private void AssertThirdPersonAim()
+        {
+            var slope = new JArray();
+            for (int row = 0; row < 9; row++)
+                slope.Add(new JArray(Enumerable.Repeat(row == 6 ? 6 : 0, 9)));
+            view.Reset(new JObject { ["terrain"] = new JObject
+            {
+                ["origin_xz"] = new JArray(-8, -8), ["spacing"] = 2, ["heights"] = slope
+            } });
+            var player = new JObject { ["position"] = WorldData.ProtocolPoint(new Vector3(0, 0.5f, 6)) };
+            var entities = new JObject { ["han-li"] = player };
+            var frame = new JObject { ["entities"] = entities };
+            view.Render(frame, null, 0, Quaternion.identity, true);
+            float openDistance = 6 - eyes.transform.position.z;
+            Vector3 seen = eyes.transform.position + eyes.transform.forward * 8;
+            Vector3 shift = Vector3.right * 0.3f;
+            entities["fox-1"] = new JObject
+            {
+                ["kind"] = "fire_fox", ["position"] = WorldData.ProtocolPoint(seen - Vector3.up * 0.15f)
+            };
+            var next = (JObject)frame.DeepClone();
+            next["entities"]["fox-1"]["position"] = WorldData.ProtocolPoint(seen - Vector3.up * 0.15f + shift);
+            view.Render(frame, next, 0, Quaternion.identity, true);
+            Vector3 origin = player["position"].Point() + Vector3.up * 0.42f;
+            Vector3 direction = view.AimFromPlayer(next, out string target);
+            if (target != "fox-1" || Vector3.Cross(direction, (seen + shift - origin).normalized).magnitude > 0.005f)
+                throw new Exception("第三人称准星没有从韩立的位置对准移动中的可见目标");
+
+            entities.Remove("fox-1");
+            player["position"] = WorldData.ProtocolPoint(new Vector3(0, 0.5f, 0));
+            view.Render(frame, null, 0, Quaternion.identity, true);
+            float blockedDistance = -eyes.transform.position.z;
+            if (openDistance < 4 || blockedDistance >= 3)
+                throw new Exception("后方山坡没有收近镜头");
+            player["position"] = WorldData.ProtocolPoint(new Vector3(0, 0.5f, 6));
+            view.Render(frame, null, 0, Quaternion.identity, true);
+            if (6 - eyes.transform.position.z >= openDistance - 0.005f)
+                throw new Exception("镜头脱离地形遮挡时没有平滑拉回");
+
+            view.Render(frame, null, 0, Quaternion.Euler(0, 180, 0), true);
+            Vector3 hidden = new(eyes.transform.position.x, eyes.transform.position.y - 0.15f, -7);
+            entities["fox-1"] = new JObject { ["kind"] = "fire_fox", ["position"] = WorldData.ProtocolPoint(hidden) };
+            view.Render(frame, null, 0, Quaternion.Euler(0, 180, 0), true);
+            view.AimFromPlayer(frame, out target);
+            if (target != null)
+                throw new Exception("第三人称准星选中了山坡背后的目标");
+            Debug.Log("WorldModel smoke: follow camera avoids terrain and crosshair aims from Han Li");
+        }
+
         private void AdvanceSmokeTest()
         {
             if (Time.realtimeSinceStartupAsDouble > smokeDeadline)
@@ -612,6 +694,11 @@ namespace WorldModel
             switch (smokePhase)
             {
                 case 0:
+                    if (!SmokePlayerInView(player))
+                        return;
+                    string screenshot = Environment.GetEnvironmentVariable("WORLDMODEL_SMOKE_SCREENSHOT");
+                    if (!string.IsNullOrEmpty(screenshot))
+                        ScreenCapture.CaptureScreenshot(screenshot);
                     smokeStart = player;
                     InputSystem.QueueStateEvent(smokeKeyboard, new KeyboardState(Key.W));
                     break;
@@ -639,6 +726,8 @@ namespace WorldModel
                     InputSystem.QueueStateEvent(smokeKeyboard, new KeyboardState(Key.Q, Key.E, Key.Space));
                     break;
                 case 5 when smokeCast && flight && player.y - smokeAltitude > 0.12f:
+                    if (!SmokePlayerInView(player))
+                        return;
                     InputSystem.QueueStateEvent(smokeKeyboard, new KeyboardState());
                     Debug.Log("WorldModel smoke: Q emitted sword_qi; E enabled F-driven flight and Space raised altitude");
                     Debug.Log("WORLDMODEL_SMOKE_OK");
@@ -654,6 +743,17 @@ namespace WorldModel
         private bool SmokeSummonInView(string id)
         {
             return view.TryGetActorViewport(id, out _);
+        }
+
+        private bool SmokePlayerInView(Vector3 player)
+        {
+            if (view.TryGetActorViewport("han-li", out Vector3 body) && body.y < 0.58f &&
+                Vector3.Dot(player - eyes.transform.position, eyes.transform.forward) > 0.25f)
+                return true;
+            Debug.LogError("WorldModel smoke: Han Li must be visible in front of the follow camera");
+            smokeRun = false;
+            Application.Quit(1);
+            return false;
         }
     }
 }

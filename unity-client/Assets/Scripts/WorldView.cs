@@ -10,11 +10,14 @@ namespace WorldModel
 {
     internal sealed class WorldView
     {
+        private static readonly Vector3 FollowOffset = new(0.94f, 1.0f, -4.8f);
+
         private sealed class Actor
         {
             public GameObject Root;
             public GameObject Veil;
             public GameObject Fire;
+            public GameObject FlyingSword;
             public Renderer Color;
             public Renderer MarkerAnchor;
             public Color DryColor;
@@ -47,6 +50,8 @@ namespace WorldModel
         private readonly AudioClip hitSound;
         private GameObject root;
         private Mesh terrainMesh;
+        private MeshCollider terrainCollider;
+        private float followDistance;
         private LineRenderer castLine;
         private Light castLight;
         private float castUntil;
@@ -106,6 +111,7 @@ namespace WorldModel
                 materials.Remove(material);
             }
             root = new GameObject("山域");
+            followDistance = float.PositiveInfinity;
             actors.Clear();
             fireStreams.Clear();
             smokePuffs.Clear();
@@ -125,7 +131,7 @@ namespace WorldModel
             SetWeather(0, 0);
         }
 
-        public void Render(JObject frame, JObject next, float blend, Quaternion rotation)
+        public void Render(JObject frame, JObject next, float blend, Quaternion rotation, bool flight)
         {
             var entities = frame["entities"] as JObject;
             var upcoming = next?["entities"] as JObject;
@@ -136,12 +142,6 @@ namespace WorldModel
                 JToken state = entry.Value;
                 Vector3 position = state["position"].Point();
                 Vector3 nextPosition = upcoming?[entry.Key]?["position"].Point(position) ?? position;
-                if (entry.Key == "han-li")
-                {
-                    camera.transform.SetPositionAndRotation(
-                        Vector3.Lerp(position, nextPosition, blend) + Vector3.up * 0.42f, rotation);
-                    continue;
-                }
                 if (!actors.TryGetValue(entry.Key, out Actor actor))
                 {
                     actor = CreateActor(entry.Key, state);
@@ -151,6 +151,12 @@ namespace WorldModel
                 actor.Root.transform.position = Vector3.Lerp(position, nextPosition, blend);
                 Vector3 direction = state["direction"].Point(nextPosition - position);
                 bool alive = state["alive"].Flag(true);
+                if (entry.Key == "han-li")
+                {
+                    direction = Vector3.ProjectOnPlane(rotation * Vector3.forward, Vector3.up);
+                    actor.FlyingSword.SetActive(flight && alive);
+                    FollowPlayer(actor.Root.transform.position, rotation);
+                }
                 if (direction.sqrMagnitude > 0.0001f)
                     actor.Root.transform.rotation = Quaternion.LookRotation(direction.normalized);
                 if (!alive)
@@ -183,30 +189,87 @@ namespace WorldModel
             }
         }
 
-        public string AimTarget(Vector3 eye, Vector3 direction, JObject snapshot)
+        private void FollowPlayer(Vector3 position, Quaternion rotation)
         {
-            if (snapshot?["entities"] is not JObject entities)
-                return null;
-            float first = float.PositiveInfinity;
-            string target = null;
+            Vector3 pivot = position + Vector3.up * 0.98f;
+            Vector3 offset = rotation * FollowOffset;
+            float clearance = CameraClearance(pivot, offset);
+            Vector3 forward = rotation * Vector3.forward;
+            if (clearance < 2.4f && forward.y > 0.15f)
+            {
+                Quaternion level = Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, Vector3.up));
+                rotation = Quaternion.Slerp(rotation, level, Mathf.InverseLerp(2.4f, 0.6f, clearance));
+                offset = rotation * FollowOffset;
+                clearance = CameraClearance(pivot, offset);
+            }
+
+            // Shorten immediately at a wall and ease back once there is room.
+            followDistance = clearance <= followDistance ? clearance
+                : Mathf.Lerp(followDistance, clearance, 1 - Mathf.Exp(-9 * Time.unscaledDeltaTime));
+            camera.transform.SetPositionAndRotation(pivot + offset.normalized * followDistance, rotation);
+        }
+
+        private static float CameraClearance(Vector3 pivot, Vector3 offset)
+        {
+            return Physics.SphereCast(pivot, 0.23f, offset.normalized, out RaycastHit hit,
+                offset.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                ? Mathf.Max(0, hit.distance - 0.07f) : offset.magnitude;
+        }
+
+        public float TerrainDistance(Ray ray, float limit)
+        {
+            return terrainCollider != null && terrainCollider.Raycast(ray, out RaycastHit hit, limit)
+                ? hit.distance : limit;
+        }
+
+        public Vector3 AimFromPlayer(JObject snapshot, out string target)
+        {
+            Ray ray = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f));
+            float limit = TerrainDistance(ray, 40);
+            float nearest = limit;
+            Vector3 point = ray.GetPoint(limit);
+            target = null;
+            var entities = (JObject)snapshot["entities"];
             foreach (var entry in entities)
             {
                 JToken actor = entry.Value;
                 if (entry.Key == "han-li" || !actor["alive"].Flag(true) || !actor["present"].Flag(true))
                     continue;
-                Vector3 offset = actor["position"].Point() - eye;
-                float distance = Vector3.Dot(direction, offset);
-                if (distance <= 0 || distance >= first || distance > 35)
+                var (height, radius) = SpellBody(actor);
+                Vector3 actual = actor["position"].Point();
+                Vector3 shown = actors.TryGetValue(entry.Key, out Actor visual) && visual.Root.activeInHierarchy
+                    ? visual.Root.transform.position : actual;
+                Vector3 offset = shown + Vector3.up * height - ray.origin;
+                float depth = Vector3.Dot(ray.direction, offset);
+                if (depth <= 0)
                     continue;
-                float size = actor["kind"].Text() == "pine" ? 0.55f : 0.9f;
-                if ((offset - distance * direction).sqrMagnitude <= size * size)
-                {
-                    first = distance;
-                    target = entry.Key;
-                }
+                float chord = radius * radius - (offset - depth * ray.direction).sqrMagnitude;
+                if (chord < 0)
+                    continue;
+                float entryDistance = Mathf.Max(0, depth - Mathf.Sqrt(chord));
+                if (entryDistance >= nearest)
+                    continue;
+                nearest = entryDistance;
+                target = entry.Key;
+                // Preserve the crosshair's offset on an actor while the next world step uses its latest position.
+                point = ray.GetPoint(Mathf.Min(depth, limit)) + actual - shown;
             }
-            return target;
+
+            Vector3 origin = entities["han-li"]["position"].Point() + Vector3.up * WorldData.SpellOriginHeight;
+            Vector3 direction = (point - origin).normalized;
+            return direction == Vector3.zero ? ray.direction : direction;
         }
+
+        public static Vector3 SpellTargetCenter(JToken actor) =>
+            actor["position"].Point() + Vector3.up * SpellBody(actor).Height;
+
+        private static (float Height, float Radius) SpellBody(JToken actor) => actor["kind"].Text() switch
+        {
+            "pine" => (1.2f, 1.1f),
+            "fox" or "fire_fox" => (0.15f, 0.58f),
+            "crow" or "fire_crow" => (0, 0.75f),
+            _ => (0.2f, 0.72f)
+        };
 
         public bool TryGetActorViewport(string id, out Vector3 point)
         {
@@ -303,6 +366,8 @@ namespace WorldModel
             ground.transform.SetParent(root.transform, false);
             ground.AddComponent<MeshFilter>().sharedMesh = terrainMesh;
             ground.AddComponent<MeshRenderer>().sharedMaterial = terrainMaterial;
+            terrainCollider = ground.AddComponent<MeshCollider>();
+            terrainCollider.sharedMesh = terrainMesh;
         }
 
         private void Decorate(JObject initial)
@@ -339,7 +404,9 @@ namespace WorldModel
             var actor = new Actor { Root = new GameObject(WorldData.Entity(id)) };
             actor.Root.transform.SetParent(root.transform, false);
             Transform parent = actor.Root.transform;
-            if (id == "fox-1" || kind is "fox" or "fire_fox")
+            if (id == "han-li")
+                CreatePlayer(actor);
+            else if (id == "fox-1" || kind is "fox" or "fire_fox")
             {
                 var fur = Lit("a74027", 0.31f);
                 var cream = Lit("dba372", 0.23f);
@@ -375,6 +442,54 @@ namespace WorldModel
                         new Vector3(0.32f, 0.25f, 0.025f), Lit("ad8ebd", 0.48f));
             }
             return actor;
+        }
+
+        private void CreatePlayer(Actor actor)
+        {
+            Transform parent = actor.Root.transform;
+            var robe = Lit("37695a", 0.25f);
+            var trim = Lit("b7c4a3", 0.37f);
+            var dark = Lit("222b2a", 0.22f);
+            var skin = Lit("c39c7e", 0.29f);
+            actor.MarkerAnchor = Shape(parent, "青袍", PrimitiveType.Capsule, new Vector3(0, 1.05f, 0),
+                new Vector3(0.58f, 0.36f, 0.37f), robe).GetComponent<Renderer>();
+            Shape(parent, "袍摆", PrimitiveType.Capsule, new Vector3(0, 0.57f, -0.04f),
+                new Vector3(0.54f, 0.44f, 0.41f), robe);
+            Shape(parent, "腰带", PrimitiveType.Cylinder, new Vector3(0, 0.84f, 0),
+                new Vector3(0.52f, 0.04f, 0.39f), dark);
+            Shape(parent, "衣领", PrimitiveType.Cylinder, new Vector3(0, 1.34f, 0.02f),
+                new Vector3(0.3f, 0.04f, 0.27f), trim);
+            Shape(parent, "面容", PrimitiveType.Sphere, new Vector3(0, 1.54f, 0.035f),
+                new Vector3(0.32f, 0.37f, 0.31f), skin);
+            Shape(parent, "墨发", PrimitiveType.Sphere, new Vector3(0, 1.59f, -0.05f),
+                new Vector3(0.34f, 0.36f, 0.27f), dark);
+            Shape(parent, "发髻", PrimitiveType.Sphere, new Vector3(0, 1.76f, -0.075f),
+                new Vector3(0.16f, 0.17f, 0.16f), dark);
+            Shape(parent, "束发", PrimitiveType.Capsule, new Vector3(0, 1.39f, -0.18f),
+                new Vector3(0.135f, 0.25f, 0.12f), dark);
+
+            foreach (float side in new[] { -1f, 1f })
+            {
+                var sleeve = Shape(parent, "袍袖", PrimitiveType.Capsule, new Vector3(side * 0.36f, 0.99f, 0.04f),
+                    new Vector3(0.23f, 0.26f, 0.24f), robe);
+                sleeve.transform.localRotation = Quaternion.Euler(-12, 0, side * 22);
+                Shape(parent, "手", PrimitiveType.Sphere, new Vector3(side * 0.45f, 0.76f, 0.09f),
+                    new Vector3(0.13f, 0.15f, 0.12f), skin);
+                Shape(parent, "靴", PrimitiveType.Capsule, new Vector3(side * 0.15f, 0.15f, side * 0.13f),
+                    new Vector3(0.17f, 0.17f, 0.29f), dark);
+            }
+
+            actor.FlyingSword = new GameObject("飞剑");
+            actor.FlyingSword.transform.SetParent(parent, false);
+            Transform blade = actor.FlyingSword.transform;
+            Shape(blade, "剑身", PrimitiveType.Cube, new Vector3(0, -0.07f, 0.18f),
+                new Vector3(0.23f, 0.055f, 1.83f), sword);
+            Shape(blade, "剑尖", PrimitiveType.Cube, new Vector3(0, -0.07f, 1.09f),
+                new Vector3(0.16f, 0.05f, 0.16f), sword).transform.localRotation = Quaternion.Euler(0, 45, 0);
+            Shape(blade, "剑格", PrimitiveType.Cube, new Vector3(0, -0.07f, -0.71f),
+                new Vector3(0.48f, 0.075f, 0.13f), trim);
+            Shape(blade, "剑柄", PrimitiveType.Cube, new Vector3(0, -0.07f, -0.92f),
+                new Vector3(0.13f, 0.055f, 0.35f), dark);
         }
 
         private Actor Tree(string name, float height)
@@ -503,7 +618,11 @@ namespace WorldModel
             part.transform.localScale = scale;
             part.GetComponent<Renderer>().sharedMaterial = material;
             var collider = part.GetComponent<Collider>();
-            if (collider != null) Object.Destroy(collider);
+            if (collider != null)
+            {
+                collider.enabled = false;
+                Object.Destroy(collider);
+            }
             return part;
         }
 

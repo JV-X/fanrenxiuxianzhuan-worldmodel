@@ -21,11 +21,11 @@ staging="$(mktemp -d "${TMPDIR:-/tmp}/worldmodel-unity-$platform.XXXXXXXX")"
 trap 'rm -rf -- "$staging"' EXIT
 cp -R "$root/unity-client/Assets" "$root/unity-client/Packages" "$root/unity-client/ProjectSettings" "$staging/"
 cd "$root"
-model_args=()
+set --
 if [[ -n "${WORLDMODEL_NEURAL_WEIGHTS:-}" ]]; then
-  model_args=(--neural-weights "$WORLDMODEL_NEURAL_WEIGHTS")
+  set -- --neural-weights "$WORLDMODEL_NEURAL_WEIGHTS"
 fi
-uv run --no-project --python 3.12 python -B -m runtime.package_unity "$platform" "$staging/Assets/StreamingAssets" "${model_args[@]}"
+uv run --no-project --python 3.12 python -B -m runtime.package_unity "$platform" "$staging/Assets/StreamingAssets" "$@"
 "$unity_bin" --non-interactive build "$staging" --target "$unity_target" \
   --output "$dest/$output_name" --log-file "$dest/build.log" --no-tail
 printf '%s\n' "$dest/$output_name"
