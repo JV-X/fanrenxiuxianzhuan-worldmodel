@@ -42,6 +42,10 @@ namespace WorldModel
         private float pitch;
         private float sentYaw;
         private float sentPitch;
+        private bool orbiting;
+        private float orbitYaw;
+        private float orbitPitch;
+        private float cameraZoom = 1;
         private double nextStep;
         private double lastFrameAt;
         private JObject snapshot;
@@ -190,6 +194,12 @@ namespace WorldModel
                 return;
             if (!InControl && !smokeRun)
                 return;
+            if (!smokeRun)
+            {
+                ReadMouse(Mouse.current);
+                if (orbiting)
+                    return;
+            }
             if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
             {
                 openedAim = AimContext();
@@ -199,15 +209,42 @@ namespace WorldModel
                 return;
             }
 
-            if (Mouse.current != null && !smokeRun)
-            {
-                Vector2 movement = Mouse.current.delta.ReadValue();
-                yaw = Mathf.Repeat(yaw + movement.x * 0.0028f + Mathf.PI, 2 * Mathf.PI) - Mathf.PI;
-                pitch = Mathf.Clamp(pitch + movement.y * 0.0028f, -1.42f, 1.42f);
-            }
             foreach (var binding in bindings.Items)
                 if (keyboard[binding.Key].wasPressedThisFrame)
                     Dispatch(binding.Template, binding.Text);
+        }
+
+        private void ReadMouse(Mouse mouse)
+        {
+            if (mouse == null)
+            {
+                orbiting = false;
+                return;
+            }
+
+            float scroll = mouse.scroll.ReadValue().y;
+            cameraZoom = Mathf.Clamp(cameraZoom * Mathf.Exp(-scroll * 0.16f), 0.55f, 1.8f);
+            Vector2 rotation = mouse.delta.ReadValue() * 0.0028f;
+            if (mouse.rightButton.isPressed)
+            {
+                if (!orbiting)
+                {
+                    orbitYaw = yaw;
+                    orbitPitch = pitch;
+                    orbiting = true;
+                }
+                Turn(ref orbitYaw, ref orbitPitch, rotation);
+            }
+            else if (orbiting)
+                orbiting = false;
+            else
+                Turn(ref yaw, ref pitch, rotation);
+        }
+
+        private static void Turn(ref float yaw, ref float pitch, Vector2 rotation)
+        {
+            yaw = Mathf.Repeat(yaw + rotation.x + Mathf.PI, 2 * Mathf.PI) - Mathf.PI;
+            pitch = Mathf.Clamp(pitch + rotation.y, -1.42f, 1.42f);
         }
 
         private void Dispatch(JArray template, string text, Preparation request = null)
@@ -265,6 +302,7 @@ namespace WorldModel
                 starting = true;
                 flight = true;
                 steeringSuppressed = false;
+                cameraZoom = 1;
                 inputs.Clear();
                 playedEncounters.Clear();
                 recentSummons.Clear();
@@ -331,7 +369,11 @@ namespace WorldModel
             if (snapshot == null || showingVideo)
                 return;
             double now = Time.realtimeSinceStartupAsDouble;
-            view.Render(previous ?? snapshot, snapshot, Mathf.Clamp01((float)((now - lastFrameAt) / WorldStep)), Rotation, flight);
+            Quaternion? orbitRotation = orbiting
+                ? Quaternion.Euler(-orbitPitch * Mathf.Rad2Deg, orbitYaw * Mathf.Rad2Deg, 0)
+                : null;
+            view.Render(previous ?? snapshot, snapshot,
+                Mathf.Clamp01((float)((now - lastFrameAt) / WorldStep)), Rotation, flight, orbitRotation, cameraZoom);
             if (pending != null || now < nextStep)
                 return;
             nextStep = Math.Max(nextStep + WorldStep, now - WorldStep * 2);
@@ -351,7 +393,8 @@ namespace WorldModel
                     ["boost"] = moving && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed),
                 });
                 if (accept)
-                    actions.Add(new JObject { ["kind"] = "look", ["direction"] = WorldData.ProtocolPoint(Rotation * Vector3.forward) });
+                    actions.Add(new JObject { ["kind"] = "look",
+                        ["direction"] = WorldData.ProtocolPoint(orbiting ? eyes.transform.forward : Rotation * Vector3.forward) });
                 sentYaw = yaw;
                 sentPitch = pitch;
             }
@@ -445,7 +488,7 @@ namespace WorldModel
                 || entity == null || entity["alive"].Flag(true) || entity["death_cause"].Text() != "encounter"
                 || entity["death_tick"].Number() != tick || !playedEncounters.Add(target + ":" + tick))
                 return;
-            view.Render(snapshot, snapshot, 0, Rotation, flight);
+            view.Render(snapshot, snapshot, 0, Rotation, flight, zoom: cameraZoom);
             if (!File.Exists(videoPath))
             {
                 notice = "墨蛟已到场 · 三人相遇，墨蛟已死";
@@ -562,6 +605,8 @@ namespace WorldModel
         private void SyncCursor()
         {
             bool capture = live && !starting && !menu && !controls && !typing && !showingVideo && !smokeRun;
+            if (!capture)
+                orbiting = false;
             Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !capture;
         }
@@ -570,6 +615,8 @@ namespace WorldModel
         {
             if (focus)
                 SyncCursor();
+            else
+                orbiting = false;
         }
 
         private void OnDestroy()

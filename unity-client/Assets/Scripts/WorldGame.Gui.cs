@@ -74,7 +74,15 @@ namespace WorldModel
 
         private void DrawLive(float width, float height)
         {
-            var area = new Rect(18, 18, Mathf.Min(630, width - 36), 98);
+            if (orbiting)
+            {
+                var hint = new Rect(18, height - 55, Mathf.Min(width - 36, 310), 37);
+                Panel(hint);
+                GUI.Label(Inner(hint, 7), "滚轮缩放 · 松开右键恢复瞄准", dim);
+                return;
+            }
+
+            var area = new Rect(18, 18, Mathf.Min(630, width - 36), 119);
             Panel(area);
             GUILayout.BeginArea(Inner(area));
             GUILayout.BeginHorizontal();
@@ -83,6 +91,7 @@ namespace WorldModel
             GUILayout.Label($"世界 {snapshot["stepped_seconds"].Number():0.0}s", dim);
             GUILayout.EndHorizontal();
             GUILayout.Label($"伤势 {snapshot["entities"]["han-li"]["injury"].Number():P0}  ·  {(flight ? "御剑中" : "悬停")}  ·  {notice}", dim);
+            GUILayout.Label("右键绕看韩立 · 滚轮缩放", dim);
             GUILayout.EndArea();
 
             foreach (var summon in recentSummons)

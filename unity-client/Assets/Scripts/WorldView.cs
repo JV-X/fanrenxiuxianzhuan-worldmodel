@@ -131,7 +131,8 @@ namespace WorldModel
             SetWeather(0, 0);
         }
 
-        public void Render(JObject frame, JObject next, float blend, Quaternion rotation, bool flight)
+        public void Render(JObject frame, JObject next, float blend, Quaternion rotation, bool flight,
+            Quaternion? orbitRotation = null, float zoom = 1)
         {
             var entities = frame["entities"] as JObject;
             var upcoming = next?["entities"] as JObject;
@@ -155,7 +156,7 @@ namespace WorldModel
                 {
                     direction = Vector3.ProjectOnPlane(rotation * Vector3.forward, Vector3.up);
                     actor.FlyingSword.SetActive(flight && alive);
-                    FollowPlayer(actor.Root.transform.position, rotation);
+                    FollowPlayer(actor.Root.transform.position, orbitRotation ?? rotation, orbitRotation.HasValue, zoom);
                 }
                 if (direction.sqrMagnitude > 0.0001f)
                     actor.Root.transform.rotation = Quaternion.LookRotation(direction.normalized);
@@ -189,24 +190,26 @@ namespace WorldModel
             }
         }
 
-        private void FollowPlayer(Vector3 position, Quaternion rotation)
+        private void FollowPlayer(Vector3 position, Quaternion rotation, bool orbiting, float zoom)
         {
             Vector3 pivot = position + Vector3.up * 0.98f;
-            Vector3 offset = rotation * FollowOffset;
+            Vector3 cameraOffset = FollowOffset * (orbiting ? zoom * 0.75f : zoom);
+            Vector3 offset = rotation * cameraOffset;
             float clearance = CameraClearance(pivot, offset);
             Vector3 forward = rotation * Vector3.forward;
             if (clearance < 2.4f && forward.y > 0.15f)
             {
                 Quaternion level = Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, Vector3.up));
                 rotation = Quaternion.Slerp(rotation, level, Mathf.InverseLerp(2.4f, 0.6f, clearance));
-                offset = rotation * FollowOffset;
+                offset = rotation * cameraOffset;
                 clearance = CameraClearance(pivot, offset);
             }
 
             // Shorten immediately at a wall and ease back once there is room.
             followDistance = clearance <= followDistance ? clearance
                 : Mathf.Lerp(followDistance, clearance, 1 - Mathf.Exp(-9 * Time.unscaledDeltaTime));
-            camera.transform.SetPositionAndRotation(pivot + offset.normalized * followDistance, rotation);
+            camera.transform.SetPositionAndRotation(pivot + offset.normalized * followDistance,
+                orbiting ? Quaternion.LookRotation(-offset) : rotation);
         }
 
         private static float CameraClearance(Vector3 pivot, Vector3 offset)
