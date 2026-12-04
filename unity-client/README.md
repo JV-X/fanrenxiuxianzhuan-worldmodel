@@ -41,6 +41,12 @@
 
 命令将 GLB 放入 Unity 忽略的 `Assets/Resources/LocalModels`，由 Unity glTFast 导入贴图和网格。打开「松谷开局」可在第三人称视角查看。按 `E` 切换御剑并检查脚下飞剑，按 `Q` 可发射剑气。缺少任一 GLB 时，游戏对该模型使用原来的程序化占位。
 
+## 第一阶段角色与山域素材
+
+「墨蛟相遇」可查看蓝紫衣造型的南宫婉和墨蛟，按 `3`、`4` 仍可在其他开局召唤这两位角色。「银月观赏」开局可在韩立前方的地面看银月站立、摆尾和小范围绕行。银月是观赏用角色，原有的赤焰灵狐仍参与世界推演。
+
+运行上面的导入脚本会同时导入 `assets/phase-one/models` 中可用的角色、松树、山石和地表素材。土、草、岩贴图取自 Poly Haven 的 [Forest Ground 05](https://polyhaven.com/a/forest_ground_05)、[Grass Path 2](https://polyhaven.com/a/grass_path_2)、[Rock Ground 02](https://polyhaven.com/a/rock_ground_02)。两块山石取自 [Rock 07](https://polyhaven.com/a/rock_07) 和 [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01)。溪潭用 Unity 实时水纹材质，原有地形、湖泊位置和相遇条件沿用世界推演结果。
+
 ## 构建与测试
 
 在运行 Unity 的 Mac 上，从仓库根目录执行以下命令。macOS 目标为 Apple 芯片，Windows 目标为 x64，后者需要编辑器的 Windows Build Support（Mono）。脚本在临时 Unity 工程内暂存运行时，产物写入 `unity-client/Builds`。Windows 试玩时解压完整发行包，运行 `WorldModel.exe`。

@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 
 namespace WorldModel
 {
-    internal sealed class WorldView
+    internal sealed partial class WorldView
     {
         private static readonly Vector3 FollowOffset = new(0.94f, 1.0f, -4.8f);
 
@@ -19,6 +19,11 @@ namespace WorldModel
             public GameObject Fire;
             public GameObject FlyingSword;
             public Renderer Color;
+            public Renderer[] TexturedTrees;
+            public bool IsDragon;
+            public Transform Art;
+            public Vector3 ArtRest;
+            public (Transform Bone, Quaternion BindRotation)[] DragonChain;
             public Renderer MarkerAnchor;
             public Color DryColor;
         }
@@ -53,6 +58,8 @@ namespace WorldModel
         private MeshCollider terrainCollider;
         private float followDistance;
         private LineRenderer castLine;
+        private LineRenderer swordCore;
+        private ParticleSystem swordSparks;
         private Light castLight;
         private float castUntil;
         private float rainStrength;
@@ -69,7 +76,8 @@ namespace WorldModel
             this.sun = sun;
             sun.shadows = LightShadows.Soft;
             terrainMaterial = NewMaterial("WorldModel/Terrain", Color.white, 0.2f);
-            water = Lit("366d78", 0.88f);
+            SetGroundArt(terrainMaterial);
+            water = NewMaterial("WorldModel/Water", Hex("24595b"), 0.88f);
             bark = Lit("544436", 0.23f);
             needles = Lit("28463a", 0.23f);
             ember = Unlit("ff6b31");
@@ -111,6 +119,7 @@ namespace WorldModel
                 materials.Remove(material);
             }
             root = new GameObject("山域");
+            yinyuePreview = null;
             followDistance = float.PositiveInfinity;
             actors.Clear();
             fireStreams.Clear();
@@ -122,6 +131,10 @@ namespace WorldModel
             Decorate(initial);
             castLine = Line("术法", sword, 0.045f);
             castLine.enabled = false;
+            swordCore = Line("剑气锋芒", lightning, 0.055f);
+            swordCore.widthCurve = SwordTaper;
+            swordCore.enabled = false;
+            swordSparks = CreateSwordSparks();
             castLight = new GameObject("术法照明").AddComponent<Light>();
             castLight.transform.SetParent(root.transform, false);
             castLight.type = LightType.Point;
@@ -158,16 +171,26 @@ namespace WorldModel
                     actor.FlyingSword.SetActive(flight && alive);
                     FollowPlayer(actor.Root.transform.position, orbitRotation ?? rotation, orbitRotation.HasValue, zoom);
                 }
+                if (actor.IsDragon)
+                {
+                    direction = Vector3.ProjectOnPlane(direction, Vector3.up);
+                    PoseDragon(actor, alive, (nextPosition - position).sqrMagnitude > .00001f,
+                        frame["stepped_seconds"].Number());
+                }
+                if (actor.Art != null)
+                    actor.Art.localScale = Vector3.Scale(actor.ArtRest,
+                        new Vector3(1, 1 + 0.0035f * Mathf.Sin(Time.unscaledTime * 1.8f), 1));
                 if (direction.sqrMagnitude > 0.0001f)
                     actor.Root.transform.rotation = Quaternion.LookRotation(direction.normalized);
                 if (!alive)
-                    actor.Root.transform.rotation = Quaternion.Euler(0, actor.Root.transform.eulerAngles.y, 83);
+                    actor.Root.transform.rotation = Quaternion.Euler(0, actor.Root.transform.eulerAngles.y, actor.IsDragon ? 12 : 83);
                 if (actor.Veil != null)
                     actor.Veil.SetActive(state["veiled"].Flag());
                 if (actor.Fire != null)
                     actor.Fire.SetActive(state["burning"].Flag() || state["phase"].Text() == "charging");
                 if (actor.Color != null)
                 {
+                    property.Clear();
                     float wet = state["moisture"].Number();
                     Color tint = state["scorched"].Flag() ? Hex("28251f")
                         : Color.Lerp(actor.DryColor, actor.DryColor * 0.57f, wet);
@@ -175,7 +198,18 @@ namespace WorldModel
                     property.SetFloat("_Smoothness", Mathf.Lerp(0.22f, 0.72f, wet));
                     actor.Color.SetPropertyBlock(property);
                 }
+                if (actor.TexturedTrees != null)
+                {
+                    float wet = state["moisture"].Number();
+                    Color tint = state["scorched"].Flag() ? Hex("45403c")
+                        : Color.Lerp(Color.white, Hex("9ca995"), wet);
+                    property.Clear();
+                    property.SetColor(GltfTint, tint);
+                    foreach (Renderer tree in actor.TexturedTrees)
+                        tree.SetPropertyBlock(property);
+                }
             }
+            UpdateYinyuePreview();
             foreach (var entry in actors)
                 if (entities[entry.Key] == null) entry.Value.Root.SetActive(false);
 
@@ -186,6 +220,7 @@ namespace WorldModel
             if (castLine != null && Time.unscaledTime > castUntil)
             {
                 castLine.enabled = false;
+                swordCore.enabled = false;
                 castLight.intensity = 0;
             }
         }
@@ -289,10 +324,17 @@ namespace WorldModel
                 return;
             bool electric = spell == "lightning";
             castLine.sharedMaterial = electric ? lightning : sword;
-            castLine.widthMultiplier = electric ? 0.17f : 0.085f;
+            castLine.widthCurve = electric ? SteadySpellWidth : SwordTaper;
+            castLine.widthMultiplier = 0.17f;
             castLine.SetPosition(0, from);
             castLine.SetPosition(1, to);
             castLine.enabled = true;
+            swordCore.enabled = !electric;
+            if (!electric)
+            {
+                swordCore.SetPosition(0, Vector3.Lerp(from, to, .12f));
+                swordCore.SetPosition(1, to);
+            }
             castUntil = Time.unscaledTime + (electric ? 0.28f : 0.2f);
             castLight.transform.position = Vector3.Lerp(from, to, 0.15f);
             castLight.color = electric ? Hex("c2b8ff") : Hex("54dbe9");
@@ -301,7 +343,15 @@ namespace WorldModel
                 effectsAudio.PlayOneShot(electric ? thunderSound : swordSound, 0.8f);
         }
 
-        public void PlayHit() => effectsAudio.PlayOneShot(hitSound, 0.65f);
+        public void PlayHit(JToken details)
+        {
+            effectsAudio.PlayOneShot(hitSound, 0.65f);
+            if (details["spell"].Text() == "sword_qi" && details["position"] is JArray position)
+            {
+                swordSparks.transform.position = position.Point();
+                swordSparks.Emit(20);
+            }
+        }
 
         public void SetAudioPaused(bool paused)
         {
@@ -353,6 +403,7 @@ namespace WorldModel
             float spacing = terrain["spacing"].Number(1);
             var vertices = new Vector3[rows * columns];
             var colors = new Color[vertices.Length];
+            var layers = new Vector2[vertices.Length];
             var indices = new int[(rows - 1) * (columns - 1) * 6];
             for (int z = 0; z < rows; z++)
             for (int x = 0; x < columns; x++)
@@ -360,13 +411,16 @@ namespace WorldModel
                 int i = z * columns + x;
                 Vector3 point = new(origin[0].Number() + x * spacing, heights[z][x].Number(), -origin[1].Number() - z * spacing);
                 vertices[i] = point;
-                Color baseColor = RegionAt(point) switch
+                string region = RegionAt(point);
+                Color baseColor = region switch
                 {
                     "wetland" => Hex("67785a"), "ridge" => Hex("7b796e"), _ => Hex("4e5940")
                 };
                 float detail = Mathf.PerlinNoise(point.x * 0.29f, point.z * 0.31f);
                 colors[i] = baseColor * (0.81f + 0.35f * detail);
                 colors[i].a = 1;
+                layers[i] = new Vector2(region == "pine_valley" ? 0.56f : region == "wetland" ? 0.32f : 0.09f,
+                    region == "ridge" ? 0.66f : 0.05f);
                 if (x == columns - 1 || z == rows - 1)
                     continue;
                 int k = (z * (columns - 1) + x) * 6;
@@ -376,6 +430,7 @@ namespace WorldModel
             terrainMesh = new Mesh { name = "生成地形", indexFormat = IndexFormat.UInt32 };
             terrainMesh.vertices = vertices;
             terrainMesh.colors = colors;
+            terrainMesh.uv = layers;
             terrainMesh.triangles = indices;
             terrainMesh.RecalculateNormals();
             terrainMesh.RecalculateBounds();
@@ -405,7 +460,11 @@ namespace WorldModel
                     pine.Root.transform.Rotate(0, random.Next(0, 360), 0);
                 }
                 else if (region == "ridge")
-                    Shape(root.transform, "山石", PrimitiveType.Sphere, point, new Vector3(1.5f, 0.7f, 0.9f), rock);
+                {
+                    int variant = (Mathf.RoundToInt(point.x) ^ Mathf.RoundToInt(point.z)) & 1;
+                    if (!AddRock(point, variant, point.x * 29 + point.z * 47))
+                        Shape(root.transform, "山石", PrimitiveType.Sphere, point, new Vector3(1.5f, 0.7f, 0.9f), rock);
+                }
             }
         }
 
@@ -423,6 +482,8 @@ namespace WorldModel
             Transform parent = actor.Root.transform;
             if (id == "han-li")
                 CreatePlayer(actor);
+            else if (CreateEncounterArt(actor, id))
+                return actor;
             else if (id == "fox-1" || kind is "fox" or "fire_fox")
             {
                 var fur = Lit("a74027", 0.31f);
@@ -563,6 +624,8 @@ namespace WorldModel
         {
             var tree = new GameObject(name);
             tree.transform.SetParent(root.transform, false);
+            if (PlaceModel(pineModel, tree.transform, height, false, 0, out Renderer[] renderers))
+                return new Actor { Root = tree, TexturedTrees = renderers, MarkerAnchor = renderers[0] };
             var trunk = Shape(tree.transform, "树干", PrimitiveType.Cylinder, Vector3.up * height * 0.33f,
                 new Vector3(height * 0.085f, height * 0.35f, height * 0.085f), bark);
             for (int tier = 0; tier < 4; tier++)
@@ -721,7 +784,12 @@ namespace WorldModel
 
         private Material NewMaterial(string shaderName, Color tint, float smoothness)
         {
-            var shader = shaderName == "WorldModel/Terrain" ? Resources.Load<Shader>("Terrain") : Shader.Find(shaderName);
+            var shader = shaderName switch
+            {
+                "WorldModel/Terrain" => Resources.Load<Shader>("Terrain"),
+                "WorldModel/Water" => Resources.Load<Shader>("Water"),
+                _ => Shader.Find(shaderName)
+            };
             var material = new Material(shader != null ? shader : throw new InvalidOperationException("发行包缺少着色器：" + shaderName));
             material.SetColor("_BaseColor", tint);
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);

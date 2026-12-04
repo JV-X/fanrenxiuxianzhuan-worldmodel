@@ -15,8 +15,9 @@ namespace WorldModel
     public sealed partial class WorldGame : MonoBehaviour
     {
         private const double WorldStep = 1.0 / 24;
+        private const int YinyuePreview = 6;
         private static readonly string[] ScenarioNames =
-            {"松谷开局", "剑气试炼", "离火鸦穿火", "灵狐火线", "墨蛟相遇", "紫灵相遇"};
+            {"松谷开局", "剑气试炼", "离火鸦穿火", "灵狐火线", "墨蛟相遇", "紫灵相遇", "银月观赏"};
         private static readonly string[] ScenarioIds =
             {"", "sword_qi", "crow_fire_lane", "fox_fire_boundary", "mo_jiao_encounter", "zi_ling_encounter"};
 
@@ -309,7 +310,7 @@ namespace WorldModel
                 snapshot = previous = null;
                 requestId = 0;
                 notice = "创世中…";
-                JObject conditions = scenario == 0 ? new JObject { ["spawn_region"] = "pine_valley" }
+                JObject conditions = scenario == 0 || scenario == YinyuePreview ? new JObject { ["spawn_region"] = "pine_valley" }
                     : new JObject { ["scene"] = ScenarioIds[scenario] };
                 pending = client.Call(new JObject { ["op"] = "start", ["seed"] = worldSeed, ["conditions"] = conditions });
                 menu = false;
@@ -347,6 +348,13 @@ namespace WorldModel
                         sentPitch = pitch = Mathf.Asin(Mathf.Clamp(direction.normalized.y, -1, 1));
                         nextStep = lastFrameAt;
                         notice = "山域已生成";
+                        if (scenario == YinyuePreview)
+                        {
+                            bool placedYinyue = view.PlaceYinyuePreview((JObject)result["initial"]);
+                            notice = placedYinyue ? "银月在前方地面" : "本地银月素材尚未安装";
+                            if (placedYinyue)
+                                pitch = -0.44f;
+                        }
                         SyncCursor();
                         Debug.Log("WorldModel live ready " + snapshot["world_id"]);
                     }
@@ -417,7 +425,7 @@ namespace WorldModel
                     break;
                 case "spell_hit":
                     notice = "命中 · " + WorldData.Entity(details["target"].Text());
-                    view.PlayHit();
+                    view.PlayHit(details);
                     break;
                 case "spell_miss":
                     notice = "术法未命中";

@@ -113,7 +113,7 @@ namespace WorldModel
 
         private void DrawWorldMenu(float width, float height)
         {
-            var panel = Center(width, height, 620, 345);
+            var panel = Center(width, height, 620, 365);
             Panel(panel);
             GUILayout.BeginArea(Inner(panel));
             GUILayout.BeginHorizontal();
