@@ -1,0 +1,35 @@
+# 修仙山域 · Unity
+
+用 Unity Hub 的「添加」打开本目录。编辑器版本为 Unity 6.6.11f1，打开 `Assets/Scenes/WorldModel.unity` 后点击播放。编辑器内的实时试玩需要本机 `uv` 和 Python 3.12。发行包已带平台对应的 Python、推演依赖和权重。
+
+## 实时试玩
+
+打开游戏后选开局和种子，再点「进入实时试玩」。G 生成初态，F 逐步推进位置、天气、火势、伤势和事件。镜头跟随 F 的位置，鼠标转向立即反映在画面。相遇视频可在菜单填本地 MP4 路径，播放期间暂停推演。
+
+| 默认按键 | 操作 |
+| --- | --- |
+| Q | 朝当前准星发射剑气 |
+| E | 停止或恢复御剑，进入山域时默认开启 |
+| WASD、空格、Ctrl、Shift | 方向、上升、下降、加速 |
+| R、T、F | 当前区域下雨、收雨、朝准星引雷 |
+| 3、4 | 召唤南宫婉、墨蛟 |
+| Esc、Enter | 打开菜单、输入指令 |
+
+在「快捷键设置」中点击「编辑」或「新增绑定」，选择键位，填写指令，再点「检查并保存」。系统会检查重复键和已占用的移动键。按住只触发一次。自定义指令在保存时转换为模板，保存在 Unity 本地用户数据的 `shortcuts.json`。按键直接提交已保存的模板。
+
+文本支持本地命令词和常用组合，例如「让这里下雨，再朝准星使重剑气」「朝准星出剑，命中后收雨」和「全域放晴」。界面会提示超出词表的内容。
+
+## 构建与测试
+
+在运行 Unity 的 Mac 上，从仓库根目录执行以下命令。macOS 目标为 Apple 芯片，Windows 目标为 x64，后者需要编辑器的 Windows Build Support（Mono）。脚本在临时 Unity 工程内暂存运行时，产物写入 `unity-client/Builds`。Windows 试玩时解压完整发行包，运行 `WorldModel.exe`。
+
+```sh
+./scripts/build-unity.sh macOS
+./scripts/build-unity.sh Windows
+uv run --no-project --python 3.12 --with mlx==0.32.4 --with numpy --with safetensors \
+  python -B -m unittest discover -s runtime/tests -v
+```
+
+要验证发行包的实际输入，在 macOS 上以 `-worldmodel-smoke-test` 启动游戏。测试覆盖键位保存与重载、开局按 W 直接移动、按 3 和 4 召来两者、按 Q 出剑以及按 E 恢复御剑后升高。成功时日志会出现 `WORLDMODEL_SMOKE_OK`。
+
+工具链使用仓库已有的冻结 G、F 权重。运行时美术采用程序化模型，分辨率、同负载帧率和正式写实资产按整机需求另测。

@@ -36,15 +36,15 @@ def _summon_candidates(entities, actions):
         if role is None and target in entities:
             role = next((role for role in SUMMON_OFFSETS if _has_role(target, entities[target], role)), None)
         target_id, actor = (target, None) if role is None else _find_role(entities, role)
-        yield role, target_id, actor
+        yield role, target_id, actor, action.get("arrival_direction")
 
 
-def _arrival(world, role, target_id, actor, player):
+def _arrival(world, role, target_id, actor, player, direction):
     if role is None or not _alive(player) or (actor is not None and not _alive(actor)):
         return None
     if actor is None and target_id in world["entities"]:
         return None
-    return _summon_position(world, player, SUMMON_OFFSETS[role])
+    return _summon_position(world, player, SUMMON_OFFSETS[role], direction)
 
 
 def _land(entities, role, target_id, previous, landing):
@@ -83,11 +83,11 @@ def story_features(world, proposed_entities, actions, *, summon_predictions=None
     summons = list(_summon_candidates(prior, actions))
     summon = np.asarray([
         (role is not None, _alive(actor), actor is not None and not _alive(actor), _alive(player))
-        for role, _, actor in summons
+        for role, _, actor, _ in summons
     ], dtype=np.float32).reshape(-1, SUMMON_SIZE)
     selections = [SUMMON_ARRIVAL] * len(summons) if summon_predictions is None else summon_predictions
-    for (role, target_id, actor), selected in zip(summons, selections, strict=True):
-        if selected == SUMMON_ARRIVAL and (landing := _arrival(world, role, target_id, actor, player)) is not None:
+    for (role, target_id, actor, direction), selected in zip(summons, selections, strict=True):
+        if selected == SUMMON_ARRIVAL and (landing := _arrival(world, role, target_id, actor, player, direction)) is not None:
             _land(entities, role, target_id, actor, landing)
 
     _, player = _find_role(entities, "han-li")
@@ -146,9 +146,9 @@ def _publish_summons(world, entities, actions, predictions, emit):
     selections = predictions.get("summon", [SUMMON_NONE] * len(summons))
     if len(selections) != len(summons):
         raise ValueError("F 的召唤预测数与当步召唤动作数不一致")
-    for (role, target_id, actor), selected in zip(summons, selections, strict=True):
+    for (role, target_id, actor, direction), selected in zip(summons, selections, strict=True):
         if selected == SUMMON_ARRIVAL:
-            landing = _arrival(world, role, target_id, actor, player)
+            landing = _arrival(world, role, target_id, actor, player, direction)
             if landing is not None:
                 _land(entities, role, target_id, actor, landing)
                 emit("summon_arrival", [player_id, target_id], target_id=target_id, position=list(landing[0]))

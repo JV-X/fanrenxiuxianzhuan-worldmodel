@@ -119,6 +119,81 @@ def _advance(weights, world, control, actions, tick, emit, fire_cache, memory):
     return visible
 
 
+class WorldSession:
+    """同一份 F 权重逐步推进一局，供文件回放和实时试玩共用。"""
+
+    def __init__(self, model, initial, *, coarse=False, hide_actions=False):
+        self.model = model
+        self.world = _starting_world(initial)
+        self.world["tick"] = 0
+        transition = getattr(model, "make_transition", None)
+        self.transition = transition(initial) if transition is not None else None
+        self.control = WorldControl(self.world)
+        self.playback = EncounterPlayback(self.world["world_id"])
+        self.language = _LanguageControl(self.world["world_id"])
+        self.memory = DeferredPines() if coarse and self.transition is None and model.weights is not None else None
+        self.fire_cache = {}
+        self.hide_actions = hide_actions
+        self.event_id = 0
+
+    def initial_frame(self):
+        snapshot = deepcopy(_snapshot(self.world, self.world["tick"]))
+        return {"snapshot": snapshot, "visible_ids": snapshot["visible_ids"],
+                "events": [], "applied_actions": [], "language_feedback": []}
+
+    def step(self, actions=(), *, publish=True):
+        actions = tuple(actions)
+        if any(action.get("kind") not in WORLD_ACTIONS | LANGUAGE_ACTIONS for action in actions):
+            raise ValueError("完整 F 收到未识别的操作")
+        if self.transition is not None:
+            self.transition.validate_actions(actions)
+        world, language = self.world, self.language
+        tick = world["tick"] + 1
+        world["tick"] = tick
+        if tick == 1 and self.hide_actions:
+            world["entities"]["han-li"].pop("flight_controls", None)
+        ready = () if self.hide_actions else (*language.future.pop(tick, ()), *actions)
+        feedback_start = len(language.queue.feedback)
+        events, applied = [], []
+
+        def emit(event_tick, kind, ids, **details):
+            self.event_id += 1
+            event = {"event_id": self.event_id, "world_id": world["world_id"], "tick": event_tick,
+                     "kind": kind, "entity_ids": list(ids), "details": details}
+            events.append(event)
+            if kind == "mo_jiao_encounter":
+                self.playback.receive_event(event)
+            if kind in {"spell_hit", "spell_miss"}:
+                language.future[event_tick + 1].extend(language.queue.observe(
+                    event, world_id=world["world_id"], valid_targets=_valid_targets(world),
+                ))
+
+        if self.transition is not None or self.model.weights is not None:
+            def bound_actions():
+                for action in language.ready(world, ready, tick, emit):
+                    applied.append({**action, "tick": tick})
+                    yield action
+
+            if self.transition is None:
+                visible = _advance(self.model.weights, world, self.control, bound_actions(),
+                                   tick, emit, self.fire_cache, self.memory)
+            else:
+                self.transition(world, bound_actions(), tick, emit)
+                visible = visible_entities(world)
+            language.queue.advance(world_id=world["world_id"], tick=tick, valid_targets=_valid_targets(world))
+        else:
+            visible = visible_entities(world)
+        if events:
+            self.playback.receive_snapshot({"world_id": world["world_id"], "tick": tick, "entities": world["entities"]})
+        snapshot = None
+        if publish or events:
+            if self.memory is not None:
+                self.memory.flush(world)
+            snapshot = deepcopy(_snapshot(world, tick))
+        return {"snapshot": snapshot, "visible_ids": visible, "events": events, "applied_actions": applied,
+                "language_feedback": language.queue.feedback[feedback_start:]}
+
+
 def roll_world(model, initial, actions, ticks, *, keep_ticks=None, coarse=False, hide_actions=False):
     """按原世界步发布，允许静态离屏松木低频提交累计湿度。"""
     if type(ticks) is not int or ticks < 0:
@@ -128,53 +203,22 @@ def roll_world(model, initial, actions, ticks, *, keep_ticks=None, coarse=False,
         raise ValueError("完整 F 收到未识别的操作")
     grouped = _group_actions(input_actions, ticks)
     keep = None if keep_ticks is None else frozenset(keep_ticks)
-    world = _starting_world(initial)
-    control = WorldControl(world)
-    snapshots, events, visibility, applied = [], [], [], []
-    playback = EncounterPlayback(world["world_id"])
-    language = _LanguageControl(world["world_id"])
+    session = WorldSession(model, initial, coarse=coarse, hide_actions=hide_actions)
+    first = session.initial_frame()
+    snapshots, events, applied = [first["snapshot"]], [], []
+    visibility = [{"tick": 0, "visible_ids": first["visible_ids"]}]
+    for tick in range(1, ticks + 1):
+        frame = session.step(grouped.get(tick, ()), publish=keep is None or tick in keep or tick == ticks)
+        events.extend(frame["events"])
+        applied.extend(frame["applied_actions"])
+        visibility.append({"tick": tick, "visible_ids": frame["visible_ids"]})
+        if frame["snapshot"] is not None:
+            snapshots.append(frame["snapshot"])
 
-    def emit(tick, kind, ids, **details):
-        event = {"event_id": len(events) + 1, "world_id": world["world_id"], "tick": tick,
-                 "kind": kind, "entity_ids": list(ids), "details": details}
-        events.append(event)
-        if kind == "mo_jiao_encounter":
-            playback.receive_event(event)
-        if kind in {"spell_hit", "spell_miss"}:
-            language.future[tick + 1].extend(language.queue.observe(
-                event, world_id=world["world_id"], valid_targets=_valid_targets(world),
-            ))
-
-    fire_cache = {}
-    memory = DeferredPines() if coarse and model.weights is not None else None
-
-    for tick in range(ticks + 1):
-        world["tick"] = tick
-        if tick == 1 and hide_actions:
-            world["entities"]["han-li"].pop("flight_controls", None)
-        actions_now = () if hide_actions else (*language.future.pop(tick, ()), *grouped.get(tick, ()))
-        if tick and model.weights is not None:
-            def bound_actions():
-                for action in language.ready(world, actions_now, tick, emit):
-                    applied.append({**action, "tick": tick})
-                    yield action
-
-            visible = _advance(model.weights, world, control, bound_actions(), tick, emit, fire_cache, memory)
-            language.queue.advance(world_id=world["world_id"], tick=tick, valid_targets=_valid_targets(world))
-        else:
-            visible = visible_entities(world)
-        visibility.append({"tick": tick, "visible_ids": visible})
-        publish = keep is None or tick in keep or tick in (0, ticks) or events and events[-1]["tick"] == tick
-        if publish and memory is not None:
-            memory.flush(world)
-        if events and events[-1]["tick"] == tick:
-            playback.receive_snapshot({"world_id": world["world_id"], "tick": tick, "entities": world["entities"]})
-        if publish:
-            snapshots.append(deepcopy(_snapshot(world, tick)))
-
-    return {"rules_version": RULES_VERSION, "initial_state_id": fingerprint(initial), "actions": input_actions,
+    return {"rules_version": getattr(model, "rules_version", RULES_VERSION),
+            "initial_state_id": fingerprint(initial), "actions": input_actions,
             "applied_actions": applied, "snapshots": snapshots, "events": events, "visibility": visibility,
-            "playback_starts": playback.starts, "language_feedback": language.queue.feedback,
+            "playback_starts": session.playback.starts, "language_feedback": session.language.queue.feedback,
             "step_schedule": {"fine_ticks": ticks, "coarse_ticks": 0, "coarse_requested": bool(coarse),
-                              **({} if memory is None else memory.stats)},
+                              **({} if session.memory is None else session.memory.stats)},
             "tick_rate": TICK_RATE}

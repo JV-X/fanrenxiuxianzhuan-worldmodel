@@ -1,7 +1,7 @@
 """参考模拟器的召唤、指定角色相遇和专属播放事件。"""
 
 from itertools import combinations
-from math import hypot
+from math import hypot, isfinite
 
 from .layouts import ENTITY_KINDS, MEETING_DISTANCE, MEETING_HEIGHT, height_at, region_at
 
@@ -31,11 +31,21 @@ def _close(first, second):
     )
 
 
-def _summon_position(world, player, offset):
+def _summon_position(world, player, offset, direction=None):
     position = player["position"]
     grounded = position[1] <= height_at(world, position) + 0.5
-    for shift in (offset, -offset):
-        candidate = [position[0] + shift, position[1], position[2]]
+    offsets = [(offset, 0), (-offset, 0)]
+    if (isinstance(direction, (list, tuple)) and len(direction) == 3
+            and all(type(axis) in (int, float) and isfinite(axis) for axis in direction)):
+        x, _, z = direction
+        length = hypot(x, z)
+        if length > 1e-6:
+            x, z = x / length, z / length
+            side = 0.78 if offset > 0 else -0.78
+            offsets[:0] = [(x * distance - z * side, z * distance + x * side)
+                           for distance in (2.65, 1.8, 1.1)]
+    for dx, dz in offsets:
+        candidate = [position[0] + dx, position[1], position[2] + dz]
         region = region_at(world, candidate)
         if not region:
             continue
@@ -71,7 +81,7 @@ def apply_summon(world, action, emit):
         emit("summon_rejected", [], target_id=target_id, reason="no_caster", message="韩立当前无法召唤")
         return
 
-    position, region = _summon_position(world, player, SUMMON_OFFSETS[role])
+    position, region = _summon_position(world, player, SUMMON_OFFSETS[role], action.get("arrival_direction"))
     if actor is None:
         actor = {"role": role, "kind": ENTITY_KINDS[role], "alive": True, "injury": 0.0, "phase": "idle"}
         entities[target_id] = actor

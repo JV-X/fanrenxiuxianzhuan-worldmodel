@@ -20,11 +20,19 @@ CONTROL_NAMES = ("empty_weights", "masked_actions", "shuffled_actions")
 
 def _genesis(g_model, case):
     conditions = case["genesis"]
+    if case.get("scene"):
+        conditions = {**conditions, "scene": case["scene"]}
+    scored_case = case
+    if "scene" in conditions:
+        from stage3.scenes import split_scene_conditions
+
+        _, static = split_scene_conditions(conditions)
+        scored_case = {**case, "genesis": static}
 
     def attempt(seed):
         try:
             candidate = g_model.generate(conditions, seed)
-            return candidate, grade_genesis({**case, "seed": seed}, candidate)
+            return candidate, grade_genesis({**scored_case, "seed": seed}, candidate)
         except MODEL_ERRORS as error:
             return None, {"legal": False, "initial_state_id": None, "retries": [], "retry_details": [],
                           "errors": [f"候选生成或检验失败（{type(error).__name__}）：{error}"]}
@@ -149,7 +157,8 @@ def _assess_case(case, tolerances, g_model, f_model, rollout, controls):
     return result
 
 
-def assess_cases(g_model, f_model, exam, *, rollout=None, leakage_check=False, controls=None):
+def assess_cases(g_model, f_model, exam, *, rollout=None, leakage_check=False, controls=None,
+                 progress=None, case_results=None):
     """完成一题的双入口预测、参考与评分后，才开始下一题。"""
     if rollout is None:
         from .world_runtime import roll_world
@@ -159,8 +168,10 @@ def assess_cases(g_model, f_model, exam, *, rollout=None, leakage_check=False, c
     groups = {key: {**limits, "reported": 0, "passed": 0, "critical_error_cases": 0}
               for key, limits in exam["groups"].items()}
     cases, retried = [], Counter(first_legal=0, first_illegal=0, first_illegal_with_retries=0, resampled_legal=0)
-    for case in exam["cases"]:
-        result = _assess_case(case, exam["tolerances"], g_model, f_model, rollout, controls)
+    if case_results is None:
+        case_results = (_assess_case(case, exam["tolerances"], g_model, f_model, rollout, controls)
+                        for case in exam["cases"])
+    for case, result in zip(exam["cases"], case_results, strict=True):
         cases.append(result)
         group = groups[case["group"]]
         group["reported"] += 1
@@ -171,6 +182,8 @@ def assess_cases(g_model, f_model, exam, *, rollout=None, leakage_check=False, c
         if genesis["retry_details"]:
             retried["first_illegal_with_retries"] += 1
             retried["resampled_legal"] += any(not retry["errors"] for retry in genesis["retry_details"])
+        if progress is not None:
+            progress(result)
     for group in groups.values():
         group["missing"] = group["total"] - group["reported"]
 

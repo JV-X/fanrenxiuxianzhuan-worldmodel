@@ -1,0 +1,659 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.Video;
+
+namespace WorldModel
+{
+    public sealed partial class WorldGame : MonoBehaviour
+    {
+        private const double WorldStep = 1.0 / 24;
+        private static readonly string[] ScenarioNames =
+            {"松谷开局", "剑气试炼", "离火鸦穿火", "灵狐火线", "墨蛟相遇", "紫灵相遇"};
+        private static readonly string[] ScenarioIds =
+            {"", "sword_qi", "crow_fire_lane", "fox_fire_boundary", "mo_jiao_encounter", "zi_ling_encounter"};
+
+        private readonly Queue<JObject> inputs = new();
+        private readonly HashSet<string> playedEncounters = new();
+        private readonly Dictionary<string, float> recentSummons = new();
+        private Camera eyes;
+        private WorldView view;
+        private ShortcutBindings bindings;
+        private WorldClient client;
+        private VideoPlayer video;
+        private double videoDeadline;
+        private bool showingVideo;
+        private string videoPath = "";
+        private string notice = "";
+        private string seed = "37";
+        private int scenario;
+        private int requestId;
+        private bool live;
+        private bool steeringSuppressed;
+        private bool flight;
+        private float yaw;
+        private float pitch;
+        private float sentYaw;
+        private float sentPitch;
+        private double nextStep;
+        private double lastFrameAt;
+        private JObject snapshot;
+        private JObject previous;
+        private Task<JObject> pending;
+        private bool starting;
+        private Task<JObject> prepared;
+        private Preparation preparation;
+        private bool menu = true;
+        private bool controls;
+        private bool typing;
+        private bool focusCommand;
+        private bool acquiringKey;
+        private int editing = -2;
+        private Key chosenKey;
+        private string commandText = "";
+        private string typedCommand = "";
+        private string templatePreview = "";
+        private Vector2 keyScroll;
+        private Font font;
+        private GUIStyle title;
+        private GUIStyle dim;
+        private GUIStyle textField;
+        private Keyboard smokeKeyboard;
+        private int smokePhase;
+        private double smokeDeadline;
+        private bool smokeCast;
+        private float smokeAltitude;
+        private Vector3 smokeStart;
+        private int smokeTick;
+        private bool smokeRun;
+
+        private sealed class Preparation
+        {
+            public int BindingIndex;
+            public Key BindingKey;
+            public string Text;
+            public JObject Context;
+            public JObject Opened;
+            public int Id;
+        }
+
+        private JObject openedAim;
+        private Quaternion Rotation => Quaternion.Euler(-pitch * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg, 0);
+        private bool InControl => live && !menu && !controls && !typing && !showingVideo && Application.isFocused;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Attach()
+        {
+            if (FindAnyObjectByType<WorldGame>() == null)
+                new GameObject("WorldModel").AddComponent<WorldGame>();
+        }
+
+        private void Start()
+        {
+            Application.targetFrameRate = 60;
+            eyes = Camera.main;
+            if (eyes == null)
+            {
+                var head = new GameObject("Main Camera");
+                head.tag = "MainCamera";
+                eyes = head.AddComponent<Camera>();
+                head.AddComponent<AudioListener>();
+            }
+            eyes.nearClipPlane = 0.04f;
+            eyes.farClipPlane = 180;
+            eyes.fieldOfView = 69;
+            Light sun = Array.Find(FindObjectsByType<Light>(), item => item.type == LightType.Directional);
+            if (sun == null)
+            {
+                sun = new GameObject("Directional Light").AddComponent<Light>();
+                sun.type = LightType.Directional;
+            }
+            sun.transform.rotation = Quaternion.Euler(39, -44, 0);
+            view = new WorldView(eyes, sun);
+            bindings = new ShortcutBindings(Path.Combine(Application.persistentDataPath, "shortcuts.json"));
+            videoPath = PlayerPrefs.GetString("EncounterVideo");
+            video = gameObject.AddComponent<VideoPlayer>();
+            video.playOnAwake = false;
+            video.renderMode = VideoRenderMode.CameraNearPlane;
+            video.targetCamera = eyes;
+            video.aspectRatio = VideoAspectRatio.FitInside;
+            video.audioOutputMode = VideoAudioOutputMode.Direct;
+            video.loopPointReached += _ => EndVideo();
+            video.errorReceived += (_, message) => { notice = "播片失败：" + message; EndVideo(); };
+            video.prepareCompleted += player => { if (showingVideo) { videoDeadline = double.PositiveInfinity; player.Play(); } };
+            if (bindings.LoadError != null)
+                notice = bindings.LoadError;
+            if (Environment.GetCommandLineArgs().Contains("-worldmodel-smoke-test"))
+                BeginSmokeTest();
+        }
+
+        private void Update()
+        {
+            if (view == null)
+                return;
+            var keyboard = smokeRun ? smokeKeyboard : Keyboard.current;
+            if (showingVideo)
+            {
+                if (keyboard?.escapeKey.wasPressedThisFrame == true || Time.realtimeSinceStartupAsDouble > videoDeadline)
+                    EndVideo();
+                return;
+            }
+            if (keyboard != null)
+                ReadInput(keyboard);
+            PollPreparation();
+            if (live)
+                UpdateLive(keyboard);
+            if (smokeRun)
+                AdvanceSmokeTest();
+        }
+
+        private void ReadInput(Keyboard keyboard)
+        {
+            if (acquiringKey)
+            {
+                if (keyboard.escapeKey.wasPressedThisFrame)
+                    acquiringKey = false;
+                else
+                    foreach (var key in keyboard.allKeys)
+                    {
+                        if (!key.wasPressedThisFrame)
+                            continue;
+                        acquiringKey = false;
+                        if (!ShortcutBindings.CanBind(key.keyCode) || bindings.Taken(key.keyCode, editing))
+                            notice = "该键位已占用或用于操纵，试试其他键";
+                        else
+                            chosenKey = key.keyCode;
+                        break;
+                    }
+                return;
+            }
+            if (keyboard.escapeKey.wasPressedThisFrame)
+            {
+                if (typing)
+                    CloseCommand();
+                else if (controls)
+                {
+                    controls = false;
+                    menu = !live;
+                }
+                else if (live && !starting)
+                    menu = !menu;
+                SyncCursor();
+                return;
+            }
+            if (!live || starting || snapshot == null)
+                return;
+            if (!InControl && !smokeRun)
+                return;
+            if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
+            {
+                openedAim = AimContext();
+                typedCommand = "";
+                typing = focusCommand = true;
+                SyncCursor();
+                return;
+            }
+
+            if (Mouse.current != null && !smokeRun)
+            {
+                Vector2 movement = Mouse.current.delta.ReadValue();
+                yaw = Mathf.Repeat(yaw + movement.x * 0.0028f + Mathf.PI, 2 * Mathf.PI) - Mathf.PI;
+                pitch = Mathf.Clamp(pitch + movement.y * 0.0028f, -1.42f, 1.42f);
+            }
+            foreach (var binding in bindings.Items)
+                if (keyboard[binding.Key].wasPressedThisFrame)
+                    Dispatch(binding.Template, binding.Text);
+        }
+
+        private void Dispatch(JArray template, string text, Preparation request = null)
+        {
+            if (snapshot == null || !live || snapshot["entities"]?["han-li"]?["alive"].Flag(true) == false)
+                return;
+            if (template[0]["kind"].Text() == "toggle_flight")
+            {
+                flight = !flight;
+                notice = flight ? "御剑已开启" : "已停止御剑";
+                return;
+            }
+
+            JObject action = request?.Context ?? AimContext();
+            action["kind"] = request == null ? "shortcut" : "language_request";
+            action["request_id"] = request?.Id ?? ++requestId;
+            var commands = (JArray)template.DeepClone();
+            foreach (JObject command in commands.OfType<JObject>())
+                if (command["kind"].Text() == "summon")
+                    command["arrival_direction"] = action["aim_ray"]?.DeepClone();
+            action["template"] = commands;
+            if (request?.Opened != null)
+                action["opened_context"] = request.Opened;
+            inputs.Enqueue(action);
+            notice = "已提交 · " + text;
+        }
+
+        private JObject AimContext()
+        {
+            Vector3 direction = Rotation * Vector3.forward;
+            string target = view.AimTarget(eyes.transform.position, direction, snapshot);
+            return new JObject { ["region_id"] = snapshot?["entities"]?["han-li"]?["region"].Text("pine_valley"),
+                ["aim_ray"] = WorldData.ProtocolPoint(direction), ["aim_target"] = target };
+        }
+
+        private void StartWorld()
+        {
+            if (prepared != null || starting)
+                return;
+            if (!long.TryParse(seed, out long worldSeed) || worldSeed < 0 || worldSeed > long.MaxValue - 2)
+            {
+                notice = "种子须是有效的非负整数";
+                return;
+            }
+            try
+            {
+                if (pending != null)
+                {
+                    client?.Dispose();
+                    client = null;
+                    pending = null;
+                }
+                client ??= new WorldClient();
+                live = true;
+                starting = true;
+                flight = true;
+                steeringSuppressed = false;
+                inputs.Clear();
+                playedEncounters.Clear();
+                recentSummons.Clear();
+                snapshot = previous = null;
+                requestId = 0;
+                notice = "创世中…";
+                JObject conditions = scenario == 0 ? new JObject { ["spawn_region"] = "pine_valley" }
+                    : new JObject { ["scene"] = ScenarioIds[scenario] };
+                pending = client.Call(new JObject { ["op"] = "start", ["seed"] = worldSeed, ["conditions"] = conditions });
+                menu = false;
+                controls = false;
+                SyncCursor();
+            }
+            catch (Exception error)
+            {
+                OnFailure(error.Message);
+            }
+        }
+
+        private void UpdateLive(Keyboard keyboard)
+        {
+            if (pending != null && pending.IsCompleted)
+            {
+                try
+                {
+                    JObject result = pending.GetAwaiter().GetResult();
+                    pending = null;
+                    if (!result["ok"].Flag())
+                    {
+                        OnFailure(result["error"].Text("世界推演失败"));
+                        return;
+                    }
+                    previous = snapshot;
+                    snapshot = (JObject)result["snapshot"];
+                    lastFrameAt = Time.realtimeSinceStartupAsDouble;
+                    if (starting)
+                    {
+                        starting = false;
+                        view.Reset((JObject)result["initial"]);
+                        Vector3 direction = snapshot["entities"]["han-li"]["direction"].Point(Vector3.forward);
+                        sentYaw = yaw = Mathf.Atan2(direction.x, direction.z);
+                        sentPitch = pitch = Mathf.Asin(Mathf.Clamp(direction.normalized.y, -1, 1));
+                        nextStep = lastFrameAt;
+                        notice = "山域已生成";
+                        SyncCursor();
+                        Debug.Log("WorldModel live ready " + snapshot["world_id"]);
+                    }
+                    if (result["events"] is JArray events)
+                        foreach (JObject item in events.OfType<JObject>())
+                            ReceiveEvent(item);
+                    if (result["language_feedback"] is JArray feedback && feedback.Count > 0)
+                    {
+                        string kind = feedback[^1]["kind"].Text(feedback[^1]["reason"].Text());
+                        if (kind == "invalid_target")
+                            notice = "目标已失效";
+                    }
+                }
+                catch (Exception error)
+                {
+                    OnFailure(error.Message);
+                    return;
+                }
+            }
+            if (snapshot == null || showingVideo)
+                return;
+            double now = Time.realtimeSinceStartupAsDouble;
+            view.Render(previous ?? snapshot, snapshot, Mathf.Clamp01((float)((now - lastFrameAt) / WorldStep)), Rotation);
+            if (pending != null || now < nextStep)
+                return;
+            nextStep = Math.Max(nextStep + WorldStep, now - WorldStep * 2);
+            bool accept = (InControl || smokeRun) && keyboard != null;
+            var actions = new JArray();
+            float yawDelta = Mathf.DeltaAngle(sentYaw * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+            float pitchDelta = pitch - sentPitch;
+            if (accept || !steeringSuppressed)
+            {
+                float Axis(bool positive, bool negative) => (positive ? 1 : 0) - (negative ? 1 : 0);
+                bool moving = accept && flight;
+                actions.Add(new JObject {
+                    ["kind"] = "steer", ["yaw"] = yawDelta, ["pitch"] = pitchDelta, ["brake"] = !moving,
+                    ["throttle"] = moving ? Axis(keyboard.wKey.isPressed, keyboard.sKey.isPressed) : 0,
+                    ["strafe"] = moving ? Axis(keyboard.dKey.isPressed, keyboard.aKey.isPressed) : 0,
+                    ["lift"] = moving ? Axis(keyboard.spaceKey.isPressed, keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed) : 0,
+                    ["boost"] = moving && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed),
+                });
+                if (accept)
+                    actions.Add(new JObject { ["kind"] = "look", ["direction"] = WorldData.ProtocolPoint(Rotation * Vector3.forward) });
+                sentYaw = yaw;
+                sentPitch = pitch;
+            }
+            steeringSuppressed = !accept;
+            while (inputs.Count > 0 && actions.Count < 32)
+                actions.Add(inputs.Dequeue());
+            pending = client.Call(new JObject { ["op"] = "step", ["actions"] = actions });
+        }
+
+        private void ReceiveEvent(JObject item)
+        {
+            string kind = item["kind"].Text();
+            JToken details = item["details"];
+            switch (kind)
+            {
+                case "spell_cast":
+                    Vector3 eyesAt = snapshot["entities"]["han-li"]["position"].Point() + Vector3.up * 0.42f;
+                    view.PlaySpell(eyesAt + Rotation * new Vector3(0.19f, -0.15f, 0.4f),
+                        eyesAt + Rotation * Vector3.forward * 15, details["spell"].Text());
+                    if (details["spell"].Text() == "sword_qi")
+                        smokeCast = true;
+                    break;
+                case "spell_hit":
+                    notice = "命中 · " + WorldData.Entity(details["target"].Text());
+                    view.PlayHit();
+                    break;
+                case "spell_miss":
+                    notice = "术法未命中";
+                    break;
+                case "weather_set":
+                    notice = "已改变天气";
+                    break;
+                case "summon_arrival":
+                    string id = details["target_id"].Text();
+                    if (previous?["entities"] is JObject prior && snapshot["entities"]?[id] is JObject arrived)
+                        prior[id] = arrived.DeepClone();
+                    recentSummons[id] = Time.unscaledTime + 8;
+                    notice = "到场 · " + WorldData.Entity(id);
+                    break;
+                case "summon_rejected":
+                case "language_rejected":
+                    notice = details["message"].Text("指令未生效");
+                    break;
+                case "veil_removed":
+                    notice = "紫灵摘下面纱";
+                    break;
+                case "mo_jiao_encounter":
+                    StartEncounterVideo(item, details);
+                    break;
+            }
+        }
+
+        private void StartEncounterVideo(JObject item, JToken details)
+        {
+            string target = details["target_id"].Text();
+            int tick = (int)details["death_tick"];
+            JToken entity = snapshot["entities"]?[target];
+            if (item["world_id"].Text() != snapshot["world_id"].Text() || snapshot["tick"].Number() != tick
+                || entity == null || entity["alive"].Flag(true) || entity["death_cause"].Text() != "encounter"
+                || entity["death_tick"].Number() != tick || !playedEncounters.Add(target + ":" + tick))
+                return;
+            view.Render(snapshot, snapshot, 0, Rotation);
+            if (!File.Exists(videoPath))
+            {
+                notice = "墨蛟已到场 · 三人相遇，墨蛟已死";
+                return;
+            }
+            showingVideo = true;
+            video.url = new Uri(Path.GetFullPath(videoPath)).AbsoluteUri;
+            videoDeadline = Time.realtimeSinceStartupAsDouble + 8;
+            SyncCursor();
+            video.Prepare();
+        }
+
+        private void EndVideo()
+        {
+            video.Stop();
+            showingVideo = false;
+            nextStep = Time.realtimeSinceStartupAsDouble;
+            SyncCursor();
+        }
+
+        private void SubmitPreparation(string text, bool shortcut)
+        {
+            if (prepared != null || string.IsNullOrWhiteSpace(text))
+                return;
+            if (shortcut && (!ShortcutBindings.CanBind(chosenKey) || bindings.Taken(chosenKey, editing)))
+            {
+                notice = "请先选择未占用的键";
+                return;
+            }
+            try
+            {
+                client ??= new WorldClient();
+                preparation = new Preparation { BindingIndex = editing, BindingKey = chosenKey, Text = text,
+                    Context = shortcut ? null : AimContext(), Opened = shortcut ? null : openedAim,
+                    Id = shortcut ? 0 : ++requestId };
+                if (!shortcut)
+                    CloseCommand();
+                prepared = client.Call(new JObject { ["op"] = "prepare", ["text"] = text });
+                notice = "正在检查指令…";
+            }
+            catch (Exception error)
+            {
+                notice = error.Message;
+            }
+        }
+
+        private void PollPreparation()
+        {
+            if (prepared == null || !prepared.IsCompleted)
+                return;
+            try
+            {
+                var result = prepared.GetAwaiter().GetResult();
+                if (!result["ok"].Flag() || result["template"] is not JArray template || !ShortcutBindings.Valid(template))
+                {
+                    notice = result["error"].Text("指令模板无法保存");
+                    return;
+                }
+                if (preparation.Context == null)
+                {
+                    bindings.Apply(preparation.BindingIndex, preparation.BindingKey, preparation.Text, template);
+                    templatePreview = Preview(template);
+                    notice = "已保存 · " + preparation.Text;
+                    editing = -2;
+                }
+                else
+                    Dispatch(template, preparation.Text, preparation);
+            }
+            catch (Exception error)
+            {
+                notice = error.Message;
+            }
+            finally
+            {
+                prepared = null;
+                preparation = null;
+            }
+        }
+
+        private static string Preview(JArray list) => string.Join(" → ", list.Select(action => action["kind"].Text() switch
+        {
+            "toggle_flight" => "开关御剑",
+            "cast" => (action["spell"].Text() == "lightning" ? "引雷" : "剑气") + "（按下时的准星）",
+            "wait_for_hit" => "等待本次命中",
+            "set_weather" => (action["scope"].Text() == "global" ? "全域" : "当前区域") +
+                (action["goal"].Text() == "rain" ? "降雨" : "放晴"),
+            "summon" => "召唤" + WorldData.Entity(action["target"].Text()),
+            _ => action["kind"].Text()
+        }));
+
+        private void OnFailure(string error)
+        {
+            Debug.LogError("WorldModel: " + error);
+            pending = null;
+            client?.Dispose();
+            client = null;
+            live = starting = typing = false;
+            snapshot = previous = null;
+            if (smokeRun)
+                Application.Quit(1);
+            notice = error;
+            menu = true;
+            SyncCursor();
+        }
+
+        private void CloseCommand()
+        {
+            typing = false;
+            SyncCursor();
+        }
+
+        private void SyncCursor()
+        {
+            bool capture = live && !starting && !menu && !controls && !typing && !showingVideo && !smokeRun;
+            Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !capture;
+        }
+
+        private void OnApplicationFocus(bool focus)
+        {
+            if (focus)
+                SyncCursor();
+        }
+
+        private void OnDestroy()
+        {
+            client?.Dispose();
+            view?.Release();
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        private void BeginSmokeTest()
+        {
+            smokeRun = true;
+            if (!Application.isEditor)
+                Application.runInBackground = true;
+            smokeDeadline = Time.realtimeSinceStartupAsDouble + 85;
+            smokeKeyboard = InputSystem.AddDevice<Keyboard>();
+            InputSystem.EnableDevice(smokeKeyboard);
+            try
+            {
+                AssertBindings();
+                bindings = new ShortcutBindings(Path.Combine(Application.temporaryCachePath, Guid.NewGuid() + ".json"));
+                videoPath = "";
+                smokeKeyboard.MakeCurrent();
+                Debug.Log("WorldModel smoke: shortcut persistence OK");
+                StartWorld();
+            }
+            catch (Exception error)
+            {
+                Debug.LogError("WorldModel smoke: " + error);
+                Application.Quit(1);
+            }
+        }
+
+        private static void AssertBindings()
+        {
+            string temp = Path.Combine(Application.temporaryCachePath, Guid.NewGuid() + ".json");
+            var check = new ShortcutBindings(temp);
+            try
+            {
+                if (check.Items[0].Key != Key.Q || check.Items[1].Key != Key.E || !check.Taken(Key.E, 0) ||
+                    ShortcutBindings.CanBind(Key.W))
+                    throw new Exception("默认键位或冲突检查异常");
+                check.Apply(0, Key.G, check.Items[0].Text, check.Items[0].Template);
+                check.Apply(1, Key.Z, check.Items[1].Text, check.Items[1].Template);
+                var reloaded = new ShortcutBindings(temp);
+                if (reloaded.Items[0].Key != Key.G || reloaded.Items[1].Key != Key.Z)
+                    throw new Exception("改键后重新加载失败");
+            }
+            finally
+            {
+                File.Delete(temp);
+            }
+        }
+
+        private void AdvanceSmokeTest()
+        {
+            if (Time.realtimeSinceStartupAsDouble > smokeDeadline)
+            {
+                float altitude = snapshot?["entities"]?["han-li"]?["position"].Point().y ?? 0;
+                Debug.LogError($"WorldModel smoke: timed out, phase={smokePhase}, flight={flight}, " +
+                    $"cast={smokeCast}, altitude={altitude:0.000}, initial={smokeAltitude:0.000}");
+                smokeRun = false;
+                Application.Quit(1);
+                return;
+            }
+            if (snapshot == null || starting)
+                return;
+            Vector3 player = snapshot["entities"]["han-li"]["position"].Point();
+            int tick = (int)snapshot["tick"];
+            string dragonDeath = snapshot["entities"]["mo-jiao"]?["death_cause"].Text();
+            switch (smokePhase)
+            {
+                case 0:
+                    smokeStart = player;
+                    InputSystem.QueueStateEvent(smokeKeyboard, new KeyboardState(Key.W));
+                    break;
+                case 1 when Vector2.Distance(new Vector2(player.x, player.z), new Vector2(smokeStart.x, smokeStart.z)) > 0.2f:
+                    Debug.Log("WorldModel smoke: W moved Han Li without E");
+                    InputSystem.QueueStateEvent(smokeKeyboard, new KeyboardState(Key.E));
+                    smokeTick = tick;
+                    break;
+                case 2 when !flight && tick >= smokeTick + 6:
+                    InputSystem.QueueStateEvent(smokeKeyboard, new KeyboardState(Key.Digit3));
+                    break;
+                case 3 when recentSummons.ContainsKey("nangong-wan"):
+                    InputSystem.QueueStateEvent(smokeKeyboard, new KeyboardState(Key.Digit4));
+                    break;
+                case 4 when dragonDeath == "encounter":
+                    if (!SmokeSummonInView("nangong-wan") || !SmokeSummonInView("mo-jiao"))
+                    {
+                        Debug.LogError("WorldModel smoke: summoned actors were outside the viewport");
+                        smokeRun = false;
+                        Application.Quit(1);
+                        return;
+                    }
+                    Debug.Log("WorldModel smoke: 3 and 4 summoned both characters into the viewport, including the defeated dragon");
+                    smokeAltitude = player.y;
+                    InputSystem.QueueStateEvent(smokeKeyboard, new KeyboardState(Key.Q, Key.E, Key.Space));
+                    break;
+                case 5 when smokeCast && flight && player.y - smokeAltitude > 0.12f:
+                    InputSystem.QueueStateEvent(smokeKeyboard, new KeyboardState());
+                    Debug.Log("WorldModel smoke: Q emitted sword_qi; E enabled F-driven flight and Space raised altitude");
+                    Debug.Log("WORLDMODEL_SMOKE_OK");
+                    smokeRun = false;
+                    Application.Quit();
+                    break;
+                default:
+                    return;
+            }
+            smokePhase++;
+        }
+
+        private bool SmokeSummonInView(string id)
+        {
+            return view.TryGetActorViewport(id, out _);
+        }
+    }
+}

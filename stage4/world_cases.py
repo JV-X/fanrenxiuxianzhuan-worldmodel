@@ -114,7 +114,7 @@ def _fire(initial, rng, *, steering=False):
     return {**case, "control": "steer" if steering else "navigate"}
 
 
-def _weather_case(initial, rng):
+def _weather_case(initial, rng, *, expanded=False):
     _quiet_encounter(initial)
     region = initial["entities"][_PLAYER]["region"]
     first = rng.randint(3, 12)
@@ -124,7 +124,15 @@ def _weather_case(initial, rng):
         "stop": [], "local": [dict(local)], "global": [_weather(first, "rain")],
         "stop_rain": [dict(local), _weather(stop, "stop_rain", region)],
     }
-    return _case(initial, "weather", branches, 9, marks=_PINES, check_ticks=(first, 48, stop - 1, stop, 144))
+    if expanded:
+        branches.update(local_late=[dict(local)], local=[_weather(1, "rain", region)],
+                        global_early=[_weather(1, "rain")],
+                        stop_early=[_weather(1, "stop_rain", region)],
+                        retarget=[_weather(1, "rain", region), _weather(12, "stop_rain", region),
+                                  _weather(20, "storm", region)])
+    return _case(initial, "weather", branches, 9, marks=_PINES,
+                 check_ticks=({1, 24, 32, first, 48, stop - 1, stop, 144} if expanded
+                              else (first, 48, stop - 1, stop, 144)))
 
 
 def _trees(initial, _rng):
@@ -265,7 +273,7 @@ def _long(initial, rng, seconds):
     return {**case, "offscreen_seconds": seconds, "offscreen_start_tick": start, "return_tick": returned}
 
 
-def world_cases(split, count, seed, *, include_long=False):
+def world_cases(split, count, seed, *, include_long=False, expanded=False):
     """每种场景独立生成 count 个初态，训练、调参与展示使用不同布局族。"""
     if split not in _SPLITS:
         raise ValueError(f"未知世界案例用途：{split!r}")
@@ -286,10 +294,17 @@ def world_cases(split, count, seed, *, include_long=False):
                 layout_seed = -1 - _SPLITS[split] * _SEED_BLOCK - rng.randrange(_SEED_BLOCK)
                 conditions = (_DRY | {"spawn_region": rng.choice(tuple(REGION_NAMES))}
                               if family_group == "weather" else _DRY)
+                if family_group == "weather" and expanded:
+                    region = tuple(REGION_NAMES)[index % len(REGION_NAMES)]
+                    profile = index // len(REGION_NAMES) % 4
+                    conditions = _DRY | {"spawn_region": region, "rain": (0., 0., .23, .72)[profile],
+                                         "recent_rain": profile > 0, "wet_pines": profile > 0}
                 initial = generate_layout(family, layout_seed, conditions)
                 try:
                     if family_group == "fire":
                         case = _fire(initial, rng, steering=bool(index % 2))
+                    elif family_group == "weather":
+                        case = build(initial, rng, expanded=expanded)
                     else:
                         case = build(initial, rng)
                 except ValueError as error:

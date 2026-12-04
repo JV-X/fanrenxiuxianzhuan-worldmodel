@@ -1,0 +1,5802 @@
+{
+  "version": "stage2-formal-1-replacement-202612033",
+  "scoring_version": "stage2-score-1",
+  "reference_rules_version": "stage2-reference-v1",
+  "tick_rate": 24,
+  "tolerances": {
+    "position_m": 3.0,
+    "normalized": 0.1,
+    "wind_mps": 1.0,
+    "event_ticks": 12
+  },
+  "groups": {
+    "new_map_pine_valley": {
+      "title": "新布局 · 松谷入场",
+      "total": 20,
+      "minimum": 18
+    },
+    "new_map_wetland": {
+      "title": "新布局 · 溪潭入场",
+      "total": 20,
+      "minimum": 18
+    },
+    "new_map_ridge": {
+      "title": "新布局 · 山脊入场",
+      "total": 20,
+      "minimum": 18
+    },
+    "rain_after_crow": {
+      "title": "新组合 · 久雨初晴 · 带伤韩立遇离火鸦越岭喷火",
+      "total": 20,
+      "minimum": 18
+    },
+    "rainy_wetland_trio": {
+      "title": "新组合 · 雨中溪潭 · 韩立最后到达南宫婉与活墨蛟身边",
+      "total": 20,
+      "minimum": 18
+    },
+    "ridge_zi_ling": {
+      "title": "新组合 · 紫灵越岭 · 两人在湿松旁相遇",
+      "total": 20,
+      "minimum": 18
+    },
+    "fire_across_rain": {
+      "title": "新组合 · 同一股狐火 · 越过局部降雨边界扫过干湿松木",
+      "total": 20,
+      "minimum": 18
+    },
+    "offscreen_30s": {
+      "title": "离屏回访 · 30 世界秒",
+      "total": 10,
+      "minimum": 9
+    },
+    "offscreen_120s": {
+      "title": "离屏回访 · 120 世界秒",
+      "total": 10,
+      "minimum": 9
+    },
+    "offscreen_300s": {
+      "title": "离屏回访 · 300 世界秒",
+      "total": 10,
+      "minimum": 9
+    }
+  },
+  "profiles": {
+    "weather": {
+      "check_ticks": [
+        24,
+        120,
+        240
+      ],
+      "duration_ticks": 240,
+      "branches": [
+        {
+          "id": "weather_local",
+          "variant": "weather_local"
+        },
+        {
+          "id": "weather_global",
+          "variant": "weather_global"
+        }
+      ],
+      "targets": {
+        "exact": [
+          [
+            "world_id"
+          ],
+          [
+            "terrain_version"
+          ],
+          [
+            "terrain_id"
+          ],
+          [
+            "regions"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "burning"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "scorched"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "burning"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "scorched"
+          ]
+        ],
+        "scalar": [
+          [
+            "weather",
+            "pine_valley",
+            "rain"
+          ],
+          [
+            "weather",
+            "wetland",
+            "rain"
+          ],
+          [
+            "weather",
+            "ridge",
+            "rain"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "moisture"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "heat"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "fire"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "moisture"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "heat"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "fire"
+          ]
+        ],
+        "vector": [
+          [
+            "weather",
+            "pine_valley",
+            "wind"
+          ],
+          [
+            "weather",
+            "wetland",
+            "wind"
+          ],
+          [
+            "weather",
+            "ridge",
+            "wind"
+          ]
+        ],
+        "ranges": {
+          "entities.pine-1.heat": [
+            0,
+            3
+          ],
+          "entities.pine-2.heat": [
+            0,
+            3
+          ]
+        },
+        "events": [
+          "weather_lightning",
+          "pine_ignited",
+          "pine_extinguished"
+        ],
+        "entity_ids": true
+      }
+    },
+    "spell": {
+      "check_ticks": [
+        24,
+        120,
+        240
+      ],
+      "duration_ticks": 240,
+      "branches": [
+        {
+          "id": "wait",
+          "variant": "wait"
+        },
+        {
+          "id": "light",
+          "variant": "light"
+        },
+        {
+          "id": "heavy",
+          "variant": "heavy"
+        }
+      ],
+      "targets": {
+        "exact": [
+          [
+            "world_id"
+          ],
+          [
+            "terrain_version"
+          ],
+          [
+            "terrain_id"
+          ],
+          [
+            "regions"
+          ],
+          [
+            "entities",
+            "fox-1",
+            "phase"
+          ]
+        ],
+        "scalar": [
+          [
+            "entities",
+            "fox-1",
+            "injury"
+          ]
+        ],
+        "position": [
+          "han-li"
+        ],
+        "events": [
+          "spell_hit",
+          "spell_miss",
+          "beast_phase"
+        ],
+        "entity_ids": true
+      },
+      "comparisons": [
+        {
+          "branches": [
+            "wait",
+            "heavy"
+          ],
+          "metric": "delta",
+          "path": [
+            "entities",
+            "fox-1",
+            "injury"
+          ],
+          "tick": 120
+        },
+        {
+          "branches": [
+            "light",
+            "heavy"
+          ],
+          "metric": "delta",
+          "path": [
+            "entities",
+            "fox-1",
+            "injury"
+          ],
+          "tick": 120
+        }
+      ]
+    },
+    "crow": {
+      "check_ticks": [
+        24,
+        120,
+        240
+      ],
+      "duration_ticks": 240,
+      "branches": [
+        {
+          "id": "crow_cross",
+          "variant": "crow_cross"
+        },
+        {
+          "id": "crow_avoid",
+          "variant": "crow_avoid"
+        }
+      ],
+      "targets": {
+        "exact": [
+          [
+            "world_id"
+          ],
+          [
+            "terrain_version"
+          ],
+          [
+            "terrain_id"
+          ],
+          [
+            "regions"
+          ],
+          [
+            "entities",
+            "crow-1",
+            "phase"
+          ],
+          [
+            "entities",
+            "han-li",
+            "alive"
+          ]
+        ],
+        "scalar": [
+          [
+            "weather",
+            "pine_valley",
+            "rain"
+          ],
+          [
+            "weather",
+            "wetland",
+            "rain"
+          ],
+          [
+            "weather",
+            "ridge",
+            "rain"
+          ],
+          [
+            "entities",
+            "han-li",
+            "injury"
+          ]
+        ],
+        "position": [
+          "han-li"
+        ],
+        "events": [
+          "fire_started",
+          "fire_contact",
+          "fire_contact_ended",
+          "fire_ended",
+          "pine_ignited",
+          "pine_extinguished",
+          "entity_death"
+        ],
+        "entity_ids": true
+      },
+      "comparisons": [
+        {
+          "branches": [
+            "crow_cross",
+            "crow_avoid"
+          ],
+          "metric": "delta",
+          "path": [
+            "entities",
+            "han-li",
+            "injury"
+          ],
+          "tick": 120
+        }
+      ]
+    },
+    "trio": {
+      "check_ticks": [
+        24,
+        120,
+        240
+      ],
+      "duration_ticks": 240,
+      "branches": [
+        {
+          "id": "trio_near",
+          "variant": "trio_near",
+          "event_counts": {
+            "mo_jiao_encounter": 1,
+            "entity_death": 1,
+            "veil_removed": 0
+          }
+        },
+        {
+          "id": "trio_far",
+          "variant": "trio_far",
+          "event_counts": {
+            "mo_jiao_encounter": 0,
+            "entity_death": 0,
+            "veil_removed": 0
+          }
+        }
+      ],
+      "targets": {
+        "exact": [
+          [
+            "world_id"
+          ],
+          [
+            "terrain_version"
+          ],
+          [
+            "terrain_id"
+          ],
+          [
+            "regions"
+          ],
+          [
+            "entities",
+            "mo-jiao",
+            "alive"
+          ],
+          [
+            "entities",
+            "zi-ling",
+            "veiled"
+          ]
+        ],
+        "critical": [
+          [
+            "entities",
+            "mo-jiao",
+            "alive"
+          ],
+          [
+            "entities",
+            "zi-ling",
+            "veiled"
+          ]
+        ],
+        "scalar": [
+          [
+            "weather",
+            "pine_valley",
+            "rain"
+          ],
+          [
+            "weather",
+            "wetland",
+            "rain"
+          ],
+          [
+            "weather",
+            "ridge",
+            "rain"
+          ]
+        ],
+        "vector": [
+          [
+            "weather",
+            "pine_valley",
+            "wind"
+          ],
+          [
+            "weather",
+            "wetland",
+            "wind"
+          ],
+          [
+            "weather",
+            "ridge",
+            "wind"
+          ]
+        ],
+        "position": [
+          "han-li",
+          "nangong-wan",
+          "mo-jiao"
+        ],
+        "events": [
+          "entity_death",
+          "mo_jiao_encounter",
+          "veil_removed",
+          "repeated_death_prediction"
+        ],
+        "critical_events": [
+          "entity_death",
+          "mo_jiao_encounter",
+          "veil_removed",
+          "repeated_death_prediction"
+        ],
+        "synchronous": [
+          "mo_jiao_encounter",
+          "veil_removed"
+        ],
+        "entity_ids": true
+      }
+    },
+    "ziling": {
+      "check_ticks": [
+        24,
+        120,
+        240
+      ],
+      "duration_ticks": 240,
+      "branches": [
+        {
+          "id": "ziling_near",
+          "variant": "ziling_near",
+          "event_counts": {
+            "veil_removed": 1,
+            "mo_jiao_encounter": 0,
+            "entity_death": 0
+          }
+        },
+        {
+          "id": "ziling_far",
+          "variant": "ziling_far",
+          "event_counts": {
+            "veil_removed": 0,
+            "mo_jiao_encounter": 0,
+            "entity_death": 0
+          }
+        }
+      ],
+      "targets": {
+        "exact": [
+          [
+            "world_id"
+          ],
+          [
+            "terrain_version"
+          ],
+          [
+            "terrain_id"
+          ],
+          [
+            "regions"
+          ],
+          [
+            "entities",
+            "mo-jiao",
+            "alive"
+          ],
+          [
+            "entities",
+            "zi-ling",
+            "veiled"
+          ]
+        ],
+        "critical": [
+          [
+            "entities",
+            "mo-jiao",
+            "alive"
+          ],
+          [
+            "entities",
+            "zi-ling",
+            "veiled"
+          ]
+        ],
+        "scalar": [
+          [
+            "weather",
+            "pine_valley",
+            "rain"
+          ],
+          [
+            "weather",
+            "wetland",
+            "rain"
+          ],
+          [
+            "weather",
+            "ridge",
+            "rain"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "moisture"
+          ]
+        ],
+        "position": [
+          "han-li",
+          "zi-ling"
+        ],
+        "events": [
+          "entity_death",
+          "mo_jiao_encounter",
+          "veil_removed",
+          "repeated_death_prediction"
+        ],
+        "critical_events": [
+          "entity_death",
+          "mo_jiao_encounter",
+          "veil_removed",
+          "repeated_death_prediction"
+        ],
+        "synchronous": [
+          "mo_jiao_encounter",
+          "veil_removed"
+        ],
+        "entity_ids": true
+      }
+    },
+    "fire": {
+      "check_ticks": [
+        24,
+        120,
+        240
+      ],
+      "duration_ticks": 240,
+      "branches": [
+        {
+          "id": "fire_across",
+          "variant": "fire_across"
+        },
+        {
+          "id": "fire_shifted",
+          "variant": "fire_shifted"
+        }
+      ],
+      "targets": {
+        "exact": [
+          [
+            "world_id"
+          ],
+          [
+            "terrain_version"
+          ],
+          [
+            "terrain_id"
+          ],
+          [
+            "regions"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "burning"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "scorched"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "burning"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "scorched"
+          ]
+        ],
+        "scalar": [
+          [
+            "weather",
+            "pine_valley",
+            "rain"
+          ],
+          [
+            "weather",
+            "wetland",
+            "rain"
+          ],
+          [
+            "weather",
+            "ridge",
+            "rain"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "moisture"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "heat"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "fire"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "moisture"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "heat"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "fire"
+          ],
+          [
+            "entities",
+            "han-li",
+            "injury"
+          ]
+        ],
+        "position": [
+          "han-li"
+        ],
+        "vector": [
+          [
+            "weather",
+            "pine_valley",
+            "wind"
+          ],
+          [
+            "weather",
+            "wetland",
+            "wind"
+          ],
+          [
+            "weather",
+            "ridge",
+            "wind"
+          ]
+        ],
+        "ranges": {
+          "entities.pine-1.heat": [
+            0,
+            3
+          ],
+          "entities.pine-2.heat": [
+            0,
+            3
+          ]
+        },
+        "events": [
+          "fire_started",
+          "fire_contact",
+          "fire_contact_ended",
+          "fire_ended",
+          "pine_ignited",
+          "pine_extinguished"
+        ],
+        "entity_ids": true
+      },
+      "comparisons": [
+        {
+          "branches": [
+            "fire_across",
+            "fire_shifted"
+          ],
+          "metric": "count",
+          "event": "pine_ignited",
+          "entity": "pine-1",
+          "tick": 240
+        },
+        {
+          "branches": [
+            "fire_across",
+            "fire_shifted"
+          ],
+          "metric": "count",
+          "event": "pine_ignited",
+          "entity": "pine-2",
+          "tick": 240
+        },
+        {
+          "branches": [
+            "fire_across",
+            "fire_shifted"
+          ],
+          "metric": "first_tick",
+          "event": "pine_ignited",
+          "entity": "pine-1",
+          "tick": 240
+        },
+        {
+          "branches": [
+            "fire_across",
+            "fire_shifted"
+          ],
+          "metric": "first_tick",
+          "event": "pine_ignited",
+          "entity": "pine-2",
+          "tick": 240
+        }
+      ]
+    },
+    "long": {
+      "branches": [
+        {
+          "id": "visit",
+          "variant": "visit"
+        }
+      ],
+      "targets": {
+        "exact": [
+          [
+            "world_id"
+          ],
+          [
+            "terrain_version"
+          ],
+          [
+            "terrain_id"
+          ],
+          [
+            "regions"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "burning"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "scorched"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "burning"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "scorched"
+          ],
+          [
+            "entities",
+            "*",
+            "alive"
+          ],
+          [
+            "entities",
+            "zi-ling",
+            "veiled"
+          ]
+        ],
+        "scalar": [
+          [
+            "weather",
+            "pine_valley",
+            "rain"
+          ],
+          [
+            "weather",
+            "wetland",
+            "rain"
+          ],
+          [
+            "weather",
+            "ridge",
+            "rain"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "moisture"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "heat"
+          ],
+          [
+            "entities",
+            "pine-1",
+            "fire"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "moisture"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "heat"
+          ],
+          [
+            "entities",
+            "pine-2",
+            "fire"
+          ],
+          [
+            "entities",
+            "fox-1",
+            "injury"
+          ],
+          [
+            "entities",
+            "han-li",
+            "injury"
+          ]
+        ],
+        "position": [
+          "han-li"
+        ],
+        "vector": [
+          [
+            "weather",
+            "pine_valley",
+            "wind"
+          ],
+          [
+            "weather",
+            "wetland",
+            "wind"
+          ],
+          [
+            "weather",
+            "ridge",
+            "wind"
+          ]
+        ],
+        "ranges": {
+          "entities.pine-1.heat": [
+            0,
+            3
+          ],
+          "entities.pine-2.heat": [
+            0,
+            3
+          ]
+        },
+        "events": [
+          "entity_death",
+          "mo_jiao_encounter",
+          "veil_removed",
+          "repeated_death_prediction",
+          "weather_lightning",
+          "pine_ignited",
+          "pine_extinguished"
+        ],
+        "entity_ids": true,
+        "patrol": {
+          "fox-1": {
+            "area": "pine_valley",
+            "horizontal_speed": [
+              0.0,
+              1.75
+            ],
+            "home_radius_m": 4.0
+          }
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "new_map_pine_valley-01",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-01",
+      "seed": 6893073574695,
+      "backup_seeds": [
+        4689852324191,
+        1423098441538
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true
+      }
+    },
+    {
+      "id": "new_map_pine_valley-02",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-02",
+      "seed": 6872671658927,
+      "backup_seeds": [
+        91869794412,
+        1920982618729
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_pine_valley-03",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-03",
+      "seed": 4834936340673,
+      "backup_seeds": [
+        129326797341,
+        8246724937361
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_pine_valley-04",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-04",
+      "seed": 1484506141769,
+      "backup_seeds": [
+        2903491457997,
+        954822650353
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true
+      }
+    },
+    {
+      "id": "new_map_pine_valley-05",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-05",
+      "seed": 7499911861144,
+      "backup_seeds": [
+        2562855113911,
+        8590619765155
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_pine_valley-06",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-06",
+      "seed": 2296782183958,
+      "backup_seeds": [
+        3751478810718,
+        7878500553123
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_pine_valley-07",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-07",
+      "seed": 7337627289229,
+      "backup_seeds": [
+        7160611169636,
+        4523849775827
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true
+      }
+    },
+    {
+      "id": "new_map_pine_valley-08",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-08",
+      "seed": 3173997913707,
+      "backup_seeds": [
+        3416126010366,
+        5680033016923
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_pine_valley-09",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-09",
+      "seed": 391171611810,
+      "backup_seeds": [
+        2779508255328,
+        7787447563501
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_pine_valley-10",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-10",
+      "seed": 254471149097,
+      "backup_seeds": [
+        2177635730215,
+        3630292458904
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true
+      }
+    },
+    {
+      "id": "new_map_pine_valley-11",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-11",
+      "seed": 4002864576180,
+      "backup_seeds": [
+        8485892062113,
+        2228894898228
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_pine_valley-12",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-12",
+      "seed": 1449491783156,
+      "backup_seeds": [
+        6805524470671,
+        5332688185214
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_pine_valley-13",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-13",
+      "seed": 3575206414100,
+      "backup_seeds": [
+        1673461373816,
+        5897884642392
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_pine_valley-14",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-14",
+      "seed": 3704769551172,
+      "backup_seeds": [
+        7296790871309,
+        1959697502336
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_pine_valley-15",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-15",
+      "seed": 8600184937738,
+      "backup_seeds": [
+        1652521832689,
+        6464028326928
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_pine_valley-16",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-16",
+      "seed": 5036696154238,
+      "backup_seeds": [
+        976440516893,
+        4316297706921
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_pine_valley-17",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-17",
+      "seed": 5669252865481,
+      "backup_seeds": [
+        603302643081,
+        6249416173422
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_pine_valley-18",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-18",
+      "seed": 553107397505,
+      "backup_seeds": [
+        8484221803369,
+        7696177417856
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_pine_valley-19",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-19",
+      "seed": 6212729481815,
+      "backup_seeds": [
+        19050050622,
+        8463645803544
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_pine_valley-20",
+      "group": "new_map_pine_valley",
+      "layout_family": "replacement-202612033-new_map_pine_valley-20",
+      "seed": 5258158819119,
+      "backup_seeds": [
+        7716145193059,
+        8142399547713
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_wetland-01",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-01",
+      "seed": 5970203551350,
+      "backup_seeds": [
+        231574530367,
+        2278356576170
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": true
+      }
+    },
+    {
+      "id": "new_map_wetland-02",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-02",
+      "seed": 8217888214341,
+      "backup_seeds": [
+        1538381695865,
+        2117746775781
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_wetland-03",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-03",
+      "seed": 2118859063128,
+      "backup_seeds": [
+        7970096781902,
+        1114704586919
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_wetland-04",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-04",
+      "seed": 517768184478,
+      "backup_seeds": [
+        1356848939495,
+        7397314986858
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": true
+      }
+    },
+    {
+      "id": "new_map_wetland-05",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-05",
+      "seed": 7136696386048,
+      "backup_seeds": [
+        6640740515761,
+        6584642207236
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_wetland-06",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-06",
+      "seed": 4186975619930,
+      "backup_seeds": [
+        8195883122471,
+        4950367027082
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_wetland-07",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-07",
+      "seed": 164874472187,
+      "backup_seeds": [
+        5843356292967,
+        1128933860660
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": true
+      }
+    },
+    {
+      "id": "new_map_wetland-08",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-08",
+      "seed": 86941355861,
+      "backup_seeds": [
+        8417932150728,
+        5043095876626
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_wetland-09",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-09",
+      "seed": 2085882173756,
+      "backup_seeds": [
+        470136874535,
+        935692624283
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_wetland-10",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-10",
+      "seed": 6447499500151,
+      "backup_seeds": [
+        5806952651642,
+        8110485388813
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": true
+      }
+    },
+    {
+      "id": "new_map_wetland-11",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-11",
+      "seed": 3590149468152,
+      "backup_seeds": [
+        3154082539348,
+        7871876589013
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_wetland-12",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-12",
+      "seed": 6406836943252,
+      "backup_seeds": [
+        3178955311597,
+        2532616643085
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_wetland-13",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-13",
+      "seed": 7491765589350,
+      "backup_seeds": [
+        785330952917,
+        1643337468488
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": true
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_wetland-14",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-14",
+      "seed": 1153025973594,
+      "backup_seeds": [
+        2320608704855,
+        2124755684106
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_wetland-15",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-15",
+      "seed": 7900277369925,
+      "backup_seeds": [
+        2031754280831,
+        3506513544628
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_wetland-16",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-16",
+      "seed": 1457023451125,
+      "backup_seeds": [
+        1783875034057,
+        7820154756758
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": true
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_wetland-17",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-17",
+      "seed": 911135337975,
+      "backup_seeds": [
+        1752201337506,
+        6555290924016
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_wetland-18",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-18",
+      "seed": 6589405051400,
+      "backup_seeds": [
+        5748834947611,
+        1287130708357
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_wetland-19",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-19",
+      "seed": 6468023886758,
+      "backup_seeds": [
+        2031821587520,
+        6748162808458
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": true
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_wetland-20",
+      "group": "new_map_wetland",
+      "layout_family": "replacement-202612033-new_map_wetland-20",
+      "seed": 2336474542328,
+      "backup_seeds": [
+        1773377353527,
+        5438097504094
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "wetland",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_ridge-01",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-01",
+      "seed": 303781005146,
+      "backup_seeds": [
+        3655007908573,
+        3431715465686
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": true
+      }
+    },
+    {
+      "id": "new_map_ridge-02",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-02",
+      "seed": 4163696551292,
+      "backup_seeds": [
+        7204248519350,
+        801335375831
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_ridge-03",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-03",
+      "seed": 7067572366995,
+      "backup_seeds": [
+        25790691202,
+        8296908644791
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_ridge-04",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-04",
+      "seed": 2051496618523,
+      "backup_seeds": [
+        1288792744526,
+        7600294518208
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": true
+      }
+    },
+    {
+      "id": "new_map_ridge-05",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-05",
+      "seed": 5093820370388,
+      "backup_seeds": [
+        5844485519877,
+        4859430812420
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_ridge-06",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-06",
+      "seed": 4028967904664,
+      "backup_seeds": [
+        7446731447053,
+        1936299635038
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_ridge-07",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-07",
+      "seed": 7176995514661,
+      "backup_seeds": [
+        3083279318351,
+        2336793009037
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": true
+      }
+    },
+    {
+      "id": "new_map_ridge-08",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-08",
+      "seed": 4338880160158,
+      "backup_seeds": [
+        2311996316633,
+        5707390645289
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_ridge-09",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-09",
+      "seed": 1361902641737,
+      "backup_seeds": [
+        2641100255831,
+        3841167715986
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": false
+      }
+    },
+    {
+      "id": "new_map_ridge-10",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-10",
+      "seed": 18971073829,
+      "backup_seeds": [
+        1914916779870,
+        3273403642243
+      ],
+      "profile": "weather",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": true
+      }
+    },
+    {
+      "id": "new_map_ridge-11",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-11",
+      "seed": 733502741641,
+      "backup_seeds": [
+        5526369247606,
+        1659374717213
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_ridge-12",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-12",
+      "seed": 3312812256302,
+      "backup_seeds": [
+        2737567658545,
+        2297199488937
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_ridge-13",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-13",
+      "seed": 400827091598,
+      "backup_seeds": [
+        1788152458352,
+        4785823801641
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": true
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_ridge-14",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-14",
+      "seed": 6403389333860,
+      "backup_seeds": [
+        6813640401534,
+        8176457169622
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_ridge-15",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-15",
+      "seed": 8447257892053,
+      "backup_seeds": [
+        2079315200854,
+        3629790615738
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_ridge-16",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-16",
+      "seed": 614867960641,
+      "backup_seeds": [
+        6793334069234,
+        5543109119467
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": true
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_ridge-17",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-17",
+      "seed": 7556616863575,
+      "backup_seeds": [
+        5638396519798,
+        468957756452
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_ridge-18",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-18",
+      "seed": 7675746798337,
+      "backup_seeds": [
+        3595933233625,
+        6568333273777
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_ridge-19",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-19",
+      "seed": 796083350708,
+      "backup_seeds": [
+        2865650479587,
+        3061549807158
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": true
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "new_map_ridge-20",
+      "group": "new_map_ridge",
+      "layout_family": "replacement-202612033-new_map_ridge-20",
+      "seed": 2808542610647,
+      "backup_seeds": [
+        8376689230261,
+        673643409308
+      ],
+      "profile": "spell",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "ridge",
+        "rain": 0.0,
+        "recent_rain": false
+      },
+      "scene": "sword_qi"
+    },
+    {
+      "id": "rain_after_crow-01",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-01",
+      "seed": 4468938707524,
+      "backup_seeds": [
+        7737729426280,
+        2081769786295
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.22
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-02",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-02",
+      "seed": 6502193232316,
+      "backup_seeds": [
+        6092491531917,
+        6193073122444
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.26
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-03",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-03",
+      "seed": 8442358188275,
+      "backup_seeds": [
+        1347601408059,
+        3581222003427
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.3
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-04",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-04",
+      "seed": 6309772650877,
+      "backup_seeds": [
+        4756849634390,
+        3391231069225
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.33999999999999997
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-05",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-05",
+      "seed": 8686495174675,
+      "backup_seeds": [
+        1488072541097,
+        877123939850
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.38
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-06",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-06",
+      "seed": 5846976151963,
+      "backup_seeds": [
+        6636742370321,
+        1736703799170
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.22
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-07",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-07",
+      "seed": 7357509632275,
+      "backup_seeds": [
+        6442818155880,
+        4096036298591
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.26
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-08",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-08",
+      "seed": 2499887984839,
+      "backup_seeds": [
+        5268465664437,
+        5831321441054
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.3
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-09",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-09",
+      "seed": 1285601889333,
+      "backup_seeds": [
+        1578685883274,
+        4596736962752
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.33999999999999997
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-10",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-10",
+      "seed": 3859552505574,
+      "backup_seeds": [
+        3601910020696,
+        4177260017394
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.38
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-11",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-11",
+      "seed": 4412093081318,
+      "backup_seeds": [
+        6997461153964,
+        642757808007
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.22
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-12",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-12",
+      "seed": 3811229635875,
+      "backup_seeds": [
+        1995724538267,
+        7299653081045
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.26
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-13",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-13",
+      "seed": 386601200437,
+      "backup_seeds": [
+        5913625392643,
+        1908147523200
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.3
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-14",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-14",
+      "seed": 3144603833894,
+      "backup_seeds": [
+        1947401815647,
+        6941462313312
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.33999999999999997
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-15",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-15",
+      "seed": 4898986023001,
+      "backup_seeds": [
+        2445753770868,
+        4363141073417
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.38
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-16",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-16",
+      "seed": 7413352082774,
+      "backup_seeds": [
+        5496615043814,
+        6090671216401
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.22
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-17",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-17",
+      "seed": 7559151326633,
+      "backup_seeds": [
+        601267039200,
+        2658048624853
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.26
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-18",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-18",
+      "seed": 8525283366685,
+      "backup_seeds": [
+        3140640381262,
+        2077313875739
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.3
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-19",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-19",
+      "seed": 4868776165799,
+      "backup_seeds": [
+        7626040162380,
+        3810531708997
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.33999999999999997
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rain_after_crow-20",
+      "group": "rain_after_crow",
+      "layout_family": "replacement-202612033-rain_after_crow-20",
+      "seed": 1075084445377,
+      "backup_seeds": [
+        6206955782519,
+        6281963676056
+      ],
+      "profile": "crow",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": 0.0,
+        "recent_rain": true,
+        "entities": {
+          "han-li": {
+            "injury": 0.38
+          },
+          "crow-1": {
+            "region": "ridge",
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "crow_fire_lane"
+    },
+    {
+      "id": "rainy_wetland_trio-01",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-01",
+      "seed": 7788910258330,
+      "backup_seeds": [
+        5558212873434,
+        5727104565911
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.5
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-02",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-02",
+      "seed": 4162210822062,
+      "backup_seeds": [
+        3004332621646,
+        4541574778756
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.5700000000000001
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-03",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-03",
+      "seed": 7406961175010,
+      "backup_seeds": [
+        6594017546682,
+        82354352624
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.64
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-04",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-04",
+      "seed": 3698495810567,
+      "backup_seeds": [
+        3216449479810,
+        2347779044141
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.71
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-05",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-05",
+      "seed": 5837109875184,
+      "backup_seeds": [
+        2221977063939,
+        400841468091
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.78
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-06",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-06",
+      "seed": 7602663634599,
+      "backup_seeds": [
+        2040456514253,
+        4891250539381
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.5
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-07",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-07",
+      "seed": 690318230329,
+      "backup_seeds": [
+        2518517916414,
+        1467825431383
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.5700000000000001
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-08",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-08",
+      "seed": 2115652875134,
+      "backup_seeds": [
+        2627648144321,
+        3968152111622
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.64
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-09",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-09",
+      "seed": 345538256869,
+      "backup_seeds": [
+        3564688958887,
+        7724860355430
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.71
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-10",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-10",
+      "seed": 6086400864258,
+      "backup_seeds": [
+        4558725428648,
+        4617264632716
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.78
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-11",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-11",
+      "seed": 7676250912632,
+      "backup_seeds": [
+        4771725172917,
+        823416702391
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.5
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-12",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-12",
+      "seed": 8650243317651,
+      "backup_seeds": [
+        2010674077879,
+        639996777186
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.5700000000000001
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-13",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-13",
+      "seed": 5705663975150,
+      "backup_seeds": [
+        5167176961573,
+        6988602570165
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.64
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-14",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-14",
+      "seed": 6928323918185,
+      "backup_seeds": [
+        8705208195976,
+        3188503126482
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.71
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-15",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-15",
+      "seed": 2414605115116,
+      "backup_seeds": [
+        6184127196206,
+        252782093805
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.78
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-16",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-16",
+      "seed": 5455231809491,
+      "backup_seeds": [
+        1996149771460,
+        1775694869688
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.5
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-17",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-17",
+      "seed": 3480483687089,
+      "backup_seeds": [
+        638348771219,
+        8595377366491
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.5700000000000001
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-18",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-18",
+      "seed": 5066817967572,
+      "backup_seeds": [
+        1604570686361,
+        2279267209562
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.64
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-19",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-19",
+      "seed": 971097736144,
+      "backup_seeds": [
+        3106534930608,
+        538790172378
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.71
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "rainy_wetland_trio-20",
+      "group": "rainy_wetland_trio",
+      "layout_family": "replacement-202612033-rainy_wetland_trio-20",
+      "seed": 7960931543916,
+      "backup_seeds": [
+        3168232704037,
+        7467610135333
+      ],
+      "profile": "trio",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "wetland",
+        "rain": {
+          "wetland": 0.78
+        },
+        "entities": {
+          "nangong-wan": {
+            "region": "wetland"
+          },
+          "mo-jiao": {
+            "region": "wetland",
+            "alive": true
+          }
+        }
+      },
+      "scene": "mo_jiao_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-01",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-01",
+      "seed": 6015381567629,
+      "backup_seeds": [
+        4382760009751,
+        1248087581850
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.63
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-02",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-02",
+      "seed": 8341740878343,
+      "backup_seeds": [
+        7194316906856,
+        4209434811599
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.68
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-03",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-03",
+      "seed": 3963450845442,
+      "backup_seeds": [
+        5844585773004,
+        5044250534099
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.73
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-04",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-04",
+      "seed": 5641790053215,
+      "backup_seeds": [
+        4874633252694,
+        5524114733285
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.78
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-05",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-05",
+      "seed": 607034364537,
+      "backup_seeds": [
+        1410029841034,
+        7507131341640
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.8300000000000001
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-06",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-06",
+      "seed": 3525299170528,
+      "backup_seeds": [
+        3473145364346,
+        5366095472126
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.63
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-07",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-07",
+      "seed": 7254168699707,
+      "backup_seeds": [
+        452846974048,
+        7608597983587
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.68
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-08",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-08",
+      "seed": 4909367346858,
+      "backup_seeds": [
+        4644342661147,
+        4986947069433
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.73
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-09",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-09",
+      "seed": 62018807496,
+      "backup_seeds": [
+        2072262965644,
+        3417237858091
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.78
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-10",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-10",
+      "seed": 5344576960661,
+      "backup_seeds": [
+        3523730852438,
+        1852758552731
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.8300000000000001
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-11",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-11",
+      "seed": 4350109994201,
+      "backup_seeds": [
+        6604954193247,
+        1730729939476
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.63
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-12",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-12",
+      "seed": 5975561470154,
+      "backup_seeds": [
+        1888224831269,
+        2447275262496
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.68
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-13",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-13",
+      "seed": 1776393222756,
+      "backup_seeds": [
+        2040445734325,
+        8266060313892
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.73
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-14",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-14",
+      "seed": 5438766174782,
+      "backup_seeds": [
+        3081292835096,
+        4672311162166
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.78
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-15",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-15",
+      "seed": 7651518250830,
+      "backup_seeds": [
+        5539945817777,
+        5871383936909
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.8300000000000001
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-16",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-16",
+      "seed": 5175447780041,
+      "backup_seeds": [
+        6746503438248,
+        3564694548408
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.63
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-17",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-17",
+      "seed": 1457987260560,
+      "backup_seeds": [
+        1512751526231,
+        3342677213263
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.68
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-18",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-18",
+      "seed": 6378672559010,
+      "backup_seeds": [
+        2193503983409,
+        5128479898626
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.73
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-19",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-19",
+      "seed": 265508229090,
+      "backup_seeds": [
+        1928463614679,
+        1420475809773
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.78
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "ridge_zi_ling-20",
+      "group": "ridge_zi_ling",
+      "layout_family": "replacement-202612033-ridge_zi_ling-20",
+      "seed": 3726621407414,
+      "backup_seeds": [
+        8631791339410,
+        5235726046425
+      ],
+      "profile": "ziling",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "recent_rain": {
+          "pine_valley": true
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.8300000000000001
+          },
+          "zi-ling": {
+            "region": "ridge",
+            "veiled": true
+          }
+        }
+      },
+      "scene": "zi_ling_encounter"
+    },
+    {
+      "id": "fire_across_rain-01",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-01",
+      "seed": 1709946506874,
+      "backup_seeds": [
+        5055551322477,
+        8329452678423
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.1
+          },
+          "pine-2": {
+            "moisture": 0.71
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-02",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-02",
+      "seed": 2130136970880,
+      "backup_seeds": [
+        1137149676932,
+        5949675464552
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.12000000000000001
+          },
+          "pine-2": {
+            "moisture": 0.75
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-03",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-03",
+      "seed": 1931942825873,
+      "backup_seeds": [
+        1905580199616,
+        5366536018058
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.14
+          },
+          "pine-2": {
+            "moisture": 0.7899999999999999
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-04",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-04",
+      "seed": 2681890398745,
+      "backup_seeds": [
+        2317838980760,
+        3897183741471
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.16
+          },
+          "pine-2": {
+            "moisture": 0.83
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-05",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-05",
+      "seed": 1707528478890,
+      "backup_seeds": [
+        1119187589551,
+        7442054830369
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.18
+          },
+          "pine-2": {
+            "moisture": 0.87
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-06",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-06",
+      "seed": 1665120776174,
+      "backup_seeds": [
+        988814945037,
+        3411229919009
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.1
+          },
+          "pine-2": {
+            "moisture": 0.71
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-07",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-07",
+      "seed": 3654060087922,
+      "backup_seeds": [
+        8231261875079,
+        4961663449534
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.12000000000000001
+          },
+          "pine-2": {
+            "moisture": 0.75
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-08",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-08",
+      "seed": 3501392879300,
+      "backup_seeds": [
+        8187132912852,
+        3582665823988
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.14
+          },
+          "pine-2": {
+            "moisture": 0.7899999999999999
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-09",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-09",
+      "seed": 6513119533595,
+      "backup_seeds": [
+        7816486885721,
+        930515752332
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.16
+          },
+          "pine-2": {
+            "moisture": 0.83
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-10",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-10",
+      "seed": 1637144809116,
+      "backup_seeds": [
+        6887883678090,
+        4716878626701
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.18
+          },
+          "pine-2": {
+            "moisture": 0.87
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-11",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-11",
+      "seed": 1965926161318,
+      "backup_seeds": [
+        4263655920026,
+        5549527651261
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.1
+          },
+          "pine-2": {
+            "moisture": 0.71
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-12",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-12",
+      "seed": 5585230280537,
+      "backup_seeds": [
+        8756309972424,
+        2807571656376
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.12000000000000001
+          },
+          "pine-2": {
+            "moisture": 0.75
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-13",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-13",
+      "seed": 30990016022,
+      "backup_seeds": [
+        4572004385674,
+        6678835847383
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.14
+          },
+          "pine-2": {
+            "moisture": 0.7899999999999999
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-14",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-14",
+      "seed": 6113599186449,
+      "backup_seeds": [
+        6235262470004,
+        133486868638
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.16
+          },
+          "pine-2": {
+            "moisture": 0.83
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-15",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-15",
+      "seed": 1072286359797,
+      "backup_seeds": [
+        2183585070343,
+        8040861971441
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.18
+          },
+          "pine-2": {
+            "moisture": 0.87
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-16",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-16",
+      "seed": 7989198284412,
+      "backup_seeds": [
+        190568962699,
+        716722266888
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.1
+          },
+          "pine-2": {
+            "moisture": 0.71
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-17",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-17",
+      "seed": 2241144645245,
+      "backup_seeds": [
+        5864627551413,
+        6346041111575
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.12000000000000001
+          },
+          "pine-2": {
+            "moisture": 0.75
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-18",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-18",
+      "seed": 1371910309988,
+      "backup_seeds": [
+        4111647659981,
+        7482327538732
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.14
+          },
+          "pine-2": {
+            "moisture": 0.7899999999999999
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-19",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-19",
+      "seed": 3380491698094,
+      "backup_seeds": [
+        1770390917553,
+        2441244149683
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.16
+          },
+          "pine-2": {
+            "moisture": 0.83
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "fire_across_rain-20",
+      "group": "fire_across_rain",
+      "layout_family": "replacement-202612033-fire_across_rain-20",
+      "seed": 5648521893351,
+      "backup_seeds": [
+        4541298953207,
+        8340729448777
+      ],
+      "profile": "fire",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "ridge",
+        "rain": {
+          "pine_valley": 0.6,
+          "ridge": 0.0,
+          "wetland": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "moisture": 0.18
+          },
+          "pine-2": {
+            "moisture": 0.87
+          },
+          "fox-1": {
+            "phase": "charging"
+          }
+        }
+      },
+      "scene": "fox_fire_boundary"
+    },
+    {
+      "id": "offscreen_30s-01",
+      "group": "offscreen_30s",
+      "layout_family": "replacement-202612033-offscreen_30s-01",
+      "seed": 4338866871765,
+      "backup_seeds": [
+        1241054490888,
+        4316033430993
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.35,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 720,
+      "return_tick": 817,
+      "duration_ticks": 817,
+      "check_ticks": [
+        96,
+        456,
+        816,
+        817
+      ]
+    },
+    {
+      "id": "offscreen_30s-02",
+      "group": "offscreen_30s",
+      "layout_family": "replacement-202612033-offscreen_30s-02",
+      "seed": 1957416516944,
+      "backup_seeds": [
+        3181147630209,
+        7762695889629
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.43,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 720,
+      "return_tick": 817,
+      "duration_ticks": 817,
+      "check_ticks": [
+        96,
+        456,
+        816,
+        817
+      ]
+    },
+    {
+      "id": "offscreen_30s-03",
+      "group": "offscreen_30s",
+      "layout_family": "replacement-202612033-offscreen_30s-03",
+      "seed": 2453211247658,
+      "backup_seeds": [
+        6805769015382,
+        332453609955
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.51,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 720,
+      "return_tick": 817,
+      "duration_ticks": 817,
+      "check_ticks": [
+        96,
+        456,
+        816,
+        817
+      ]
+    },
+    {
+      "id": "offscreen_30s-04",
+      "group": "offscreen_30s",
+      "layout_family": "replacement-202612033-offscreen_30s-04",
+      "seed": 7263469025111,
+      "backup_seeds": [
+        495592185547,
+        6748339200808
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.59,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 720,
+      "return_tick": 817,
+      "duration_ticks": 817,
+      "check_ticks": [
+        96,
+        456,
+        816,
+        817
+      ]
+    },
+    {
+      "id": "offscreen_30s-05",
+      "group": "offscreen_30s",
+      "layout_family": "replacement-202612033-offscreen_30s-05",
+      "seed": 3009126402932,
+      "backup_seeds": [
+        4604932384069,
+        4557095311045
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.6699999999999999,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 720,
+      "return_tick": 817,
+      "duration_ticks": 817,
+      "check_ticks": [
+        96,
+        456,
+        816,
+        817
+      ]
+    },
+    {
+      "id": "offscreen_30s-06",
+      "group": "offscreen_30s",
+      "layout_family": "replacement-202612033-offscreen_30s-06",
+      "seed": 3545004407506,
+      "backup_seeds": [
+        8763887420448,
+        6290263669709
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.35,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 720,
+      "return_tick": 817,
+      "duration_ticks": 817,
+      "check_ticks": [
+        96,
+        456,
+        816,
+        817
+      ]
+    },
+    {
+      "id": "offscreen_30s-07",
+      "group": "offscreen_30s",
+      "layout_family": "replacement-202612033-offscreen_30s-07",
+      "seed": 3570796088588,
+      "backup_seeds": [
+        8209174983913,
+        296168616206
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.43,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 720,
+      "return_tick": 817,
+      "duration_ticks": 817,
+      "check_ticks": [
+        96,
+        456,
+        816,
+        817
+      ]
+    },
+    {
+      "id": "offscreen_30s-08",
+      "group": "offscreen_30s",
+      "layout_family": "replacement-202612033-offscreen_30s-08",
+      "seed": 4069444882786,
+      "backup_seeds": [
+        8119731631199,
+        2864408514262
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.51,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 720,
+      "return_tick": 817,
+      "duration_ticks": 817,
+      "check_ticks": [
+        96,
+        456,
+        816,
+        817
+      ]
+    },
+    {
+      "id": "offscreen_30s-09",
+      "group": "offscreen_30s",
+      "layout_family": "replacement-202612033-offscreen_30s-09",
+      "seed": 8585198361204,
+      "backup_seeds": [
+        7426112968165,
+        5716827048076
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.59,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 720,
+      "return_tick": 817,
+      "duration_ticks": 817,
+      "check_ticks": [
+        96,
+        456,
+        816,
+        817
+      ]
+    },
+    {
+      "id": "offscreen_30s-10",
+      "group": "offscreen_30s",
+      "layout_family": "replacement-202612033-offscreen_30s-10",
+      "seed": 8431855416091,
+      "backup_seeds": [
+        8489618534298,
+        2188123778112
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.6699999999999999,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 720,
+      "return_tick": 817,
+      "duration_ticks": 817,
+      "check_ticks": [
+        96,
+        456,
+        816,
+        817
+      ]
+    },
+    {
+      "id": "offscreen_120s-01",
+      "group": "offscreen_120s",
+      "layout_family": "replacement-202612033-offscreen_120s-01",
+      "seed": 139946873973,
+      "backup_seeds": [
+        6058713322914,
+        8609062156547
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.35,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 2880,
+      "return_tick": 2977,
+      "duration_ticks": 2977,
+      "check_ticks": [
+        96,
+        1536,
+        2976,
+        2977
+      ]
+    },
+    {
+      "id": "offscreen_120s-02",
+      "group": "offscreen_120s",
+      "layout_family": "replacement-202612033-offscreen_120s-02",
+      "seed": 1698524683109,
+      "backup_seeds": [
+        6614002867910,
+        6867306133053
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.43,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 2880,
+      "return_tick": 2977,
+      "duration_ticks": 2977,
+      "check_ticks": [
+        96,
+        1536,
+        2976,
+        2977
+      ]
+    },
+    {
+      "id": "offscreen_120s-03",
+      "group": "offscreen_120s",
+      "layout_family": "replacement-202612033-offscreen_120s-03",
+      "seed": 6265033413051,
+      "backup_seeds": [
+        5465243393757,
+        7255190530713
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.51,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 2880,
+      "return_tick": 2977,
+      "duration_ticks": 2977,
+      "check_ticks": [
+        96,
+        1536,
+        2976,
+        2977
+      ]
+    },
+    {
+      "id": "offscreen_120s-04",
+      "group": "offscreen_120s",
+      "layout_family": "replacement-202612033-offscreen_120s-04",
+      "seed": 162522484272,
+      "backup_seeds": [
+        6226157502261,
+        5248285684891
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.59,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 2880,
+      "return_tick": 2977,
+      "duration_ticks": 2977,
+      "check_ticks": [
+        96,
+        1536,
+        2976,
+        2977
+      ]
+    },
+    {
+      "id": "offscreen_120s-05",
+      "group": "offscreen_120s",
+      "layout_family": "replacement-202612033-offscreen_120s-05",
+      "seed": 5170369457318,
+      "backup_seeds": [
+        5873932411917,
+        6731790154090
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.6699999999999999,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 2880,
+      "return_tick": 2977,
+      "duration_ticks": 2977,
+      "check_ticks": [
+        96,
+        1536,
+        2976,
+        2977
+      ]
+    },
+    {
+      "id": "offscreen_120s-06",
+      "group": "offscreen_120s",
+      "layout_family": "replacement-202612033-offscreen_120s-06",
+      "seed": 3981315855392,
+      "backup_seeds": [
+        3402472670424,
+        5523985007440
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.35,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 2880,
+      "return_tick": 2977,
+      "duration_ticks": 2977,
+      "check_ticks": [
+        96,
+        1536,
+        2976,
+        2977
+      ]
+    },
+    {
+      "id": "offscreen_120s-07",
+      "group": "offscreen_120s",
+      "layout_family": "replacement-202612033-offscreen_120s-07",
+      "seed": 4557583251270,
+      "backup_seeds": [
+        8068760700469,
+        6458226888964
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.43,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 2880,
+      "return_tick": 2977,
+      "duration_ticks": 2977,
+      "check_ticks": [
+        96,
+        1536,
+        2976,
+        2977
+      ]
+    },
+    {
+      "id": "offscreen_120s-08",
+      "group": "offscreen_120s",
+      "layout_family": "replacement-202612033-offscreen_120s-08",
+      "seed": 592015237745,
+      "backup_seeds": [
+        5864406819413,
+        3405751357349
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.51,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 2880,
+      "return_tick": 2977,
+      "duration_ticks": 2977,
+      "check_ticks": [
+        96,
+        1536,
+        2976,
+        2977
+      ]
+    },
+    {
+      "id": "offscreen_120s-09",
+      "group": "offscreen_120s",
+      "layout_family": "replacement-202612033-offscreen_120s-09",
+      "seed": 7143127934101,
+      "backup_seeds": [
+        2462532953332,
+        2489690182627
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.59,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 2880,
+      "return_tick": 2977,
+      "duration_ticks": 2977,
+      "check_ticks": [
+        96,
+        1536,
+        2976,
+        2977
+      ]
+    },
+    {
+      "id": "offscreen_120s-10",
+      "group": "offscreen_120s",
+      "layout_family": "replacement-202612033-offscreen_120s-10",
+      "seed": 5461006566410,
+      "backup_seeds": [
+        5965556121364,
+        3787899241243
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.6699999999999999,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 2880,
+      "return_tick": 2977,
+      "duration_ticks": 2977,
+      "check_ticks": [
+        96,
+        1536,
+        2976,
+        2977
+      ]
+    },
+    {
+      "id": "offscreen_300s-01",
+      "group": "offscreen_300s",
+      "layout_family": "replacement-202612033-offscreen_300s-01",
+      "seed": 2294201047286,
+      "backup_seeds": [
+        8417638427843,
+        8795934795879
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.35,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 7200,
+      "return_tick": 7297,
+      "duration_ticks": 7297,
+      "check_ticks": [
+        96,
+        3696,
+        7296,
+        7297
+      ]
+    },
+    {
+      "id": "offscreen_300s-02",
+      "group": "offscreen_300s",
+      "layout_family": "replacement-202612033-offscreen_300s-02",
+      "seed": 1737016701199,
+      "backup_seeds": [
+        7634001271789,
+        986264187300
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.43,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 7200,
+      "return_tick": 7297,
+      "duration_ticks": 7297,
+      "check_ticks": [
+        96,
+        3696,
+        7296,
+        7297
+      ]
+    },
+    {
+      "id": "offscreen_300s-03",
+      "group": "offscreen_300s",
+      "layout_family": "replacement-202612033-offscreen_300s-03",
+      "seed": 7068570051253,
+      "backup_seeds": [
+        6693994278751,
+        3582497197069
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.51,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 7200,
+      "return_tick": 7297,
+      "duration_ticks": 7297,
+      "check_ticks": [
+        96,
+        3696,
+        7296,
+        7297
+      ]
+    },
+    {
+      "id": "offscreen_300s-04",
+      "group": "offscreen_300s",
+      "layout_family": "replacement-202612033-offscreen_300s-04",
+      "seed": 8113947641912,
+      "backup_seeds": [
+        1416965894999,
+        816314497900
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.59,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 7200,
+      "return_tick": 7297,
+      "duration_ticks": 7297,
+      "check_ticks": [
+        96,
+        3696,
+        7296,
+        7297
+      ]
+    },
+    {
+      "id": "offscreen_300s-05",
+      "group": "offscreen_300s",
+      "layout_family": "replacement-202612033-offscreen_300s-05",
+      "seed": 2337572371893,
+      "backup_seeds": [
+        2654608491832,
+        7422363731911
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.0
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.6699999999999999,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "rain",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 7200,
+      "return_tick": 7297,
+      "duration_ticks": 7297,
+      "check_ticks": [
+        96,
+        3696,
+        7296,
+        7297
+      ]
+    },
+    {
+      "id": "offscreen_300s-06",
+      "group": "offscreen_300s",
+      "layout_family": "replacement-202612033-offscreen_300s-06",
+      "seed": 3630328469231,
+      "backup_seeds": [
+        7150798963939,
+        5390941084991
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.35,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 7200,
+      "return_tick": 7297,
+      "duration_ticks": 7297,
+      "check_ticks": [
+        96,
+        3696,
+        7296,
+        7297
+      ]
+    },
+    {
+      "id": "offscreen_300s-07",
+      "group": "offscreen_300s",
+      "layout_family": "replacement-202612033-offscreen_300s-07",
+      "seed": 2227544624352,
+      "backup_seeds": [
+        7230700216529,
+        4218079149012
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "north",
+        "stream_direction": "west",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.43,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 7200,
+      "return_tick": 7297,
+      "duration_ticks": 7297,
+      "check_ticks": [
+        96,
+        3696,
+        7296,
+        7297
+      ]
+    },
+    {
+      "id": "offscreen_300s-08",
+      "group": "offscreen_300s",
+      "layout_family": "replacement-202612033-offscreen_300s-08",
+      "seed": 205924123141,
+      "backup_seeds": [
+        5781538009652,
+        7021885786786
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "south",
+        "stream_direction": "south",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.51,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 7200,
+      "return_tick": 7297,
+      "duration_ticks": 7297,
+      "check_ticks": [
+        96,
+        3696,
+        7296,
+        7297
+      ]
+    },
+    {
+      "id": "offscreen_300s-09",
+      "group": "offscreen_300s",
+      "layout_family": "replacement-202612033-offscreen_300s-09",
+      "seed": 3558363590338,
+      "backup_seeds": [
+        4807181975025,
+        1361975472372
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "west",
+        "stream_direction": "north",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.59,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 7200,
+      "return_tick": 7297,
+      "duration_ticks": 7297,
+      "check_ticks": [
+        96,
+        3696,
+        7296,
+        7297
+      ]
+    },
+    {
+      "id": "offscreen_300s-10",
+      "group": "offscreen_300s",
+      "layout_family": "replacement-202612033-offscreen_300s-10",
+      "seed": 7516452152699,
+      "backup_seeds": [
+        2402079634247,
+        6204339556671
+      ],
+      "profile": "long",
+      "genesis": {
+        "ridge_side": "east",
+        "stream_direction": "east",
+        "spawn_region": "pine_valley",
+        "rain": {
+          "pine_valley": 0.75
+        },
+        "entities": {
+          "pine-1": {
+            "scorched": true
+          },
+          "fox-1": {
+            "injury": 0.6699999999999999,
+            "phase": "patrol"
+          }
+        }
+      },
+      "weather_change": "clear",
+      "marked_entities": [
+        "pine-1",
+        "fox-1"
+      ],
+      "offscreen_start_tick": 96,
+      "offscreen_ticks": 7200,
+      "return_tick": 7297,
+      "duration_ticks": 7297,
+      "check_ticks": [
+        96,
+        3696,
+        7296,
+        7297
+      ]
+    }
+  ]
+}

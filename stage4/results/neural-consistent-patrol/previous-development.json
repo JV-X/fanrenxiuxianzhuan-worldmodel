@@ -1,0 +1,6699 @@
+{
+  "scope": "独立开发场景",
+  "event_count_columns": [
+    "reference",
+    "predicted",
+    "same_tick_and_entities"
+  ],
+  "summary": {
+    "fire": {
+      "branches": 6,
+      "passed": {
+        "trained": 0,
+        "masked": 0
+      },
+      "events": {
+        "beast_phase": [
+          111,
+          227,
+          22
+        ],
+        "fire_started": [
+          24,
+          85,
+          3
+        ],
+        "fire_contact": [
+          4,
+          2,
+          0
+        ],
+        "fire_ended": [
+          24,
+          77,
+          0
+        ],
+        "fire_contact_ended": [
+          4,
+          2,
+          0
+        ]
+      },
+      "mean_metrics": {
+        "player_position_m": 8.399655423118936,
+        "injury": 0.03303951430867904,
+        "nangong-wan_position_m": 0.0,
+        "zi-ling_position_m": 0.0,
+        "mo-jiao_position_m": 0.0,
+        "pine_moisture": 0.03627749554820704,
+        "pine_heat": 7.950458495456371e-05,
+        "rain": 0.0,
+        "reference_fire": 1.7142857142857142,
+        "predicted_fire": 0.5714285714285714,
+        "reference_smoke": 0.0,
+        "predicted_smoke": 0.738095238095238
+      }
+    },
+    "weather": {
+      "branches": 8,
+      "passed": {
+        "trained": 6,
+        "masked": 2
+      },
+      "events": {
+        "beast_phase": [
+          156,
+          216,
+          47
+        ],
+        "veil_removed": [
+          4,
+          4,
+          0
+        ],
+        "fire_started": [
+          32,
+          52,
+          0
+        ],
+        "fire_ended": [
+          32,
+          40,
+          0
+        ]
+      },
+      "mean_metrics": {
+        "player_position_m": 0.0,
+        "injury": 0.002028519121575477,
+        "nangong-wan_position_m": 0.0,
+        "zi-ling_position_m": 0.0,
+        "mo-jiao_position_m": 0.0,
+        "pine_moisture": 0.09167552441184951,
+        "pine_heat": 0.0001227750484152542,
+        "rain": 7.09578463877404e-06,
+        "reference_fire": 1.7222222222222223,
+        "predicted_fire": 0.6666666666666666,
+        "reference_smoke": 0.0,
+        "predicted_smoke": 0.20833333333333334
+      }
+    },
+    "trees": {
+      "branches": 4,
+      "passed": {
+        "trained": 0,
+        "masked": 0
+      },
+      "events": {
+        "beast_phase": [
+          52,
+          108,
+          22
+        ],
+        "fire_started": [
+          16,
+          30,
+          0
+        ],
+        "pine_ignited": [
+          2,
+          0,
+          0
+        ],
+        "fire_ended": [
+          12,
+          28,
+          0
+        ]
+      },
+      "mean_metrics": {
+        "player_position_m": 0.0,
+        "injury": 0.0027826647511054554,
+        "nangong-wan_position_m": 0.0,
+        "zi-ling_position_m": 0.0,
+        "mo-jiao_position_m": 0.0,
+        "pine_moisture": 0.0402605266819335,
+        "pine_heat": 0.4142939284936893,
+        "rain": 0.0,
+        "reference_fire": 1.8571428571428572,
+        "predicted_fire": 0.3214285714285714,
+        "reference_smoke": 1.7857142857142858,
+        "predicted_smoke": 0.2857142857142857
+      }
+    },
+    "summon": {
+      "branches": 8,
+      "passed": {
+        "trained": 3,
+        "masked": 2
+      },
+      "events": {
+        "beast_phase": [
+          96,
+          133,
+          43
+        ],
+        "summon_arrival": [
+          10,
+          10,
+          10
+        ],
+        "fire_started": [
+          32,
+          14,
+          0
+        ],
+        "entity_death": [
+          2,
+          3,
+          2
+        ],
+        "spell_hit": [
+          2,
+          2,
+          2
+        ],
+        "summon_rejected": [
+          2,
+          2,
+          2
+        ],
+        "fire_ended": [
+          0,
+          5,
+          0
+        ]
+      },
+      "mean_metrics": {
+        "player_position_m": 0.28224849113742495,
+        "injury": 0.0002923559898785502,
+        "nangong-wan_position_m": 0.08746937269711459,
+        "zi-ling_position_m": 0.0,
+        "mo-jiao_position_m": 0.022583913472950683,
+        "pine_moisture": 0.012787564292235917,
+        "pine_heat": 6.883317486686533e-05,
+        "rain": 0.0,
+        "reference_fire": 1.1428571428571428,
+        "predicted_fire": 0.25,
+        "reference_smoke": 0.0,
+        "predicted_smoke": 0.3571428571428571
+      }
+    },
+    "encounter": {
+      "branches": 4,
+      "passed": {
+        "trained": 0,
+        "masked": 0
+      },
+      "events": {
+        "beast_phase": [
+          58,
+          98,
+          24
+        ],
+        "entity_death": [
+          2,
+          2,
+          0
+        ],
+        "mo_jiao_encounter": [
+          2,
+          2,
+          0
+        ],
+        "fire_started": [
+          16,
+          7,
+          0
+        ],
+        "fire_ended": [
+          8,
+          1,
+          0
+        ],
+        "summon_rejected": [
+          2,
+          2,
+          2
+        ],
+        "summon_arrival": [
+          2,
+          2,
+          2
+        ]
+      },
+      "mean_metrics": {
+        "player_position_m": 1.313637610304268,
+        "injury": 0.0049195826281599395,
+        "nangong-wan_position_m": 0.0,
+        "zi-ling_position_m": 0.0,
+        "mo-jiao_position_m": 0.03840408867297024,
+        "pine_moisture": 0.032432643074878476,
+        "pine_heat": 6.176706584584381e-05,
+        "rain": 0.0,
+        "reference_fire": 1.7777777777777777,
+        "predicted_fire": 0.6944444444444444,
+        "reference_smoke": 0.0,
+        "predicted_smoke": 0.4444444444444444
+      }
+    },
+    "veil": {
+      "branches": 4,
+      "passed": {
+        "trained": 0,
+        "masked": 0
+      },
+      "events": {
+        "beast_phase": [
+          62,
+          107,
+          24
+        ],
+        "veil_removed": [
+          2,
+          2,
+          0
+        ],
+        "fire_started": [
+          16,
+          18,
+          0
+        ],
+        "fire_ended": [
+          10,
+          11,
+          0
+        ]
+      },
+      "mean_metrics": {
+        "player_position_m": 1.466647881007959,
+        "injury": 0.0033719247190447275,
+        "nangong-wan_position_m": 0.0,
+        "zi-ling_position_m": 0.0,
+        "mo-jiao_position_m": 0.0,
+        "pine_moisture": 0.0289753785119846,
+        "pine_heat": 3.859428488794947e-05,
+        "rain": 0.0,
+        "reference_fire": 1.8125,
+        "predicted_fire": 0.53125,
+        "reference_smoke": 0.0,
+        "predicted_smoke": 0.625
+      }
+    },
+    "long": {
+      "branches": 12,
+      "passed": {
+        "trained": 0
+      },
+      "events": {
+        "beast_phase": [
+          3624,
+          5267,
+          159
+        ],
+        "fire_started": [
+          900,
+          528,
+          5
+        ],
+        "fire_ended": [
+          882,
+          518,
+          3
+        ],
+        "entity_death": [
+          0,
+          13,
+          0
+        ]
+      },
+      "mean_metrics": {
+        "player_position_m": 4.290840072035794,
+        "injury": 0.0595117638606689,
+        "nangong-wan_position_m": 0.0,
+        "zi-ling_position_m": 0.0,
+        "mo-jiao_position_m": 0.0,
+        "pine_moisture": 0.22193171861371885,
+        "pine_heat": 0.0006220189365800857,
+        "rain": 2.9894709587141574e-06,
+        "reference_fire": 1.6000000000000003,
+        "predicted_fire": 1.0333333333333334,
+        "reference_smoke": 0.0,
+        "predicted_smoke": 0.4833333333333334
+      }
+    },
+    "combat": {
+      "branches": 16,
+      "passed": {},
+      "events": {
+        "beast_phase": [
+          324,
+          465,
+          71
+        ],
+        "fire_started": [
+          68,
+          115,
+          9
+        ],
+        "fire_contact": [
+          12,
+          31,
+          9
+        ],
+        "pine_ignited": [
+          11,
+          71,
+          2
+        ],
+        "entity_death": [
+          6,
+          9,
+          0
+        ],
+        "fire_ended": [
+          60,
+          102,
+          1
+        ],
+        "fire_contact_ended": [
+          6,
+          31,
+          0
+        ],
+        "pine_extinguished": [
+          1,
+          65,
+          0
+        ],
+        "spell_hit": [
+          8,
+          9,
+          8
+        ],
+        "spell_miss": [
+          4,
+          3,
+          3
+        ]
+      },
+      "mean_metrics": {
+        "player_position_m": 0.0,
+        "injury": 0.15224812367565518,
+        "nangong-wan_position_m": 0.0,
+        "zi-ling_position_m": 0.0,
+        "mo-jiao_position_m": 0.0,
+        "pine_moisture": 0.03855394953638348,
+        "pine_heat": 0.443784784004319,
+        "rain": 0.0,
+        "reference_fire": 1.5208333333333333,
+        "predicted_fire": 1.0833333333333333,
+        "reference_smoke": 4.5,
+        "predicted_smoke": 0.08333333333333333
+      }
+    }
+  },
+  "branches": [
+    {
+      "case": "stage4-world-demo-fire-48617-0000",
+      "group": "fire",
+      "branch": "stop",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 13,
+            "events.beast_phase.target": 13,
+            "events.kind": 44,
+            "events.beast_phase.phase": 9,
+            "events.beast_phase.tick": 9,
+            "entities.fox-1.phase": 5,
+            "entities.han-li.position": 1,
+            "entities.han-li.injury": 5,
+            "events.fire_started.entity_ids": 1,
+            "events.fire_started.source": 1,
+            "events.fire_started.stream_id": 1,
+            "events.fire_started.tick": 1,
+            "events.fire_ended.entity_ids": 1,
+            "events.fire_ended.source": 1,
+            "events.fire_ended.stream_id": 1,
+            "events.fire_ended.tick": 1,
+            "entities.fox-1.position": 1
+          },
+          "metrics": {
+            "player_position_m": 1.1959089236635836,
+            "injury": 0.08108607464817423,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.04372122636889079,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.8571428571428572,
+            "predicted_fire": 1.2857142857142858,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 1.1428571428571428
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              38,
+              4
+            ],
+            "fire_started": [
+              4,
+              13,
+              0
+            ],
+            "fire_contact": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              10,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              0,
+              0
+            ]
+          },
+          "seconds": 0.6343063329986762
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 13,
+            "events.beast_phase.target": 13,
+            "events.kind": 43,
+            "events.beast_phase.phase": 8,
+            "events.beast_phase.tick": 8,
+            "entities.fox-1.phase": 5,
+            "entities.han-li.position": 5,
+            "entities.han-li.injury": 5,
+            "events.fire_ended.entity_ids": 1,
+            "events.fire_ended.source": 1,
+            "events.fire_ended.stream_id": 1,
+            "events.fire_ended.tick": 1,
+            "entities.fox-1.position": 1
+          },
+          "metrics": {
+            "player_position_m": 2.908843575547645,
+            "injury": 0.08442306161685165,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.043777012058925924,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.8571428571428572,
+            "predicted_fire": 1.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 1.1428571428571428
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              37,
+              5
+            ],
+            "fire_started": [
+              4,
+              11,
+              0
+            ],
+            "fire_contact": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              10,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              0,
+              0
+            ]
+          },
+          "seconds": 0.6410327080229763
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-fire-48617-0000",
+      "group": "fire",
+      "branch": "through",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 9,
+            "events.beast_phase.target": 9,
+            "events.kind": 48,
+            "events.beast_phase.phase": 9,
+            "entities.fox-1.phase": 5,
+            "entities.han-li.position": 4,
+            "events.beast_phase.tick": 7,
+            "events.fire_ended.entity_ids": 1,
+            "events.fire_ended.source": 1,
+            "events.fire_ended.stream_id": 1,
+            "events.fire_ended.tick": 1,
+            "entities.fox-1.position": 1
+          },
+          "metrics": {
+            "player_position_m": 3.5857227942541425,
+            "injury": 0.013261305466183381,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.04381086004657775,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.8571428571428572,
+            "predicted_fire": 1.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.8571428571428571
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              37,
+              4
+            ],
+            "fire_started": [
+              4,
+              11,
+              0
+            ],
+            "fire_contact": [
+              1,
+              2,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              2,
+              0
+            ],
+            "fire_ended": [
+              4,
+              10,
+              0
+            ]
+          },
+          "seconds": 0.6749063750030473
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 11,
+            "events.beast_phase.target": 11,
+            "events.kind": 42,
+            "events.beast_phase.phase": 10,
+            "entities.fox-1.phase": 5,
+            "entities.han-li.position": 5,
+            "entities.han-li.injury": 1,
+            "events.beast_phase.tick": 8,
+            "events.fire_started.entity_ids": 1,
+            "events.fire_started.source": 1,
+            "events.fire_started.stream_id": 1,
+            "events.fire_started.tick": 1,
+            "events.fire_ended.entity_ids": 1,
+            "events.fire_ended.source": 1,
+            "events.fire_ended.stream_id": 1,
+            "events.fire_ended.tick": 1,
+            "entities.fox-1.position": 1
+          },
+          "metrics": {
+            "player_position_m": 5.421574598601098,
+            "injury": 0.014301739068558828,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.043777012058925924,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.8571428571428572,
+            "predicted_fire": 1.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 1.1428571428571428
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              37,
+              5
+            ],
+            "fire_started": [
+              4,
+              11,
+              0
+            ],
+            "fire_contact": [
+              1,
+              0,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              10,
+              0
+            ]
+          },
+          "seconds": 0.6596178750041872
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-fire-48617-0000",
+      "group": "fire",
+      "branch": "avoid",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 12,
+            "events.beast_phase.target": 12,
+            "events.kind": 38,
+            "events.beast_phase.phase": 6,
+            "events.beast_phase.tick": 10,
+            "entities.fox-1.phase": 6,
+            "events.fire_started.entity_ids": 1,
+            "events.fire_started.source": 1,
+            "events.fire_started.stream_id": 1,
+            "events.fire_started.tick": 1,
+            "events.fire_ended.entity_ids": 1,
+            "events.fire_ended.source": 1,
+            "events.fire_ended.stream_id": 1,
+            "events.fire_ended.tick": 1,
+            "entities.fox-1.position": 1
+          },
+          "metrics": {
+            "player_position_m": 0.734959960428038,
+            "injury": 0.007832918230893224,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.041868219077846276,
+            "pine_heat": 5.479485844261944e-05,
+            "rain": 0.0,
+            "reference_fire": 1.8571428571428572,
+            "predicted_fire": 0.8571428571428571,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 1.0
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              37,
+              5
+            ],
+            "fire_started": [
+              4,
+              10,
+              0
+            ],
+            "fire_ended": [
+              4,
+              8,
+              0
+            ]
+          },
+          "seconds": 0.6808553330192808
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 13,
+            "events.beast_phase.target": 13,
+            "events.kind": 41,
+            "events.beast_phase.phase": 8,
+            "entities.han-li.position": 6,
+            "events.beast_phase.tick": 10,
+            "entities.fox-1.phase": 5,
+            "events.fire_started.entity_ids": 1,
+            "events.fire_started.source": 1,
+            "events.fire_started.stream_id": 1,
+            "events.fire_started.tick": 1,
+            "events.fire_ended.entity_ids": 1,
+            "events.fire_ended.source": 1,
+            "events.fire_ended.stream_id": 1,
+            "events.fire_ended.tick": 1,
+            "entities.fox-1.position": 1
+          },
+          "metrics": {
+            "player_position_m": 6.364733239150441,
+            "injury": 0.006244365681361939,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.043777012058925924,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.8571428571428572,
+            "predicted_fire": 1.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 1.1428571428571428
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              37,
+              5
+            ],
+            "fire_started": [
+              4,
+              11,
+              0
+            ],
+            "fire_ended": [
+              4,
+              10,
+              0
+            ]
+          },
+          "seconds": 0.7029744170140475
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-fire-48617-0001",
+      "group": "fire",
+      "branch": "stop",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 9,
+            "events.beast_phase.target": 9,
+            "events.kind": 60,
+            "events.beast_phase.tick": 9,
+            "events.beast_phase.phase": 5,
+            "entities.fox-1.phase": 5,
+            "entities.han-li.position": 5,
+            "entities.han-li.injury": 5,
+            "entities.fox-1.position": 1
+          },
+          "metrics": {
+            "player_position_m": 7.648395085130086,
+            "injury": 0.07981558307026913,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.029441182535215882,
+            "pine_heat": 0.0002106737145887954,
+            "rain": 0.0,
+            "reference_fire": 1.5714285714285714,
+            "predicted_fire": 0.14285714285714285,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.42857142857142855
+          },
+          "events": {
+            "beast_phase": [
+              18,
+              37,
+              3
+            ],
+            "fire_started": [
+              4,
+              18,
+              1
+            ],
+            "fire_contact": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              17,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              0,
+              0
+            ]
+          },
+          "seconds": 0.7418612499895971
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 9,
+            "events.beast_phase.target": 9,
+            "events.kind": 54,
+            "events.beast_phase.tick": 9,
+            "events.beast_phase.phase": 5,
+            "entities.fox-1.phase": 5,
+            "entities.han-li.position": 5,
+            "entities.han-li.injury": 5,
+            "entities.fox-1.position": 1
+          },
+          "metrics": {
+            "player_position_m": 3.0424666467211985,
+            "injury": 0.07973955802771929,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.029372375359034635,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.5714285714285714,
+            "predicted_fire": 0.14285714285714285,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.42857142857142855
+          },
+          "events": {
+            "beast_phase": [
+              18,
+              37,
+              3
+            ],
+            "fire_started": [
+              4,
+              15,
+              1
+            ],
+            "fire_contact": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              14,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              0,
+              0
+            ]
+          },
+          "seconds": 0.5620700000145007
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-fire-48617-0001",
+      "group": "fire",
+      "branch": "through",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 7,
+            "events.beast_phase.target": 7,
+            "events.kind": 59,
+            "events.beast_phase.phase": 6,
+            "events.beast_phase.tick": 7,
+            "entities.fox-1.phase": 5,
+            "entities.han-li.position": 5,
+            "entities.han-li.injury": 1,
+            "events.fire_ended.tick": 1,
+            "entities.han-li.phase": 1,
+            "entities.fox-1.position": 1
+          },
+          "metrics": {
+            "player_position_m": 9.128764962849582,
+            "injury": 0.013153012867919018,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.02947668880923485,
+            "pine_heat": 0.0002115589366959674,
+            "rain": 0.0,
+            "reference_fire": 1.5714285714285714,
+            "predicted_fire": 0.14285714285714285,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.42857142857142855
+          },
+          "events": {
+            "beast_phase": [
+              18,
+              37,
+              3
+            ],
+            "fire_started": [
+              4,
+              17,
+              1
+            ],
+            "fire_contact": [
+              1,
+              0,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              16,
+              0
+            ]
+          },
+          "seconds": 0.6759307920001447
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 7,
+            "events.beast_phase.target": 7,
+            "events.kind": 55,
+            "events.beast_phase.phase": 6,
+            "events.beast_phase.tick": 7,
+            "entities.fox-1.phase": 5,
+            "entities.han-li.position": 5,
+            "entities.han-li.injury": 1,
+            "events.fire_ended.tick": 1,
+            "entities.fox-1.position": 1
+          },
+          "metrics": {
+            "player_position_m": 5.667310670656401,
+            "injury": 0.013063584077872318,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.029372375359034635,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.5714285714285714,
+            "predicted_fire": 0.14285714285714285,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.42857142857142855
+          },
+          "events": {
+            "beast_phase": [
+              18,
+              37,
+              3
+            ],
+            "fire_started": [
+              4,
+              15,
+              1
+            ],
+            "fire_contact": [
+              1,
+              0,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              14,
+              0
+            ]
+          },
+          "seconds": 0.7266595410183072
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-fire-48617-0001",
+      "group": "fire",
+      "branch": "avoid",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 10,
+            "events.beast_phase.target": 10,
+            "events.kind": 60,
+            "events.beast_phase.phase": 7,
+            "events.beast_phase.tick": 8,
+            "events.fire_started.entity_ids": 1,
+            "events.fire_started.source": 1,
+            "events.fire_started.stream_id": 1,
+            "events.fire_started.tick": 1,
+            "entities.fox-1.phase": 5,
+            "entities.han-li.position": 5,
+            "events.fire_ended.entity_ids": 1,
+            "events.fire_ended.source": 1,
+            "events.fire_ended.stream_id": 1,
+            "events.fire_ended.tick": 1,
+            "entities.fox-1.position": 1
+          },
+          "metrics": {
+            "player_position_m": 28.104180812388183,
+            "injury": 0.003088191568635271,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.029346796451476736,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.5714285714285714,
+            "predicted_fire": 0.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.5714285714285714
+          },
+          "events": {
+            "beast_phase": [
+              18,
+              41,
+              3
+            ],
+            "fire_started": [
+              4,
+              16,
+              1
+            ],
+            "fire_ended": [
+              4,
+              16,
+              0
+            ]
+          },
+          "seconds": 0.4597347919770982
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 7,
+            "events.beast_phase.target": 7,
+            "events.kind": 57,
+            "entities.han-li.position": 6,
+            "events.beast_phase.phase": 4,
+            "events.beast_phase.tick": 5,
+            "events.fire_started.entity_ids": 1,
+            "events.fire_started.source": 1,
+            "events.fire_started.stream_id": 1,
+            "events.fire_started.tick": 1,
+            "entities.fox-1.phase": 5,
+            "entities.fox-1.position": 1
+          },
+          "metrics": {
+            "player_position_m": 8.308424969734856,
+            "injury": 0.002973913830023126,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.029372375359034635,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.5714285714285714,
+            "predicted_fire": 0.14285714285714285,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.42857142857142855
+          },
+          "events": {
+            "beast_phase": [
+              18,
+              37,
+              3
+            ],
+            "fire_started": [
+              4,
+              15,
+              1
+            ],
+            "fire_ended": [
+              4,
+              14,
+              0
+            ]
+          },
+          "seconds": 0.5900759590149391
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-weather-48617-0000",
+      "group": "weather",
+      "branch": "stop",
+      "scores": {
+        "trained": {
+          "passed": true,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0021485720338710558,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.028700303778790088,
+            "pine_heat": 1.3259349442604515e-05,
+            "rain": 0.0,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.6666666666666666,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.1111111111111111
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              25,
+              6
+            ],
+            "veil_removed": [
+              1,
+              1,
+              0
+            ],
+            "fire_started": [
+              4,
+              6,
+              0
+            ],
+            "fire_ended": [
+              4,
+              4,
+              0
+            ]
+          },
+          "seconds": 0.5245691250020172
+        },
+        "masked": {
+          "passed": true,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0021485720338710558,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.028700303778790088,
+            "pine_heat": 1.3259349442604515e-05,
+            "rain": 0.0,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.6666666666666666,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.1111111111111111
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              25,
+              6
+            ],
+            "veil_removed": [
+              1,
+              1,
+              0
+            ],
+            "fire_started": [
+              4,
+              6,
+              0
+            ],
+            "fire_ended": [
+              4,
+              4,
+              0
+            ]
+          },
+          "seconds": 0.48882754100486636
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-weather-48617-0000",
+      "group": "weather",
+      "branch": "local",
+      "scores": {
+        "trained": {
+          "passed": true,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.00228602545974152,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.028705806860403207,
+            "pine_heat": 1.4547405751525528e-05,
+            "rain": 3.880607309172046e-06,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.6666666666666666,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.1111111111111111
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              25,
+              6
+            ],
+            "veil_removed": [
+              1,
+              1,
+              0
+            ],
+            "fire_started": [
+              4,
+              5,
+              0
+            ],
+            "fire_ended": [
+              4,
+              3,
+              0
+            ]
+          },
+          "seconds": 0.48413891697418876
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "weather.wetland.target.rain": 6,
+            "weather.wetland.target.cloud": 6,
+            "events.kind": 1,
+            "weather.wetland.rain": 5,
+            "weather.wetland.cloud": 5
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0021485720338710558,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.028700303778790088,
+            "pine_heat": 1.3259349442604515e-05,
+            "rain": 0.14305555555555555,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.6666666666666666,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.1111111111111111
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              25,
+              6
+            ],
+            "veil_removed": [
+              1,
+              1,
+              0
+            ],
+            "fire_started": [
+              4,
+              6,
+              0
+            ],
+            "fire_ended": [
+              4,
+              4,
+              0
+            ]
+          },
+          "seconds": 0.5819262090080883
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-weather-48617-0000",
+      "group": "weather",
+      "branch": "global",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "entities.pine-1.moisture": 4,
+            "entities.pine-2.moisture": 4
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.002030433464455604,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.27639821452100377,
+            "pine_heat": 2.2603122892582582e-05,
+            "rain": 1.1641821927516138e-05,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.4444444444444444,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.1111111111111111
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              25,
+              6
+            ],
+            "veil_removed": [
+              1,
+              1,
+              0
+            ],
+            "fire_started": [
+              4,
+              7,
+              0
+            ],
+            "fire_ended": [
+              4,
+              5,
+              0
+            ]
+          },
+          "seconds": 0.5024521659943275
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "weather.pine_valley.target.rain": 6,
+            "weather.pine_valley.target.cloud": 6,
+            "weather.wetland.target.rain": 6,
+            "weather.wetland.target.cloud": 6,
+            "weather.ridge.target.rain": 6,
+            "weather.ridge.target.cloud": 6,
+            "weather.ridge.target.light": 6,
+            "events.kind": 1,
+            "weather.pine_valley.rain": 5,
+            "weather.pine_valley.cloud": 5,
+            "weather.wetland.rain": 5,
+            "weather.wetland.cloud": 5,
+            "weather.ridge.rain": 5,
+            "weather.ridge.cloud": 5,
+            "weather.ridge.light": 5,
+            "entities.pine-1.moisture": 4,
+            "entities.pine-2.moisture": 4
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0021485720338710558,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.27632278649872505,
+            "pine_heat": 1.3259349442604515e-05,
+            "rain": 0.42916666666666664,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.6666666666666666,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.1111111111111111
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              25,
+              6
+            ],
+            "veil_removed": [
+              1,
+              1,
+              0
+            ],
+            "fire_started": [
+              4,
+              6,
+              0
+            ],
+            "fire_ended": [
+              4,
+              4,
+              0
+            ]
+          },
+          "seconds": 0.5508146249921992
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-weather-48617-0000",
+      "group": "weather",
+      "branch": "stop_rain",
+      "scores": {
+        "trained": {
+          "passed": true,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.002141167637677831,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.028738615078140614,
+            "pine_heat": 1.4547405751525528e-05,
+            "rain": 1.217194453433731e-05,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.5555555555555556,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.1111111111111111
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              25,
+              6
+            ],
+            "veil_removed": [
+              1,
+              1,
+              0
+            ],
+            "fire_started": [
+              4,
+              6,
+              0
+            ],
+            "fire_ended": [
+              4,
+              4,
+              0
+            ]
+          },
+          "seconds": 0.5863515420060139
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "weather.wetland.target.rain": 3,
+            "weather.wetland.target.cloud": 6,
+            "events.kind": 2,
+            "weather.wetland.rain": 3,
+            "weather.wetland.cloud": 5
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0021485720338710558,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.028700303778790088,
+            "pine_heat": 1.3259349442604515e-05,
+            "rain": 0.07777777777777777,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.6666666666666666,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.1111111111111111
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              25,
+              6
+            ],
+            "veil_removed": [
+              1,
+              1,
+              0
+            ],
+            "fire_started": [
+              4,
+              6,
+              0
+            ],
+            "fire_ended": [
+              4,
+              4,
+              0
+            ]
+          },
+          "seconds": 0.462572792021092
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-weather-48617-0001",
+      "group": "weather",
+      "branch": "stop",
+      "scores": {
+        "trained": {
+          "passed": true,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0019916192916247786,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.023132829648787188,
+            "pine_heat": 0.00023845453203345338,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 0.7777777777777778,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.3333333333333333
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              29,
+              6
+            ],
+            "fire_started": [
+              4,
+              7,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ]
+          },
+          "seconds": 0.6416107080003712
+        },
+        "masked": {
+          "passed": true,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0019916192916247786,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.023132829648787188,
+            "pine_heat": 0.00023845453203345338,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 0.7777777777777778,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.3333333333333333
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              29,
+              6
+            ],
+            "fire_started": [
+              4,
+              7,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ]
+          },
+          "seconds": 0.79449970900896
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-weather-48617-0001",
+      "group": "weather",
+      "branch": "local",
+      "scores": {
+        "trained": {
+          "passed": true,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0019409214540953852,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.023277302822339276,
+            "pine_heat": 0.00022786845996355018,
+            "rain": 4.709774145381019e-06,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 0.7777777777777778,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.3333333333333333
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              29,
+              6
+            ],
+            "fire_started": [
+              4,
+              7,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ]
+          },
+          "seconds": 0.5694954170030542
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "weather.wetland.target.rain": 6,
+            "weather.wetland.target.light": 6,
+            "events.kind": 1,
+            "weather.wetland.rain": 5,
+            "weather.wetland.light": 5
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0019916192916247786,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.023132829648787188,
+            "pine_heat": 0.00023845453203345338,
+            "rain": 0.14513888888888887,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 0.7777777777777778,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.3333333333333333
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              29,
+              6
+            ],
+            "fire_started": [
+              4,
+              7,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ]
+          },
+          "seconds": 0.49202549998881295
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-weather-48617-0001",
+      "group": "weather",
+      "branch": "global",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "entities.pine-1.moisture": 5,
+            "entities.pine-2.moisture": 5
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0017421930461649835,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.3011981144506347,
+            "pine_heat": 0.00022294511856873415,
+            "rain": 1.4129322436143057e-05,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 0.6666666666666666,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.2222222222222222
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              29,
+              5
+            ],
+            "fire_started": [
+              4,
+              7,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ]
+          },
+          "seconds": 0.39177449999260716
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "weather.pine_valley.target.rain": 6,
+            "weather.pine_valley.target.cloud": 6,
+            "weather.pine_valley.target.light": 6,
+            "weather.wetland.target.rain": 6,
+            "weather.wetland.target.light": 6,
+            "weather.ridge.target.rain": 6,
+            "weather.ridge.target.cloud": 6,
+            "events.kind": 1,
+            "entities.pine-1.moisture": 5,
+            "entities.pine-2.moisture": 5,
+            "weather.pine_valley.rain": 5,
+            "weather.pine_valley.cloud": 5,
+            "weather.pine_valley.light": 5,
+            "weather.wetland.rain": 5,
+            "weather.wetland.light": 5,
+            "weather.ridge.rain": 5,
+            "weather.ridge.cloud": 5
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0019916192916247786,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.30109940688232034,
+            "pine_heat": 0.00023845453203345338,
+            "rain": 0.4354166666666667,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 0.7777777777777778,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.3333333333333333
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              29,
+              6
+            ],
+            "fire_started": [
+              4,
+              7,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ]
+          },
+          "seconds": 0.5174683340010233
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-weather-48617-0001",
+      "group": "weather",
+      "branch": "stop_rain",
+      "scores": {
+        "trained": {
+          "passed": true,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0019472205849726581,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.023253008134697287,
+            "pine_heat": 0.00022797499291805757,
+            "rain": 1.0232806757642751e-05,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 0.7777777777777778,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.3333333333333333
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              29,
+              6
+            ],
+            "fire_started": [
+              4,
+              7,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ]
+          },
+          "seconds": 0.5888853749784175
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "weather.wetland.target.rain": 3,
+            "weather.wetland.target.light": 6,
+            "events.kind": 2,
+            "weather.wetland.rain": 3,
+            "weather.wetland.light": 5
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0019916192916247786,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.023132829648787188,
+            "pine_heat": 0.00023845453203345338,
+            "rain": 0.08680555555555555,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 0.7777777777777778,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.3333333333333333
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              29,
+              6
+            ],
+            "fire_started": [
+              4,
+              7,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ]
+          },
+          "seconds": 0.5163152089808136
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-trees-48617-0000",
+      "group": "trees",
+      "branch": "heated",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 8,
+            "events.beast_phase.target": 8,
+            "events.beast_phase.phase": 5,
+            "events.beast_phase.tick": 6,
+            "events.kind": 66,
+            "entities.fox-1.phase": 3,
+            "entities.pine-1.heat": 4,
+            "events.fire_started.entity_ids": 1,
+            "events.fire_started.source": 1,
+            "events.fire_started.stream_id": 1,
+            "events.fire_started.tick": 1,
+            "entities.pine-1.burning": 3,
+            "entities.pine-1.scorched": 3,
+            "entities.pine-1.fire": 3
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.001988764924655178,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.039938944423450216,
+            "pine_heat": 0.8285090856597337,
+            "rain": 0.0,
+            "reference_fire": 1.8571428571428572,
+            "predicted_fire": 0.7142857142857143,
+            "reference_smoke": 3.5714285714285716,
+            "predicted_smoke": 0.14285714285714285
+          },
+          "events": {
+            "beast_phase": [
+              13,
+              27,
+              4
+            ],
+            "fire_started": [
+              4,
+              25,
+              0
+            ],
+            "pine_ignited": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              3,
+              24,
+              0
+            ]
+          },
+          "seconds": 0.33543108400772326
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 8,
+            "events.beast_phase.target": 8,
+            "events.beast_phase.phase": 5,
+            "events.beast_phase.tick": 6,
+            "events.kind": 66,
+            "entities.fox-1.phase": 3,
+            "entities.pine-1.heat": 4,
+            "events.fire_started.entity_ids": 1,
+            "events.fire_started.source": 1,
+            "events.fire_started.stream_id": 1,
+            "events.fire_started.tick": 1,
+            "entities.pine-1.burning": 3,
+            "entities.pine-1.scorched": 3,
+            "entities.pine-1.fire": 3
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.001988764924655178,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.039938944423450216,
+            "pine_heat": 0.8285090856597337,
+            "rain": 0.0,
+            "reference_fire": 1.8571428571428572,
+            "predicted_fire": 0.7142857142857143,
+            "reference_smoke": 3.5714285714285716,
+            "predicted_smoke": 0.14285714285714285
+          },
+          "events": {
+            "beast_phase": [
+              13,
+              27,
+              4
+            ],
+            "fire_started": [
+              4,
+              25,
+              0
+            ],
+            "pine_ignited": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              3,
+              24,
+              0
+            ]
+          },
+          "seconds": 0.3965748749906197
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-trees-48617-0000",
+      "group": "trees",
+      "branch": "away",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 7,
+            "events.beast_phase.target": 7,
+            "events.beast_phase.phase": 5,
+            "events.beast_phase.tick": 6,
+            "events.kind": 30,
+            "entities.fox-1.phase": 4,
+            "entities.pine-1.moisture": 1
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0007049744631980762,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.04568496096840534,
+            "pine_heat": 0.00047265596887362856,
+            "rain": 0.0,
+            "reference_fire": 1.8571428571428572,
+            "predicted_fire": 0.5714285714285714,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.14285714285714285
+          },
+          "events": {
+            "beast_phase": [
+              13,
+              30,
+              4
+            ],
+            "fire_started": [
+              4,
+              5,
+              0
+            ],
+            "fire_ended": [
+              3,
+              4,
+              0
+            ]
+          },
+          "seconds": 0.3090297919989098
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 8,
+            "events.beast_phase.target": 8,
+            "events.beast_phase.phase": 7,
+            "events.beast_phase.tick": 8,
+            "events.kind": 63,
+            "entities.fox-1.phase": 3,
+            "events.fire_ended.entity_ids": 2,
+            "events.fire_ended.source": 2,
+            "events.fire_ended.stream_id": 2,
+            "events.fire_ended.tick": 2
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.001988764924655178,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.039938944423450216,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.8571428571428572,
+            "predicted_fire": 0.7142857142857143,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.14285714285714285
+          },
+          "events": {
+            "beast_phase": [
+              13,
+              27,
+              4
+            ],
+            "fire_started": [
+              4,
+              25,
+              0
+            ],
+            "fire_ended": [
+              3,
+              24,
+              0
+            ]
+          },
+          "seconds": 0.3374249170010444
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-trees-48617-0001",
+      "group": "trees",
+      "branch": "heated",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 12,
+            "events.beast_phase.target": 12,
+            "events.beast_phase.phase": 10,
+            "events.beast_phase.tick": 10,
+            "events.kind": 12,
+            "entities.fox-1.phase": 3,
+            "entities.pine-1.heat": 4,
+            "entities.pine-1.burning": 3,
+            "entities.pine-1.scorched": 3,
+            "entities.pine-1.fire": 3
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.004686410245319296,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.03828474130589898,
+            "pine_heat": 0.8280968642726172,
+            "rain": 0.0,
+            "reference_fire": 1.8571428571428572,
+            "predicted_fire": 0.0,
+            "reference_smoke": 3.5714285714285716,
+            "predicted_smoke": 0.42857142857142855
+          },
+          "events": {
+            "beast_phase": [
+              13,
+              25,
+              8
+            ],
+            "fire_started": [
+              4,
+              0,
+              0
+            ],
+            "pine_ignited": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              3,
+              0,
+              0
+            ]
+          },
+          "seconds": 0.2864789580053184
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 12,
+            "events.beast_phase.target": 12,
+            "events.beast_phase.phase": 10,
+            "events.beast_phase.tick": 10,
+            "events.kind": 12,
+            "entities.fox-1.phase": 3,
+            "entities.pine-1.heat": 4,
+            "entities.pine-1.burning": 3,
+            "entities.pine-1.scorched": 3,
+            "entities.pine-1.fire": 3
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.004686410245319296,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.03828474130589898,
+            "pine_heat": 0.8280968642726172,
+            "rain": 0.0,
+            "reference_fire": 1.8571428571428572,
+            "predicted_fire": 0.0,
+            "reference_smoke": 3.5714285714285716,
+            "predicted_smoke": 0.42857142857142855
+          },
+          "events": {
+            "beast_phase": [
+              13,
+              25,
+              8
+            ],
+            "fire_started": [
+              4,
+              0,
+              0
+            ],
+            "pine_ignited": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              3,
+              0,
+              0
+            ]
+          },
+          "seconds": 0.39558041701093316
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-trees-48617-0001",
+      "group": "trees",
+      "branch": "away",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 11,
+            "events.beast_phase.target": 11,
+            "events.beast_phase.phase": 9,
+            "events.beast_phase.tick": 10,
+            "events.kind": 13,
+            "entities.fox-1.phase": 4
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0037505093712492713,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.03713346002997947,
+            "pine_heat": 9.710807353258133e-05,
+            "rain": 0.0,
+            "reference_fire": 1.8571428571428572,
+            "predicted_fire": 0.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.42857142857142855
+          },
+          "events": {
+            "beast_phase": [
+              13,
+              26,
+              6
+            ],
+            "fire_started": [
+              4,
+              0,
+              0
+            ],
+            "fire_ended": [
+              3,
+              0,
+              0
+            ]
+          },
+          "seconds": 0.27137645799666643
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 11,
+            "events.beast_phase.target": 11,
+            "events.beast_phase.phase": 9,
+            "events.beast_phase.tick": 10,
+            "events.kind": 12,
+            "entities.fox-1.phase": 3
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.004686410245319296,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.03828474130589898,
+            "pine_heat": 2.7600844207751963e-05,
+            "rain": 0.0,
+            "reference_fire": 1.8571428571428572,
+            "predicted_fire": 0.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.42857142857142855
+          },
+          "events": {
+            "beast_phase": [
+              13,
+              25,
+              8
+            ],
+            "fire_started": [
+              4,
+              0,
+              0
+            ],
+            "fire_ended": [
+              3,
+              0,
+              0
+            ]
+          },
+          "seconds": 0.2807632080221083
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-summon-48617-0000",
+      "group": "summon",
+      "branch": "forward",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "entities.nangong-wan.phase": 1,
+            "events.kind": 1,
+            "entities.han-li.phase": 1,
+            "entities.mo-jiao.alive": 1,
+            "entities.mo-jiao.phase": 1,
+            "entities.mo-jiao.death_cause": 1,
+            "entities.mo-jiao.death_tick": 1
+          },
+          "metrics": {
+            "player_position_m": 0.5583807393887559,
+            "injury": 0.00015071133571577125,
+            "nangong-wan_position_m": 0.058600261866645395,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.031359899199244194,
+            "pine_moisture": 0.00955934290959334,
+            "pine_heat": 7.696217965401178e-06,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.14285714285714285,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.2857142857142857
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              18,
+              6
+            ],
+            "summon_arrival": [
+              2,
+              2,
+              2
+            ],
+            "fire_started": [
+              4,
+              1,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.2690818339760881
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "entities.nangong-wan.position": 5,
+            "events.kind": 2,
+            "entities.han-li.position": 3,
+            "entities.mo-jiao.position": 3
+          },
+          "metrics": {
+            "player_position_m": 4.285714285714286,
+            "injury": 0.00022030023028491997,
+            "nangong-wan_position_m": 30.728660490008412,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 19.418090398241677,
+            "pine_moisture": 0.00950987770673387,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.2857142857142857,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              18,
+              6
+            ],
+            "summon_arrival": [
+              2,
+              0,
+              0
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.17719704200862907
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-summon-48617-0000",
+      "group": "summon",
+      "branch": "reverse",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "entities.nangong-wan.phase": 1,
+            "entities.han-li.phase": 1
+          },
+          "metrics": {
+            "player_position_m": 0.5584159544276363,
+            "injury": 0.00014987556449861067,
+            "nangong-wan_position_m": 0.6016796370938566,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.011863417960964944,
+            "pine_moisture": 0.009588253291046718,
+            "pine_heat": 7.810871466062963e-06,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.14285714285714285,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.2857142857142857
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              18,
+              6
+            ],
+            "summon_arrival": [
+              2,
+              2,
+              2
+            ],
+            "fire_started": [
+              4,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.265503250004258
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "entities.mo-jiao.position": 5,
+            "events.kind": 2,
+            "entities.han-li.position": 3,
+            "entities.nangong-wan.position": 3
+          },
+          "metrics": {
+            "player_position_m": 4.285714285714286,
+            "injury": 0.00022030023028491997,
+            "nangong-wan_position_m": 15.256360032084043,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 38.94152340342622,
+            "pine_moisture": 0.00950987770673387,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.2857142857142857,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              18,
+              6
+            ],
+            "summon_arrival": [
+              2,
+              0,
+              0
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.1991064999892842
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-summon-48617-0000",
+      "group": "summon",
+      "branch": "reject",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "entities.mo-jiao.injury": 4
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.00013257717925755838,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.011863417960964944,
+            "pine_moisture": 0.010398288396309201,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.2857142857142857,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              19,
+              6
+            ],
+            "summon_arrival": [
+              1,
+              1,
+              1
+            ],
+            "spell_hit": [
+              1,
+              1,
+              1
+            ],
+            "entity_death": [
+              1,
+              1,
+              1
+            ],
+            "summon_rejected": [
+              1,
+              1,
+              1
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ]
+          },
+          "seconds": 0.1872940000030212
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "entities.mo-jiao.position": 5,
+            "events.kind": 3,
+            "entities.mo-jiao.alive": 4,
+            "entities.mo-jiao.phase": 4,
+            "entities.mo-jiao.death_cause": 4,
+            "entities.mo-jiao.injury": 4,
+            "entities.mo-jiao.death_tick": 4
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.00022030023028491997,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 38.94152340342622,
+            "pine_moisture": 0.00950987770673387,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.2857142857142857,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              18,
+              6
+            ],
+            "summon_arrival": [
+              1,
+              0,
+              0
+            ],
+            "spell_hit": [
+              1,
+              0,
+              0
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "summon_rejected": [
+              1,
+              0,
+              0
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.22304016700945795
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-summon-48617-0000",
+      "group": "summon",
+      "branch": "stop",
+      "scores": {
+        "trained": {
+          "passed": true,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.00022030023028491997,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.00950987770673387,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.2857142857142857,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              18,
+              6
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.1619242090091575
+        },
+        "masked": {
+          "passed": true,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.00022030023028491997,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.00950987770673387,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.2857142857142857,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              18,
+              6
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.1902796250069514
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-summon-48617-0001",
+      "group": "summon",
+      "branch": "forward",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "entities.mo-jiao.phase": 1
+          },
+          "metrics": {
+            "player_position_m": 0.5705940177471807,
+            "injury": 0.00040688777059715774,
+            "nangong-wan_position_m": 0.022323208568342637,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.04723381598886956,
+            "pine_moisture": 0.015630452356615202,
+            "pine_heat": 0.00020139658175009702,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.2857142857142857,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.5714285714285714
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              15,
+              5
+            ],
+            "summon_arrival": [
+              2,
+              2,
+              2
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.1959600000118371
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "entities.nangong-wan.position": 5,
+            "events.kind": 2,
+            "entities.han-li.position": 3,
+            "entities.mo-jiao.position": 3
+          },
+          "metrics": {
+            "player_position_m": 4.285714285714286,
+            "injury": 0.00047730776755737937,
+            "nangong-wan_position_m": 35.794913592604765,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 22.798209181818628,
+            "pine_moisture": 0.01553415360239996,
+            "pine_heat": 0.00015778511546419134,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.2857142857142857,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.5714285714285714
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              15,
+              5
+            ],
+            "summon_arrival": [
+              2,
+              0,
+              0
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.2931411250028759
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-summon-48617-0001",
+      "group": "summon",
+      "branch": "reverse",
+      "scores": {
+        "trained": {
+          "passed": true,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.5705972175358267,
+            "injury": 0.0004211125978534775,
+            "nangong-wan_position_m": 0.017151874048072103,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.03917537833678091,
+            "pine_moisture": 0.015741100396875787,
+            "pine_heat": 0.00011887658079753496,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.2857142857142857,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.5714285714285714
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              15,
+              5
+            ],
+            "summon_arrival": [
+              2,
+              2,
+              2
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.16721058401162736
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "entities.mo-jiao.position": 5,
+            "events.kind": 2,
+            "entities.han-li.position": 3,
+            "entities.nangong-wan.position": 3
+          },
+          "metrics": {
+            "player_position_m": 4.285714285714286,
+            "injury": 0.00047730776755737937,
+            "nangong-wan_position_m": 17.7607300301559,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 45.82157298986261,
+            "pine_moisture": 0.01553415360239996,
+            "pine_heat": 0.00015778511546419134,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.2857142857142857,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.5714285714285714
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              15,
+              5
+            ],
+            "summon_arrival": [
+              2,
+              0,
+              0
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.343706709012622
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-summon-48617-0001",
+      "group": "summon",
+      "branch": "reject",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "entities.mo-jiao.injury": 4
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.0003800754732635271,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.03917537833678091,
+            "pine_moisture": 0.016339045678313253,
+            "pine_heat": 5.7100031491635104e-05,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.2857142857142857,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.5714285714285714
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              15,
+              4
+            ],
+            "summon_arrival": [
+              1,
+              1,
+              1
+            ],
+            "spell_hit": [
+              1,
+              1,
+              1
+            ],
+            "entity_death": [
+              1,
+              1,
+              1
+            ],
+            "summon_rejected": [
+              1,
+              1,
+              1
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.23289141699206084
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "entities.mo-jiao.position": 5,
+            "events.kind": 3,
+            "entities.mo-jiao.alive": 4,
+            "entities.mo-jiao.phase": 4,
+            "entities.mo-jiao.death_cause": 4,
+            "entities.mo-jiao.injury": 4,
+            "entities.mo-jiao.death_tick": 4
+          },
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.00047730776755737937,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 45.82157298986261,
+            "pine_moisture": 0.01553415360239996,
+            "pine_heat": 0.00015778511546419134,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.2857142857142857,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.5714285714285714
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              15,
+              5
+            ],
+            "summon_arrival": [
+              1,
+              0,
+              0
+            ],
+            "spell_hit": [
+              1,
+              0,
+              0
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "summon_rejected": [
+              1,
+              0,
+              0
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.25180066699977033
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-summon-48617-0001",
+      "group": "summon",
+      "branch": "stop",
+      "scores": {
+        "trained": {
+          "passed": true,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.00047730776755737937,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.01553415360239996,
+            "pine_heat": 0.00015778511546419134,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.2857142857142857,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.5714285714285714
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              15,
+              5
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.2084349160140846
+        },
+        "masked": {
+          "passed": true,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.00047730776755737937,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.01553415360239996,
+            "pine_heat": 0.00015778511546419134,
+            "rain": 0.0,
+            "reference_fire": 1.1428571428571428,
+            "predicted_fire": 0.2857142857142857,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.5714285714285714
+          },
+          "events": {
+            "beast_phase": [
+              12,
+              15,
+              5
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.19904587499331683
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-encounter-48617-0000",
+      "group": "encounter",
+      "branch": "near",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "playback_starts": 1,
+            "events.entity_death.tick": 1,
+            "events.mo_jiao_encounter.tick": 1,
+            "events.mo_jiao_encounter.first_near_tick": 1,
+            "entities.mo-jiao.death_tick": 5,
+            "entities.han-li.position": 1
+          },
+          "metrics": {
+            "player_position_m": 1.6802760971958124,
+            "injury": 0.0031778386100389374,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.04094471659830566,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.2222222222222222,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.4444444444444444
+          },
+          "events": {
+            "beast_phase": [
+              15,
+              29,
+              7
+            ],
+            "entity_death": [
+              1,
+              1,
+              0
+            ],
+            "mo_jiao_encounter": [
+              1,
+              1,
+              0
+            ],
+            "fire_started": [
+              4,
+              1,
+              0
+            ],
+            "fire_ended": [
+              2,
+              0,
+              0
+            ],
+            "summon_rejected": [
+              1,
+              1,
+              1
+            ]
+          },
+          "seconds": 0.30580954198376276
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "playback_starts": 1,
+            "entities.han-li.position": 6,
+            "events.kind": 3,
+            "entities.mo-jiao.alive": 5,
+            "entities.mo-jiao.phase": 5,
+            "entities.mo-jiao.death_cause": 5,
+            "entities.mo-jiao.death_tick": 5
+          },
+          "metrics": {
+            "player_position_m": 8.344877343276629,
+            "injury": 0.002877041521909026,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.041380287474109295,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.5555555555555556,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.4444444444444444
+          },
+          "events": {
+            "beast_phase": [
+              15,
+              29,
+              7
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "mo_jiao_encounter": [
+              1,
+              0,
+              0
+            ],
+            "fire_started": [
+              4,
+              3,
+              0
+            ],
+            "fire_ended": [
+              2,
+              2,
+              0
+            ],
+            "summon_rejected": [
+              1,
+              0,
+              0
+            ]
+          },
+          "seconds": 0.34486541702062823
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-encounter-48617-0000",
+      "group": "encounter",
+      "branch": "far",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "entities.han-li.position": 1,
+            "entities.mo-jiao.phase": 1
+          },
+          "metrics": {
+            "player_position_m": 1.1560515482895863,
+            "injury": 0.008448845722725511,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.06974421046914597,
+            "pine_moisture": 0.03959816240507387,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.7777777777777778,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.4444444444444444
+          },
+          "events": {
+            "beast_phase": [
+              15,
+              29,
+              7
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              2,
+              1,
+              0
+            ],
+            "summon_arrival": [
+              1,
+              1,
+              1
+            ]
+          },
+          "seconds": 0.35081745899515226
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "entities.han-li.position": 6,
+            "entities.mo-jiao.position": 2,
+            "events.kind": 1
+          },
+          "metrics": {
+            "player_position_m": 9.007552853367255,
+            "injury": 0.002877041521909026,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 1.6667235802430638,
+            "pine_moisture": 0.041380287474109295,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.5555555555555556,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.4444444444444444
+          },
+          "events": {
+            "beast_phase": [
+              15,
+              29,
+              7
+            ],
+            "fire_started": [
+              4,
+              3,
+              0
+            ],
+            "fire_ended": [
+              2,
+              2,
+              0
+            ],
+            "summon_arrival": [
+              1,
+              0,
+              0
+            ]
+          },
+          "seconds": 0.40605195800890215
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-encounter-48617-0001",
+      "group": "encounter",
+      "branch": "near",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "playback_starts": 1,
+            "events.entity_death.tick": 1,
+            "events.mo_jiao_encounter.tick": 1,
+            "events.mo_jiao_encounter.first_near_tick": 1,
+            "entities.mo-jiao.alive": 1,
+            "entities.mo-jiao.phase": 1,
+            "entities.mo-jiao.death_cause": 1,
+            "entities.mo-jiao.death_tick": 5,
+            "entities.han-li.position": 1
+          },
+          "metrics": {
+            "player_position_m": 1.6239913168835978,
+            "injury": 0.0013572640620016804,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.0246786475007368,
+            "pine_heat": 0.00011817566377835142,
+            "rain": 0.0,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.8888888888888888,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.4444444444444444
+          },
+          "events": {
+            "beast_phase": [
+              14,
+              20,
+              5
+            ],
+            "entity_death": [
+              1,
+              1,
+              0
+            ],
+            "mo_jiao_encounter": [
+              1,
+              1,
+              0
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              2,
+              0,
+              0
+            ],
+            "summon_rejected": [
+              1,
+              1,
+              1
+            ]
+          },
+          "seconds": 0.37405087499064393
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "playback_starts": 1,
+            "entities.han-li.position": 6,
+            "events.kind": 3,
+            "entities.mo-jiao.alive": 5,
+            "entities.mo-jiao.phase": 5,
+            "entities.mo-jiao.death_cause": 5,
+            "entities.mo-jiao.death_tick": 5
+          },
+          "metrics": {
+            "player_position_m": 8.868560095056573,
+            "injury": 0.0004994944119567259,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.02476547656701335,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.8888888888888888,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.5555555555555556
+          },
+          "events": {
+            "beast_phase": [
+              14,
+              20,
+              5
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "mo_jiao_encounter": [
+              1,
+              0,
+              0
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              2,
+              0,
+              0
+            ],
+            "summon_rejected": [
+              1,
+              0,
+              0
+            ]
+          },
+          "seconds": 0.38340791600057855
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-encounter-48617-0001",
+      "group": "encounter",
+      "branch": "far",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "entities.han-li.position": 1,
+            "entities.nangong-wan.phase": 1,
+            "entities.mo-jiao.phase": 1
+          },
+          "metrics": {
+            "player_position_m": 0.794231478848076,
+            "injury": 0.006694382117873627,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.08387214422273498,
+            "pine_moisture": 0.02450904579539758,
+            "pine_heat": 0.00012889259960502386,
+            "rain": 0.0,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.8888888888888888,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.4444444444444444
+          },
+          "events": {
+            "beast_phase": [
+              14,
+              20,
+              5
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              2,
+              0,
+              0
+            ],
+            "summon_arrival": [
+              1,
+              1,
+              1
+            ]
+          },
+          "seconds": 0.4070958749798592
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "entities.han-li.position": 6,
+            "entities.mo-jiao.position": 2,
+            "events.kind": 1
+          },
+          "metrics": {
+            "player_position_m": 9.011630506921064,
+            "injury": 0.0004994944119567259,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 1.6726987813884042,
+            "pine_moisture": 0.02476547656701335,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.7777777777777777,
+            "predicted_fire": 0.8888888888888888,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.5555555555555556
+          },
+          "events": {
+            "beast_phase": [
+              14,
+              20,
+              5
+            ],
+            "fire_started": [
+              4,
+              2,
+              0
+            ],
+            "fire_ended": [
+              2,
+              0,
+              0
+            ],
+            "summon_arrival": [
+              1,
+              0,
+              0
+            ]
+          },
+          "seconds": 0.3419282080139965
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-veil-48617-0000",
+      "group": "veil",
+      "branch": "near",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.veil_removed.tick": 1,
+            "entities.han-li.position": 1
+          },
+          "metrics": {
+            "player_position_m": 1.596626470663017,
+            "injury": 0.0014293434901446744,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.023819204506020212,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.875,
+            "predicted_fire": 0.875,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.625
+          },
+          "events": {
+            "beast_phase": [
+              15,
+              25,
+              6
+            ],
+            "veil_removed": [
+              1,
+              1,
+              0
+            ],
+            "fire_started": [
+              4,
+              6,
+              0
+            ],
+            "fire_ended": [
+              3,
+              3,
+              0
+            ]
+          },
+          "seconds": 0.29088579199742526
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "entities.han-li.position": 5,
+            "events.kind": 1,
+            "entities.zi-ling.veiled": 4
+          },
+          "metrics": {
+            "player_position_m": 7.184073584281798,
+            "injury": 0.0027314029714034403,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.023424180543537402,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.875,
+            "predicted_fire": 0.75,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.625
+          },
+          "events": {
+            "beast_phase": [
+              15,
+              24,
+              6
+            ],
+            "veil_removed": [
+              1,
+              0,
+              0
+            ],
+            "fire_started": [
+              4,
+              5,
+              0
+            ],
+            "fire_ended": [
+              3,
+              3,
+              0
+            ]
+          },
+          "seconds": 0.3360315829922911
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-veil-48617-0000",
+      "group": "veil",
+      "branch": "far",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "entities.han-li.position": 2
+          },
+          "metrics": {
+            "player_position_m": 1.1937658095626649,
+            "injury": 0.00814851431396164,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.022577907510589027,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.875,
+            "predicted_fire": 0.75,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.5
+          },
+          "events": {
+            "beast_phase": [
+              15,
+              24,
+              6
+            ],
+            "fire_started": [
+              4,
+              6,
+              0
+            ],
+            "fire_ended": [
+              3,
+              4,
+              0
+            ]
+          },
+          "seconds": 0.297188875003485
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "entities.han-li.position": 5
+          },
+          "metrics": {
+            "player_position_m": 7.751034486512838,
+            "injury": 0.0027314029714034403,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.023424180543537402,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.875,
+            "predicted_fire": 0.75,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.625
+          },
+          "events": {
+            "beast_phase": [
+              15,
+              24,
+              6
+            ],
+            "fire_started": [
+              4,
+              5,
+              0
+            ],
+            "fire_ended": [
+              3,
+              3,
+              0
+            ]
+          },
+          "seconds": 0.3721158749831375
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-veil-48617-0001",
+      "group": "veil",
+      "branch": "near",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.veil_removed.tick": 1,
+            "entities.han-li.position": 1
+          },
+          "metrics": {
+            "player_position_m": 1.8664485552709107,
+            "injury": 0.0006301953980255348,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.03491277138849193,
+            "pine_heat": 6.824962474638596e-05,
+            "rain": 0.0,
+            "reference_fire": 1.75,
+            "predicted_fire": 0.25,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.375
+          },
+          "events": {
+            "beast_phase": [
+              16,
+              29,
+              6
+            ],
+            "veil_removed": [
+              1,
+              1,
+              0
+            ],
+            "fire_started": [
+              4,
+              3,
+              0
+            ],
+            "fire_ended": [
+              2,
+              2,
+              0
+            ]
+          },
+          "seconds": 0.48167841701069847
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "entities.han-li.position": 5,
+            "events.kind": 1,
+            "entities.zi-ling.veiled": 4
+          },
+          "metrics": {
+            "player_position_m": 7.332470137518978,
+            "injury": 0.0005500538522028364,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.03529409676005536,
+            "pine_heat": 0.00011143071606056765,
+            "rain": 0.0,
+            "reference_fire": 1.75,
+            "predicted_fire": 0.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.375
+          },
+          "events": {
+            "beast_phase": [
+              16,
+              28,
+              6
+            ],
+            "veil_removed": [
+              1,
+              0,
+              0
+            ],
+            "fire_started": [
+              4,
+              1,
+              0
+            ],
+            "fire_ended": [
+              2,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.36566212499747053
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-veil-48617-0001",
+      "group": "veil",
+      "branch": "far",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "entities.zi-ling.phase": 1,
+            "entities.han-li.position": 2
+          },
+          "metrics": {
+            "player_position_m": 1.2097506885352438,
+            "injury": 0.0032796456740470602,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.034591630642837226,
+            "pine_heat": 8.612751480541192e-05,
+            "rain": 0.0,
+            "reference_fire": 1.75,
+            "predicted_fire": 0.25,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 1.0
+          },
+          "events": {
+            "beast_phase": [
+              16,
+              29,
+              6
+            ],
+            "fire_started": [
+              4,
+              3,
+              0
+            ],
+            "fire_ended": [
+              2,
+              2,
+              0
+            ]
+          },
+          "seconds": 0.4064653749810532
+        },
+        "masked": {
+          "passed": false,
+          "failures": {
+            "entities.han-li.position": 5
+          },
+          "metrics": {
+            "player_position_m": 8.511200539253895,
+            "injury": 0.0005500538522028364,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.03529409676005536,
+            "pine_heat": 0.00011143071606056765,
+            "rain": 0.0,
+            "reference_fire": 1.75,
+            "predicted_fire": 0.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.375
+          },
+          "events": {
+            "beast_phase": [
+              16,
+              28,
+              6
+            ],
+            "fire_started": [
+              4,
+              1,
+              0
+            ],
+            "fire_ended": [
+              2,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.34335262500098906
+        }
+      }
+    },
+    {
+      "case": "stage4-world-demo-long-30-48617-0000",
+      "group": "long",
+      "branch": "rain",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 44,
+            "events.beast_phase.target": 44,
+            "events.beast_phase.phase": 35,
+            "events.beast_phase.tick": 35,
+            "events.kind": 63,
+            "events.fire_started.entity_ids": 3,
+            "events.fire_started.source": 3,
+            "events.fire_started.stream_id": 3,
+            "entities.pine-1.moisture": 4,
+            "events.fire_started.tick": 2,
+            "entities.fox-1.phase": 3
+          },
+          "metrics": {
+            "player_position_m": 4.436494561912498,
+            "injury": 0.03647817076007373,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.3534717099826362,
+            "pine_heat": 0.00017194407701026648,
+            "rain": 5.978941917428316e-06,
+            "reference_fire": 1.3,
+            "predicted_fire": 1.1,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.1
+          },
+          "events": {
+            "beast_phase": [
+              72,
+              90,
+              6
+            ],
+            "fire_started": [
+              17,
+              16,
+              1
+            ],
+            "fire_ended": [
+              16,
+              16,
+              0
+            ]
+          },
+          "seconds": 1.740007707994664
+        }
+      },
+      "offscreen_seconds": 30
+    },
+    {
+      "case": "stage4-world-demo-long-30-48617-0000",
+      "group": "long",
+      "branch": "dry",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 47,
+            "events.beast_phase.target": 47,
+            "events.beast_phase.phase": 40,
+            "events.beast_phase.tick": 49,
+            "events.kind": 69,
+            "events.fire_started.entity_ids": 2,
+            "events.fire_started.source": 2,
+            "events.fire_started.stream_id": 2,
+            "entities.pine-1.moisture": 4,
+            "events.fire_started.tick": 1,
+            "entities.fox-1.phase": 3,
+            "entities.fox-1.position": 1
+          },
+          "metrics": {
+            "player_position_m": 4.615980519165343,
+            "injury": 0.037344009708752415,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.05965940850148068,
+            "pine_heat": 0.0003729843912879005,
+            "rain": 0.0,
+            "reference_fire": 1.3,
+            "predicted_fire": 0.9,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.2
+          },
+          "events": {
+            "beast_phase": [
+              72,
+              98,
+              7
+            ],
+            "fire_started": [
+              17,
+              17,
+              1
+            ],
+            "fire_ended": [
+              16,
+              16,
+              0
+            ]
+          },
+          "seconds": 1.5203895839804318
+        }
+      },
+      "offscreen_seconds": 30
+    },
+    {
+      "case": "stage4-world-demo-long-30-48617-0001",
+      "group": "long",
+      "branch": "rain",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 59,
+            "events.beast_phase.target": 59,
+            "events.beast_phase.phase": 48,
+            "events.beast_phase.tick": 61,
+            "events.kind": 62,
+            "events.fire_started.entity_ids": 2,
+            "events.fire_started.source": 2,
+            "events.fire_started.stream_id": 2,
+            "events.fire_ended.entity_ids": 2,
+            "events.fire_ended.source": 2,
+            "events.fire_ended.stream_id": 2,
+            "entities.fox-1.phase": 4,
+            "entities.pine-1.moisture": 4,
+            "events.fire_ended.tick": 1,
+            "events.fire_started.tick": 1
+          },
+          "metrics": {
+            "player_position_m": 2.60481627875118,
+            "injury": 0.032689723428351414,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.34346107790451635,
+            "pine_heat": 0.00042953094671247525,
+            "rain": 5.978941917428316e-06,
+            "reference_fire": 1.9,
+            "predicted_fire": 0.8,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.3
+          },
+          "events": {
+            "beast_phase": [
+              78,
+              117,
+              7
+            ],
+            "fire_started": [
+              18,
+              10,
+              0
+            ],
+            "fire_ended": [
+              18,
+              8,
+              0
+            ]
+          },
+          "seconds": 1.4923917500127573
+        }
+      },
+      "offscreen_seconds": 30
+    },
+    {
+      "case": "stage4-world-demo-long-30-48617-0001",
+      "group": "long",
+      "branch": "dry",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 62,
+            "events.beast_phase.target": 62,
+            "events.beast_phase.phase": 43,
+            "events.beast_phase.tick": 62,
+            "events.kind": 77,
+            "events.fire_started.entity_ids": 1,
+            "events.fire_started.source": 1,
+            "events.fire_started.stream_id": 1,
+            "events.fire_ended.entity_ids": 1,
+            "events.fire_ended.source": 1,
+            "events.fire_ended.stream_id": 1,
+            "events.fire_ended.tick": 1,
+            "entities.pine-1.moisture": 4,
+            "entities.fox-1.position": 1,
+            "entities.fox-1.phase": 3,
+            "entities.fox-1.injury": 1
+          },
+          "metrics": {
+            "player_position_m": 2.6242111939619184,
+            "injury": 0.0430765993680815,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.054318882436046025,
+            "pine_heat": 0.0010143164923647418,
+            "rain": 0.0,
+            "reference_fire": 1.9,
+            "predicted_fire": 0.5,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.3
+          },
+          "events": {
+            "beast_phase": [
+              78,
+              140,
+              7
+            ],
+            "fire_started": [
+              18,
+              5,
+              0
+            ],
+            "fire_ended": [
+              18,
+              5,
+              0
+            ]
+          },
+          "seconds": 1.4546275829779916
+        }
+      },
+      "offscreen_seconds": 30
+    },
+    {
+      "case": "stage4-world-demo-long-120-48617-0000",
+      "group": "long",
+      "branch": "rain",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 164,
+            "events.beast_phase.target": 164,
+            "events.beast_phase.phase": 155,
+            "events.beast_phase.tick": 201,
+            "events.kind": 281,
+            "events.fire_started.tick": 7,
+            "events.fire_ended.entity_ids": 5,
+            "events.fire_ended.source": 5,
+            "events.fire_ended.stream_id": 5,
+            "events.fire_ended.tick": 5,
+            "events.fire_started.entity_ids": 5,
+            "events.fire_started.source": 5,
+            "events.fire_started.stream_id": 5,
+            "entities.fox-1.phase": 4,
+            "entities.pine-1.moisture": 4
+          },
+          "metrics": {
+            "player_position_m": 8.142837834468832,
+            "injury": 0.05861098380138312,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.4293799459019182,
+            "pine_heat": 9.918659925460816e-05,
+            "rain": 5.978941917428316e-06,
+            "reference_fire": 1.6,
+            "predicted_fire": 1.3,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 1.0
+          },
+          "events": {
+            "beast_phase": [
+              250,
+              404,
+              10
+            ],
+            "fire_started": [
+              63,
+              48,
+              0
+            ],
+            "fire_ended": [
+              60,
+              46,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 4.763195415987866
+        }
+      },
+      "offscreen_seconds": 120
+    },
+    {
+      "case": "stage4-world-demo-long-120-48617-0000",
+      "group": "long",
+      "branch": "dry",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 138,
+            "events.beast_phase.target": 138,
+            "events.beast_phase.phase": 161,
+            "events.beast_phase.tick": 187,
+            "events.kind": 283,
+            "events.fire_started.tick": 4,
+            "events.fire_ended.entity_ids": 6,
+            "events.fire_ended.source": 6,
+            "events.fire_ended.stream_id": 6,
+            "events.fire_ended.tick": 7,
+            "events.fire_started.entity_ids": 3,
+            "events.fire_started.source": 3,
+            "events.fire_started.stream_id": 3,
+            "entities.fox-1.phase": 3,
+            "entities.pine-1.moisture": 1
+          },
+          "metrics": {
+            "player_position_m": 8.091768465623929,
+            "injury": 0.07637085093675379,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.030417289487158466,
+            "pine_heat": 0.0003165824949974194,
+            "rain": 0.0,
+            "reference_fire": 1.6,
+            "predicted_fire": 0.9,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.2
+          },
+          "events": {
+            "beast_phase": [
+              250,
+              373,
+              12
+            ],
+            "fire_started": [
+              63,
+              56,
+              2
+            ],
+            "fire_ended": [
+              60,
+              56,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 4.740853290975792
+        }
+      },
+      "offscreen_seconds": 120
+    },
+    {
+      "case": "stage4-world-demo-long-120-48617-0001",
+      "group": "long",
+      "branch": "rain",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 159,
+            "events.beast_phase.target": 159,
+            "events.beast_phase.phase": 166,
+            "events.beast_phase.tick": 205,
+            "events.kind": 220,
+            "events.fire_ended.entity_ids": 2,
+            "events.fire_ended.source": 2,
+            "events.fire_ended.stream_id": 2,
+            "events.fire_ended.tick": 4,
+            "events.fire_started.entity_ids": 1,
+            "events.fire_started.source": 1,
+            "events.fire_started.stream_id": 1,
+            "events.fire_started.tick": 2,
+            "entities.fox-1.phase": 1,
+            "entities.pine-1.moisture": 4
+          },
+          "metrics": {
+            "player_position_m": 1.704622753737804,
+            "injury": 0.0442416736447192,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.43071600595338777,
+            "pine_heat": 9.119588066823781e-05,
+            "rain": 5.978941917428316e-06,
+            "reference_fire": 1.6,
+            "predicted_fire": 1.3,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.8
+          },
+          "events": {
+            "beast_phase": [
+              249,
+              367,
+              9
+            ],
+            "fire_started": [
+              62,
+              35,
+              0
+            ],
+            "fire_ended": [
+              60,
+              32,
+              1
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 4.557604625006206
+        }
+      },
+      "offscreen_seconds": 120
+    },
+    {
+      "case": "stage4-world-demo-long-120-48617-0001",
+      "group": "long",
+      "branch": "dry",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 155,
+            "events.beast_phase.target": 155,
+            "events.beast_phase.phase": 137,
+            "events.beast_phase.tick": 197,
+            "events.kind": 197,
+            "events.fire_ended.entity_ids": 9,
+            "events.fire_ended.source": 9,
+            "events.fire_ended.stream_id": 9,
+            "events.fire_ended.tick": 10,
+            "events.fire_started.entity_ids": 2,
+            "events.fire_started.source": 2,
+            "events.fire_started.stream_id": 2,
+            "events.fire_started.tick": 3,
+            "entities.fox-1.phase": 4,
+            "entities.pine-1.moisture": 1
+          },
+          "metrics": {
+            "player_position_m": 1.7861087333390002,
+            "injury": 0.04390811498073141,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.030257223477514722,
+            "pine_heat": 0.0001516807358711958,
+            "rain": 0.0,
+            "reference_fire": 1.6,
+            "predicted_fire": 1.6,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 1.0
+          },
+          "events": {
+            "beast_phase": [
+              249,
+              330,
+              10
+            ],
+            "fire_started": [
+              62,
+              40,
+              0
+            ],
+            "fire_ended": [
+              60,
+              40,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 4.460126916994341
+        }
+      },
+      "offscreen_seconds": 120
+    },
+    {
+      "case": "stage4-world-demo-long-300-48617-0000",
+      "group": "long",
+      "branch": "rain",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 403,
+            "events.beast_phase.target": 403,
+            "events.beast_phase.phase": 394,
+            "events.beast_phase.tick": 528,
+            "events.kind": 537,
+            "events.fire_ended.entity_ids": 7,
+            "events.fire_ended.source": 7,
+            "events.fire_ended.stream_id": 7,
+            "events.fire_ended.tick": 8,
+            "events.fire_started.entity_ids": 5,
+            "events.fire_started.source": 5,
+            "events.fire_started.stream_id": 5,
+            "events.fire_started.tick": 6,
+            "entities.fox-1.phase": 3,
+            "entities.pine-1.injury": 4,
+            "entities.pine-1.moisture": 4,
+            "entities.pine-1.alive": 3,
+            "entities.pine-1.phase": 3,
+            "entities.pine-1.death_cause": 3,
+            "entities.pine-1.death_tick": 3
+          },
+          "metrics": {
+            "player_position_m": 5.838841548644326,
+            "injury": 0.08462478157643522,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.45186583853194195,
+            "pine_heat": 0.0015553308607195505,
+            "rain": 5.978941917428316e-06,
+            "reference_fire": 1.6,
+            "predicted_fire": 0.7,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.5
+          },
+          "events": {
+            "beast_phase": [
+              583,
+              1002,
+              27
+            ],
+            "fire_started": [
+              145,
+              39,
+              0
+            ],
+            "fire_ended": [
+              144,
+              39,
+              1
+            ],
+            "entity_death": [
+              0,
+              3,
+              0
+            ]
+          },
+          "seconds": 9.983288208022714
+        }
+      },
+      "offscreen_seconds": 300
+    },
+    {
+      "case": "stage4-world-demo-long-300-48617-0000",
+      "group": "long",
+      "branch": "dry",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 365,
+            "events.beast_phase.target": 365,
+            "events.beast_phase.phase": 365,
+            "events.beast_phase.tick": 488,
+            "events.kind": 482,
+            "events.fire_ended.entity_ids": 4,
+            "events.fire_ended.source": 4,
+            "events.fire_ended.stream_id": 4,
+            "events.fire_ended.tick": 8,
+            "events.fire_started.entity_ids": 4,
+            "events.fire_started.source": 4,
+            "events.fire_started.stream_id": 4,
+            "events.fire_started.tick": 7,
+            "entities.fox-1.phase": 3
+          },
+          "metrics": {
+            "player_position_m": 5.806495193705295,
+            "injury": 0.11274430271981578,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.01324709980945402,
+            "pine_heat": 0.0010778191513963974,
+            "rain": 0.0,
+            "reference_fire": 1.6,
+            "predicted_fire": 0.8,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.6
+          },
+          "events": {
+            "beast_phase": [
+              583,
+              841,
+              19
+            ],
+            "fire_started": [
+              145,
+              73,
+              0
+            ],
+            "fire_ended": [
+              144,
+              73,
+              0
+            ],
+            "entity_death": [
+              0,
+              2,
+              0
+            ]
+          },
+          "seconds": 10.145824083010666
+        }
+      },
+      "offscreen_seconds": 300
+    },
+    {
+      "case": "stage4-world-demo-long-300-48617-0001",
+      "group": "long",
+      "branch": "rain",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 360,
+            "events.beast_phase.target": 360,
+            "events.beast_phase.phase": 364,
+            "events.beast_phase.tick": 468,
+            "events.kind": 421,
+            "events.fire_ended.entity_ids": 13,
+            "events.fire_ended.source": 13,
+            "events.fire_ended.stream_id": 13,
+            "events.fire_ended.tick": 17,
+            "events.fire_started.entity_ids": 11,
+            "events.fire_started.source": 11,
+            "events.fire_started.stream_id": 11,
+            "events.fire_started.tick": 16,
+            "entities.pine-1.injury": 4,
+            "entities.pine-1.moisture": 4,
+            "entities.pine-1.alive": 3,
+            "entities.pine-1.phase": 3,
+            "entities.pine-1.death_cause": 3,
+            "entities.pine-1.death_tick": 3
+          },
+          "metrics": {
+            "player_position_m": 2.813972632975529,
+            "injury": 0.07862651369743184,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.45204715234616033,
+            "pine_heat": 0.0012186556894448585,
+            "rain": 5.978941917428316e-06,
+            "reference_fire": 1.6,
+            "predicted_fire": 1.2,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.4
+          },
+          "events": {
+            "beast_phase": [
+              580,
+              740,
+              27
+            ],
+            "fire_started": [
+              145,
+              92,
+              1
+            ],
+            "fire_ended": [
+              143,
+              92,
+              1
+            ],
+            "entity_death": [
+              0,
+              2,
+              0
+            ]
+          },
+          "seconds": 10.251384083996527
+        }
+      },
+      "offscreen_seconds": 300
+    },
+    {
+      "case": "stage4-world-demo-long-300-48617-0001",
+      "group": "long",
+      "branch": "dry",
+      "scores": {
+        "trained": {
+          "passed": false,
+          "failures": {
+            "events.beast_phase.entity_ids": 362,
+            "events.beast_phase.target": 362,
+            "events.beast_phase.phase": 359,
+            "events.beast_phase.tick": 463,
+            "events.kind": 463,
+            "events.fire_ended.entity_ids": 9,
+            "events.fire_ended.source": 9,
+            "events.fire_ended.stream_id": 9,
+            "events.fire_ended.tick": 14,
+            "events.fire_started.entity_ids": 8,
+            "events.fire_started.source": 8,
+            "events.fire_started.stream_id": 8,
+            "events.fire_started.tick": 15,
+            "entities.pine-1.alive": 3,
+            "entities.pine-1.phase": 3,
+            "entities.pine-1.death_cause": 3,
+            "entities.pine-1.death_tick": 3,
+            "entities.pine-1.injury": 3,
+            "entities.fox-1.phase": 1
+          },
+          "metrics": {
+            "player_position_m": 3.023931148143871,
+            "injury": 0.0654254417054974,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.014338989032411409,
+            "pine_heat": 0.000964999919233378,
+            "rain": 0.0,
+            "reference_fire": 1.6,
+            "predicted_fire": 1.3,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.4
+          },
+          "events": {
+            "beast_phase": [
+              580,
+              765,
+              18
+            ],
+            "fire_started": [
+              145,
+              97,
+              0
+            ],
+            "fire_ended": [
+              143,
+              95,
+              0
+            ],
+            "entity_death": [
+              0,
+              2,
+              0
+            ]
+          },
+          "seconds": 10.308061167015694
+        }
+      },
+      "offscreen_seconds": 300
+    },
+    {
+      "case": "stage4-combat-demo-48617-0000",
+      "group": "combat",
+      "branch": "stop",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.1647040647398589,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.0454436280337561,
+            "pine_heat": 0.4911677001696506,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 0.6666666666666666,
+            "reference_smoke": 7.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              34,
+              3
+            ],
+            "fire_started": [
+              4,
+              8,
+              1
+            ],
+            "fire_contact": [
+              1,
+              2,
+              1
+            ],
+            "pine_ignited": [
+              1,
+              12,
+              0
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              8,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "pine_extinguished": [
+              0,
+              11,
+              0
+            ]
+          },
+          "seconds": 0.3575806669832673
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.1647040647398589,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.0454436280337561,
+            "pine_heat": 0.4911677001696506,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 0.6666666666666666,
+            "reference_smoke": 7.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              34,
+              3
+            ],
+            "fire_started": [
+              4,
+              8,
+              1
+            ],
+            "fire_contact": [
+              1,
+              2,
+              1
+            ],
+            "pine_ignited": [
+              1,
+              12,
+              0
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              8,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "pine_extinguished": [
+              0,
+              11,
+              0
+            ]
+          },
+          "seconds": 0.34785937500419095
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0000",
+      "group": "combat",
+      "branch": "light",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.1579174141186984,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.05858735372698196,
+            "pine_heat": 0.5516660967252333,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.0,
+            "reference_smoke": 7.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              39,
+              3
+            ],
+            "fire_started": [
+              4,
+              7,
+              1
+            ],
+            "fire_contact": [
+              1,
+              2,
+              1
+            ],
+            "spell_hit": [
+              1,
+              1,
+              1
+            ],
+            "pine_ignited": [
+              1,
+              2,
+              1
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              7,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "pine_extinguished": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.3492838750244118
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.15158105976490965,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.0454436280337561,
+            "pine_heat": 0.4911677001696506,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 0.6666666666666666,
+            "reference_smoke": 7.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              34,
+              3
+            ],
+            "fire_started": [
+              4,
+              8,
+              1
+            ],
+            "fire_contact": [
+              1,
+              2,
+              1
+            ],
+            "spell_hit": [
+              1,
+              0,
+              0
+            ],
+            "pine_ignited": [
+              1,
+              12,
+              0
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              8,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "pine_extinguished": [
+              0,
+              11,
+              0
+            ]
+          },
+          "seconds": 0.35069170797942206
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0000",
+      "group": "combat",
+      "branch": "heavy",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.04928499929886041,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.050382034282643484,
+            "pine_heat": 0.690022785820347,
+            "rain": 0.0,
+            "reference_fire": 1.3333333333333333,
+            "predicted_fire": 1.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              40,
+              5
+            ],
+            "fire_started": [
+              4,
+              7,
+              1
+            ],
+            "fire_contact": [
+              1,
+              1,
+              1
+            ],
+            "spell_hit": [
+              1,
+              1,
+              1
+            ],
+            "fire_ended": [
+              4,
+              7,
+              1
+            ],
+            "fire_contact_ended": [
+              1,
+              1,
+              0
+            ],
+            "pine_ignited": [
+              0,
+              3,
+              0
+            ],
+            "pine_extinguished": [
+              0,
+              2,
+              0
+            ]
+          },
+          "seconds": 0.3499397080158815
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.06644574913785833,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.0454436280337561,
+            "pine_heat": 0.6664219889618774,
+            "rain": 0.0,
+            "reference_fire": 1.3333333333333333,
+            "predicted_fire": 0.6666666666666666,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              34,
+              3
+            ],
+            "fire_started": [
+              4,
+              8,
+              1
+            ],
+            "fire_contact": [
+              1,
+              2,
+              1
+            ],
+            "spell_hit": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              8,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              2,
+              0
+            ],
+            "pine_ignited": [
+              0,
+              12,
+              0
+            ],
+            "pine_extinguished": [
+              0,
+              11,
+              0
+            ]
+          },
+          "seconds": 0.3593226670054719
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0000",
+      "group": "combat",
+      "branch": "miss",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.19017950244425505,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.03888748963749298,
+            "pine_heat": 0.4120908934654473,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.0,
+            "reference_smoke": 7.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              25,
+              4
+            ],
+            "fire_started": [
+              4,
+              3,
+              1
+            ],
+            "fire_contact": [
+              1,
+              2,
+              1
+            ],
+            "spell_miss": [
+              1,
+              1,
+              1
+            ],
+            "pine_ignited": [
+              1,
+              13,
+              1
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              3,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "pine_extinguished": [
+              0,
+              12,
+              0
+            ]
+          },
+          "seconds": 0.3546406250097789
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.1647040647398589,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.0454436280337561,
+            "pine_heat": 0.4911677001696506,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 0.6666666666666666,
+            "reference_smoke": 7.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              19,
+              34,
+              3
+            ],
+            "fire_started": [
+              4,
+              8,
+              1
+            ],
+            "fire_contact": [
+              1,
+              2,
+              1
+            ],
+            "spell_miss": [
+              1,
+              0,
+              0
+            ],
+            "pine_ignited": [
+              1,
+              12,
+              0
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              8,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "pine_extinguished": [
+              0,
+              11,
+              0
+            ]
+          },
+          "seconds": 0.3508109159884043
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0001",
+      "group": "combat",
+      "branch": "stop",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.24710064413135538,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.04207054320233224,
+            "pine_heat": 0.6620294141258377,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.0,
+            "reference_smoke": 6.333333333333333,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              21,
+              22,
+              3
+            ],
+            "fire_started": [
+              4,
+              5,
+              0
+            ],
+            "fire_contact": [
+              1,
+              1,
+              0
+            ],
+            "pine_ignited": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              4,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              1,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.3442370000120718
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.24710064413135538,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.04207054320233224,
+            "pine_heat": 0.6620294141258377,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.0,
+            "reference_smoke": 6.333333333333333,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              21,
+              22,
+              3
+            ],
+            "fire_started": [
+              4,
+              5,
+              0
+            ],
+            "fire_contact": [
+              1,
+              1,
+              0
+            ],
+            "pine_ignited": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              4,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              1,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.34354887501103804
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0001",
+      "group": "combat",
+      "branch": "light",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.13949298400493157,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.04005364123242257,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.0,
+            "predicted_fire": 1.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              22,
+              3
+            ],
+            "spell_hit": [
+              1,
+              1,
+              1
+            ],
+            "fire_started": [
+              3,
+              4,
+              0
+            ],
+            "fire_ended": [
+              3,
+              3,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.36142375000054017
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.14049980257834901,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.04207054320233224,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.0,
+            "predicted_fire": 1.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              22,
+              3
+            ],
+            "spell_hit": [
+              1,
+              0,
+              0
+            ],
+            "fire_started": [
+              3,
+              5,
+              0
+            ],
+            "fire_ended": [
+              3,
+              4,
+              0
+            ],
+            "fire_contact": [
+              0,
+              1,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              1,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.3565916249935981
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0001",
+      "group": "combat",
+      "branch": "heavy",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.10622951665341338,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.04016549555716075,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.0,
+            "predicted_fire": 1.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              22,
+              4
+            ],
+            "spell_hit": [
+              1,
+              1,
+              1
+            ],
+            "fire_started": [
+              3,
+              4,
+              0
+            ],
+            "fire_ended": [
+              3,
+              3,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.3441031669790391
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.10750866363922394,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.04207054320233224,
+            "pine_heat": 0.0,
+            "rain": 0.0,
+            "reference_fire": 1.0,
+            "predicted_fire": 1.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              22,
+              3
+            ],
+            "spell_hit": [
+              1,
+              0,
+              0
+            ],
+            "fire_started": [
+              3,
+              5,
+              0
+            ],
+            "fire_ended": [
+              3,
+              4,
+              0
+            ],
+            "fire_contact": [
+              0,
+              1,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              1,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.3440193749847822
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0001",
+      "group": "combat",
+      "branch": "miss",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.2281845615239747,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.05356880072014688,
+            "pine_heat": 0.6620294141258377,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.6666666666666667,
+            "reference_smoke": 6.333333333333333,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              21,
+              29,
+              3
+            ],
+            "spell_miss": [
+              1,
+              0,
+              0
+            ],
+            "fire_started": [
+              4,
+              16,
+              1
+            ],
+            "fire_contact": [
+              1,
+              6,
+              1
+            ],
+            "pine_ignited": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              16,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              6,
+              0
+            ],
+            "spell_hit": [
+              0,
+              1,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.3591216250206344
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.24710064413135538,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.04207054320233224,
+            "pine_heat": 0.6620294141258377,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.0,
+            "reference_smoke": 6.333333333333333,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              21,
+              22,
+              3
+            ],
+            "spell_miss": [
+              1,
+              0,
+              0
+            ],
+            "fire_started": [
+              4,
+              5,
+              0
+            ],
+            "fire_contact": [
+              1,
+              1,
+              0
+            ],
+            "pine_ignited": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              4,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              1,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.34299941698554903
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0002",
+      "group": "combat",
+      "branch": "stop",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.10835650243041786,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.028624103416914237,
+            "pine_heat": 0.4659392045234447,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.3333333333333333,
+            "reference_smoke": 7.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              28,
+              4
+            ],
+            "fire_started": [
+              5,
+              8,
+              1
+            ],
+            "fire_contact": [
+              1,
+              2,
+              1
+            ],
+            "pine_ignited": [
+              1,
+              4,
+              0
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "pine_extinguished": [
+              0,
+              4,
+              0
+            ]
+          },
+          "seconds": 0.3573229580069892
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.10835650243041786,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.028624103416914237,
+            "pine_heat": 0.4659392045234447,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.3333333333333333,
+            "reference_smoke": 7.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              28,
+              4
+            ],
+            "fire_started": [
+              5,
+              8,
+              1
+            ],
+            "fire_contact": [
+              1,
+              2,
+              1
+            ],
+            "pine_ignited": [
+              1,
+              4,
+              0
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "pine_extinguished": [
+              0,
+              4,
+              0
+            ]
+          },
+          "seconds": 0.3534768339886796
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0002",
+      "group": "combat",
+      "branch": "light",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.11834064729000676,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.038609206694062474,
+            "pine_heat": 0.6559939599972199,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.6666666666666667,
+            "reference_smoke": 7.666666666666667,
+            "predicted_smoke": 1.3333333333333333
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              26,
+              6
+            ],
+            "fire_started": [
+              5,
+              8,
+              1
+            ],
+            "fire_contact": [
+              1,
+              2,
+              1
+            ],
+            "pine_ignited": [
+              1,
+              14,
+              0
+            ],
+            "spell_hit": [
+              1,
+              1,
+              1
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "pine_extinguished": [
+              0,
+              13,
+              0
+            ]
+          },
+          "seconds": 0.3498060409910977
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.11776207626441418,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.028624103416914237,
+            "pine_heat": 0.4659392045234447,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.3333333333333333,
+            "reference_smoke": 7.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              28,
+              4
+            ],
+            "fire_started": [
+              5,
+              8,
+              1
+            ],
+            "fire_contact": [
+              1,
+              2,
+              1
+            ],
+            "pine_ignited": [
+              1,
+              4,
+              0
+            ],
+            "spell_hit": [
+              1,
+              0,
+              0
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "pine_extinguished": [
+              0,
+              4,
+              0
+            ]
+          },
+          "seconds": 0.3533513750007842
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0002",
+      "group": "combat",
+      "branch": "heavy",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.06460206420615287,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.03259977575907699,
+            "pine_heat": 0.8070805300481559,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 0.3333333333333333,
+            "reference_smoke": 2.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              29,
+              7
+            ],
+            "fire_started": [
+              5,
+              6,
+              1
+            ],
+            "fire_contact": [
+              1,
+              3,
+              1
+            ],
+            "pine_ignited": [
+              1,
+              11,
+              0
+            ],
+            "spell_hit": [
+              1,
+              1,
+              1
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              3,
+              0
+            ],
+            "pine_extinguished": [
+              1,
+              10,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.364678209007252
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.07072282433188182,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.028624103416914237,
+            "pine_heat": 0.21874134035979123,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.3333333333333333,
+            "reference_smoke": 2.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              28,
+              4
+            ],
+            "fire_started": [
+              5,
+              8,
+              1
+            ],
+            "fire_contact": [
+              1,
+              2,
+              1
+            ],
+            "pine_ignited": [
+              1,
+              4,
+              0
+            ],
+            "spell_hit": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              2,
+              0
+            ],
+            "pine_extinguished": [
+              1,
+              4,
+              0
+            ]
+          },
+          "seconds": 0.35075033400789835
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0002",
+      "group": "combat",
+      "branch": "miss",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.10747687327231341,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.0261717846698116,
+            "pine_heat": 0.44796460929461374,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.3333333333333333,
+            "reference_smoke": 7.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              28,
+              7
+            ],
+            "fire_started": [
+              5,
+              8,
+              1
+            ],
+            "fire_contact": [
+              1,
+              2,
+              1
+            ],
+            "pine_ignited": [
+              1,
+              12,
+              0
+            ],
+            "spell_miss": [
+              1,
+              1,
+              1
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "pine_extinguished": [
+              0,
+              12,
+              0
+            ]
+          },
+          "seconds": 0.3553493749932386
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.10835650243041786,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.028624103416914237,
+            "pine_heat": 0.4659392045234447,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.3333333333333333,
+            "reference_smoke": 7.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              20,
+              28,
+              4
+            ],
+            "fire_started": [
+              5,
+              8,
+              1
+            ],
+            "fire_contact": [
+              1,
+              2,
+              1
+            ],
+            "pine_ignited": [
+              1,
+              4,
+              0
+            ],
+            "spell_miss": [
+              1,
+              0,
+              0
+            ],
+            "entity_death": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              6,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "pine_extinguished": [
+              0,
+              4,
+              0
+            ]
+          },
+          "seconds": 0.3594730829936452
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0003",
+      "group": "combat",
+      "branch": "stop",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.25542312872679107,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.027190835519314328,
+            "pine_heat": 0.6265580631201703,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.0,
+            "reference_smoke": 5.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              22,
+              30,
+              4
+            ],
+            "fire_started": [
+              5,
+              4,
+              0
+            ],
+            "fire_contact": [
+              1,
+              2,
+              0
+            ],
+            "pine_ignited": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              3,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              2,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.34380349999992177
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.25542312872679107,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.027190835519314328,
+            "pine_heat": 0.6265580631201703,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.0,
+            "reference_smoke": 5.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              22,
+              30,
+              4
+            ],
+            "fire_started": [
+              5,
+              4,
+              0
+            ],
+            "fire_contact": [
+              1,
+              2,
+              0
+            ],
+            "pine_ignited": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              3,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              2,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.34180629201000556
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0003",
+      "group": "combat",
+      "branch": "light",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.1379815396873355,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.026422837121964016,
+            "pine_heat": 0.0009440726911028227,
+            "rain": 0.0,
+            "reference_fire": 1.3333333333333333,
+            "predicted_fire": 0.6666666666666666,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              21,
+              27,
+              6
+            ],
+            "spell_hit": [
+              1,
+              1,
+              1
+            ],
+            "fire_started": [
+              4,
+              3,
+              0
+            ],
+            "fire_ended": [
+              3,
+              2,
+              0
+            ],
+            "fire_contact": [
+              0,
+              1,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              1,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.35524674999760464
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.12120016722291833,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.027190835519314328,
+            "pine_heat": 0.000367997990300258,
+            "rain": 0.0,
+            "reference_fire": 1.3333333333333333,
+            "predicted_fire": 1.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              21,
+              30,
+              4
+            ],
+            "spell_hit": [
+              1,
+              0,
+              0
+            ],
+            "fire_started": [
+              4,
+              4,
+              0
+            ],
+            "fire_ended": [
+              3,
+              3,
+              0
+            ],
+            "fire_contact": [
+              0,
+              2,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.367268415982835
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0003",
+      "group": "combat",
+      "branch": "heavy",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.09720435681434139,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.039588584247907524,
+            "pine_heat": 0.000677847924331824,
+            "rain": 0.0,
+            "reference_fire": 1.3333333333333333,
+            "predicted_fire": 1.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              21,
+              35,
+              5
+            ],
+            "spell_hit": [
+              1,
+              1,
+              1
+            ],
+            "fire_started": [
+              4,
+              16,
+              0
+            ],
+            "fire_ended": [
+              3,
+              15,
+              0
+            ],
+            "fire_contact": [
+              0,
+              2,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.36963141700834967
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.08736146349049002,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.027190835519314328,
+            "pine_heat": 0.000367997990300258,
+            "rain": 0.0,
+            "reference_fire": 1.3333333333333333,
+            "predicted_fire": 1.0,
+            "reference_smoke": 0.0,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              21,
+              30,
+              4
+            ],
+            "spell_hit": [
+              1,
+              0,
+              0
+            ],
+            "fire_started": [
+              4,
+              4,
+              0
+            ],
+            "fire_ended": [
+              3,
+              3,
+              0
+            ],
+            "fire_contact": [
+              0,
+              2,
+              0
+            ],
+            "fire_contact_ended": [
+              0,
+              2,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.3642243329959456
+        }
+      }
+    },
+    {
+      "case": "stage4-combat-demo-48617-0003",
+      "group": "combat",
+      "branch": "miss",
+      "scores": {
+        "trained": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.2634911794677762,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.02849707876014761,
+            "pine_heat": 0.6263919520377107,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.6666666666666667,
+            "reference_smoke": 5.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              22,
+              29,
+              4
+            ],
+            "spell_miss": [
+              1,
+              1,
+              1
+            ],
+            "fire_started": [
+              5,
+              8,
+              0
+            ],
+            "fire_contact": [
+              1,
+              3,
+              0
+            ],
+            "pine_ignited": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              7,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              3,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.3661181250063237
+        },
+        "masked": {
+          "passed": null,
+          "failures": {},
+          "metrics": {
+            "player_position_m": 0.0,
+            "injury": 0.25542312872679107,
+            "nangong-wan_position_m": 0.0,
+            "zi-ling_position_m": 0.0,
+            "mo-jiao_position_m": 0.0,
+            "pine_moisture": 0.027190835519314328,
+            "pine_heat": 0.6265580631201703,
+            "rain": 0.0,
+            "reference_fire": 1.6666666666666667,
+            "predicted_fire": 1.0,
+            "reference_smoke": 5.666666666666667,
+            "predicted_smoke": 0.0
+          },
+          "events": {
+            "beast_phase": [
+              22,
+              30,
+              4
+            ],
+            "spell_miss": [
+              1,
+              0,
+              0
+            ],
+            "fire_started": [
+              5,
+              4,
+              0
+            ],
+            "fire_contact": [
+              1,
+              2,
+              0
+            ],
+            "pine_ignited": [
+              1,
+              0,
+              0
+            ],
+            "fire_ended": [
+              4,
+              3,
+              0
+            ],
+            "fire_contact_ended": [
+              1,
+              2,
+              0
+            ],
+            "entity_death": [
+              0,
+              1,
+              0
+            ]
+          },
+          "seconds": 0.3668799999868497
+        }
+      }
+    }
+  ],
+  "f_backend": "numpy",
+  "f_weights_sha256": "4c09997d33ef76d9535edc42465c23a0a49a8208acd459ead958f6267529cb0f"
+}

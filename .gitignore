@@ -1,3 +1,4 @@
 .DS_Store
 __pycache__/
 *.py[cod]
+/assets/fanren-episodes-4k/

@@ -1,0 +1,695 @@
+{
+  "scope": "创世动态可执行性开发对照",
+  "groups": {
+    "spell": {
+      "total": 8,
+      "static_prompt": 8,
+      "scene_prompt": 8
+    },
+    "crow": {
+      "total": 8,
+      "static_prompt": 8,
+      "scene_prompt": 8
+    },
+    "trio": {
+      "total": 8,
+      "static_prompt": 6,
+      "scene_prompt": 8
+    },
+    "ziling": {
+      "total": 8,
+      "static_prompt": 3,
+      "scene_prompt": 8
+    },
+    "fire": {
+      "total": 8,
+      "static_prompt": 0,
+      "scene_prompt": 8
+    }
+  },
+  "cases": [
+    {
+      "id": "genesis-dev-v2-new_map_pine_valley-11",
+      "seed": 162026999494808,
+      "profile": "spell",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-new_map_pine_valley-12",
+      "seed": 213774300585568,
+      "profile": "spell",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-new_map_pine_valley-13",
+      "seed": 61682144533193,
+      "profile": "spell",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-new_map_pine_valley-14",
+      "seed": 62278178356834,
+      "profile": "spell",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-new_map_pine_valley-15",
+      "seed": 233858768623597,
+      "profile": "spell",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-new_map_pine_valley-16",
+      "seed": 29210423322958,
+      "profile": "spell",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-new_map_pine_valley-17",
+      "seed": 105772577342590,
+      "profile": "spell",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-new_map_pine_valley-18",
+      "seed": 17618587538758,
+      "profile": "spell",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rain_after_crow-01",
+      "seed": 241437556759186,
+      "profile": "crow",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rain_after_crow-02",
+      "seed": 110048414598489,
+      "profile": "crow",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rain_after_crow-03",
+      "seed": 193443952319085,
+      "profile": "crow",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rain_after_crow-04",
+      "seed": 149780678922353,
+      "profile": "crow",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rain_after_crow-05",
+      "seed": 225988287397384,
+      "profile": "crow",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rain_after_crow-06",
+      "seed": 148327074935472,
+      "profile": "crow",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rain_after_crow-07",
+      "seed": 81829461324607,
+      "profile": "crow",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rain_after_crow-08",
+      "seed": 22983965526406,
+      "profile": "crow",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rainy_wetland_trio-01",
+      "seed": 128909884463271,
+      "profile": "trio",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rainy_wetland_trio-02",
+      "seed": 9253638293815,
+      "profile": "trio",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rainy_wetland_trio-03",
+      "seed": 49489541832448,
+      "profile": "trio",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rainy_wetland_trio-04",
+      "seed": 227751646605991,
+      "profile": "trio",
+      "static_prompt": {
+        "static": true,
+        "executable": false,
+        "error": {
+          "field": "events.veil_removed.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "entry": "simulator",
+          "branch": "trio_near"
+        }
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rainy_wetland_trio-05",
+      "seed": 230686514460672,
+      "profile": "trio",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rainy_wetland_trio-06",
+      "seed": 46780632871949,
+      "profile": "trio",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rainy_wetland_trio-07",
+      "seed": 120515671374565,
+      "profile": "trio",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-rainy_wetland_trio-08",
+      "seed": 32014656568293,
+      "profile": "trio",
+      "static_prompt": {
+        "static": true,
+        "executable": false,
+        "error": {
+          "field": "events.veil_removed.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "entry": "simulator",
+          "branch": "trio_near"
+        }
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-ridge_zi_ling-01",
+      "seed": 127558172790056,
+      "profile": "ziling",
+      "static_prompt": {
+        "static": true,
+        "executable": false,
+        "error": {
+          "field": "events.entity_death.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "entry": "simulator",
+          "branch": "ziling_near"
+        }
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-ridge_zi_ling-02",
+      "seed": 13343191196566,
+      "profile": "ziling",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-ridge_zi_ling-03",
+      "seed": 214943446797819,
+      "profile": "ziling",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-ridge_zi_ling-04",
+      "seed": 188575043071661,
+      "profile": "ziling",
+      "static_prompt": {
+        "static": true,
+        "executable": false,
+        "error": {
+          "field": "events.entity_death.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "entry": "simulator",
+          "branch": "ziling_near"
+        }
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-ridge_zi_ling-05",
+      "seed": 22432587208110,
+      "profile": "ziling",
+      "static_prompt": {
+        "static": true,
+        "executable": false,
+        "error": {
+          "field": "events.entity_death.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "entry": "simulator",
+          "branch": "ziling_near"
+        }
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-ridge_zi_ling-06",
+      "seed": 242030484267696,
+      "profile": "ziling",
+      "static_prompt": {
+        "static": true,
+        "executable": false,
+        "error": {
+          "field": "events.entity_death.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "entry": "simulator",
+          "branch": "ziling_near"
+        }
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-ridge_zi_ling-07",
+      "seed": 264091449880214,
+      "profile": "ziling",
+      "static_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-ridge_zi_ling-08",
+      "seed": 152311518872762,
+      "profile": "ziling",
+      "static_prompt": {
+        "static": true,
+        "executable": false,
+        "error": {
+          "field": "events.entity_death.count",
+          "actual": 1,
+          "reference": 0,
+          "missing": false,
+          "tick": 240,
+          "critical": true,
+          "entry": "simulator",
+          "branch": "ziling_near"
+        }
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-fire_across_rain-01",
+      "seed": 54907336647564,
+      "profile": "fire",
+      "static_prompt": {
+        "static": false,
+        "executable": false,
+        "error": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-fire_across_rain-02",
+      "seed": 40364043497418,
+      "profile": "fire",
+      "static_prompt": {
+        "static": false,
+        "executable": false,
+        "error": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-fire_across_rain-03",
+      "seed": 169058609271618,
+      "profile": "fire",
+      "static_prompt": {
+        "static": false,
+        "executable": false,
+        "error": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-fire_across_rain-04",
+      "seed": 29338299951471,
+      "profile": "fire",
+      "static_prompt": {
+        "static": false,
+        "executable": false,
+        "error": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-fire_across_rain-05",
+      "seed": 162094898187761,
+      "profile": "fire",
+      "static_prompt": {
+        "static": false,
+        "executable": false,
+        "error": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-fire_across_rain-06",
+      "seed": 79785277633572,
+      "profile": "fire",
+      "static_prompt": {
+        "static": false,
+        "executable": false,
+        "error": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-fire_across_rain-07",
+      "seed": 260898654381987,
+      "profile": "fire",
+      "static_prompt": {
+        "static": false,
+        "executable": false,
+        "error": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    },
+    {
+      "id": "genesis-dev-v2-fire_across_rain-08",
+      "seed": 222053917354479,
+      "profile": "fire",
+      "static_prompt": {
+        "static": false,
+        "executable": false,
+        "error": "跨雨区题要求干松和湿松分别位于无雨区和降雨区"
+      },
+      "scene_prompt": {
+        "static": true,
+        "executable": true,
+        "error": null
+      }
+    }
+  ]
+}

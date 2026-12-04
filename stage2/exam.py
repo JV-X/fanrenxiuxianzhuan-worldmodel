@@ -22,9 +22,9 @@ ENCOUNTERS = {
 }
 
 
-def load_exam(path=EXAM_PATH):
+def load_exam(path=EXAM_PATH, *, expected_sha256=EXAM_SHA256):
     raw = Path(path).read_bytes()
-    if hashlib.sha256(raw).hexdigest() != EXAM_SHA256:
+    if hashlib.sha256(raw).hexdigest() != expected_sha256:
         raise ValueError("考题清单与冻结版本的校验值不同")
     exam = json.loads(raw)
     for case in exam["cases"]:

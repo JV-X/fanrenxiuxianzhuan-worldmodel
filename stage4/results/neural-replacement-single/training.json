@@ -1,0 +1,321 @@
+{
+  "seed": 20261203,
+  "mlx": "0.32.4",
+  "device": "Device(gpu, 0)",
+  "nodes": [
+    "han-li",
+    "nangong-wan",
+    "zi-ling",
+    "mo-jiao",
+    "fox-1",
+    "fox-2",
+    "crow-1",
+    "crow-2",
+    "pine-1",
+    "pine-2",
+    "pine_valley",
+    "wetland",
+    "ridge",
+    "fire-fox-1",
+    "fire-fox-2",
+    "fire-crow-1",
+    "fire-crow-2",
+    "smoke-pine-1",
+    "smoke-pine-2"
+  ],
+  "parameters": 165569,
+  "weights_sha256": "7693c9f8d114f53eec9dab92e032510a3ad8d35eee0834ce87a4c2b193a5a4c5",
+  "exam_sha256": "04b330e0367f0ae9becac53cfb3e84d515e4589b38d974a8c27c14b178c9f88f",
+  "data_seconds": 40.13,
+  "elapsed_seconds": 212.8,
+  "batch_size": 192,
+  "stride": 4,
+  "best_epoch": 24,
+  "train_data": {
+    "initials": 301,
+    "branches": {
+      "fire": 72,
+      "weather": 192,
+      "trees": 48,
+      "summon": 96,
+      "encounter": 48,
+      "veil": 48,
+      "combat": 288,
+      "motion": 15,
+      "atmosphere": 12,
+      "spell": 96,
+      "long": 18
+    },
+    "samples": {
+      "fire": 13069,
+      "weather": 28239,
+      "trees": 4691,
+      "summon": 7508,
+      "encounter": 6170,
+      "veil": 5988,
+      "combat": 47904,
+      "motion": 3238,
+      "atmosphere": 1416,
+      "spell": 384,
+      "long": 45036
+    },
+    "excluded_formal_combinations": {
+      "rain_after_crow": 1
+    },
+    "reference_events": {
+      "beast_phase": 19894,
+      "fire_started": 4680,
+      "fire_contact": 266,
+      "fire_ended": 3835,
+      "fire_contact_ended": 157,
+      "weather_set": 294,
+      "weather_lightning": 117,
+      "pine_ignited": 230,
+      "summon_arrival": 144,
+      "spell_cast": 336,
+      "spell_hit": 205,
+      "entity_death": 157,
+      "summon_rejected": 48,
+      "mo_jiao_encounter": 24,
+      "veil_removed": 24,
+      "pine_extinguished": 35,
+      "spell_miss": 131
+    },
+    "families": [
+      "f-spell-fit-20261203",
+      "stage4-combat-train",
+      "stage4-world-train-atmosphere",
+      "stage4-world-train-encounter",
+      "stage4-world-train-fire",
+      "stage4-world-train-long-120",
+      "stage4-world-train-long-30",
+      "stage4-world-train-long-300",
+      "stage4-world-train-motion",
+      "stage4-world-train-summon",
+      "stage4-world-train-trees",
+      "stage4-world-train-veil",
+      "stage4-world-train-weather"
+    ],
+    "trained_event_positives": {
+      "sword_qi": 154,
+      "lightning": 51,
+      "sword_qi_interrupt": 104,
+      "lightning_interrupt": 15,
+      "summon_arrival": 144,
+      "summon_rejected": 48,
+      "mo_jiao_encounter": 24,
+      "weather_lightning": 117
+    }
+  },
+  "dev_data": {
+    "initials": 99,
+    "branches": {
+      "fire": 36,
+      "weather": 96,
+      "trees": 24,
+      "summon": 48,
+      "encounter": 24,
+      "veil": 24,
+      "combat": 96,
+      "long": 6
+    },
+    "samples": {
+      "fire": 6605,
+      "weather": 13995,
+      "trees": 2346,
+      "summon": 3752,
+      "encounter": 3057,
+      "veil": 2938,
+      "combat": 16037,
+      "long": 14886
+    },
+    "excluded_formal_combinations": {},
+    "reference_events": {
+      "beast_phase": 7795,
+      "fire_started": 1858,
+      "fire_contact": 96,
+      "fire_ended": 1470,
+      "fire_contact_ended": 60,
+      "weather_set": 126,
+      "weather_lightning": 36,
+      "pine_ignited": 78,
+      "summon_arrival": 72,
+      "spell_cast": 84,
+      "spell_hit": 60,
+      "entity_death": 60,
+      "summon_rejected": 24,
+      "mo_jiao_encounter": 12,
+      "veil_removed": 12,
+      "spell_miss": 24,
+      "pine_extinguished": 12
+    },
+    "families": [
+      "stage4-combat-dev",
+      "stage4-world-dev-encounter",
+      "stage4-world-dev-fire",
+      "stage4-world-dev-long-120",
+      "stage4-world-dev-long-30",
+      "stage4-world-dev-long-300",
+      "stage4-world-dev-summon",
+      "stage4-world-dev-trees",
+      "stage4-world-dev-veil",
+      "stage4-world-dev-weather"
+    ],
+    "trained_event_positives": {
+      "sword_qi": 48,
+      "lightning": 12,
+      "sword_qi_interrupt": 36,
+      "lightning_interrupt": 0,
+      "summon_arrival": 72,
+      "summon_rejected": 24,
+      "mo_jiao_encounter": 12,
+      "weather_lightning": 36
+    }
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.9346953140294856,
+      "dev_loss": 0.754056963042714,
+      "seconds": 10.83
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.6588339816611801,
+      "dev_loss": 0.8159260316274056,
+      "seconds": 6.95
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.6044340268262354,
+      "dev_loss": 0.6869972876499836,
+      "seconds": 6.71
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.5802729187980491,
+      "dev_loss": 0.6699105879250666,
+      "seconds": 6.89
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.5695312283441699,
+      "dev_loss": 0.6736018921527824,
+      "seconds": 6.77
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.564961816529066,
+      "dev_loss": 0.7071932658882928,
+      "seconds": 6.73
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.535357227059132,
+      "dev_loss": 0.5709360437074178,
+      "seconds": 6.52
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.5172397841747749,
+      "dev_loss": 0.465256527096213,
+      "seconds": 6.99
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.46708786863712437,
+      "dev_loss": 0.48636604885999823,
+      "seconds": 6.84
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.46268636525568463,
+      "dev_loss": 0.4405256911842396,
+      "seconds": 6.66
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.4434567467230081,
+      "dev_loss": 0.5101586281203888,
+      "seconds": 6.5
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.43658840467558685,
+      "dev_loss": 0.4537013307273748,
+      "seconds": 6.62
+    },
+    {
+      "epoch": 13,
+      "train_loss": 0.43795380122114297,
+      "dev_loss": 0.4499998142571756,
+      "seconds": 6.54
+    },
+    {
+      "epoch": 14,
+      "train_loss": 0.4266075123242359,
+      "dev_loss": 0.3564420888721343,
+      "seconds": 6.65
+    },
+    {
+      "epoch": 15,
+      "train_loss": 0.40418108461609825,
+      "dev_loss": 0.27805305335303426,
+      "seconds": 6.64
+    },
+    {
+      "epoch": 16,
+      "train_loss": 0.3848229314846854,
+      "dev_loss": 0.2711658881868515,
+      "seconds": 6.55
+    },
+    {
+      "epoch": 17,
+      "train_loss": 0.36928582237337176,
+      "dev_loss": 0.27319807995493023,
+      "seconds": 6.7
+    },
+    {
+      "epoch": 18,
+      "train_loss": 0.35076463962974735,
+      "dev_loss": 0.2516673469177674,
+      "seconds": 6.82
+    },
+    {
+      "epoch": 19,
+      "train_loss": 0.3563712215871798,
+      "dev_loss": 0.23118077741722226,
+      "seconds": 6.99
+    },
+    {
+      "epoch": 20,
+      "train_loss": 0.35934826809660636,
+      "dev_loss": 0.23358128461199748,
+      "seconds": 7.79
+    },
+    {
+      "epoch": 21,
+      "train_loss": 0.3490591275922646,
+      "dev_loss": 0.29268821465297484,
+      "seconds": 6.95
+    },
+    {
+      "epoch": 22,
+      "train_loss": 0.3501549324998755,
+      "dev_loss": 0.23828648550949347,
+      "seconds": 8.03
+    },
+    {
+      "epoch": 23,
+      "train_loss": 0.39401288159525805,
+      "dev_loss": 0.23237228662645074,
+      "seconds": 8.75
+    },
+    {
+      "epoch": 24,
+      "train_loss": 0.3500804603886164,
+      "dev_loss": 0.2090098255499448,
+      "seconds": 8.63
+    }
+  ]
+}

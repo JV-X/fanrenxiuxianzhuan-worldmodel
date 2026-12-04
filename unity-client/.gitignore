@@ -1,0 +1,11 @@
+/Library/
+/Temp/
+/Obj/
+/Logs/
+/UserSettings/
+/Builds/
+/Assets/StreamingAssets/
+/Assets/StreamingAssets.meta
+/*.sln
+/*.slnx
+/*.csproj

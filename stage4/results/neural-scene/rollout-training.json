@@ -1,0 +1,769 @@
+{
+  "baseline": "stage4/results/neural-scene-single/world_f.safetensors",
+  "baseline_score": [
+    8,
+    17.35437610013342,
+    12.183129297022848
+  ],
+  "exam_sha256": "d578a60edc8e23204b5921b5829deda7a65666e1809d15290cee1f8a9c666e82",
+  "probe_branches": 29,
+  "rank_columns": [
+    "关键事件有误的分支数",
+    "最差分组误差",
+    "各组平均误差"
+  ],
+  "selected_score": [
+    1,
+    46.482179828901394,
+    19.35987763178301
+  ],
+  "selected_groups": {
+    "fire": 19.11729650770143,
+    "weather": 21.255247299006115,
+    "trees": 18.459270136684662,
+    "summon": 9.866202402256329,
+    "encounter": 9.925066477360579,
+    "veil": 10.413880770570554,
+    "combat": 46.482179828901394
+  },
+  "weights_sha256": "4c09997d33ef76d9535edc42465c23a0a49a8208acd459ead958f6267529cb0f",
+  "elapsed_seconds": 351.28108666598564,
+  "train_coverage": {
+    "initials": 95,
+    "branches": {
+      "fire": 6,
+      "weather": 16,
+      "trees": 4,
+      "summon": 8,
+      "encounter": 4,
+      "veil": 4,
+      "combat": 16,
+      "motion": 15,
+      "atmosphere": 12,
+      "spell": 96,
+      "long": 6
+    },
+    "samples": {
+      "fire": 1005,
+      "weather": 2096,
+      "trees": 368,
+      "summon": 554,
+      "encounter": 499,
+      "veil": 477,
+      "combat": 2458,
+      "motion": 3045,
+      "atmosphere": 1353,
+      "spell": 384,
+      "long": 14876
+    },
+    "identities": [
+      [
+        "stage4-world-train-fire",
+        -133041164306706
+      ],
+      [
+        "stage4-world-train-fire",
+        -10605685161625
+      ],
+      [
+        "stage4-world-train-weather",
+        -22711846924429
+      ],
+      [
+        "stage4-world-train-weather",
+        -253213397489734
+      ],
+      [
+        "stage4-world-train-trees",
+        -220132259708612
+      ],
+      [
+        "stage4-world-train-trees",
+        -26217904201666
+      ],
+      [
+        "stage4-world-train-summon",
+        -63740175133659
+      ],
+      [
+        "stage4-world-train-summon",
+        -129107378538766
+      ],
+      [
+        "stage4-world-train-encounter",
+        -40487814213575
+      ],
+      [
+        "stage4-world-train-encounter",
+        -128358398397230
+      ],
+      [
+        "stage4-world-train-veil",
+        -150604722419691
+      ],
+      [
+        "stage4-world-train-veil",
+        -18918122671311
+      ],
+      [
+        "stage4-combat-train",
+        92094390141961
+      ],
+      [
+        "stage4-combat-train",
+        181212770248441
+      ],
+      [
+        "stage4-combat-train",
+        170859393964212
+      ],
+      [
+        "stage4-combat-train",
+        259640877181084
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963968
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963969
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963970
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963971
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963972
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963973
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963974
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963975
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963976
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963977
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963978
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963979
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963980
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963981
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963982
+      ],
+      [
+        "stage4-world-train-motion",
+        36028797018963983
+      ],
+      [
+        "stage4-world-train-atmosphere",
+        18014398509481984
+      ],
+      [
+        "stage4-world-train-atmosphere",
+        18014398509481985
+      ],
+      [
+        "stage4-world-train-atmosphere",
+        18014398509481986
+      ],
+      [
+        "stage4-world-train-atmosphere",
+        18014398509481987
+      ],
+      [
+        "stage4-world-train-atmosphere",
+        18014398509481988
+      ],
+      [
+        "stage4-world-train-atmosphere",
+        18014398509481989
+      ],
+      [
+        "stage4-world-train-atmosphere",
+        18014398509481990
+      ],
+      [
+        "stage4-world-train-atmosphere",
+        18014398509481991
+      ],
+      [
+        "stage4-world-train-atmosphere",
+        18014398509481992
+      ],
+      [
+        "stage4-world-train-atmosphere",
+        18014398509481993
+      ],
+      [
+        "stage4-world-train-atmosphere",
+        18014398509481994
+      ],
+      [
+        "stage4-world-train-atmosphere",
+        18014398509481995
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254740992
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254740993
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254740994
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254740995
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254740996
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254740997
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254740998
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254740999
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741000
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741001
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741002
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741003
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741004
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741005
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741006
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741007
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741008
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741009
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741010
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741011
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741012
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741013
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741014
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741015
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741016
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741017
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741018
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741019
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741020
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741021
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741022
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741023
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741024
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741025
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741026
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741027
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741028
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741029
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741030
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741031
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741032
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741033
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741034
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741035
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741036
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741037
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741038
+      ],
+      [
+        "f-spell-fit-20261223",
+        9007199254741039
+      ],
+      [
+        "stage4-world-train-long-30",
+        -102682517096263
+      ],
+      [
+        "stage4-world-train-long-120",
+        -208304013728846
+      ],
+      [
+        "stage4-world-train-long-300",
+        -86010077219499
+      ]
+    ],
+    "excluded_formal_combinations": {
+      "rain_after_crow": 1
+    },
+    "reference_events": {
+      "beast_phase": 3666,
+      "fire_started": 832,
+      "fire_contact": 17,
+      "fire_ended": 696,
+      "fire_contact_ended": 9,
+      "weather_set": 62,
+      "weather_lightning": 52,
+      "pine_ignited": 20,
+      "summon_arrival": 12,
+      "spell_cast": 110,
+      "spell_hit": 47,
+      "entity_death": 12,
+      "summon_rejected": 4,
+      "mo_jiao_encounter": 2,
+      "veil_removed": 2,
+      "spell_miss": 63
+    },
+    "families": [
+      "f-spell-fit-20261223",
+      "stage4-combat-train",
+      "stage4-world-train-atmosphere",
+      "stage4-world-train-encounter",
+      "stage4-world-train-fire",
+      "stage4-world-train-long-120",
+      "stage4-world-train-long-30",
+      "stage4-world-train-long-300",
+      "stage4-world-train-motion",
+      "stage4-world-train-summon",
+      "stage4-world-train-trees",
+      "stage4-world-train-veil",
+      "stage4-world-train-weather"
+    ],
+    "trained_event_positives": {
+      "sword_qi": 18,
+      "lightning": 29,
+      "sword_qi_interrupt": 15,
+      "lightning_interrupt": 15,
+      "summon_arrival": 12,
+      "summon_rejected": 4,
+      "mo_jiao_encounter": 2,
+      "weather_lightning": 52
+    }
+  },
+  "dev_coverage": {
+    "initials": 8,
+    "branches": {
+      "fire": 3,
+      "weather": 8,
+      "trees": 2,
+      "summon": 4,
+      "encounter": 2,
+      "veil": 2,
+      "combat": 8
+    },
+    "samples": {
+      "fire": 457,
+      "weather": 1113,
+      "trees": 155,
+      "summon": 302,
+      "encounter": 246,
+      "veil": 252,
+      "combat": 1228
+    },
+    "identities": [
+      [
+        "stage4-world-dev-fire",
+        -459452139844249
+      ],
+      [
+        "stage4-world-dev-weather",
+        -450351473152832
+      ],
+      [
+        "stage4-world-dev-trees",
+        -375879188581949
+      ],
+      [
+        "stage4-world-dev-summon",
+        -301085896800989
+      ],
+      [
+        "stage4-world-dev-encounter",
+        -286419172649613
+      ],
+      [
+        "stage4-world-dev-veil",
+        -419899482497725
+      ],
+      [
+        "stage4-combat-dev",
+        300217716220075
+      ],
+      [
+        "stage4-combat-dev",
+        364836994360403
+      ]
+    ],
+    "excluded_formal_combinations": {},
+    "reference_events": {
+      "beast_phase": 492,
+      "fire_started": 118,
+      "fire_contact": 8,
+      "fire_ended": 86,
+      "fire_contact_ended": 8,
+      "weather_set": 10,
+      "weather_lightning": 1,
+      "pine_ignited": 6,
+      "summon_arrival": 6,
+      "spell_cast": 7,
+      "spell_hit": 5,
+      "entity_death": 2,
+      "summon_rejected": 2,
+      "mo_jiao_encounter": 1,
+      "veil_removed": 1,
+      "spell_miss": 2
+    },
+    "families": [
+      "stage4-combat-dev",
+      "stage4-world-dev-encounter",
+      "stage4-world-dev-fire",
+      "stage4-world-dev-summon",
+      "stage4-world-dev-trees",
+      "stage4-world-dev-veil",
+      "stage4-world-dev-weather"
+    ],
+    "trained_event_positives": {
+      "sword_qi": 4,
+      "lightning": 1,
+      "sword_qi_interrupt": 3,
+      "lightning_interrupt": 0,
+      "summon_arrival": 6,
+      "summon_rejected": 2,
+      "mo_jiao_encounter": 1,
+      "weather_lightning": 1
+    }
+  },
+  "windows": [
+    {
+      "window": 8,
+      "coverage": {
+        "fire": 184,
+        "weather": 352,
+        "trees": 96,
+        "summon": 272,
+        "encounter": 224,
+        "veil": 224,
+        "combat": 504,
+        "motion": 720,
+        "atmosphere": 408,
+        "spell": 384,
+        "long": 336
+      },
+      "history": [
+        {
+          "epoch": 1,
+          "train_loss": 0.7800658492847931,
+          "dev_loss": 0.3004528787925089,
+          "seconds": 1.22,
+          "closed_loop": {
+            "fire": 26.02272954732526,
+            "weather": 20.730997636145556,
+            "trees": 17.466008344424207,
+            "summon": 7.478642870990487,
+            "encounter": 17.9217542100681,
+            "veil": 19.326188680938472,
+            "combat": 62.348603028276315
+          }
+        },
+        {
+          "epoch": 2,
+          "train_loss": 0.6979621862949327,
+          "dev_loss": 0.26395349915650823,
+          "seconds": 1.21,
+          "closed_loop": {
+            "fire": 19.11729650770143,
+            "weather": 21.255247299006115,
+            "trees": 18.459270136684662,
+            "summon": 9.866202402256329,
+            "encounter": 9.925066477360579,
+            "veil": 10.413880770570554,
+            "combat": 46.482179828901394
+          }
+        }
+      ],
+      "score": [
+        1,
+        46.482179828901394,
+        19.35987763178301
+      ],
+      "groups": {
+        "fire": 19.11729650770143,
+        "weather": 21.255247299006115,
+        "trees": 18.459270136684662,
+        "summon": 9.866202402256329,
+        "encounter": 9.925066477360579,
+        "veil": 10.413880770570554,
+        "combat": 46.482179828901394
+      }
+    },
+    {
+      "window": 24,
+      "coverage": {
+        "fire": 552,
+        "weather": 1056,
+        "trees": 240,
+        "summon": 672,
+        "encounter": 672,
+        "veil": 672,
+        "combat": 1440,
+        "motion": 2160,
+        "atmosphere": 1224,
+        "spell": 384,
+        "long": 1008
+      },
+      "history": [
+        {
+          "epoch": 1,
+          "train_loss": 1.464353950097294,
+          "dev_loss": 0.4001134484887218,
+          "seconds": 1.37,
+          "closed_loop": {
+            "fire": 183.8984955035338,
+            "weather": 75.08232129289478,
+            "trees": 126.75856039206886,
+            "summon": 44.51398756027945,
+            "encounter": 63.46725421008462,
+            "veil": 63.79305022987266,
+            "combat": 292.5842134445185
+          }
+        },
+        {
+          "epoch": 2,
+          "train_loss": 1.1456977184214647,
+          "dev_loss": 0.3673006639920836,
+          "seconds": 1.37,
+          "closed_loop": {
+            "fire": 322.942331115115,
+            "weather": 67.3772221940326,
+            "trees": 71.91071944635516,
+            "summon": 44.85029074490404,
+            "encounter": 79.48759847925442,
+            "veil": 112.22631806218337,
+            "combat": 290.9847260010606
+          }
+        }
+      ],
+      "score": [
+        1,
+        322.942331115115,
+        141.39702943470076
+      ],
+      "groups": {
+        "fire": 322.942331115115,
+        "weather": 67.3772221940326,
+        "trees": 71.91071944635516,
+        "summon": 44.85029074490404,
+        "encounter": 79.48759847925442,
+        "veil": 112.22631806218337,
+        "combat": 290.9847260010606
+      }
+    },
+    {
+      "window": 120,
+      "coverage": {
+        "fire": 1680,
+        "weather": 4080,
+        "trees": 1200,
+        "summon": 768,
+        "encounter": 2160,
+        "veil": 2160,
+        "combat": 5400,
+        "motion": 9000,
+        "atmosphere": 4320,
+        "spell": 384,
+        "long": 4320
+      },
+      "history": [
+        {
+          "epoch": 1,
+          "train_loss": 5.794868681896692,
+          "dev_loss": 1.329144502143494,
+          "seconds": 2.24,
+          "closed_loop": {
+            "fire": 831.2646289493331,
+            "weather": 830.0357822228873,
+            "trees": 542.8349513786443,
+            "summon": 332.993840057725,
+            "encounter": 591.8777463014426,
+            "veil": 609.0774035336595,
+            "combat": 750.3229659098789
+          }
+        },
+        {
+          "epoch": 2,
+          "train_loss": 4.418280767024249,
+          "dev_loss": 1.4409725253435253,
+          "seconds": 2.35,
+          "closed_loop": {
+            "fire": 832.9604456035686,
+            "weather": 808.0435570987227,
+            "trees": 541.5439392061251,
+            "summon": 345.34402380161475,
+            "encounter": 588.6738962186805,
+            "veil": 460.63611942048453,
+            "combat": 627.319999624041
+          }
+        }
+      ],
+      "score": [
+        18,
+        831.2646289493331,
+        641.2010454790815
+      ],
+      "groups": {
+        "fire": 831.2646289493331,
+        "weather": 830.0357822228873,
+        "trees": 542.8349513786443,
+        "summon": 332.993840057725,
+        "encounter": 591.8777463014426,
+        "veil": 609.0774035336595,
+        "combat": 750.3229659098789
+      }
+    }
+  ]
+}

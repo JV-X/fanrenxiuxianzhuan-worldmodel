@@ -84,20 +84,35 @@ def _initial_world(initial):
     return world
 
 
-def run(initial, actions, duration_ticks, *, keep_ticks=None):
+def resume_step(world, actions, *, routes=None):
+    """以已提交的世界和已绑定动作离线生成一步监督，保留绝对步号。"""
+    tick = world["tick"] + 1
+    result = run(world, ({**action, "tick": tick} for action in actions), 1,
+                 _resume=(world["tick"], routes or {}))
+    return result["snapshots"][-1], result["events"]
+
+
+def run(initial, actions, duration_ticks, *, keep_ticks=None, _resume=None):
     if type(duration_ticks) is not int or duration_ticks < 0:
         raise ValueError("推演步数须为非负整数")
     input_actions = deepcopy(list(actions))
-    grouped = _group_actions(input_actions, duration_ticks)
-    world = _initial_world(initial)
-    identity = fingerprint(initial)
+    start, active_routes = (0, {}) if _resume is None else _resume
+    end = start + duration_ticks
+    grouped = _group_actions(input_actions, end)
+    if _resume is None:
+        world = _initial_world(initial)
+        identity = fingerprint(initial)
+    else:
+        world = {**initial, **{key: deepcopy(initial[key])
+                              for key in ("entities", "weather", "fire_streams", "smoke")}}
+        identity = None
     events, snapshots, visibility, applied = [], [], [], []
     queue = LanguageQueue()
-    queue.advance(world_id=world["world_id"], tick=0)
+    queue.advance(world_id=world["world_id"], tick=start)
     playback = EncounterPlayback(world["world_id"])
     future = defaultdict(list)
     submitted = {}
-    routes = {}
+    routes = dict(active_routes)
 
     def emit(kind, entity_ids, **details):
         event = {
@@ -178,9 +193,9 @@ def run(initial, actions, duration_ticks, *, keep_ticks=None):
         elif kind != "wait":
             raise ValueError(f"未知参考动作：{kind}")
 
-    for tick in range(duration_ticks + 1):
+    for tick in range(start, end + 1):
         world["tick"] = tick
-        if tick:
+        if tick > start:
             for action in (*future.pop(tick, ()), *grouped.get(tick, ())):
                 execute(action)
             update_weather(world, emit)
@@ -192,7 +207,7 @@ def run(initial, actions, duration_ticks, *, keep_ticks=None):
         publication = {"tick": tick, "world_id": world["world_id"], "entities": world["entities"]}
         if events and events[-1]["tick"] == tick:
             playback.receive_snapshot(publication)
-        if keep_ticks is None or tick == 0 or tick in keep_ticks:
+        if keep_ticks is None or tick == start or tick in keep_ticks:
             snapshots.append(deepcopy({
                 **publication, "terrain_id": world["terrain_id"], "terrain_version": world["terrain_version"],
                 "regions": world["regions"], "weather": world["weather"],
