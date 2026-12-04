@@ -15,6 +15,8 @@ namespace WorldModel
     public sealed partial class WorldGame : MonoBehaviour
     {
         private const double WorldStep = 1.0 / 24;
+        private const int DefaultScreenWidth = 1920;
+        private const int DefaultScreenHeight = 1080;
         private const int YinyuePreview = 6;
         private static readonly string[] ScenarioNames =
             {"松谷开局", "剑气试炼", "离火鸦穿火", "灵狐火线", "墨蛟相遇", "紫灵相遇", "银月观赏"};
@@ -102,6 +104,8 @@ namespace WorldModel
 
         private void Start()
         {
+            string[] args = Environment.GetCommandLineArgs();
+            RestoreDesktopResolution(args);
             Application.targetFrameRate = 60;
             eyes = Camera.main;
             if (eyes == null)
@@ -137,8 +141,19 @@ namespace WorldModel
             video.prepareCompleted += player => { if (showingVideo) { videoDeadline = double.PositiveInfinity; player.Play(); } };
             if (bindings.LoadError != null)
                 notice = bindings.LoadError;
-            if (Environment.GetCommandLineArgs().Contains("-worldmodel-smoke-test"))
+            if (args.Contains("-worldmodel-smoke-test"))
                 BeginSmokeTest();
+        }
+
+        private static void RestoreDesktopResolution(string[] args)
+        {
+            if (Application.isEditor || args.Any(arg =>
+                string.Equals(arg, "-screen-width", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(arg, "-screen-height", StringComparison.OrdinalIgnoreCase)))
+                return;
+
+            if (Screen.width < DefaultScreenWidth || Screen.height < DefaultScreenHeight || Screen.width < Screen.height)
+                Screen.SetResolution(DefaultScreenWidth, DefaultScreenHeight, Screen.fullScreenMode);
         }
 
         private void Update()
