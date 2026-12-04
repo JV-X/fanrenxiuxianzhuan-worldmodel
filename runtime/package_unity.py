@@ -25,7 +25,8 @@ def mac_python(destination):
     if not command(str(interpreter), "-c", "import platform; print(platform.machine())") == "arm64":
         raise ValueError("macOS 发行包需要 Apple 芯片的 Python 3.12")
     source = interpreter.parent.parent
-    shutil.copytree(source, destination, symlinks=True,
+    # Unity can change symlinks while copying StreamingAssets into the signed app.
+    shutil.copytree(source, destination,
                     ignore=shutil.ignore_patterns("__pycache__", "test", "tests", "*.pyc"))
     packages = destination / "lib/python3.12/site-packages"
     subprocess.run(("uv", "pip", "install", "--target", str(packages), "--python-version", "3.12",

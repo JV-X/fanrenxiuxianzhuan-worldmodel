@@ -28,4 +28,7 @@ fi
 uv run --no-project --python 3.12 python -B -m runtime.package_unity "$platform" "$staging/Assets/StreamingAssets" "$@"
 "$unity_bin" --non-interactive build "$staging" --target "$unity_target" \
   --output "$dest/$output_name" --log-file "$dest/build.log" --no-tail
+if [[ "$platform" == macOS && -f "$dest/$output_name/unity-build.provenance.json" ]]; then
+  mv -- "$dest/$output_name/unity-build.provenance.json" "$dest/$output_name.provenance.json"
+fi
 printf '%s\n' "$dest/$output_name"

@@ -1,8 +1,41 @@
 # 凡人修仙传世界模型
 
-实时游戏使用 [Unity 工程](unity-client/README.md)。在 Unity Hub 打开 `unity-client`，进入播放模式后创建山域。游戏内可从「快捷键设置」更改指令绑定。
+这是一个可以动手玩的世界模型实验。你以第三人称操纵韩立御剑飞行，在松谷、溪潭和石脊之间探索。你可以唤雨、引雷、出剑、召唤角色，也可以绕过火流，飞走后再回来查看松木和灵兽的变化。角色和场景使用简化的三维造型。
 
-- [第二阶段参考模拟器与评测](stage2/README.md)
-- [创世模型 G](stage3/README.md)
-- [完整世界动态模型 F](stage4/WORLD.md)
-- [Godot 原始回放与对照资料](pine-replay/README.md)
+## 下载试玩
+
+从 [GitHub Release v0.0.1](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/tag/v0.0.1) 下载对应的 ZIP，完整解压后打开游戏。试玩包内置 Python、运行依赖和权重，可离线运行。
+
+| 系统 | 下载 | 打开方式 |
+| --- | --- | --- |
+| Windows x64 | [Windows 试玩包](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.0.1/WorldModel-v0.0.1-Windows-x64.zip) | 在解压目录运行 `WorldModel.exe`，同目录保留数据文件。 |
+| macOS Apple 芯片 | [macOS 试玩包](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.0.1/WorldModel-v0.0.1-macOS-arm64.zip) | 双击 `WorldModel.app`。应用采用临时签名，尚未做 Apple 公证。 |
+
+如果 macOS 首次打开时提示无法验证开发者，可在确认下载来源后，按 Apple 的说明从「系统设置」的「隐私与安全性」打开应用。[Apple 支持](https://support.apple.com/zh-cn/102445)
+
+进入游戏后选一个开局和种子，再点「进入实时试玩」。建议用「松谷开局」试飞，或用「剑气试炼」练习瞄准。相遇播片可在菜单里选用本地 MP4。
+
+## 怎么操作
+
+| 操作 | 默认按键 |
+| --- | --- |
+| 观察和瞄准 | 移动鼠标 |
+| 御剑移动、上升、下降、加速 | `WASD`、空格、`Ctrl`、`Shift` |
+| 停止或恢复御剑 | `E` |
+| 发射剑气、引雷 | `Q`、`F` |
+| 当前区域下雨、收雨 | `R`、`T` |
+| 召唤南宫婉、墨蛟 | `3`、`4` |
+| 输入中文指令、打开菜单 | `Enter`、`Esc` |
+
+「快捷键设置」里可以改绑。输入框支持常用指令和组合，例如「让这里下雨，再朝准星使重剑气」和「朝准星出剑，命中后收雨」。
+
+## 模型权重
+
+- **G 负责开局。** 它按场景和种子生成地形、区域、角色位置和初始状态。[G 权重](stage3/results/v2/genesis_g.safetensors) · [创世训练与验收](stage3/README.md)
+- **F 负责开局后的变化。** 试玩包使用规则 F 推进飞行、天气、火势、伤势和相遇。仓库提供神经 F 第 5 版及训练、验收记录。新题的参考开局通过 170/170，G 生成开局通过 168/170。[规则 F 权重](stage4/results/world/world_f.json) · [神经 F 第 5 版权重](stage4/results/neural-effects/world_f.safetensors) · [训练与验收](stage4/NEURAL.md) · [模型训练踩坑记录](模型训练踩坑记录.md)
+
+## 从源码运行
+
+用 Unity Hub 打开 `unity-client`，编辑器版本为 Unity `6000.6.11f1`。打开 `Assets/Scenes/WorldModel.unity` 后点击播放。编辑器试玩需要 `uv` 和 Python 3.12。
+
+[Unity 构建与运行说明](unity-client/README.md) · [参考模拟器与评测](stage2/README.md) · [早期 Godot 回放](pine-replay/README.md)
