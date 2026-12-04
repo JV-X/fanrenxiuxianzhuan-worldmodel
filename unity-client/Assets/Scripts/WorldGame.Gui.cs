@@ -76,23 +76,11 @@ namespace WorldModel
         {
             if (orbiting)
             {
-                var hint = new Rect(18, height - 55, Mathf.Min(width - 36, 310), 37);
-                Panel(hint);
-                GUI.Label(Inner(hint, 7), "滚轮缩放 · 松开右键恢复瞄准", dim);
+                DrawBottomHint(width, height, 310, "滚轮缩放 · 松开右键恢复瞄准");
                 return;
             }
 
-            var area = new Rect(18, 18, Mathf.Min(630, width - 36), 119);
-            Panel(area);
-            GUILayout.BeginArea(Inner(area));
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(WorldData.Region(snapshot["entities"]["han-li"]["region"].Text()), title);
-            GUILayout.FlexibleSpace();
-            GUILayout.Label($"世界 {snapshot["stepped_seconds"].Number():0.0}s", dim);
-            GUILayout.EndHorizontal();
-            GUILayout.Label($"伤势 {snapshot["entities"]["han-li"]["injury"].Number():P0}  ·  {(flight ? "御剑中" : "悬停")}  ·  {notice}", dim);
-            GUILayout.Label("右键绕看韩立 · 滚轮缩放", dim);
-            GUILayout.EndArea();
+            DrawStatus(width);
 
             foreach (var summon in recentSummons)
                 if (Time.unscaledTime < summon.Value && view.TryGetActorViewport(summon.Key, out Vector3 point))
@@ -100,15 +88,61 @@ namespace WorldModel
                     string label = WorldData.Entity(summon.Key);
                     if (snapshot["entities"]?[summon.Key]?["alive"].Flag(true) == false)
                         label += "（已死）";
-                    GUI.Label(new Rect(point.x * width - 41, (1 - point.y) * height - 35, 105, 24), label, dim);
+                    var content = new GUIContent(label);
+                    float labelHeight = HudLabelHeight(dim, content, 105);
+                    GUI.Label(new Rect(point.x * width - 41, (1 - point.y) * height - labelHeight - 11, 105, labelHeight), content, dim);
                 }
 
             DrawRect(new Rect(width / 2 - 7, height / 2, 14, 1.4f), Jade);
             DrawRect(new Rect(width / 2, height / 2 - 7, 1.4f, 14), Jade);
-            var hotkeys = new Rect(18, height - 55, Mathf.Min(width - 36, 900), 37);
-            Panel(hotkeys);
-            GUI.Label(Inner(hotkeys, 7), string.Join("    ", bindings.Items.Take(7)
-                .Select(b => ShortcutBindings.KeyName(b.Key) + "  " + b.Text)), dim);
+            DrawBottomHint(width, height, 900, string.Join("    ", bindings.Items.Take(7)
+                .Select(b => ShortcutBindings.KeyName(b.Key) + "  " + b.Text)));
+        }
+
+        private void DrawStatus(float width)
+        {
+            const float margin = 18;
+            const float padding = 12;
+            const float spacing = 4;
+            var player = snapshot["entities"]["han-li"];
+            var region = new GUIContent(WorldData.Region(player["region"].Text()));
+            var time = new GUIContent($"世界 {snapshot["stepped_seconds"].Number():0.0}s");
+            var status = new GUIContent($"伤势 {player["injury"].Number():P0}  ·  {(flight ? "御剑中" : "悬停")}  ·  {notice}");
+            var hint = new GUIContent("右键绕看韩立 · 滚轮缩放");
+            float panelWidth = Mathf.Min(630, width - margin * 2);
+            float textWidth = panelWidth - padding * 2;
+            float timeWidth = Mathf.Min(textWidth * 0.45f, Mathf.Ceil(dim.CalcSize(time).x));
+            float regionWidth = textWidth - timeWidth - spacing;
+            float headerHeight = Mathf.Max(HudLabelHeight(title, region, regionWidth), HudLabelHeight(dim, time, timeWidth));
+            float statusHeight = HudLabelHeight(dim, status, textWidth);
+            float hintHeight = HudLabelHeight(dim, hint, textWidth);
+            float panelHeight = headerHeight + statusHeight + hintHeight + spacing * 2 + padding * 2;
+            var panel = new Rect(margin, margin, panelWidth, panelHeight);
+            Panel(panel);
+
+            Rect inner = Inner(panel, padding);
+            GUI.Label(new Rect(inner.x, inner.y, regionWidth, headerHeight), region, title);
+            GUI.Label(new Rect(inner.xMax - timeWidth, inner.y, timeWidth, headerHeight), time, dim);
+            float statusY = inner.y + headerHeight + spacing;
+            GUI.Label(new Rect(inner.x, statusY, textWidth, statusHeight), status, dim);
+            GUI.Label(new Rect(inner.x, statusY + statusHeight + spacing, textWidth, hintHeight), hint, dim);
+        }
+
+        private void DrawBottomHint(float width, float height, float maxWidth, string text)
+        {
+            const float margin = 18;
+            const float padding = 7;
+            float panelWidth = Mathf.Min(width - margin * 2, maxWidth);
+            var content = new GUIContent(text);
+            float panelHeight = HudLabelHeight(dim, content, panelWidth - padding * 2) + padding * 2;
+            var panel = new Rect(margin, height - margin - panelHeight, panelWidth, panelHeight);
+            Panel(panel);
+            GUI.Label(Inner(panel, padding), content, dim);
+        }
+
+        private static float HudLabelHeight(GUIStyle style, GUIContent content, float width)
+        {
+            return Mathf.Ceil(Mathf.Max(style.CalcHeight(content, width), style.lineHeight)) + 4;
         }
 
         private void DrawWorldMenu(float width, float height)

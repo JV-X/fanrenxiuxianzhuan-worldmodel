@@ -1,19 +1,21 @@
 # 凡人修仙传世界模型
 
-这是一个可以动手玩的世界模型实验。你以第三人称操纵韩立御剑飞行，在松谷、溪潭和石脊之间探索。你可以唤雨、引雷、出剑、召唤角色，也可以绕过火流，飞走后再回来查看松木和灵兽的变化。角色和场景使用简化的三维造型。
+这是一个可以动手玩的世界模型实验。你以第三人称操纵韩立御剑飞行，在松谷、溪潭和石脊之间探索。你可以唤雨、引雷、出剑、召唤角色，也可以绕过火流，飞走后再回来查看松木和灵兽的变化。
 
 ## 下载试玩
 
-从 [GitHub Release v0.0.1](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/tag/v0.0.1) 下载对应的 ZIP，完整解压后打开游戏。试玩包内置 Python、运行依赖和权重，可离线运行。
+从 [GitHub Release v0.0.1.1](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/tag/v0.0.1.1) 下载对应的 ZIP，完整解压后打开游戏。试玩包内置 Python、运行依赖和权重，可离线运行。
 
 | 系统 | 下载 | 打开方式 |
 | --- | --- | --- |
-| Windows x64 | [Windows 试玩包](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.0.1/WorldModel-v0.0.1-Windows-x64.zip) | 在解压目录运行 `WorldModel.exe`，同目录保留数据文件。 |
-| macOS Apple 芯片 | [macOS 试玩包](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.0.1/WorldModel-v0.0.1-macOS-arm64.zip) | 双击 `WorldModel.app`。应用采用临时签名，尚未做 Apple 公证。 |
+| Windows x64 | [Windows 试玩包](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.0.1.1/WorldModel-v0.0.1.1-Windows-x64.zip) | 在解压目录运行 `WorldModel.exe`，同目录保留数据文件。 |
+| macOS Apple 芯片 | [macOS 试玩包](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.0.1.1/WorldModel-v0.0.1.1-macOS-arm64.zip) | 双击 `WorldModel.app`。应用采用临时签名，尚未做 Apple 公证。 |
 
 如果 macOS 首次打开时提示无法验证开发者，可在确认下载来源后，按 Apple 的说明从「系统设置」的「隐私与安全性」打开应用。[Apple 支持](https://support.apple.com/zh-cn/102445)
 
-进入游戏后选一个开局和种子，再点「进入实时试玩」。建议用「松谷开局」试飞，或用「剑气试炼」练习瞄准。相遇播片可在菜单里选用本地 MP4。
+进入游戏后选一个开局和种子，再点「进入实时试玩」。建议用「松谷开局」试飞，或用「剑气试炼」练习瞄准。「墨蛟相遇」在三人靠近触发剧情后会自动播放内置过场。
+
+`v0.0.1.1` 修复试玩界面状态和快捷键提示的文字裁切，加入绕看韩立和滚轮缩放，以及韩立、飞剑、南宫婉、墨蛟和山域的新版三维素材。「银月观赏」开局可近距离查看银月。
 
 ## 怎么操作
 
