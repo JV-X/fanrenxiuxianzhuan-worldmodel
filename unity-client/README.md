@@ -29,6 +29,16 @@
 
 把命令打印的本地 MP4 路径填入游戏菜单的「相遇视频」。选择「墨蛟相遇」，用种子 `37` 进入实时试玩，御剑靠近南宫婉和墨蛟。三人相遇后，墨蛟死亡，过场播放一次。播放期间世界暂停，播完或按 `Esc` 后恢复操作。短片保存在 Git 忽略的 `assets/encounters`。
 
+## 韩立和飞剑
+
+韩立和飞剑由 Tripo Studio 从 4K 原片裁图生成。原始 GLB 与试玩版模型保存在 Git 忽略的 `assets/han-li/tripo/hd`。韩立模型已绑定骨骼。试玩版校正了桃林镜头的红色偏光，进入山域后使用固定的御剑站姿。
+
+```sh
+./scripts/install-local-models.sh
+```
+
+命令将 GLB 放入 Unity 忽略的 `Assets/Resources/LocalModels`，由 Unity glTFast 导入贴图和网格。打开「松谷开局」可在第三人称视角查看。按 `E` 切换御剑并检查脚下飞剑，按 `Q` 可发射剑气。缺少任一 GLB 时，游戏对该模型使用原来的程序化占位。
+
 ## 构建与测试
 
 在运行 Unity 的 Mac 上，从仓库根目录执行以下命令。macOS 目标为 Apple 芯片，Windows 目标为 x64，后者需要编辑器的 Windows Build Support（Mono）。脚本在临时 Unity 工程内暂存运行时，产物写入 `unity-client/Builds`。Windows 试玩时解压完整发行包，运行 `WorldModel.exe`。
@@ -42,4 +52,4 @@ uv run --no-project --python 3.12 --with mlx==0.32.4 --with numpy --with safeten
 
 要验证发行包的实际输入，在 macOS 上以 `-worldmodel-smoke-test` 启动游戏。测试覆盖第三人称入画、镜头避让地形、准星选取可见目标、键位保存与重载、开局按 W 直接移动、按 3 和 4 召来两者、按 Q 出剑以及按 E 恢复御剑后升高。成功时日志会出现 `WORLDMODEL_SMOKE_OK`。
 
-工具链使用仓库已有的冻结 G、F 权重。运行时美术采用程序化模型，分辨率、同负载帧率和正式写实资产按整机需求另测。
+工具链使用仓库已有的冻结 G、F 权重。分辨率、同负载帧率和正式写实资产按整机需求另测。

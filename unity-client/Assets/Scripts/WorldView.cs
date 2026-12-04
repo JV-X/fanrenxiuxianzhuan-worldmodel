@@ -461,6 +461,52 @@ namespace WorldModel
         private void CreatePlayer(Actor actor)
         {
             Transform parent = actor.Root.transform;
+            var playerModel = Resources.Load<GameObject>("LocalModels/HanLi");
+            if (playerModel != null)
+            {
+                var player = Object.Instantiate(playerModel, parent, false);
+                player.name = playerModel.name;
+                // 对齐 Tripo 模型的朝向、身高和两脚中心。
+                player.transform.SetLocalPositionAndRotation(new Vector3(0.118f, 0, -0.09f),
+                    Quaternion.Euler(0, 90, 0));
+                player.transform.localScale = Vector3.one * 1.84f;
+                actor.MarkerAnchor = player.GetComponentInChildren<Renderer>();
+                if (actor.MarkerAnchor is SkinnedMeshRenderer skin)
+                {
+                    foreach (Transform bone in skin.bones)
+                    {
+                        if (bone.name == "Left_UpperLeg")
+                            bone.position += parent.right * 0.095f;
+                        else if (bone.name == "Right_UpperLeg")
+                            bone.position -= parent.right * 0.058f;
+                    }
+                }
+            }
+            if (actor.MarkerAnchor == null)
+                CreatePlaceholderPlayer(actor);
+
+            var swordModel = Resources.Load<GameObject>("LocalModels/FlyingSword");
+            actor.FlyingSword = swordModel != null ? CreateLocalSword(swordModel, parent)
+                : CreatePlaceholderSword(parent);
+            actor.FlyingSword.name = "飞剑";
+        }
+
+        private static GameObject CreateLocalSword(GameObject model, Transform parent)
+        {
+            var swordRoot = new GameObject();
+            swordRoot.transform.SetParent(parent, false);
+            swordRoot.transform.localPosition = new Vector3(0, -0.041f, -0.08f);
+            swordRoot.transform.localScale = new Vector3(1.32f, 1, 1);
+            var blade = Object.Instantiate(model, swordRoot.transform, false);
+            // 长轴朝前，放平剑面并留出两脚的站位。
+            blade.transform.localRotation = Quaternion.Euler(0, 180, 44);
+            blade.transform.localScale = Vector3.one * 2.7f;
+            return swordRoot;
+        }
+
+        private void CreatePlaceholderPlayer(Actor actor)
+        {
+            Transform parent = actor.Root.transform;
             var robe = Lit("37695a", 0.25f);
             var trim = Lit("b7c4a3", 0.37f);
             var dark = Lit("222b2a", 0.22f);
@@ -492,18 +538,22 @@ namespace WorldModel
                 Shape(parent, "靴", PrimitiveType.Capsule, new Vector3(side * 0.15f, 0.15f, side * 0.13f),
                     new Vector3(0.17f, 0.17f, 0.29f), dark);
             }
+        }
 
-            actor.FlyingSword = new GameObject("飞剑");
-            actor.FlyingSword.transform.SetParent(parent, false);
-            Transform blade = actor.FlyingSword.transform;
+        private GameObject CreatePlaceholderSword(Transform parent)
+        {
+            var swordRoot = new GameObject();
+            Transform blade = swordRoot.transform;
+            blade.SetParent(parent, false);
             Shape(blade, "剑身", PrimitiveType.Cube, new Vector3(0, -0.07f, 0.18f),
                 new Vector3(0.23f, 0.055f, 1.83f), sword);
             Shape(blade, "剑尖", PrimitiveType.Cube, new Vector3(0, -0.07f, 1.09f),
                 new Vector3(0.16f, 0.05f, 0.16f), sword).transform.localRotation = Quaternion.Euler(0, 45, 0);
             Shape(blade, "剑格", PrimitiveType.Cube, new Vector3(0, -0.07f, -0.71f),
-                new Vector3(0.48f, 0.075f, 0.13f), trim);
+                new Vector3(0.48f, 0.075f, 0.13f), Lit("b7c4a3", 0.37f));
             Shape(blade, "剑柄", PrimitiveType.Cube, new Vector3(0, -0.07f, -0.92f),
-                new Vector3(0.13f, 0.055f, 0.35f), dark);
+                new Vector3(0.13f, 0.055f, 0.35f), Lit("222b2a", 0.22f));
+            return swordRoot;
         }
 
         private Actor Tree(string name, float height)

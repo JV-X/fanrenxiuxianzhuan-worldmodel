@@ -6,6 +6,8 @@
 /Builds/
 /Assets/StreamingAssets/
 /Assets/StreamingAssets.meta
+/Assets/Resources/LocalModels/
+/Assets/Resources/LocalModels.meta
 /*.sln
 /*.slnx
 /*.csproj
