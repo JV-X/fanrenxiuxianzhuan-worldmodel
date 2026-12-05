@@ -1,11 +1,17 @@
-from dataclasses import dataclass
+from collections.abc import Collection
+from dataclasses import dataclass, field
+from math import floor, hypot, isfinite
 
 import numpy as np
 from numpy.typing import NDArray
 
-from worldmodel.schema.units import ChunkCoord, Position
+from worldmodel.schema.materials import MATERIALS
+from worldmodel.schema.units import (
+    AIR_CELLS, AIR_CELL_M, AIR_LAYERS, AIR_LEVEL_HEIGHTS, CHUNK_SIZE_M, DAY_TICKS,
+    SURFACE_CELLS, SURFACE_CELL_M, ChunkCoord, Position, chunk_at,
+)
 
-GENERATOR_VERSION = 1
+GENERATOR_VERSION = 2
 
 type PlanarPoint = tuple[float, float]
 type SurfaceGrid = NDArray[np.float64]
@@ -19,7 +25,7 @@ class WorldKey:
     def __post_init__(self) -> None:
         if type(self.seed) is not int or not 0 <= self.seed < 2**63:
             raise ValueError("seed must be a non-negative 63-bit integer")
-        if type(self.generator_version) is not int or self.generator_version != GENERATOR_VERSION:
+        if type(self.generator_version) is not int or self.generator_version not in (1, GENERATOR_VERSION):
             raise ValueError(f"unsupported generator version: {self.generator_version!r}")
 
 
@@ -38,3 +44,272 @@ class TerrainChunk:
     river_centerline: tuple[PlanarPoint, ...]
     road_centerline: tuple[PlanarPoint, ...]
     objects: tuple[InitialObject, ...]
+    water_flow: SurfaceGrid = field(default_factory=lambda: np.zeros((SURFACE_CELLS, SURFACE_CELLS, 2)))
+    biome_weights: SurfaceGrid = field(
+        default_factory=lambda: np.full((SURFACE_CELLS + 1, SURFACE_CELLS + 1, 3), 1 / 3)
+    )
+
+
+ZERO_VECTOR: Position = (0., 0., 0.)
+AIR_SHAPE = (AIR_LAYERS, AIR_CELLS, AIR_CELLS)
+SURFACE_SHAPE = (SURFACE_CELLS, SURFACE_CELLS)
+
+
+def finite_number(value: object) -> bool:
+    return type(value) in (int, float) and abs(value) <= 2**53 and isfinite(value)
+
+
+def vector3(value: object) -> Position:
+    if not isinstance(value, (tuple, list)) or len(value) != 3 or not all(map(finite_number, value)):
+        raise ValueError("expected three finite coordinates within ±2**53")
+    return tuple(map(float, value))
+
+
+def air_layer(relative_height: float) -> int:
+    if relative_height < 0:
+        return 0
+    if relative_height <= 4:
+        return 1
+    return 2 if relative_height < 300 else 3
+
+
+@dataclass(slots=True)
+class Weather:
+    rain: float = 0.
+    storm: float = 0.
+    wind: Position = ZERO_VECTOR
+    rain_target: float = 0.
+    storm_target: float = 0.
+    wind_target: Position = ZERO_VECTOR
+    wind_until: int = 0
+    weather_until: int | None = None
+    wind_sources: dict[str, tuple[Position, int]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class Surface:
+    height: float
+    normal: Position
+    water_depth: float
+    water_flow: PlanarPoint
+    ice: float
+    wetness: float
+    material: str
+
+
+@dataclass(frozen=True, slots=True)
+class Ambient:
+    wind: Position = ZERO_VECTOR
+    rain: float = 0.
+    storm: float = 0.
+    temp: float = 20.
+    humidity: float = .4
+    fog: float = 0.
+    smoke: float = 0.
+    light: float = 1.
+    roof: float = 0.
+
+
+@dataclass(slots=True)
+class Entity:
+    id: str
+    material: str
+    pos: Position
+    mass: float = 1.
+    half: Position = (.5, .5, .5)
+    vel: Position = ZERO_VECTOR
+    acc: Position = ZERO_VECTOR
+    static: bool = False
+    solid: bool = True
+    kind: str = "object"
+    wetness: float = 0.
+    temp: float = 20.
+    heat_energy: float = 0.
+    fire_intensity: float = 0.
+    burning: bool = False
+    char_level: float = 0.
+    integrity: float = 1.
+    support_parent: str | None = None
+    container_id: str | None = None
+    attached_to: str | None = None
+    sealed: bool = False
+    stance: str = "ground"
+    health: float = 100.
+    fuel: float = 1.
+    surface_ice: float = 0.
+
+    def validate(self) -> None:
+        if not isinstance(self.id, str) or not self.id or self.material not in MATERIALS:
+            raise ValueError("entity must have an id and a known material")
+        for name in ("pos", "half", "vel", "acc"):
+            setattr(self, name, vector3(getattr(self, name)))
+        if min(self.half) <= 0 or not finite_number(self.mass) or self.mass <= 0:
+            raise ValueError("entity dimensions and mass must be positive")
+        for name in ("wetness", "fire_intensity", "char_level", "integrity", "fuel"):
+            value = getattr(self, name)
+            if not finite_number(value) or not 0 <= value <= 1:
+                raise ValueError(f"{name} must be in [0, 1]")
+        if MATERIALS[self.material].ignition is None and (self.burning or self.fire_intensity):
+            raise ValueError(f"{self.material} cannot burn")
+        for name in ("heat_energy", "temp", "health", "surface_ice"):
+            if not finite_number(getattr(self, name)):
+                raise ValueError(f"{name} must be finite")
+
+
+@dataclass(slots=True, eq=False)
+class ChunkState:
+    coord: ChunkCoord
+    base_height: SurfaceGrid
+    base_water_depth: SurfaceGrid
+    height: SurfaceGrid
+    water_depth: SurfaceGrid
+    water_flow: SurfaceGrid
+    base_temp: float = 20.
+    base_humidity: float = .4
+    surface_material: str = "soil"
+    ice: SurfaceGrid = field(default_factory=lambda: np.zeros(SURFACE_SHAPE))
+    soil_wetness: SurfaceGrid = field(default_factory=lambda: np.zeros(SURFACE_SHAPE))
+    water_temp: SurfaceGrid = field(default_factory=lambda: np.full(SURFACE_SHAPE, 20.))
+    wind: SurfaceGrid = field(default_factory=lambda: np.zeros((*AIR_SHAPE, 3)))
+    rain: SurfaceGrid = field(default_factory=lambda: np.zeros(AIR_SHAPE))
+    storm: SurfaceGrid = field(default_factory=lambda: np.zeros(AIR_SHAPE))
+    temp: SurfaceGrid = field(default_factory=lambda: np.full(AIR_SHAPE, 20.))
+    humidity: SurfaceGrid = field(default_factory=lambda: np.full(AIR_SHAPE, .4))
+    fog: SurfaceGrid = field(default_factory=lambda: np.zeros(AIR_SHAPE))
+    smoke: SurfaceGrid = field(default_factory=lambda: np.zeros(AIR_SHAPE))
+    light: SurfaceGrid = field(default_factory=lambda: np.ones(AIR_SHAPE))
+    roof: SurfaceGrid = field(default_factory=lambda: np.zeros(AIR_SHAPE))
+
+    def ground(self, x: float, z: float) -> tuple[float, Position]:
+        gx = min(SURFACE_CELLS, max(0., (x - self.coord[0] * CHUNK_SIZE_M) / SURFACE_CELL_M))
+        gz = min(SURFACE_CELLS, max(0., (z - self.coord[1] * CHUNK_SIZE_M) / SURFACE_CELL_M))
+        ix, iz = min(int(gx), SURFACE_CELLS - 1), min(int(gz), SURFACE_CELLS - 1)
+        u, v = gx - ix, gz - iz
+        a, b = self.height[iz, ix:ix + 2]
+        c, d = self.height[iz + 1, ix:ix + 2]
+        rise_x = ((1 - v) * (b - a) + v * (d - c)) / SURFACE_CELL_M
+        rise_z = ((1 - u) * (c - a) + u * (d - b)) / SURFACE_CELL_M
+        norm = hypot(rise_x, 1., rise_z)
+        height = (1 - v) * ((1 - u) * a + u * b) + v * ((1 - u) * c + u * d)
+        return float(height), (-float(rise_x) / norm, 1. / norm, -float(rise_z) / norm)
+
+
+class WorldState:
+    def __init__(self, key: WorldKey, flat_ground: float | None = None, *, generator=None) -> None:
+        from worldmodel.chunks.generator_ref import generate_chunk
+
+        if flat_ground is not None and not finite_number(flat_ground):
+            raise ValueError("flat_ground must be finite")
+        self.key = key
+        self.flat_ground = flat_ground
+        self.generator = generate_chunk if generator is None else generator
+        self.tick = 0
+        self.day_ticks = DAY_TICKS
+        self.chunks: dict[ChunkCoord, ChunkState] = {}
+        self.passive_chunks: dict[ChunkCoord, ChunkState] = {}
+        self.offscreen_coords: Collection[ChunkCoord] = set()
+        self.entities: dict[str, Entity] = {}
+        self.weather = Weather()
+        self.local_weather: dict[ChunkCoord, Weather] = {}
+        self.environment_cache: dict = {}
+
+    def make_chunk(self, coord: ChunkCoord) -> ChunkState:
+        return self._build_chunk(coord)[0]
+
+    def _build_chunk(self, coord: ChunkCoord, terrain: TerrainChunk | None = None) -> tuple[ChunkState, tuple[InitialObject, ...]]:
+        if self.flat_ground is None:
+            if terrain is None:
+                terrain = self.generator(self.key, coord)
+            if terrain.coord != coord:
+                raise ValueError("terrain coordinate does not match requested chunk")
+            height, water, flow = terrain.height, terrain.water_depth, terrain.water_flow
+            objects = terrain.objects
+        else:
+            height = np.full((SURFACE_CELLS + 1, SURFACE_CELLS + 1), self.flat_ground, dtype=float)
+            water = np.zeros(SURFACE_SHAPE)
+            flow = np.zeros((*SURFACE_SHAPE, 2))
+            objects = ()
+        chunk = ChunkState(coord, height.copy(), water.copy(), height.copy(), water.copy(), flow.copy())
+        if self.flat_ground is None and self.key.generator_version >= 2:
+            from worldmodel.chunks.macro_map import macro_climate
+
+            x, z = coord
+            climate = macro_climate(self.key, (x + .5) * CHUNK_SIZE_M, (z + .5) * CHUNK_SIZE_M)
+            chunk.base_temp = climate.temperature_c
+            chunk.base_humidity = climate.humidity
+            chunk.temp.fill(chunk.base_temp)
+            chunk.water_temp.fill(chunk.base_temp)
+            chunk.humidity.fill(chunk.base_humidity)
+        return chunk, objects
+
+    def chunk(self, coord: ChunkCoord, *, terrain: TerrainChunk | None = None) -> ChunkState:
+        if coord in self.chunks:
+            return self.chunks[coord]
+        if coord in self.offscreen_coords:
+            if coord not in self.passive_chunks:
+                self.passive_chunks[coord] = self.make_chunk(coord)
+            return self.passive_chunks[coord]
+        chunk, objects = self._build_chunk(coord, terrain)
+        self.chunks[coord] = chunk
+        for obj in objects:
+            x, y, z = obj.position
+            self.entities.setdefault(
+                obj.id, Entity(obj.id, "rock", (x, y + .5, z), mass=800., static=True, kind=obj.kind)
+            )
+        return chunk
+
+    def surface_cell(self, x: float, z: float) -> tuple[ChunkState, int, int]:
+        cx, cz = chunk_at(x, z)
+        ix = min(SURFACE_CELLS - 1, floor((x - cx * CHUNK_SIZE_M) / SURFACE_CELL_M))
+        iz = min(SURFACE_CELLS - 1, floor((z - cz * CHUNK_SIZE_M) / SURFACE_CELL_M))
+        return self.chunk((cx, cz)), iz, ix
+
+    def surface(self, x: float, z: float) -> Surface:
+        chunk, row, col = self.surface_cell(x, z)
+        height, normal = chunk.ground(x, z)
+        return Surface(
+            height, normal, float(chunk.water_depth[row, col]), tuple(chunk.water_flow[row, col]),
+            float(chunk.ice[row, col]), float(chunk.soil_wetness[row, col]), chunk.surface_material,
+        )
+
+    def ambient_cell(self, position: Position) -> tuple[ChunkState, int, int, int]:
+        x, y, z = position
+        cx, cz = chunk_at(x, z)
+        chunk = self.chunk((cx, cz))
+        ground, _ = chunk.ground(x, z)
+        ix = min(AIR_CELLS - 1, floor((x - cx * CHUNK_SIZE_M) / AIR_CELL_M))
+        iz = min(AIR_CELLS - 1, floor((z - cz * CHUNK_SIZE_M) / AIR_CELL_M))
+        return chunk, air_layer(y - ground), iz, ix
+
+    def ambient(self, position: Position) -> Ambient:
+        chunk, layer, row, col = self.ambient_cell(position)
+        x, y, z = position
+        ix, iz = floor(x / AIR_CELL_M - .5), floor(z / AIR_CELL_M - .5)
+        u, v = x / AIR_CELL_M - .5 - ix, z / AIR_CELL_M - .5 - iz
+        grid = []
+        for dx, dz, factor in ((0, 0, (1-u)*(1-v)), (1, 0, u*(1-v)), (0, 1, (1-u)*v), (1, 1, u*v)):
+            if not factor:
+                continue
+            cx, local_x = divmod(ix + dx, AIR_CELLS)
+            cz, local_z = divmod(iz + dz, AIR_CELLS)
+            peer = self.chunks.get((cx, cz)) or self.passive_chunks.get((cx, cz))
+            if peer is None:
+                peer, local_z, local_x = chunk, row, col
+            grid.append((peer, (layer, local_z, local_x), factor))
+        wind = tuple(sum(f * c.wind[i][j] for c, i, f in grid) for j in range(3))
+        data = {
+            name: float(sum(f * getattr(c, name)[i] for c, i, f in grid))
+            for name in ("rain", "storm", "temp", "humidity", "fog", "smoke", "light", "roof")
+        }
+        local_ground, _ = chunk.ground(x, z)
+        difference = y - local_ground - AIR_LEVEL_HEIGHTS[layer]
+        data["temp"] -= .006 * difference * (1 - .8 * data["roof"])
+        return Ambient(tuple(map(float, wind)), **data)
+
+    def add(self, entity: Entity) -> None:
+        entity.validate()
+        if entity.id in self.entities:
+            raise ValueError(f"duplicate entity: {entity.id}")
+        x, _, z = entity.pos
+        self.chunk(chunk_at(x, z))
+        self.entities[entity.id] = entity

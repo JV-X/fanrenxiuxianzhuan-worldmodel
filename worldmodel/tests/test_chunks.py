@@ -5,6 +5,7 @@ import unittest
 
 import numpy as np
 
+from worldmodel.chunks import boundary, collision, generator_ref, macro_map
 from worldmodel.chunks.generator_ref import generate_chunk
 from worldmodel.chunks.manager import ChunkManager
 from worldmodel.exams.seeds import SeedPool, seed_for
@@ -27,6 +28,7 @@ class ChunkGenerationTests(unittest.TestCase):
         results = []
         for start_x in (-64, 192):
             manager = ChunkManager(world)
+            self.addCleanup(manager.close)
             manager.visit((start_x, 40, -64))
             results.append(manager.visit((64, 40, -64)))
 
@@ -35,9 +37,74 @@ class ChunkGenerationTests(unittest.TestCase):
         self.assertEqual(east.coord, west.coord)
         np.testing.assert_array_equal(east.height, west.height)
         np.testing.assert_array_equal(east.water_depth, west.water_depth)
+        np.testing.assert_array_equal(east.water_flow, west.water_flow)
+        np.testing.assert_array_equal(east.biome_weights, west.biome_weights)
         self.assertGreater(len(west.objects), 0)
         self.assertEqual(east.objects, west.objects)
         self.assertEqual(east.river_centerline, west.river_centerline)
+        self.assertEqual(east.road_centerline, west.road_centerline)
+
+    def test_macro_climate_varies_across_the_map_and_blends_across_tile_edges(self):
+        world = WorldKey(37)
+        left = macro_map.macro_climate(world, 1024 - 0.01, -37)
+        right = macro_map.macro_climate(world, 1024 + 0.01, -37)
+        distant = macro_map.macro_climate(world, 7168, -37)
+        self.assertAlmostEqual(left.elevation_m, right.elevation_m, places=4)
+        self.assertAlmostEqual(left.temperature_c, right.temperature_c, places=4)
+        self.assertAlmostEqual(left.humidity, right.humidity, places=4)
+        np.testing.assert_allclose(left.biome_weights, right.biome_weights, atol=1e-6)
+        self.assertGreater(abs(distant.elevation_m - left.elevation_m), 1)
+        self.assertAlmostEqual(sum(left.biome_weights), 1)
+        self.assertTrue(all(0 < weight < 1 for weight in left.biome_weights))
+
+    def test_biome_edges_are_shared_on_both_axes(self):
+        world = WorldKey(412)
+        chunk = generate_chunk(world, (0, -1))
+        east = generate_chunk(world, (1, -1))
+        north = generate_chunk(world, (0, 0))
+        east_boundary = boundary.shared_boundary(world, "z", (1, -1))
+        north_boundary = boundary.shared_boundary(world, "x", (0, 0))
+        self.assertEqual(chunk.biome_weights.shape, (33, 33, 3))
+        np.testing.assert_allclose(chunk.biome_weights.sum(axis=-1), 1)
+        np.testing.assert_array_equal(chunk.biome_weights[:, -1], east.biome_weights[:, 0])
+        np.testing.assert_array_equal(chunk.biome_weights[:, -1], east_boundary.biome_weights)
+        np.testing.assert_array_equal(chunk.biome_weights[-1, :], north.biome_weights[0, :])
+        np.testing.assert_array_equal(chunk.biome_weights[-1, :], north_boundary.biome_weights)
+
+    def test_water_depth_and_flow_are_continuous_through_a_river_mouth(self):
+        world = WorldKey(53)
+        seam = boundary.shared_boundary(world, "z", (1, -1)).river
+        self.assertIsNotNone(seam)
+        z = -128 + seam.offset_m
+        self.assertGreater(seam.width_m, 0)
+        self.assertGreater(abs(seam.flow_mps[0]), 0)
+        left_depth, left_flow = generator_ref.initial_water_at(world, 128 - 0.001, z)
+        right_depth, right_flow = generator_ref.initial_water_at(world, 128 + 0.001, z)
+        self.assertGreater(left_depth, 1.1)
+        self.assertAlmostEqual(left_depth, right_depth, places=4)
+        np.testing.assert_allclose(left_flow, right_flow, atol=1e-5)
+        self.assertEqual(generator_ref.initial_water_at(world, 128, z)[1], seam.flow_mps)
+        self.assertEqual(generator_ref.initial_water_at(world, 128, z + seam.width_m), (0, (0, 0)))
+
+        for coord, column in (((0, -1), 31), ((1, -1), 0)):
+            chunk = generate_chunk(world, coord)
+            row = int(seam.offset_m // 4)
+            x = coord[0] * 128 + 4 * column + 2
+            center_z = -128 + 4 * row + 2
+            depth, flow = generator_ref.initial_water_at(world, x, center_z)
+            self.assertAlmostEqual(chunk.water_depth[row, column], depth)
+            np.testing.assert_allclose(chunk.water_flow[row, column], flow)
+
+    def test_collider_bilinearly_samples_negative_coordinates_and_both_sides_of_edge(self):
+        world = WorldKey(924)
+        west = generate_chunk(world, (-1, -1))
+        east = generate_chunk(world, (0, -1))
+        west_ground = collision.GroundCollider.from_chunk(west)
+        east_ground = collision.GroundCollider.from_chunk(east)
+        expected = float((west.height[0, 0] + west.height[0, 1] + west.height[1, 0] + west.height[1, 1]) / 4)
+        self.assertAlmostEqual(west_ground.height_at(-126, -126), expected)
+        self.assertEqual(west_ground.height_at(0, -58), east_ground.height_at(0, -58))
+        self.assertAlmostEqual(west_ground.height_at(-0.00001, -58), east_ground.height_at(0.00001, -58), places=4)
 
     def test_four_chunks_share_named_edges_and_corner(self):
         world = WorldKey(seed_for(SeedPool.DEVELOPMENT, 0))
