@@ -182,7 +182,7 @@ class WorldRecords:
             if entity is not None:
                 self.influenced_regions.add(chunk_at(entity.pos[0], entity.pos[2]))
         for event in context.events:
-            if event.kind in {'lightning', 'ignition', 'extinguish', 'burnout', 'steam', 'fracture'}:
+            if event.kind in {'ignition', 'extinguish', 'burnout', 'steam', 'fracture'}:
                 self.influenced_regions.add(chunk_at(event.position[0], event.position[2]))
         for action in context.actions:
             if action.kind in {'weather', 'wind'} and action.region is not None:

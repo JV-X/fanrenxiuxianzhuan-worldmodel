@@ -1,6 +1,7 @@
+from collections import OrderedDict
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 import json
 from math import ceil, isfinite
@@ -29,6 +30,14 @@ def prepare_chunk(world: WorldKey, coord: ChunkCoord, *, generator=generate_chun
     terrain = generator(world, coord)
     if terrain.coord != coord:
         raise ValueError("generated terrain has the wrong chunk coordinate")
+    if generator is not generate_chunk:
+        arrays = {
+            name: getattr(terrain, name).copy()
+            for name in ("height", "water_depth", "water_flow", "biome_weights")
+        }
+        for array in arrays.values():
+            array.flags.writeable = False
+        terrain = replace(terrain, **arrays)
     return PreparedChunk(terrain, GroundCollider.from_chunk(terrain))
 
 
@@ -67,14 +76,20 @@ class ChunkManager:
     """维护脚下区块、固定活跃范围和可按实测调整的预加载范围。"""
 
     def __init__(
-        self, world: WorldKey, *, p99_seconds: float = 0, workers: int = 2, generator=None
+        self, world: WorldKey, *, p99_seconds: float = 0, workers: int = 2, generator=None,
+        retained_chunks: int = 0,
     ) -> None:
+        if type(retained_chunks) is not int or retained_chunks < 0:
+            raise ValueError("retained chunk count must be a non-negative integer")
         self._world = world
         self._prepare = prepare_chunk if generator is None else partial(prepare_chunk, generator=generator)
         self._position: Position | None = None
         self._center: ChunkCoord | None = None
+        self._ready_radius: int | None = None
         self._radius = preload_radius(p99_seconds)
         self._loaded: dict[ChunkCoord, PreparedChunk] = {}
+        self._retained: OrderedDict[ChunkCoord, PreparedChunk] = OrderedDict()
+        self._retained_limit = retained_chunks
         self._wanted: dict[ChunkCoord, None] = {}
         self._building: set[ChunkCoord] = set()
         self._failures: dict[ChunkCoord, Exception] = {}
@@ -129,28 +144,33 @@ class ChunkManager:
             prepared = self._loaded.get(chunk_at(x, z))
         return prepared.collider.height_at(x, z) if prepared is not None else None
 
-    def visit(self, position: Position) -> TerrainChunk:
+    def visit(self, position: Position, *, ready_radius: int | None = None) -> TerrainChunk:
         """首次定位、传送或缺块时同步保证目标碰撞就绪，周围块由线程生成。"""
         position = _validated_position(position)
         x, _, z = position
         coord = chunk_at(x, z)
         with self._condition:
-            while coord in self._building and not self._closed:
-                self._condition.wait()
-            if self._closed:
-                raise RuntimeError("chunk manager is closed")
-            if coord not in self._loaded:
-                self._loaded[coord] = self._prepare(self.world, coord)
-                self._failures.pop(coord, None)
-            self._position = position
-            if coord != self._center:
+            self._ensure_loaded(coord)
+            if coord != self._center or ready_radius != self._ready_radius:
+                self._set_window(coord, ready_radius)
                 self._center = coord
-                self._set_window(coord)
+                self._ready_radius = ready_radius
+            self._position = position
             return self._loaded[coord].terrain
 
-    def _set_window(self, center: ChunkCoord) -> None:
+    def _ensure_loaded(self, coord: ChunkCoord) -> None:
+        while coord in self._building and not self._closed:
+            self._condition.wait()
+        if self._closed:
+            raise RuntimeError("chunk manager is closed")
+        if coord not in self._loaded:
+            prepared = self._retained.pop(coord, None)
+            self._loaded[coord] = prepared if prepared is not None else self._prepare(self.world, coord)
+            self._failures.pop(coord, None)
+
+    def _set_window(self, center: ChunkCoord, ready_radius: int | None) -> None:
         cx, cz = center
-        radius = self._radius
+        radius = max(self._radius, ready_radius + 1) if ready_radius is not None else self._radius
 
         def distance(coord: ChunkCoord) -> tuple[int, int, ChunkCoord]:
             dx, dz = abs(coord[0] - cx), abs(coord[1] - cz)
@@ -161,8 +181,22 @@ class ChunkManager:
             for x in range(cx - radius, cx + radius + 1)
             for z in range(cz - radius, cz + radius + 1)
         )
-        self._wanted = dict.fromkeys(sorted(window, key=distance))
-        self._loaded = {coord: entry for coord, entry in self._loaded.items() if coord in self._wanted}
+        wanted = dict.fromkeys(sorted(window, key=distance))
+        if ready_radius is not None:
+            for coord in wanted:
+                if distance(coord)[0] > ready_radius:
+                    break
+                self._ensure_loaded(coord)
+        self._wanted = wanted
+        for coord in wanted:
+            retained = self._retained.pop(coord, None)
+            if retained is not None:
+                self._loaded[coord] = retained
+        if self._retained_limit:
+            self._retained.update((coord, entry) for coord, entry in self._loaded.items() if coord not in wanted)
+            while len(self._retained) > self._retained_limit:
+                self._retained.popitem(last=False)
+        self._loaded = {coord: entry for coord, entry in self._loaded.items() if coord in wanted}
         self._failures.clear()
         # 待处理坐标只保存在当前窗口。传送后旧窗口不会在执行器内积压。
         while self._worker_count < self._workers:

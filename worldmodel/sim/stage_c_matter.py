@@ -49,6 +49,8 @@ def _put_water(world, ctx, entities):
         chunk, row, col = world.surface_cell(x, z)
         volume = min(64., action.amount)
         chunk.water_depth[row, col] = min(12., chunk.water_depth[row, col] + volume / SURFACE_CELL_M**2)
+        if ctx.records is not None:
+            ctx.records.influenced_regions.add(chunk.coord)
         if target is not None:
             splashes[target.id] += volume
         else:
@@ -56,6 +58,10 @@ def _put_water(world, ctx, entities):
                 if all(abs(a - b) <= radius + .65
                        for a, b, radius in zip((x, y, z), entity.pos, entity.half)):
                     splashes[entity.id] += volume
+    if ctx.records is not None:
+        for target in splashes:
+            x, _, z = world.entities[target].pos
+            ctx.records.influenced_regions.add(chunk_at(x, z))
     return splashes
 
 

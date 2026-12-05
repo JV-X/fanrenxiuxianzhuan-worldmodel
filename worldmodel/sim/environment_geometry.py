@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from functools import lru_cache
 from math import cos, floor, sin, tau
 
 import numpy as np
@@ -14,6 +15,54 @@ LOCAL_X, LOCAL_Z = np.meshgrid(CENTERS, CENTERS)
 NEIGHBORS = tuple((dx, dz) for dx in (-1, 0, 1) for dz in (-1, 0, 1))
 TERRAIN_SAMPLES = np.asarray((8, 16, 24, 32, 48, 64, 96, 128))[:, None, None]
 ROOF_SAMPLES = np.arange(1, 9)[:, None, None] / 8
+
+
+@dataclass(frozen=True, slots=True)
+class TerrainSamples:
+    cx: np.ndarray
+    cz: np.ndarray
+    i: np.ndarray
+    j: np.ndarray
+    fx: np.ndarray
+    fz: np.ndarray
+
+    @classmethod
+    def at(cls, x, z):
+        cx = np.floor_divide(x, CHUNK_SIZE_M).astype(int)
+        cz = np.floor_divide(z, CHUNK_SIZE_M).astype(int)
+        ix = np.clip((x - cx * CHUNK_SIZE_M) / SURFACE_CELL_M, 0, SURFACE_CELLS)
+        iz = np.clip((z - cz * CHUNK_SIZE_M) / SURFACE_CELL_M, 0, SURFACE_CELLS)
+        i = np.minimum(ix.astype(int), SURFACE_CELLS - 1)
+        j = np.minimum(iz.astype(int), SURFACE_CELLS - 1)
+        return cls(cx + 1, cz + 1, i, j, ix - i, iz - j)
+
+    def sample(self, heights, present, fallback, count=None):
+        cx, cz, i, j, fx, fz = (
+            array[:count] for array in (self.cx, self.cz, self.i, self.j, self.fx, self.fz)
+        )
+        selection = (cz, cx)
+        north = (1 - fx) * heights[(*selection, j, i)] + fx * heights[(*selection, j, i + 1)]
+        south = (1 - fx) * heights[(*selection, j + 1, i)] + fx * heights[(*selection, j + 1, i + 1)]
+        return np.where(present[selection], (1 - fz) * north + fz * south, fallback)
+
+
+_MID_EAST = TerrainSamples.at(LOCAL_X + AIR_CELL_M / 2, LOCAL_Z)
+_MID_NORTH = TerrainSamples.at(LOCAL_X, LOCAL_Z + AIR_CELL_M / 2)
+
+
+@lru_cache(maxsize=24)
+def _flow_samples(direction):
+    ux, uz = direction
+    upstream = TerrainSamples.at(LOCAL_X - TERRAIN_SAMPLES * ux, LOCAL_Z - TERRAIN_SAMPLES * uz)
+    banks = TerrainSamples.at(
+        LOCAL_X + np.asarray((8 * ux, -12 * uz, 12 * uz))[:, None, None],
+        LOCAL_Z + np.asarray((8 * uz, 12 * ux, -12 * ux))[:, None, None])
+    return upstream, banks
+
+
+@lru_cache(maxsize=192)
+def _roof_samples(offset):
+    return TerrainSamples.at(LOCAL_X + offset[0] * ROOF_SAMPLES, LOCAL_Z + offset[2] * ROOF_SAMPLES)
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,22 +130,12 @@ class AirGrid:
         self.neighboring_heights, self.terrain_present = neighborhood, present
         self.neighboring_slope = sx, sz
         self.relief = peak - self.height_range[0]
-        self.effects.clear()
+        direct = self.effects.get('direct')
+        self.effects = {'direct': direct} if direct is not None else {}
         self.faces = None
 
-    def terrain(self, x, z, fallback):
-        cx = np.floor_divide(x, CHUNK_SIZE_M).astype(int)
-        cz = np.floor_divide(z, CHUNK_SIZE_M).astype(int)
-        ix = np.clip((x - cx * CHUNK_SIZE_M) / SURFACE_CELL_M, 0, SURFACE_CELLS)
-        iz = np.clip((z - cz * CHUNK_SIZE_M) / SURFACE_CELL_M, 0, SURFACE_CELLS)
-        i = np.minimum(ix.astype(int), SURFACE_CELLS - 1)
-        j = np.minimum(iz.astype(int), SURFACE_CELLS - 1)
-        fx, fz = ix - i, iz - j
-        height = self.neighboring_heights
-        selection = (cz + 1, cx + 1)
-        north = ((1 - fx) * height[(*selection, j, i)] + fx * height[(*selection, j, i + 1)])
-        south = ((1 - fx) * height[(*selection, j + 1, i)] + fx * height[(*selection, j + 1, i + 1)])
-        return np.where(self.terrain_present[selection], (1 - fz) * north + fz * south, fallback)
+    def terrain(self, samples, fallback, count=None):
+        return samples.sample(self.neighboring_heights, self.terrain_present, fallback, count)
 
 
 @dataclass(slots=True)
@@ -139,7 +178,7 @@ class AirGeometry:
                    if distance)
         if rise > offset[1]:
             ground = points[1, ..., 1] - AIR_LEVEL_HEIGHTS[1]
-            terrain = grid.terrain(LOCAL_X + offset[0] * ROOF_SAMPLES, LOCAL_Z + offset[2] * ROOF_SAMPLES, ground)
+            terrain = grid.terrain(_roof_samples(offset), ground)
             candidates |= np.any(points[None, ..., 1] + offset[1] * ROOF_SAMPLES[:, None] <=
                                  terrain[:, None] + 1.0, axis=0)
         candidates[0] = False
@@ -173,8 +212,8 @@ class AirGeometry:
         up_paths = _box_candidates(grid.blockers, points, up)
         if grid.relief > 0:
             ground = grid.height[1::2, 1::2]
-            mid_east = grid.terrain(LOCAL_X + AIR_CELL_M / 2, LOCAL_Z, ground)
-            mid_north = grid.terrain(LOCAL_X, LOCAL_Z + AIR_CELL_M / 2, ground)
+            mid_east = grid.terrain(_MID_EAST, ground)
+            mid_north = grid.terrain(_MID_NORTH, ground)
             east_paths[1:] |= (points[1:, ..., 1] + east[1:, ..., 1]) * 0.5 < mid_east
             north_paths[1:] |= (points[1:, ..., 1] + north[1:, ..., 1]) * 0.5 < mid_north
         grid.faces = AirFaces(_clear_faces(world, points, east, east_paths, (0, 0, AIR_CELL_M / 4)),
@@ -206,13 +245,13 @@ class AirGeometry:
             right |= corridor & (lateral < -width) & (lateral >= -width - 16)
         if grid.relief > 2.0:
             ground = y[1] - AIR_LEVEL_HEIGHTS[1]
-            distances = TERRAIN_SAMPLES[TERRAIN_SAMPLES[:, 0, 0] <= 4 * grid.relief]
-            elevation = grid.terrain(LOCAL_X - distances * ux, LOCAL_Z - distances * uz, ground)
+            count = np.searchsorted(TERRAIN_SAMPLES[:, 0, 0], 4 * grid.relief, side='right')
+            distances = TERRAIN_SAMPLES[:count]
+            upstream, banks = _flow_samples(direction)
+            elevation = grid.terrain(upstream, ground, count)
             lee |= np.any((elevation[:, None] - y >= 2) &
                           (distances <= 4 * (elevation - ground))[:, None], axis=0)
-            ahead, bank_left, bank_right = grid.terrain(
-                LOCAL_X + np.asarray((8 * ux, -12 * uz, 12 * uz))[:, None, None],
-                LOCAL_Z + np.asarray((8 * uz, 12 * ux, -12 * ux))[:, None, None], ground)
+            ahead, bank_left, bank_right = grid.terrain(banks, ground)
             left |= bank_left - y >= 5
             right |= bank_right - y >= 5
             front = np.where(ahead - y >= 2, np.where(bank_left > bank_right, -1.0, 1.0), front)

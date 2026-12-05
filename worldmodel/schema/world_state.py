@@ -322,18 +322,23 @@ class WorldState:
                 peer, local_z, local_x = chunk, row, col
             yield peer, local_z, local_x, factor
 
-    def ambient_cell(self, position: Position) -> tuple[ChunkState, int, int, int]:
+    def _ambient_location(self, position: Position) -> tuple[ChunkState, int, int, int, float]:
         x, y, z = position
         cx, cz = chunk_at(x, z)
         chunk = self.chunk((cx, cz))
         ground, _ = chunk.ground(x, z)
         ix = min(AIR_CELLS - 1, floor((x - cx * CHUNK_SIZE_M) / AIR_CELL_M))
         iz = min(AIR_CELLS - 1, floor((z - cz * CHUNK_SIZE_M) / AIR_CELL_M))
-        return chunk, air_layer(y - ground), iz, ix
+        relative_height = y - ground
+        return chunk, air_layer(relative_height), iz, ix, relative_height
+
+    def ambient_cell(self, position: Position) -> tuple[ChunkState, int, int, int]:
+        chunk, layer, row, col, _ = self._ambient_location(position)
+        return chunk, layer, row, col
 
     def ambient(self, position: Position) -> Ambient:
-        chunk, layer, row, col = self.ambient_cell(position)
-        x, y, z = position
+        chunk, layer, row, col, relative_height = self._ambient_location(position)
+        x, _, z = position
         grid = [
             (peer, (layer, row, col), factor)
             for peer, row, col, factor in self._field_samples(chunk, row, col, x, z, AIR_CELL_M, allow_passive=False)
@@ -343,8 +348,7 @@ class WorldState:
             name: float(sum(f * getattr(c, name)[i] for c, i, f in grid))
             for name in ("rain", "storm", "temp", "humidity", "fog", "smoke", "light", "roof")
         }
-        local_ground, _ = chunk.ground(x, z)
-        difference = y - local_ground - AIR_LEVEL_HEIGHTS[layer]
+        difference = relative_height - AIR_LEVEL_HEIGHTS[layer]
         data["temp"] -= .006 * difference * (1 - .8 * data["roof"])
         return Ambient(tuple(map(float, wind)), **data)
 

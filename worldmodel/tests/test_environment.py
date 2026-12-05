@@ -5,6 +5,7 @@ import numpy as np
 
 from worldmodel.schema.protocol import Action, StepContext
 from worldmodel.schema.world_state import Entity, WorldKey, WorldState
+from worldmodel.sim.environment_geometry import AirGeometry
 from worldmodel.sim.stage_a_environment import add_light, add_smoke, sound_level, step
 
 
@@ -44,6 +45,31 @@ def _smoke_center(world):
 
 
 class EnvironmentTests(unittest.TestCase):
+    def test_neighbor_activation_preserves_local_vertical_roof_sample(self):
+        class MeasuringGeometry(AirGeometry):
+            def __init__(self):
+                super().__init__()
+                self.vertical_samples = 0
+
+            def _roof_ray(self, world, grid, offset):
+                if offset == (0.0, 24.0, 0.0):
+                    self.vertical_samples += 1
+                return super()._roof_ray(world, grid, offset)
+
+        world = _world()
+        _rock(world, '屋顶', (60, 10, 68), (16, 1, 16))
+        geometry = MeasuringGeometry()
+        world.environment_cache['air_geometry'] = geometry
+        _advance(world, 72, Action('weather', vector=(0.6, 0, 0)))
+        before = geometry.vertical_samples
+        self.assertGreater(before, 0)
+
+        world.chunk((1, 0))
+        _advance(world, 1)
+
+        self.assertEqual(world.ambient((60, 2, 68)).roof, 1.0)
+        self.assertEqual(geometry.vertical_samples, before)
+
     def test_r01_06_roof_rays_distinguish_eaves_and_indoor(self):
         world = _world()
         _rock(world, '屋顶', (60, 10, 68), (16, 1, 16))

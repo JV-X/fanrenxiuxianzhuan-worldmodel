@@ -31,6 +31,7 @@ STAGES = "ABCD"
 REFERENCE = "reference"
 REFERENCE_BACKENDS = dict(zip(STAGES, DEFAULT_STAGES, strict=True), G=generate_chunk, T=restore)
 ACTIVE_RADIUS = 2
+RETAINED_TERRAIN_CHUNKS = 96
 MAX_STEP_BATCH = 240
 ENTITY_FIELDS = tuple(field.name for field in fields(Entity))
 
@@ -151,7 +152,10 @@ class SimulationService:
         generator = world.generator
         if world.flat_ground is not None:
             generator = partial(_flat_chunk, height=world.flat_ground)
-        return ChunkManager(world.key, p99_seconds=self._preload_p99_seconds, generator=generator)
+        return ChunkManager(
+            world.key, p99_seconds=self._preload_p99_seconds, generator=generator,
+            retained_chunks=RETAINED_TERRAIN_CHUNKS,
+        )
 
     def _adopt(self, simulator, chunks, radius, generator_name):
         self.close()
@@ -177,15 +181,13 @@ class SimulationService:
         )
         chunks = self._chunk_manager(world)
         try:
-            terrain = chunks.visit(position)
+            terrain = chunks.visit(position, ready_radius=radius)
             simulator.restore(terrain.coord, terrain=terrain)
             player = Entity(PLAYER, "flesh", position, mass=70., half=(.32, .875, .32), kind=PLAYER)
             if "position" not in request:
                 x, _, z = position
                 player.pos = (x, world.surface(x, z).height + player.half[1], z)
             world.add(player)
-            if radius:
-                chunks.wait_for_preload(timeout=10)
             _sync_window(simulator, chunks, radius)
         except Exception:
             chunks.close()
@@ -208,9 +210,7 @@ class SimulationService:
             raise ValueError("存档中缺少玩家")
         chunks = self._chunk_manager(simulator.world)
         try:
-            chunks.visit(player.pos)
-            if radius:
-                chunks.wait_for_preload(timeout=10)
+            chunks.visit(player.pos, ready_radius=radius)
             _sync_window(simulator, chunks, radius)
         except Exception:
             chunks.close()
@@ -221,9 +221,7 @@ class SimulationService:
         simulator, chunks = self._simulator, self._chunks
         position = _position(request.get("position"))
         radius = _radius(request.get("active_radius", self._active_radius))
-        terrain = chunks.visit(position)
-        if radius:
-            chunks.wait_for_preload(timeout=10)
+        terrain = chunks.visit(position, ready_radius=radius)
         newly_loaded = ()
         if terrain.coord not in simulator.world.chunks and terrain.coord not in simulator.records.offscreen:
             newly_loaded = (terrain.coord,)
@@ -256,7 +254,7 @@ class SimulationService:
             position = world.entities[PLAYER].pos
             x, _, z = position
             self._collision_prefetched &= chunks.collision_ready(x, z)
-            chunks.visit(position)
+            chunks.visit(position, ready_radius=self._active_radius)
             _sync_window(simulator, chunks, self._active_radius, newly_loaded=world.chunks.keys() - existing)
         return events
 

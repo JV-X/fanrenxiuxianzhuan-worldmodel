@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import Event
 import unittest
 
 
@@ -28,6 +29,24 @@ def marker_time_skip(world, records, coord, run_tick):
 
 
 class RuntimeProtocolTests(unittest.TestCase):
+    def test_exploration_prepares_the_next_column_before_entering_it(self):
+        from worldmodel.chunks.generator_ref import generate_chunk
+        from worldmodel.runtime.service import SimulationService
+
+        prepared = Event()
+
+        def record_preparation(key, coord):
+            result = generate_chunk(key, coord)
+            if coord == (3, 0):
+                prepared.set()
+            return result
+
+        with_service = SimulationService(backends={"G": {"recording": record_preparation}})
+        self.addCleanup(with_service.close)
+        with_service.start({"seed": 757, "position": [64., 100., 64.],
+                            "generator_backend": "recording"})
+        self.assertTrue(prepared.wait(timeout=1), "尚未跨区时应已预备下一列的地块")
+
     def launch(self, *args):
         process = subprocess.Popen(
             [sys.executable, "-m", "worldmodel.runtime.service", *args],

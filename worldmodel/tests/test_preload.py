@@ -1,3 +1,4 @@
+from dataclasses import replace
 from math import isfinite, sqrt
 from threading import Event, get_ident
 from time import monotonic, sleep
@@ -10,6 +11,47 @@ from worldmodel.schema.world_state import WorldKey
 
 
 class PreloadTests(unittest.TestCase):
+    def test_recent_terrain_is_reused_when_returning_from_another_window(self):
+        generated = []
+
+        def recording_generator(key, coord):
+            generated.append(coord)
+            return manager.generate_chunk(key, coord)
+
+        with manager.ChunkManager(WorldKey(101), workers=1, generator=recording_generator,
+                                  retained_chunks=49) as chunks:
+            origin = (64., 60., 64.)
+            original = chunks.visit(origin, ready_radius=2)
+            chunks.wait_for_preload(timeout=5)
+            chunks.visit((704., 60., 64.), ready_radius=2)
+            chunks.wait_for_preload(timeout=5)
+            self.assertFalse(chunks.collision_ready(origin[0], origin[2]))
+            self.assertIsNone(chunks.ground_height(origin[0], origin[2]))
+            returned = chunks.visit(origin, ready_radius=2)
+            self.assertIs(returned, original)
+            self.assertEqual(generated.count((0, 0)), 1)
+
+            for distant in (1600., 2624.):
+                chunks.visit((distant, 60., 64.), ready_radius=2)
+                chunks.wait_for_preload(timeout=5)
+            chunks.visit(origin, ready_radius=2)
+            self.assertEqual(generated.count((0, 0)), 2)
+
+    def test_prepared_candidate_terrain_owns_immutable_array_data(self):
+        writable = None
+
+        def candidate_generator(key, coord):
+            nonlocal writable
+            terrain = manager.generate_chunk(key, coord)
+            writable = terrain.height.copy()
+            return replace(terrain, height=writable)
+
+        prepared = manager.prepare_chunk(WorldKey(101), (0, 0), generator=candidate_generator)
+        original = prepared.collider.height_at(64., 64.)
+        writable[:] = 0.
+        self.assertEqual(prepared.collider.height_at(64., 64.), original)
+        self.assertFalse(prepared.terrain.height.flags.writeable)
+
     def test_radius_follows_measured_generation_time(self):
         self.assertEqual(manager.preload_radius(0), 2)
         self.assertEqual(manager.preload_radius(2.0), 2)

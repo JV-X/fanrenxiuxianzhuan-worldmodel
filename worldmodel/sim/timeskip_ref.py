@@ -9,7 +9,7 @@ from worldmodel.schema.ledger import Crossing, CrossingKey, OfflineChunk, Replay
 from worldmodel.schema.protocol import Action, StepContext
 from worldmodel.schema.units import ChunkCoord, Position, chunk_at
 from worldmodel.schema.world_state import ChunkState, Entity, WorldState
-from worldmodel.sim.stage_c_water import MIN_DEPTH
+from worldmodel.sim.stage_c_water import MIN_DEPTH, initialize_streamed_soil_wetness
 from worldmodel.sim.stage_d_records import render_entity
 
 
@@ -71,14 +71,13 @@ def _pristine_for_streaming(
             & ((chunk.water_depth >= MIN_DEPTH) | (chunk.base_water_depth >= MIN_DEPTH))
         )
         or chunk.ice.any() or chunk.smoke.any()
-        or chunk.rain.any() or chunk.storm.any()
-        or np.any((chunk.base_water_depth <= 0.) & (chunk.soil_wetness > 0.))
     ):
         return False
     for key, entity in entities.items():
         default = initial[key]
-        # 天然岩石会随周围空气缓慢变温。受外来热源影响的区域另在账本标记。
-        if replace(entity, temp=default.temp, heat_energy=default.heat_energy) != default:
+        # Generated rocks change temperature and get wet in ambient weather.
+        # Direct water and heat separately mark the affected regions in the ledger.
+        if replace(entity, temp=default.temp, heat_energy=default.heat_energy, wetness=default.wetness) != default:
             return False
     return True
 
@@ -95,7 +94,9 @@ def refresh_chunk_weather(world: WorldState, coords: Iterable[ChunkCoord]) -> No
     geometry.sync(world)
     sun, warmth = _sun_and_moon(world.tick, world.day_ticks)
     for coord in coords:
-        _publish_weather(world, geometry, world.chunks[coord], coord, sun, warmth)
+        chunk = world.chunks[coord]
+        _publish_weather(world, geometry, chunk, coord, sun, warmth)
+        initialize_streamed_soil_wetness(chunk)
 
 
 def _capture_neighbors(world: WorldState, records: WorldRecords, coord: ChunkCoord) -> tuple[ChunkCoord, ...]:

@@ -8,6 +8,8 @@ from worldmodel.schema.units import CHUNK_SIZE_M, DT, SURFACE_CELLS, SURFACE_CEL
 
 MIN_DEPTH = 1e-5
 CONDUCTIVE_DEPTH = .025
+RAIN_WETTING_RATE = .04
+_STREAMED_RAIN_EXPOSURE_SECONDS = 10.
 _DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 
 
@@ -31,9 +33,22 @@ def _heights(chunk):
     return (height[:-1, :-1] + height[1:, :-1] + height[:-1, 1:] + height[1:, 1:]) * .25
 
 
-def _surface_air(array):
-    scale = SURFACE_CELLS // array.shape[1]
-    return array[1].repeat(scale, axis=0).repeat(scale, axis=1)
+def _surface_grid(ground_layer):
+    scale = SURFACE_CELLS // ground_layer.shape[0]
+    return ground_layer.repeat(scale, axis=0).repeat(scale, axis=1)
+
+
+def _surface_rain(chunk):
+    return _surface_grid(np.where(chunk.roof[1] >= 1., 0., chunk.rain[1]))
+
+
+def initialize_streamed_soil_wetness(chunk):
+    if not chunk.rain[1].any():
+        return
+    # Reconstruct background dampness from current exposure without replaying weather history.
+    rain = _surface_rain(chunk)
+    wetness = -np.expm1(-RAIN_WETTING_RATE * _STREAMED_RAIN_EXPOSURE_SECONDS * rain)
+    np.maximum(chunk.soil_wetness, wetness, out=chunk.soil_wetness)
 
 
 def _record_water(ctx, tick, source, target, row, col, dr, dc, amount, height):
@@ -46,6 +61,17 @@ def _record_water(ctx, tick, source, target, row, col, dr, dc, amount, height):
     ))
 
 
+def _evolve_soil(chunk, temperature, rain, water=None):
+    wetness = chunk.soil_wetness
+    wetting = rain * RAIN_WETTING_RATE
+    wet = rain > 0.
+    if water is not None:
+        wetting += np.minimum(water, .5) * .8
+        wet |= water > MIN_DEPTH
+    drying = np.where(wet, 0., .007 + .0003 * np.maximum(temperature, 0.))
+    np.clip(wetness + DT * (wetting * (1. - wetness) - drying), 0., 1., out=wetness)
+
+
 def move_water(world, ctx):
     # 先确定所有出水，最后合并入水，避免同一步穿过多格或受区块遍历顺序影响。
     incoming = {}
@@ -54,9 +80,12 @@ def move_water(world, ctx):
     updated = {}
     offline = ctx.records.offscreen if ctx.records is not None else {}
     for coord, chunk in tuple(world.chunks.items()):
-        if not chunk.water_depth.any() and not chunk.ice.any() and not chunk.soil_wetness.any() and not chunk.rain[1].any():
+        has_water = chunk.water_depth.any()
+        if not (has_water or chunk.ice.any() or chunk.soil_wetness.any() or chunk.rain[1].any()):
             continue
         updated[coord] = chunk
+        if not has_water:
+            continue
         water = chunk.water_depth
         mobile_water = np.maximum(water - chunk.base_water_depth, 0.)
         if mobile_water.any():
@@ -134,9 +163,14 @@ def move_water(world, ctx):
     ctx.incoming_water.clear()
 
     for chunk in updated.values():
-        temperature = _surface_air(chunk.temp)
-        rain = np.where(_surface_air(chunk.roof) >= 1., 0., _surface_air(chunk.rain))
+        temperature = _surface_grid(chunk.temp[1])
+        rain = _surface_rain(chunk)
         water = chunk.water_depth
+        if not water.any() and not chunk.base_water_depth.any():
+            chunk.ice.fill(0.)
+            chunk.water_flow.fill(0.)
+            _evolve_soil(chunk, temperature, rain)
+            continue
         # 天然河道由生成器提供上游补给，漫水薄层才会因蒸发、渗透消退。
         loss = DT * (.0004 + .000035 * np.maximum(temperature, 0.))
         np.maximum(water - np.where(water > chunk.base_water_depth, loss, 0.),
@@ -148,9 +182,7 @@ def move_water(world, ctx):
         np.clip(chunk.ice + DT * (freezing - thawing), 0., water, out=chunk.ice)
         chunk.water_flow[water <= MIN_DEPTH] = 0.
         chunk.water_temp += DT * .03 * (temperature - chunk.water_temp) * (water > MIN_DEPTH)
-        wetting = (rain * .04 + np.minimum(water, .5) * .8) * (1. - chunk.soil_wetness)
-        drying = np.where((rain > 0.) | (water > MIN_DEPTH), 0., .007 + .0003 * np.maximum(temperature, 0.))
-        np.clip(chunk.soil_wetness + DT * (wetting - drying), 0., 1., out=chunk.soil_wetness)
+        _evolve_soil(chunk, temperature, rain, water)
 
 
 def break_ice(world, entities, ctx):

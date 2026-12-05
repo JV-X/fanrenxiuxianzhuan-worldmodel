@@ -9,7 +9,7 @@ from worldmodel.schema.ledger import Crossing, WorldRecords
 from worldmodel.schema.protocol import Action, Event
 from worldmodel.schema.world_state import Entity, InitialObject, WorldKey, WorldState
 from worldmodel.sim import stage_d_records
-from worldmodel.sim.engine import Simulator
+from worldmodel.sim.engine import DEFAULT_STAGES, Simulator
 from worldmodel.sim.timeskip_ref import refresh_chunk_weather
 
 
@@ -25,6 +25,86 @@ def scene(*entities):
 
 
 class RecordsTests(unittest.TestCase):
+    def test_global_rain_and_non_striking_storm_keep_generated_chunks_discardable(self):
+        for rain, storm in ((.6, 0.), (.08, .15)):
+            with self.subTest(rain=rain, storm=storm):
+                world = WorldState(WorldKey(424))
+                region = (0, 0)
+                chunk = world.chunk(region)
+                rock = next(iter(world.entities.values()))
+                sim = Simulator(world)
+                sim.step((Action('weather', vector=(rain, storm, 0.)),))
+                for _ in range(63):
+                    sim.step()
+                self.assertGreater(chunk.soil_wetness.max(), 0.)
+                self.assertGreater(rock.wetness, 0.)
+                self.assertAlmostEqual(chunk.rain.max(), rain)
+                self.assertAlmostEqual(chunk.storm.max(), storm)
+                sim.unload(region, discard_clean=True)
+                self.assertEqual(len(sim.records.offscreen), 0)
+                self.assertFalse(sim.records.replay_neighbors)
+                self.assertNotIn(region, world.chunks)
+
+    def test_pristine_return_projects_current_rain_onto_the_ground(self):
+        world = scene()
+        region = (0, 0)
+        world.chunk(region)
+        sim = Simulator(world)
+        sim.unload(region, discard_clean=True)
+        sim.time_skip = lambda *args: self.fail('rainy return replayed an unchanged chunk')
+        sim.step((Action('weather', vector=(.6, 0., 0.)),))
+        for _ in range(63):
+            sim.step()
+        chunk = sim.restore(region)
+        self.assertEqual(chunk.soil_wetness.max(), 0.)
+        refresh_chunk_weather(world, [region])
+        self.assertAlmostEqual(chunk.rain.max(), .6)
+        self.assertGreater(chunk.soil_wetness[16, 16], 0.)
+        self.assertEqual(world.tick, 64)
+
+    def test_artificial_splash_on_generated_rock_retains_return_state(self):
+        world = WorldState(WorldKey(424))
+        region = (0, 0)
+        world.chunk(region)
+        rock = next(iter(world.entities.values()))
+        sim = Simulator(world)
+        # 这滴水不足以形成可存档的积水，但会把岩石打湿。
+        sim.step((Action('water', position=rock.pos, target=rock.id, amount=.0001),))
+        self.assertGreater(rock.wetness, 0.)
+        self.assertFalse(world.chunks[region].water_depth.any())
+        sim.unload(region, discard_clean=True)
+        self.assertIn(region, sim.records.offscreen)
+        sim.restore(region)
+        self.assertEqual(world.entities[rock.id].wetness, rock.wetness)
+
+    def test_natural_ground_strike_remains_transient(self):
+        world = scene()
+        region = (0, 0)
+        world.chunk(region)
+
+        def natural_strike(world, ctx):
+            DEFAULT_STAGES[0](world, ctx)
+            ctx.lightning.append((32., 0., 32.))
+
+        sim = Simulator(world, stages=(natural_strike, *DEFAULT_STAGES[1:]))
+        sim.step()
+        self.assertTrue(any(event.kind == 'lightning' for event in sim.records.transients.values()))
+        sim.unload(region, discard_clean=True)
+        self.assertEqual(len(sim.records.offscreen), 0)
+
+    def test_directed_lightning_preserves_generated_rock_heat(self):
+        world = WorldState(WorldKey(424))
+        region = (0, 0)
+        world.chunk(region)
+        rock = next(iter(world.entities.values()))
+        sim = Simulator(world)
+        sim.step((Action('lightning', position=rock.pos, target=rock.id),))
+        self.assertGreater(rock.temp, 60.)
+        sim.unload(region, discard_clean=True)
+        self.assertIn(region, sim.records.offscreen.keys())
+        sim.restore(region)
+        self.assertEqual(world.entities[rock.id].temp, rock.temp)
+
     def test_streaming_unload_discards_a_naturally_evolved_river_chunk(self):
         world = WorldState(WorldKey(424))
         river = (0, 1)

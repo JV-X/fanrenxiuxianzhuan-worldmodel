@@ -122,6 +122,8 @@ def apply_lightning(world, entities, contacts, heat, ctx):
         strength = max(0., min(1., strength))
         if not strength:
             continue
+        if not natural and ctx.records is not None:
+            ctx.records.influenced_regions.add(chunk_at(position[0], position[2]))
         struck = _struck_object(world, entities, position, target, natural)
         if struck is not None:
             position = _top(struck)
@@ -134,6 +136,8 @@ def apply_lightning(world, entities, contacts, heat, ctx):
         add_light(world, position, strength, radius=40., source=target)
         for entity_id, charge in _conduct(world, entities, position, struck, strength, contacts).items():
             entity = world.entities[entity_id]
+            if ctx.records is not None:
+                ctx.records.influenced_regions.add(chunk_at(entity.pos[0], entity.pos[2]))
             heat[entity_id].append(charge * (850. if entity_id == target else 380.))
             if entity.material == "flesh" or entity.kind == "character":
                 entity.health = max(0., entity.health - charge * 65.)
