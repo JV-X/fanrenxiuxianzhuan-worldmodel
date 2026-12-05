@@ -182,6 +182,7 @@ class ChunkState:
     smoke: SurfaceGrid = field(default_factory=lambda: np.zeros(AIR_SHAPE))
     light: SurfaceGrid = field(default_factory=lambda: np.ones(AIR_SHAPE))
     roof: SurfaceGrid = field(default_factory=lambda: np.zeros(AIR_SHAPE))
+    initial_objects: tuple[InitialObject, ...] = ()
 
     def ground(self, x: float, z: float) -> tuple[float, Position]:
         gx = min(SURFACE_CELLS, max(0., (x - self.coord[0] * CHUNK_SIZE_M) / SURFACE_CELL_M))
@@ -233,7 +234,10 @@ class WorldState:
             water = np.zeros(SURFACE_SHAPE)
             flow = np.zeros((*SURFACE_SHAPE, 2))
             objects = ()
-        chunk = ChunkState(coord, height.copy(), water.copy(), height.copy(), water.copy(), flow.copy())
+        chunk = ChunkState(
+            coord, height.copy(), water.copy(), height.copy(), water.copy(), flow.copy(),
+            initial_objects=objects,
+        )
         if self.flat_ground is None and self.key.generator_version >= 2:
             from worldmodel.chunks.macro_map import macro_climate
 
@@ -278,8 +282,9 @@ class WorldState:
     def initial_entities(self, coord: ChunkCoord) -> dict[str, Entity]:
         if self.flat_ground is not None:
             return {}
-        terrain = self.generator(self.key, coord)
-        return {obj.id: self._initial_entity(obj) for obj in terrain.objects}
+        chunk = self.chunks.get(coord)
+        objects = chunk.initial_objects if chunk is not None else self.generator(self.key, coord).objects
+        return {obj.id: self._initial_entity(obj) for obj in objects}
 
     def surface_cell(self, x: float, z: float) -> tuple[ChunkState, int, int]:
         cx, cz = chunk_at(x, z)

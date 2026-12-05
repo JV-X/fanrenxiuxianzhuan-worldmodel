@@ -1,5 +1,5 @@
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from copy import deepcopy
 from dataclasses import replace
 
@@ -9,6 +9,7 @@ from worldmodel.schema.ledger import Crossing, CrossingKey, OfflineChunk, Replay
 from worldmodel.schema.protocol import Action, StepContext
 from worldmodel.schema.units import ChunkCoord, Position, chunk_at
 from worldmodel.schema.world_state import ChunkState, Entity, WorldState
+from worldmodel.sim.stage_c_water import MIN_DEPTH
 from worldmodel.sim.stage_d_records import render_entity
 
 
@@ -49,6 +50,54 @@ def _needs_chunk_snapshot(world: WorldState, chunk: ChunkState) -> bool:
     )
 
 
+def _pristine_for_streaming(
+    world: WorldState, records: WorldRecords, coord: ChunkCoord, chunk: ChunkState | None,
+    entities: dict[str, Entity], initial: dict[str, Entity],
+) -> bool:
+    if (
+        coord in records.influenced_regions or coord in records.terrain_deltas
+        or coord in world.local_weather
+        or any(peer in world.local_weather for peer in _neighbors(coord))
+        or entities.keys() != initial.keys()
+    ):
+        return False
+    if chunk is None:
+        return entities == initial
+    if (
+        chunk.surface_material != 'soil'
+        or not np.array_equal(chunk.height, chunk.base_height)
+        or np.any(
+            (chunk.water_depth != chunk.base_water_depth)
+            & ((chunk.water_depth >= MIN_DEPTH) | (chunk.base_water_depth >= MIN_DEPTH))
+        )
+        or chunk.ice.any() or chunk.smoke.any()
+        or chunk.rain.any() or chunk.storm.any()
+        or np.any((chunk.base_water_depth <= 0.) & (chunk.soil_wetness > 0.))
+    ):
+        return False
+    for key, entity in entities.items():
+        default = initial[key]
+        # 天然岩石会随周围空气缓慢变温。受外来热源影响的区域另在账本标记。
+        if replace(entity, temp=default.temp, heat_energy=default.heat_energy) != default:
+            return False
+    return True
+
+
+def refresh_chunk_weather(world: WorldState, coords: Iterable[ChunkCoord]) -> None:
+    """为刚生成的区块投影当前天气。刷新不推进时钟，也不产生事件。"""
+    from worldmodel.sim.environment_geometry import geometry_for
+    from worldmodel.sim.stage_a_environment import _publish_weather, _sun_and_moon
+
+    coords = tuple(coords)
+    if not coords:
+        return
+    geometry = geometry_for(world)
+    geometry.sync(world)
+    sun, warmth = _sun_and_moon(world.tick, world.day_ticks)
+    for coord in coords:
+        _publish_weather(world, geometry, world.chunks[coord], coord, sun, warmth)
+
+
 def _capture_neighbors(world: WorldState, records: WorldRecords, coord: ChunkCoord) -> tuple[ChunkCoord, ...]:
     # 同一步离场的区块可以共享同一份邻区影子。影子只参与回访重算，不替换活动区。
     neighbors = tuple(peer for peer in _neighbors(coord) if peer in world.chunks)
@@ -66,20 +115,27 @@ def _capture_neighbors(world: WorldState, records: WorldRecords, coord: ChunkCoo
     return neighbors
 
 
-def unload(world: WorldState, records: WorldRecords, coord: ChunkCoord) -> None:
+def unload(world: WorldState, records: WorldRecords, coord: ChunkCoord, *, discard_clean: bool = False) -> None:
     if coord in records.offscreen:
         return
     chunk = world.chunks.get(coord)
     active_entities = {entity_id: entity for entity_id, entity in world.entities.items() if _region(entity.pos) == coord}
     initial = world.initial_entities(coord)
     entities = initial | active_entities if chunk is None else active_entities
+    if discard_clean and _pristine_for_streaming(world, records, coord, chunk, entities, initial):
+        world.chunks.pop(coord, None)
+        world.passive_chunks.pop(coord, None)
+        for entity_id in active_entities:
+            del world.entities[entity_id]
+            records.render.pop(entity_id, None)
+        return
     unmodified = frozenset(entity_id for entity_id, entity in entities.items() if initial.get(entity_id) == entity)
     removed = frozenset(initial.keys() - entities.keys())
     snapshot = chunk if chunk is not None and _needs_chunk_snapshot(world, chunk) else None
     neighbors = _capture_neighbors(world, records, coord)
     records.offscreen[coord] = OfflineChunk(
         world.tick, deepcopy(world.weather), world.local_weather.pop(coord, None), snapshot,
-        entities, unmodified, removed, neighbors,
+        entities, unmodified, removed, neighbors, discard_clean,
     )
     world.chunks.pop(coord, None)
     for entity_id in active_entities:

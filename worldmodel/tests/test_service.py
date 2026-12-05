@@ -1,3 +1,4 @@
+from dataclasses import replace
 import json
 from pathlib import Path
 import subprocess
@@ -9,6 +10,21 @@ import unittest
 def marker_stage(world, _context):
     world.entities["player"].health = 42
     print("marker stage 已运行")
+
+
+def elevated_generator(key, coord):
+    from worldmodel.chunks.generator_ref import generate_chunk
+
+    terrain = generate_chunk(key, coord)
+    return replace(terrain, height=terrain.height * 0 + 71., objects=())
+
+
+def marker_time_skip(world, records, coord, run_tick):
+    from worldmodel.sim.timeskip_ref import restore
+
+    chunk = restore(world, records, coord, run_tick)
+    world.entities["player"].health = 31.
+    return chunk
 
 
 class RuntimeProtocolTests(unittest.TestCase):
@@ -132,7 +148,9 @@ class RuntimeProtocolTests(unittest.TestCase):
         self.assertEqual(switched["tick"], before["tick"])
         self.assertEqual(switched["player"], before["player"])
         self.assertEqual(
-            switched["modules"], {"A": "reference", "B": "marker", "C": "reference", "D": "reference"}
+            switched["modules"],
+            {"A": "reference", "B": "marker", "C": "reference", "D": "reference",
+             "G": "reference", "T": "reference"},
         )
         self.assertEqual(self.request(process, "step")["player"]["health"], 42)
         refused = self.send(process, "switch_module", stage="B", backend="unregistered")
@@ -143,6 +161,76 @@ class RuntimeProtocolTests(unittest.TestCase):
         )
         self.assertEqual(restored["modules"]["B"], "reference")
         self.assertEqual(self.request(process, "step")["player"]["health"], 42)
+
+    def test_flat_world_and_preloaded_collision_share_ground_height(self):
+        process = self.launch()
+        initial = self.request(process, "start", seed=757, flat_ground=-7, active_radius=0)
+        moved = self.request(process, "teleport", position=[192., 40., 64.])
+        for state in (initial, moved):
+            self.assertEqual(state["surface"]["height"], -7.)
+            self.assertEqual(state["base_collision_height"], -7.)
+
+    def test_freshly_loaded_chunk_has_current_daylight_on_teleport(self):
+        process = self.launch()
+        self.request(process, "start", seed=757, flat_ground=0, active_radius=0)
+        current = self.request(process, "step")
+        self.assertLess(current["ambient"]["light"], .2)
+        moved = self.request(process, "teleport", position=[704., .875, 64.])
+        self.assertEqual(moved["tick"], current["tick"])
+        self.assertEqual(moved["ambient"]["light"], current["ambient"]["light"])
+
+    def test_generator_is_bound_on_start_and_remembered_across_service_processes(self):
+        backend = "G:elevated=worldmodel.tests.test_service:elevated_generator"
+        process = self.launch("--backend", backend)
+        original = self.request(process, "start", seed=757, active_radius=0)
+        queued = self.request(process, "switch_module", stage="G", backend="elevated")
+        self.assertEqual(queued["surface"], original["surface"])
+        self.assertEqual(queued["modules"]["G"], "reference")
+        self.assertEqual(queued["next_generator"], "elevated")
+        opened = self.request(process, "start", seed=757, active_radius=0)
+        self.assertEqual(opened["surface"]["height"], 71.)
+        self.assertEqual(opened["base_collision_height"], 71.)
+        self.assertEqual(opened["player"]["pos"][1], 71.875)
+        self.assertEqual(opened["modules"]["G"], "elevated")
+        with TemporaryDirectory() as directory:
+            path = str(Path(directory) / "候选地图.json")
+            self.request(process, "save", path=path)
+            unavailable = self.launch()
+            self.assertFalse(self.send(unavailable, "load", path=path)["ok"])
+            reopened_process = self.launch("--backend", backend)
+            reopened = self.request(reopened_process, "load", path=path, active_radius=0)
+            self.assertEqual(reopened["modules"]["G"], "elevated")
+            far = self.request(reopened_process, "teleport", position=[1344., 100., 64.])
+            self.assertEqual(far["surface"]["height"], 71.)
+            self.assertEqual(far["base_collision_height"], 71.)
+            self.request(process, "start", seed=757, active_radius=0, generator_backend="reference")
+            self.request(process, "save", path=path)
+            legacy = json.loads(Path(path).read_text(encoding="utf-8"))
+            del legacy["runtime"]
+            Path(path).write_text(json.dumps(legacy), encoding="utf-8")
+            reopened = self.request(process, "load", path=path, active_radius=0)
+            self.assertEqual(reopened["modules"]["G"], "reference")
+            self.assertEqual(reopened["surface"], original["surface"])
+
+    def test_time_skip_switch_runs_selected_backend_on_next_restore(self):
+        process = self.launch(
+            "--backend", "T:marker=worldmodel.tests.test_service:marker_time_skip"
+        )
+        self.request(process, "start", seed=757, flat_ground=0, active_radius=0)
+        self.request(process, "step", actions=[
+            {"kind": "weather", "region": [0, 0], "vector": [.6, 0., 0.]}
+        ])
+        self.request(process, "teleport", position=[640., 8., 64.])
+        switched = self.request(process, "switch_module", stage="T", backend="marker")
+        self.assertEqual(switched["modules"]["T"], "marker")
+        self.assertEqual(switched["player"]["health"], 100.)
+        self.request(process, "step")
+        with TemporaryDirectory() as directory:
+            path = str(Path(directory) / "离屏存档.json")
+            self.request(process, "save", path=path)
+            self.request(process, "load", path=path)
+            restored = self.request(process, "teleport", position=[64., 8., 64.])
+            self.assertEqual(restored["player"]["health"], 31.)
 
     def test_invalid_requests_are_recoverable_and_do_not_mutate_world(self):
         process = self.launch()

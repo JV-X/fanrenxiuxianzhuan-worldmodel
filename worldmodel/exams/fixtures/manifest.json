@@ -1278,6 +1278,181 @@
               "critical": true
             }
           ]
+        },
+        {
+          "id": "ridge_flight_through_day",
+          "name": "高台纵向试飞与一日光温变化",
+          "seed": 4611686018629999811,
+          "layout_family": "m1-frozen-ridge_flight_through_day",
+          "rules": [
+            "R01-03",
+            "R02-01"
+          ],
+          "inputs": {
+            "ground_height": 16,
+            "rider": {
+              "id": "rider",
+              "material": "flesh",
+              "pos": [
+                60,
+                566,
+                68
+              ],
+              "mass": 75,
+              "kind": "player",
+              "stance": "flying"
+            },
+            "day_ticks": 720,
+            "climb_ticks": 552,
+            "day_probe": [
+              100,
+              18,
+              100
+            ],
+            "air_layer_probes": [
+              [
+                60,
+                12,
+                68
+              ],
+              [
+                60,
+                18,
+                68
+              ],
+              [
+                60,
+                56,
+                68
+              ],
+              [
+                60,
+                516,
+                68
+              ]
+            ]
+          },
+          "checks": [
+            {
+              "metric": "default_day_ticks",
+              "op": "eq",
+              "value": 34560,
+              "criterion": "默认游戏日为 24 分钟，24 Hz 下对应 34,560 步",
+              "critical": true
+            },
+            {
+              "metric": "clock_gaps",
+              "op": "eq",
+              "value": 0,
+              "criterion": "加速的完整昼夜仍按世界步连续推进",
+              "critical": true
+            },
+            {
+              "metric": "four_layers_in_order",
+              "op": "eq",
+              "value": true,
+              "criterion": "以高台地表为基准，四个探点分别落入地底、地表、低空和高空",
+              "critical": true
+            },
+            {
+              "metric": "top_relative_m",
+              "op": "gt",
+              "value": 780,
+              "criterion": "持续爬升可以渐进接近 800 米",
+              "critical": true
+            },
+            {
+              "metric": "top_relative_m",
+              "op": "le",
+              "value": 800.00001,
+              "criterion": "玩家碰撞体顶端不突破地表以上 800 米",
+              "critical": true
+            },
+            {
+              "metric": "below_soft_ceiling_velocity_m_s",
+              "op": "gt",
+              "value": 45,
+              "criterion": "软顶下保持正常御剑上升速度",
+              "critical": true
+            },
+            {
+              "metric": "mid_ceiling_velocity_m_s",
+              "op": "lt",
+              "value": 30,
+              "criterion": "700 米以上的上升速度随软顶压制下降",
+              "critical": true
+            },
+            {
+              "metric": "high_ceiling_velocity_m_s",
+              "op": "lt",
+              "value": 17,
+              "criterion": "740 米以上进一步减速",
+              "critical": true
+            },
+            {
+              "metric": "greatest_single_tick_climb_speed_drop_m_s",
+              "op": "lt",
+              "value": 2,
+              "criterion": "持续上升过程无单步撞墙式骤停",
+              "critical": true
+            },
+            {
+              "metric": "end_relative_m",
+              "op": "lt",
+              "value": 600,
+              "criterion": "主动下降可离开软顶区域",
+              "critical": true
+            },
+            {
+              "metric": "end_descent_velocity_m_s",
+              "op": "lt",
+              "value": -45,
+              "criterion": "退出软顶后恢复正常下降速度",
+              "critical": true
+            },
+            {
+              "metric": "night_light",
+              "op": "eq",
+              "value": 0.05,
+              "criterion": "最暗时光照回到 0.05",
+              "critical": true
+            },
+            {
+              "metric": "noon_light",
+              "op": "eq",
+              "value": 1,
+              "criterion": "正午光照达到 1.0",
+              "critical": true
+            },
+            {
+              "metric": "noon_minus_midnight_temp_c",
+              "op": "ge",
+              "value": 7.95,
+              "criterion": "遮挡外的正午与子夜温差至少 7.95℃",
+              "critical": true
+            },
+            {
+              "metric": "noon_minus_midnight_temp_c",
+              "op": "le",
+              "value": 8.05,
+              "criterion": "遮挡外的正午与子夜温差至多 8.05℃",
+              "critical": true
+            },
+            {
+              "metric": "midnight_temp_drift_c",
+              "op": "lt",
+              "value": 0.02,
+              "criterion": "完整昼夜返回时子夜气温没有累计漂移",
+              "critical": true
+            },
+            {
+              "metric": "noon_is_light_and_temperature_peak",
+              "op": "eq",
+              "value": true,
+              "criterion": "一日实测光照和气温峰值都出现在正午",
+              "critical": true
+            }
+          ]
         }
       ]
     },
@@ -1910,6 +2085,295 @@
               "critical": true
             }
           ]
+        },
+        {
+          "id": "cave_campfire_material_samples",
+          "name": "洞内篝火、岩墙隔音与九种材质形态",
+          "seed": 4611686018630000012,
+          "layout_family": "m1-frozen-cave_campfire_material_samples",
+          "rules": [
+            "R05-01",
+            "R06-07"
+          ],
+          "inputs": {
+            "campfire": {
+              "id": "hearth",
+              "material": "dry_wood",
+              "pos": [
+                60,
+                1.625,
+                68
+              ],
+              "static": true
+            },
+            "barriers": [
+              {
+                "id": "rock-wall",
+                "material": "rock",
+                "pos": [
+                  68,
+                  7,
+                  68
+                ],
+                "half": [
+                  2,
+                  7,
+                  12
+                ],
+                "static": true
+              },
+              {
+                "id": "cave-roof",
+                "material": "rock",
+                "pos": [
+                  56,
+                  7,
+                  68
+                ],
+                "half": [
+                  10,
+                  0.5,
+                  10
+                ],
+                "static": true
+              }
+            ],
+            "probes": [
+              [
+                52,
+                2,
+                68
+              ],
+              [
+                44,
+                2,
+                68
+              ],
+              [
+                76,
+                2,
+                68
+              ]
+            ],
+            "fire_action": {
+              "position": [
+                52,
+                2,
+                68
+              ],
+              "vector": [
+                8,
+                0,
+                0
+              ],
+              "amount": 900
+            },
+            "fire_ticks": 22,
+            "specimens": [
+              {
+                "id": "sample-dry_wood",
+                "material": "dry_wood",
+                "pos": [
+                  16,
+                  0.5,
+                  16
+                ],
+                "static": true,
+                "temp": 300
+              },
+              {
+                "id": "sample-live_wood",
+                "material": "live_wood",
+                "pos": [
+                  28,
+                  0.5,
+                  16
+                ],
+                "static": true,
+                "temp": 300
+              },
+              {
+                "id": "sample-rock",
+                "material": "rock",
+                "pos": [
+                  40,
+                  0.5,
+                  16
+                ],
+                "static": true,
+                "temp": 300
+              },
+              {
+                "id": "sample-soil",
+                "material": "soil",
+                "pos": [
+                  16,
+                  0.5,
+                  28
+                ],
+                "static": true,
+                "temp": 300
+              },
+              {
+                "id": "sample-metal",
+                "material": "metal",
+                "pos": [
+                  28,
+                  0.5,
+                  28
+                ],
+                "static": true,
+                "temp": 300
+              },
+              {
+                "id": "sample-water",
+                "material": "water",
+                "pos": [
+                  40,
+                  0.5,
+                  28
+                ],
+                "static": true,
+                "temp": 300
+              },
+              {
+                "id": "sample-ice",
+                "material": "ice",
+                "pos": [
+                  16,
+                  0.5,
+                  40
+                ],
+                "static": true,
+                "temp": 300
+              },
+              {
+                "id": "sample-cloth",
+                "material": "cloth",
+                "pos": [
+                  28,
+                  0.5,
+                  40
+                ],
+                "static": true,
+                "temp": 300
+              },
+              {
+                "id": "sample-flesh",
+                "material": "flesh",
+                "pos": [
+                  40,
+                  0.5,
+                  40
+                ],
+                "static": true,
+                "temp": 300
+              }
+            ],
+            "expected_ignition": [
+              "cloth",
+              "dry_wood"
+            ],
+            "invalid_specimens": [
+              {
+                "id": "burning-rock",
+                "material": "rock",
+                "pos": [
+                  7,
+                  2,
+                  7
+                ],
+                "burning": true
+              },
+              {
+                "id": "burning-metal",
+                "material": "metal",
+                "pos": [
+                  8,
+                  2,
+                  7
+                ],
+                "fire_intensity": 0.7
+              },
+              {
+                "id": "unknown",
+                "material": "unknown",
+                "pos": [
+                  9,
+                  2,
+                  7
+                ]
+              },
+              {
+                "id": "invalid-wood-field",
+                "material": "live_wood",
+                "pos": [
+                  10,
+                  2,
+                  7
+                ],
+                "casting_phase": "spell"
+              }
+            ]
+          },
+          "checks": [
+            {
+              "metric": "materials_loaded",
+              "op": "eq",
+              "value": 9,
+              "criterion": "七大材质的九种基础形态均能经生产入口创建",
+              "critical": true
+            },
+            {
+              "metric": "ignition_materials_match",
+              "op": "eq",
+              "value": true,
+              "criterion": "同样 300℃ 初态只有干木和布进入燃烧，活木及不可燃材质保持熄灭",
+              "critical": true
+            },
+            {
+              "metric": "invalid_records_accepted",
+              "op": "eq",
+              "value": 0,
+              "criterion": "岩石和金属的非法燃烧、未定义材质和松木的施法字段都被拒绝",
+              "critical": true
+            },
+            {
+              "metric": "campfire_sound_count",
+              "op": "gt",
+              "value": 0,
+              "criterion": "火流点火后由正式事件流水发出篝火声",
+              "critical": true
+            },
+            {
+              "metric": "near_sound_stronger",
+              "op": "eq",
+              "value": true,
+              "criterion": "同一声源的开放路径声级随距离降低",
+              "critical": true
+            },
+            {
+              "metric": "rock_wall_sound_ratio",
+              "op": "lt",
+              "value": 0.35,
+              "criterion": "等距离岩墙后的声级低于开放路径的 35%",
+              "critical": true
+            },
+            {
+              "metric": "cave_light_gain",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "篝火使洞内无遮挡的近处光照提高 0.1 以上",
+              "critical": true
+            },
+            {
+              "metric": "behind_wall_light_gain",
+              "op": "lt",
+              "value": 0.002,
+              "criterion": "岩墙背面无可见火光增量",
+              "critical": true
+            }
+          ]
         }
       ]
     },
@@ -2132,6 +2596,105 @@
               "op": "eq",
               "value": 0,
               "criterion": "升温后冰层完全融化",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "hillside_runoff",
+          "name": "坡顶倾水经木板汇入低洼",
+          "seed": 4611686018630000110,
+          "layout_family": "m1-frozen-hillside_runoff",
+          "rules": [
+            "R06-05"
+          ],
+          "inputs": {
+            "outer_ground_height": 10,
+            "channel_origin": [
+              10,
+              9
+            ],
+            "channel_vertex_heights": [
+              7,
+              4,
+              2,
+              0,
+              0
+            ],
+            "board": {
+              "id": "downhill-board",
+              "material": "dry_wood",
+              "pos": [
+                50,
+                0.5,
+                42
+              ],
+              "static": true
+            },
+            "pour_action": {
+              "position": [
+                38,
+                6,
+                42
+              ],
+              "amount": 8
+            },
+            "flow_ticks": 120,
+            "evaporation_ticks": 480,
+            "basin_cell": [
+              10,
+              12
+            ],
+            "uphill_cell": [
+              10,
+              8
+            ],
+            "path_cell": [
+              10,
+              11
+            ]
+          },
+          "checks": [
+            {
+              "metric": "basin_depth_m",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "低洼形成至少 0.10 米水洼",
+              "critical": true
+            },
+            {
+              "metric": "uphill_depth_m",
+              "op": "eq",
+              "value": 0,
+              "criterion": "水平时序中水没有进入更高一格",
+              "critical": true
+            },
+            {
+              "metric": "downhill_soil_wetness",
+              "op": "gt",
+              "value": 0,
+              "criterion": "下坡路径中的土壤实际被润湿",
+              "critical": true
+            },
+            {
+              "metric": "downhill_board_wetness",
+              "op": "gt",
+              "value": 0,
+              "criterion": "未被直接倾倒的下游木板因积水变湿",
+              "critical": true
+            },
+            {
+              "metric": "water_volume_lost_m3",
+              "op": "gt",
+              "value": 0.08,
+              "criterion": "不续水时，蒸发及渗透使总积水减少至少 0.08 立方米",
+              "critical": true
+            },
+            {
+              "metric": "retained_basin_depth_m",
+              "op": "gt",
+              "value": 0.05,
+              "criterion": "无补给二十秒后低洼仍保有至少 0.05 米积水",
               "critical": true
             }
           ]
@@ -2395,10 +2958,11 @@
   ],
   "code_hashes": {
     "grader.py": "6a8d1e832c637e7426334cfcb1df72521f99faeb412b8fb10b7a841679489ac1",
-    "scenarios.py": "32143fcfbbc55b51050e8cb0bd0ce0e36f7484eab1f6495ec25f5209fa92b441",
+    "scenarios.py": "0f081d4d3634e7bc6fd1c22f7a99ef0427a2a69361d95b7e0da3e02a70adf962",
     "scenarios_backend.py": "a11b17d80eb9726b9781f685611d24f7e5bf4b04291232633f3861454b3a8a93",
     "scenarios_chunks.py": "b58826aad9a48a894aa990682f70613d02afbee835bdc5035aa81920524a7376",
     "scenarios_contacts.py": "149f86b9ab81c4dd146086fd8bd8cded7b3ea4826aea93129409158fc705fc0e",
-    "scenarios_records.py": "742ac8f73cd2019a97cef55b0e349e47a0a10f198bfce45325f716841cae6a26"
+    "scenarios_records.py": "742ac8f73cd2019a97cef55b0e349e47a0a10f198bfce45325f716841cae6a26",
+    "scenarios_nature.py": "bd9fa8767c196e3d53c2e2f78e6d0c1d21c04622b9752edaf49c513e8056d02e"
   }
 }

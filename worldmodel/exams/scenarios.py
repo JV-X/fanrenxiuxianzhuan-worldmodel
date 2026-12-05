@@ -4,7 +4,7 @@ from math import hypot, isfinite, radians, tan
 
 import numpy as np
 
-from worldmodel.exams import scenarios_chunks, scenarios_contacts
+from worldmodel.exams import scenarios_chunks, scenarios_contacts, scenarios_nature
 from worldmodel.schema.protocol import Action
 from worldmodel.schema.units import AIR_CELL_M, AIR_CELLS, CHUNK_SIZE_M, SURFACE_CELL_M, SURFACE_CELLS
 from worldmodel.schema.world_state import Entity, WorldKey
@@ -553,6 +553,9 @@ def run_case(case):
         'cave_canopy_storm': cave_canopy_storm,
         'thin_ice_skid_break_thaw': thin_ice_skid_break_thaw,
         'two_banks_late_fire': two_banks_late_fire,
+        'ridge_flight_through_day': scenarios_nature.ridge_flight_through_day,
+        'cave_campfire_material_samples': scenarios_nature.cave_campfire_material_samples,
+        'hillside_runoff': scenarios_nature.hillside_runoff,
     }
     case_id = case['id']
     if case_id in runners:

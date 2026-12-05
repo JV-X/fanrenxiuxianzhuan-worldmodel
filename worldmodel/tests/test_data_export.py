@@ -165,5 +165,50 @@ class DataExportTests(unittest.TestCase):
             path.write_bytes(original)
 
 
+class TrainingRecipeTests(unittest.TestCase):
+    def test_training_recipe_captures_forcing_and_transition_windows(self):
+        rows = list(generator.iter_samples(SeedPool.TRAINING, "Causal-MoE-F", count=1,
+                                          profile="training"))
+        self.assertTrue({"R02-04", "R03-07", "R05-06", "R05-07", "R06-05", "R06-06"}
+                        <= {rule for row in rows for rule in row["rules"]})
+        actions = {action["kind"] for row in rows for frame in row["frames"]
+                   for action in frame["actions"]}
+        self.assertTrue({"fire", "lightning", "water", "weather", "wind", "fly"} <= actions)
+        self.assertTrue(any(row["input"]["tick"] >= 72 for row in rows))
+        self.assertTrue(any(event["kind"] == "electric_shock" for row in rows
+                            for frame in row["frames"] for event in frame["events"]))
+        self.assertTrue(any(event["kind"] == "steam" for row in rows
+                            for frame in row["frames"] for event in frame["events"]))
+        self.assertTrue(any(event["kind"] == "ice_break" for row in rows
+                            for frame in row["frames"] for event in frame["events"]))
+
+    def test_training_snapshot_preserves_fixed_riverbed_and_water_supply(self):
+        row = next(row for row in generator.iter_samples(SeedPool.TRAINING, "Causal-MoE-F", count=1,
+                                                          profile="training")
+                   if row["scenario"] == "river_motion" and row["input"]["tick"] == 0)
+        world = generator.sample_world_from_dict(row["input"])
+        chunk = next(iter(world.chunks.values()))
+        self.assertGreater(chunk.base_height.max(), 5.)
+        np.testing.assert_array_equal(chunk.base_height, chunk.height)
+        self.assertGreater(chunk.base_water_depth.max(), 2.)
+        np.testing.assert_array_equal(chunk.base_water_depth, chunk.water_depth)
+
+    def test_training_recipe_keeps_full_length_targets_and_weather_history(self):
+        rows = list(generator.iter_samples(SeedPool.TRAINING, "TimeSkip-T", count=1,
+                                          profile="training"))
+        self.assertEqual({row["elapsed_ticks"] for row in rows}, {720, 2880, 7200, 14400})
+        self.assertEqual({row["scenario"] for row in rows}, {"dry", "rain"})
+        longest = {row["scenario"]: row for row in rows if row["elapsed_ticks"] == 14400}
+        self.assertTrue(all(row["input"]["crossings"] for row in longest.values()))
+        for row in longest.values():
+            self.assertEqual(row["target"]["tick"] - row["input"]["snapshot"]["tick"], 14400)
+            self.assertGreater(_entity(row["target"], "receiver")["char_level"], 0)
+        self.assertTrue(any(action["kind"] == "weather" and action["vector"][0] > 0
+                            for frame in longest["rain"]["input"]["interventions"]
+                            for action in frame["actions"]))
+        self.assertNotEqual(longest["rain"]["target"]["entities"],
+                            longest["dry"]["target"]["entities"])
+
+
 if __name__ == "__main__":
     unittest.main()

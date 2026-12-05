@@ -376,3 +376,4 @@ def step(world: WorldState, ctx: StepContext) -> None:
         _effects(world, entity, contact, was_burning, ctx)
         if exhausted:
             _release(world, entity)
+            ctx.drafts.append(Event(world.tick, "burnout", entity.id, entity.id, entity.pos))

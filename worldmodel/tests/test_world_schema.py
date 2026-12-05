@@ -69,6 +69,25 @@ class WorldSchemaTests(unittest.TestCase):
         world.chunk(coord)
         self.assertEqual(world.entities, initial)
 
+    def test_loaded_chunk_reuses_initial_objects_without_regenerating_terrain(self):
+        from worldmodel.chunks.generator_ref import generate_chunk
+        from worldmodel.schema.world_state import WorldKey, WorldState
+
+        calls = []
+
+        def generator(key, coord):
+            calls.append(coord)
+            return generate_chunk(key, coord)
+
+        world = WorldState(WorldKey(20), generator=generator)
+        coord = (-1, 1)
+        world.chunk(coord)
+        entity = next(iter(world.entities.values()))
+        entity.temp = 45.
+        initial = world.initial_entities(coord)
+        self.assertEqual(initial[entity.id].temp, 20.)
+        self.assertEqual(calls, [coord])
+
     def test_air_query_does_not_blend_in_stale_offscreen_weather(self):
         from worldmodel.schema.world_state import WorldKey, WorldState
 

@@ -55,7 +55,7 @@ def render_entity(world: WorldState, entity: Entity) -> EntityRender:
     )
 
 
-def _edge_events(tick: int, entity: Entity, before: PriorEntity) -> list[Event]:
+def _edge_events(tick: int, entity: Entity, before: PriorEntity, *, burned_out: bool) -> list[Event]:
     events = []
 
     def emit(kind: str, strength: float = 1.) -> None:
@@ -67,7 +67,7 @@ def _edge_events(tick: int, entity: Entity, before: PriorEntity) -> list[Event]:
         emit('extinguish')
         if entity.wetness >= .35 and entity.wetness > before.wetness:
             emit('steam', entity.wetness)
-    if before.integrity > 0. and entity.integrity <= 0.:
+    if before.integrity > 0. and entity.integrity <= 0. and not burned_out:
         emit('fracture')
         if entity.char_level < .95:
             emit('dust')
@@ -115,6 +115,7 @@ def step(world: WorldState, ctx: StepContext) -> None:
     records.expire(world.tick)
     _remember_terrain(world, ctx, records)
     drafts = list(ctx.drafts)
+    burned_out = {event.target for event in drafts if event.kind == 'burnout' and event.tick == world.tick}
     drafts.extend(replace(event, kind='splash', ttl=0) for event in ctx.drafts if event.kind == 'water_entry')
     transfers = []
     render = {}
@@ -127,7 +128,7 @@ def step(world: WorldState, ctx: StepContext) -> None:
         if before is not None:
             if entity.kind != 'player':
                 _remember_entity(records, entity, before)
-            drafts.extend(_edge_events(world.tick, entity, before))
+            drafts.extend(_edge_events(world.tick, entity, before, burned_out=entity_id in burned_out))
             new_region = chunk_at(entity.pos[0], entity.pos[2])
             old_region = chunk_at(before.pos[0], before.pos[2])
             if (

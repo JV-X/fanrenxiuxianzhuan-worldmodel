@@ -2,10 +2,10 @@ from dataclasses import asdict, dataclass, field
 from math import isfinite
 from typing import TYPE_CHECKING
 
-from worldmodel.schema.units import ChunkCoord, Position
+from worldmodel.schema.units import ChunkCoord, Position, chunk_at
 
 if TYPE_CHECKING:
-    from worldmodel.schema.protocol import Action, Event
+    from worldmodel.schema.protocol import Action, Event, StepContext
     from worldmodel.schema.world_state import ChunkState, Entity, Weather, WorldState
 
 
@@ -45,6 +45,7 @@ class OfflineChunk:
     unmodified_generated: frozenset[str] = frozenset()
     removed_generated: frozenset[str] = frozenset()
     neighbors: tuple[ChunkCoord, ...] = ()
+    streamed: bool = False
 
     def to_dict(self) -> dict:
         from worldmodel.schema.protocol import chunk_to_dict
@@ -56,7 +57,7 @@ class OfflineChunk:
         ]
         if (
             self.chunk is None and self.weather == Weather() and self.local_weather is None
-            and not entities and not self.removed_generated and not self.neighbors
+            and not entities and not self.removed_generated and not self.neighbors and not self.streamed
         ):
             # 生成器可以复原全部内容。保留坐标和时刻，读档后仍能按离屏区处理未来来水。
             return {'tick': self.tick}
@@ -68,6 +69,7 @@ class OfflineChunk:
             'entities': entities,
             'removed_generated': sorted(self.removed_generated),
             'neighbors': self.neighbors,
+            'streamed': self.streamed,
         }
 
 
@@ -109,6 +111,7 @@ class WorldRecords:
     actions_by_tick: dict[int, tuple['Action', ...]] = field(default_factory=dict)
     pending_arrivals: dict[CrossingKey, int] = field(default_factory=dict)
     delivered_arrivals: dict[CrossingKey, int] = field(default_factory=dict)
+    influenced_regions: set[ChunkCoord] = field(default_factory=set)
     _crossings_by_region: dict[ChunkCoord, dict[CrossingKey, Crossing]] = field(default_factory=dict)
 
     @property
@@ -131,6 +134,7 @@ class WorldRecords:
         if event.key in incoming:
             return False
         incoming[event.key] = event
+        self.influenced_regions.add(event.to_region)
         return True
 
     def entering(self, coord: ChunkCoord, after: int, until: int) -> tuple[Crossing, ...]:
@@ -143,9 +147,46 @@ class WorldRecords:
     def get_crossing(self, key: CrossingKey) -> Crossing:
         return self._crossings_by_region[key[3]][key]
 
+    def prepare_effect_targets(self, world: 'WorldState', context: 'StepContext') -> None:
+        for action in context.actions:
+            if action.kind in {'weather', 'wind'} and action.region is not None and action.region not in self.offscreen:
+                world.chunk(action.region)
+
     def record_actions(self, tick: int, actions: tuple['Action', ...]) -> None:
-        if self.offscreen and actions:
+        if not self.offscreen or not actions:
+            return
+        if any(not chunk.streamed for chunk in self.offscreen.values()):
             self.actions_by_tick[tick] = tuple(actions)
+            return
+        regions = set(self.offscreen)
+        identities = set()
+        for saved in self.offscreen.values():
+            identities.update(saved.entities)
+            regions.update(saved.neighbors)
+            for peer in saved.neighbors:
+                identities.update(self.replay_neighbors[saved.tick, peer].entities)
+        relevant = tuple(action for action in actions if (
+            (action.kind in {'weather', 'wind'} and action.region is None)
+            or action.region in regions
+            or (action.position is not None and chunk_at(action.position[0], action.position[2]) in regions)
+            or action.target in identities
+            or action.source in identities
+        ))
+        if relevant:
+            self.actions_by_tick[tick] = relevant
+
+    def mark_effects(self, world: 'WorldState', context: 'StepContext') -> None:
+        # 通常不改变地形的热量、局地天气和瞬时作用，也可能留下需要回访的状态。
+        for target in context.heat:
+            entity = world.entities.get(target)
+            if entity is not None:
+                self.influenced_regions.add(chunk_at(entity.pos[0], entity.pos[2]))
+        for event in context.events:
+            if event.kind in {'lightning', 'ignition', 'extinguish', 'burnout', 'steam', 'fracture'}:
+                self.influenced_regions.add(chunk_at(event.position[0], event.position[2]))
+        for action in context.actions:
+            if action.kind in {'weather', 'wind'} and action.region is not None:
+                self.influenced_regions.add(action.region)
 
     def prune_actions(self) -> None:
         if not self.offscreen:
@@ -188,6 +229,7 @@ class WorldRecords:
             'crossings': [asdict(event) for event in self.crossings],
             'pending_arrivals': [[*key, tick] for key, tick in sorted(self.pending_arrivals.items())],
             'delivered_arrivals': [[*key, tick] for key, tick in sorted(self.delivered_arrivals.items())],
+            'influenced_regions': sorted(self.influenced_regions),
             'events': [asdict(event) for _, event in sorted(self.events.items())],
             'transients': [asdict(event) for _, event in sorted(self.transients.items())],
             'actions': [
@@ -229,6 +271,8 @@ class WorldRecords:
                 tuple(saved['position']), saved['strength'], saved['source'], saved['target'],
                 entity_from_dict(saved['entity']) if saved['entity'] is not None else None,
             ))
+        if 'influenced_regions' in data:
+            records.influenced_regions = set(map(tuple, data['influenced_regions']))
         for name in ('pending_arrivals', 'delivered_arrivals'):
             arrivals = getattr(records, name)
             for tick, kind, origin, destination, source, target, delivery_tick in data.get(name, []):
@@ -268,5 +312,6 @@ class WorldRecords:
                 weather_from_dict(saved['local_weather']) if saved.get('local_weather') is not None else None,
                 chunk_from_dict(saved['chunk'], world) if saved.get('chunk') is not None else None,
                 entities, unmodified, removed, tuple(map(tuple, saved.get('neighbors', ()))),
+                saved.get('streamed', False),
             )
         return records

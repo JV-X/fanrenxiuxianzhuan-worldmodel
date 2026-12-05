@@ -10,6 +10,7 @@ from worldmodel.schema.protocol import Action, Event
 from worldmodel.schema.world_state import Entity, InitialObject, WorldKey, WorldState
 from worldmodel.sim import stage_d_records
 from worldmodel.sim.engine import Simulator
+from worldmodel.sim.timeskip_ref import refresh_chunk_weather
 
 
 def no_step(world, ctx):
@@ -24,6 +25,95 @@ def scene(*entities):
 
 
 class RecordsTests(unittest.TestCase):
+    def test_streaming_unload_discards_a_naturally_evolved_river_chunk(self):
+        world = WorldState(WorldKey(424))
+        river = (0, 1)
+        world.chunk(river)
+        world.chunk((1, 1))
+        world.add(Entity('player', 'flesh', (192., 110., 192.), kind='player'))
+        sim = Simulator(world)
+        for _ in range(4):
+            sim.step()
+        self.assertGreater(world.chunks[river].soil_wetness.max(), 0.)
+        sim.unload(river, discard_clean=True)
+        self.assertNotIn(river, sim.records.offscreen)
+        self.assertFalse(sim.records.replay_neighbors)
+        self.assertFalse(sim.records.actions_by_tick)
+        self.assertNotIn(river, world.chunks)
+        sim.time_skip = lambda *args: self.fail('streaming restore replayed a pristine chunk')
+        sim.restore(river)
+        weather = replace(world.weather)
+        refresh_chunk_weather(world, [river])
+        self.assertIn(river, world.chunks)
+        self.assertTrue(world.chunks[river].wind.any())
+        self.assertEqual(world.tick, 4)
+        self.assertEqual(world.weather, weather)
+
+    def test_streaming_unload_accepts_manually_poured_water_in_a_discarded_chunk(self):
+        world = scene()
+        river = (1, 0)
+        world.chunk(river)
+        sim = Simulator(world)
+        sim.step()
+        sim.unload(river, discard_clean=True)
+        self.assertNotIn(river, sim.records.offscreen)
+        sim.step((Action('water', position=(192., 1., 64.), amount=16.),))
+        self.assertGreater(world.chunks[river].water_depth.max(), 0.)
+        sim.unload(river, discard_clean=True)
+        self.assertIn(river, sim.records.offscreen)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'water.json'
+            sim.save(path)
+            loaded = Simulator.load(path)
+        self.assertGreater(loaded.restore(river).water_depth.max(), 0.)
+
+    def test_streaming_unload_retains_later_targeted_rain_in_a_discarded_chunk(self):
+        world = scene()
+        region = (1, 0)
+        world.chunk(region)
+        sim = Simulator(world)
+        sim.step()
+        sim.unload(region, discard_clean=True)
+        self.assertNotIn(region, sim.records.offscreen)
+        self.assertNotIn(region, world.chunks)
+        sim.step((Action('weather', vector=(1., 0., 0.), duration=24, region=region),))
+        self.assertGreater(world.chunks[region].soil_wetness.max(), 0.)
+        sim.unload(region, discard_clean=True)
+        self.assertIn(region, sim.records.offscreen)
+        for _ in range(12):
+            sim.step()
+        self.assertGreater(sim.restore(region).soil_wetness.max(), 0.)
+
+    def test_streaming_unload_keeps_later_water_flow_across_a_discarded_boundary(self):
+        world = scene()
+        origin, destination = (0, 0), (1, 0)
+        world.chunk(origin).height[:] = 3.
+        world.chunk(destination)
+        sim = Simulator(world)
+        sim.unload(destination, discard_clean=True)
+        self.assertNotIn(destination, sim.records.offscreen)
+        sim.step((Action('water', position=(126., 3., 62.), amount=16.),))
+        self.assertGreater(world.chunks[destination].water_depth.max(), 0.)
+        self.assertTrue(any(
+            event.to_region == destination and event.kind == 'water'
+            for event in sim.records.crossings
+        ))
+        sim.unload(destination, discard_clean=True)
+        self.assertIn(destination, sim.records.offscreen)
+
+    def test_streaming_unload_keeps_manually_raised_water_and_does_not_log_distant_flight(self):
+        world = scene(Entity('player', 'flesh', (900., 110., 64.), kind='player'))
+        wet = (0, 0)
+        world.chunk(wet)
+        sim = Simulator(world)
+        sim.step((Action('water', position=(62., 1., 62.), amount=16.),))
+        sim.unload(wet, discard_clean=True)
+        self.assertGreater(sim.records.offscreen[wet].chunk.water_depth.max(), 0.)
+        sim.step((Action('waypoint', target='player', vector=(1., 0., 0.), amount=55.),))
+        self.assertFalse(sim.records.actions_by_tick)
+        sim.restore(wet)
+        self.assertGreater(world.chunks[wet].water_depth.max(), 0.)
+
     def test_r11_01_persists_only_permanent_entity_and_terrain_changes(self):
         tree = Entity('tree', 'dry_wood', (3., 1., 3.), static=True)
         box = Entity('box', 'dry_wood', (4., 1., 4.))

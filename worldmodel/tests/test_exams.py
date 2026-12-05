@@ -1,5 +1,6 @@
 from hashlib import sha256
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -8,6 +9,34 @@ from worldmodel.exams.seeds import SeedPool
 
 
 class FrozenExamTests(unittest.TestCase):
+    def test_frozen_case_rules_cover_the_m1_specification(self):
+        root = Path(__file__).resolve().parents[2]
+        specification = (root / 'M1自然物理与无限世界规则规格书.md').read_text(encoding='utf-8')
+        required = set(re.findall(r'^\| \*\*`(R\d{2}-\d{2})`', specification, re.M))
+        manifest = grader.load_manifest()
+        rule_ids = {rule for group in manifest['groups'] for case in group['cases'] for rule in case['rules']}
+        self.assertEqual(len(required), 66)
+        self.assertEqual(rule_ids, required)
+
+    def test_natural_phenomena_run_through_production_reference(self):
+        from worldmodel.exams.scenarios import run_case
+
+        manifest = grader.load_manifest()
+        missing_rules = {'R01-03', 'R02-01', 'R05-01', 'R06-05', 'R06-07'}
+        tested = set()
+        for group in manifest['groups']:
+            if group['mode'] != 'offline':
+                continue
+            for case in group['cases']:
+                rules = missing_rules.intersection(case['rules'])
+                if not rules:
+                    continue
+                with self.subTest(case=case['id']):
+                    results = grader.evaluate_checks(case['checks'], run_case(case))
+                    self.assertEqual([check for check in results if not check['passed']], [])
+                tested.update(rules)
+        self.assertEqual(tested, missing_rules)
+
     def test_manifest_keeps_offline_and_unity_cases_in_frozen_namespace(self):
         manifest = grader.load_manifest()
         self.assertEqual([group['id'] for group in manifest['groups']], list(range(1, 9)))

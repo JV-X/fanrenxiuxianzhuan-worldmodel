@@ -115,6 +115,57 @@ def _exercise(process, save_path):
     }
 
 
+def _exercise_exploration(process, save_path):
+    origin = [64., 100., 64.]
+    start = _request(process, "start", seed=SEED, position=origin)
+    initial_window = set(map(tuple, start["active_chunks"]))
+    _request(process, "save", path=str(save_path))
+    initial_bytes = save_path.stat().st_size
+    elapsed = []
+    return_crossings = []
+    collision_misses = 0
+    current = start["current_chunk"]
+    for heading in (1., -1., 1.):
+        for _ in range(SAMPLES):
+            begin = perf_counter()
+            state = _request(process, "step", actions=[
+                {"kind": "waypoint", "target": "player", "vector": [heading, 0., 0.], "amount": 55.},
+            ])
+            milliseconds = 1000 * (perf_counter() - begin)
+            elapsed.append(milliseconds)
+            collision_misses += not state["collision_prefetched"]
+            if heading < 0 and current != state["current_chunk"]:
+                return_crossings.append(milliseconds)
+            current = state["current_chunk"]
+
+    if not return_crossings or not initial_window - set(map(tuple, state["active_chunks"])):
+        raise RuntimeError("探索路线未越过初始活动窗或回到旧区块")
+    _request(process, "save", path=str(save_path))
+    final_bytes = save_path.stat().st_size
+    records = json.loads(save_path.read_text(encoding="utf-8"))["records"]
+    retained = {field: len(records[field]) for field in ("offscreen", "replay_neighbors", "actions")}
+    begin = perf_counter()
+    returned = _request(process, "teleport", position=origin)
+    teleport_ms = 1000 * (perf_counter() - begin)
+    if returned["player"]["pos"] != origin:
+        raise RuntimeError("探索路线传送后没有回到起点")
+    return {
+        "steps": len(elapsed),
+        "initial_save_bytes": initial_bytes,
+        "final_save_bytes": final_bytes,
+        "retained_records": retained,
+        "return_crossings": len(return_crossings),
+        "max_return_crossing_ms": round(max(return_crossings), 3),
+        "return_teleport_ms": round(teleport_ms, 3),
+        "p99_ms": round(_percentile(sorted(elapsed), .99), 3),
+        "max_ms": round(max(elapsed), 3),
+        "collision_prefetch_misses": collision_misses,
+        "passed": sum(retained.values()) == 0 and collision_misses == 0
+                  and _percentile(sorted(elapsed), .99) < 1000 / TICK_RATE
+                  and max(return_crossings) < 1000 / TICK_RATE and teleport_ms < 100.,
+    }
+
+
 def main():
     with TemporaryDirectory() as directory, subprocess.Popen(
         [sys.executable, "-m", "worldmodel.runtime.service"],
@@ -124,6 +175,9 @@ def main():
     ) as process:
         try:
             report = _exercise(process, Path(directory) / "世界存档.json")
+            exploration = _exercise_exploration(process, Path(directory) / "探索存档.json")
+            report["exploration"] = exploration
+            report["passed"] = report["passed"] and exploration["passed"]
         finally:
             process.stdin.close()
             try:

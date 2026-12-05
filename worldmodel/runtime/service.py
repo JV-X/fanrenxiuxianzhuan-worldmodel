@@ -4,24 +4,32 @@ import argparse
 from collections.abc import Mapping
 from contextlib import redirect_stdout
 from dataclasses import asdict, fields
+from functools import partial
 from importlib import import_module
 import json
 from math import isfinite
 from pathlib import Path
 import sys
 
+import numpy as np
+
+from worldmodel.chunks.generator_ref import generate_chunk
 from worldmodel.chunks.manager import ChunkManager
 from worldmodel.exams.seeds import SeedPool, seed_for
 from worldmodel.schema.protocol import action_from_dict
-from worldmodel.schema.units import Position, TICK_RATE, chunk_at
-from worldmodel.schema.world_state import GENERATOR_VERSION, Entity, WorldKey, WorldState, finite_number
+from worldmodel.schema.units import Position, SURFACE_CELLS, TICK_RATE, chunk_at
+from worldmodel.schema.world_state import (
+    GENERATOR_VERSION, SURFACE_SHAPE, Entity, TerrainChunk, WorldKey, WorldState, finite_number,
+)
 from worldmodel.sim.engine import DEFAULT_STAGES, Simulator
 from worldmodel.sim.stage_d_records import render_entity
+from worldmodel.sim.timeskip_ref import refresh_chunk_weather, restore
 
 
 PLAYER = "player"
 STAGES = "ABCD"
 REFERENCE = "reference"
+REFERENCE_BACKENDS = dict(zip(STAGES, DEFAULT_STAGES, strict=True), G=generate_chunk, T=restore)
 ACTIVE_RADIUS = 2
 MAX_STEP_BATCH = 240
 ENTITY_FIELDS = tuple(field.name for field in fields(Entity))
@@ -61,14 +69,20 @@ def _window(position, active_radius):
     }
 
 
-def _sync_window(simulator, chunks, radius):
-    position = simulator.world.entities[PLAYER].pos
+def _sync_window(simulator, chunks, radius, *, newly_loaded=()):
+    world = simulator.world
+    position = world.entities[PLAYER].pos
     active = _window(position, radius)
-    existing = simulator.world.chunks.keys()
+    existing = world.chunks.keys()
+    fresh = active.intersection(newly_loaded)
     for coord in sorted(existing - active):
-        simulator.unload(coord)
+        simulator.unload(coord, discard_clean=True)
     for coord in sorted(active - existing):
+        if coord not in simulator.records.offscreen:
+            fresh.add(coord)
         simulator.restore(coord, terrain=chunks.get_loaded(coord))
+    if world.tick and fresh:
+        refresh_chunk_weather(world, sorted(fresh))
 
 
 def _move_family(entities, player, position):
@@ -98,13 +112,21 @@ def _entity_snapshot(entity):
     return {field: getattr(entity, field) for field in ENTITY_FIELDS}
 
 
+def _flat_chunk(_key, coord, *, height):
+    return TerrainChunk(
+        coord, np.full((SURFACE_CELLS + 1, SURFACE_CELLS + 1), height),
+        np.zeros(SURFACE_SHAPE), (), (), (),
+    )
+
+
 class SimulationService:
     def __init__(self, *, backends: Mapping | None = None, preload_p99_seconds: float = 0.):
         self._backends = {
             stage: {**(backends or {}).get(stage, {}), REFERENCE: operator}
-            for stage, operator in zip(STAGES, DEFAULT_STAGES, strict=True)
+            for stage, operator in REFERENCE_BACKENDS.items()
         }
-        self._selected = dict.fromkeys(STAGES, REFERENCE)
+        self._selected = dict.fromkeys(REFERENCE_BACKENDS, REFERENCE)
+        self._next_generator = REFERENCE
         self._simulator = None
         self._chunks = None
         self._active_radius = ACTIVE_RADIUS
@@ -120,10 +142,22 @@ class SimulationService:
     def _stages(self, selection):
         return tuple(self._backends[stage][selection[stage]] for stage in STAGES)
 
-    def _adopt(self, simulator, chunks, radius):
+    def _backend(self, stage, name):
+        if not isinstance(name, str) or name not in self._backends[stage]:
+            raise ValueError(f"模块 {stage} 没有注册后端 {name!r}")
+        return self._backends[stage][name]
+
+    def _chunk_manager(self, world):
+        generator = world.generator
+        if world.flat_ground is not None:
+            generator = partial(_flat_chunk, height=world.flat_ground)
+        return ChunkManager(world.key, p99_seconds=self._preload_p99_seconds, generator=generator)
+
+    def _adopt(self, simulator, chunks, radius, generator_name):
         self.close()
         self._simulator = simulator
         self._chunks = chunks
+        self._selected["G"] = generator_name
         self._active_radius = radius
         self._collision_prefetched = True
 
@@ -135,9 +169,13 @@ class SimulationService:
         if flat_ground is not None:
             flat_ground = _number(flat_ground, "flat_ground")
         position = _position(request.get("position", [64., 0., 64.]))
-        world = WorldState(key, flat_ground=flat_ground)
-        simulator = Simulator(world, stages=self._stages(self._selected))
-        chunks = ChunkManager(key, p99_seconds=self._preload_p99_seconds)
+        generator_name = request.get("generator_backend", self._next_generator)
+        generator = self._backend("G", generator_name)
+        world = WorldState(key, flat_ground=flat_ground, generator=generator)
+        simulator = Simulator(
+            world, stages=self._stages(self._selected), time_skip=self._backend("T", self._selected["T"]),
+        )
+        chunks = self._chunk_manager(world)
         try:
             terrain = chunks.visit(position)
             simulator.restore(terrain.coord, terrain=terrain)
@@ -152,15 +190,23 @@ class SimulationService:
         except Exception:
             chunks.close()
             raise
-        self._adopt(simulator, chunks, radius)
+        self._adopt(simulator, chunks, radius, generator_name)
 
     def load(self, request):
         radius = _radius(request.get("active_radius", self._active_radius))
-        simulator = Simulator.load(_path(request), stages=self._stages(self._selected))
+        data = json.loads(_path(request).read_text(encoding="utf-8"))
+        runtime = data.get("runtime", {}) if isinstance(data, dict) else None
+        if not isinstance(runtime, dict):
+            raise ValueError("存档的实时服务配置无效")
+        generator_name = runtime.get("generator_backend", REFERENCE)
+        simulator = Simulator.from_dict(
+            data, stages=self._stages(self._selected), generator=self._backend("G", generator_name),
+            time_skip=self._backend("T", self._selected["T"]),
+        )
         player = simulator.world.entities.get(PLAYER)
         if player is None or player.kind != PLAYER:
             raise ValueError("存档中缺少玩家")
-        chunks = ChunkManager(simulator.world.key, p99_seconds=self._preload_p99_seconds)
+        chunks = self._chunk_manager(simulator.world)
         try:
             chunks.visit(player.pos)
             if radius:
@@ -169,7 +215,7 @@ class SimulationService:
         except Exception:
             chunks.close()
             raise
-        self._adopt(simulator, chunks, radius)
+        self._adopt(simulator, chunks, radius, generator_name)
 
     def teleport(self, request):
         simulator, chunks = self._simulator, self._chunks
@@ -178,6 +224,9 @@ class SimulationService:
         terrain = chunks.visit(position)
         if radius:
             chunks.wait_for_preload(timeout=10)
+        newly_loaded = ()
+        if terrain.coord not in simulator.world.chunks and terrain.coord not in simulator.records.offscreen:
+            newly_loaded = (terrain.coord,)
         simulator.restore(terrain.coord, terrain=terrain)
         player = simulator.world.entities[PLAYER]
         moved = _move_family(simulator.world.entities, player, position)
@@ -185,7 +234,7 @@ class SimulationService:
         player.support_parent = None
         for entity_id in moved:
             simulator.records.render.pop(entity_id, None)
-        _sync_window(simulator, chunks, radius)
+        _sync_window(simulator, chunks, radius, newly_loaded=newly_loaded)
         self._active_radius = radius
         self._collision_prefetched = True
 
@@ -198,25 +247,32 @@ class SimulationService:
             raise ValueError("actions 必须是动作对象数组")
         actions = tuple(action_from_dict(action) for action in raw_actions)
         simulator, chunks = self._simulator, self._chunks
+        world = simulator.world
         events = []
         self._collision_prefetched = True
         for index in range(ticks):
+            existing = set(world.chunks)
             events.extend(simulator.step(actions if index == 0 else ()))
-            position = simulator.world.entities[PLAYER].pos
+            position = world.entities[PLAYER].pos
             x, _, z = position
             self._collision_prefetched &= chunks.collision_ready(x, z)
             chunks.visit(position)
-            _sync_window(simulator, chunks, self._active_radius)
+            _sync_window(simulator, chunks, self._active_radius, newly_loaded=world.chunks.keys() - existing)
         return events
 
     def switch_module(self, request):
         stage, backend = request.get("stage"), request.get("backend")
         if not isinstance(stage, str) or stage not in self._backends:
-            raise ValueError("stage 必须是 A、B、C 或 D")
-        if not isinstance(backend, str) or backend not in self._backends[stage]:
-            raise ValueError(f"阶段 {stage} 没有注册此后端")
+            raise ValueError("stage 必须是 A、B、C、D、G 或 T")
+        operator = self._backend(stage, backend)
+        if stage == "G":
+            self._next_generator = backend
+            return
         selected = {**self._selected, stage: backend}
-        self._simulator.set_stages(self._stages(selected))
+        if stage == "T":
+            self._simulator.time_skip = operator
+        else:
+            self._simulator.set_stages(self._stages(selected))
         self._selected = selected
 
     def snapshot(self, events=()):
@@ -241,6 +297,7 @@ class SimulationService:
             "current_chunk": chunk_at(x, z),
             "active_chunks": sorted(world.chunks),
             "collision_ready": self._chunks.collision_ready(x, z),
+            "base_collision_height": self._chunks.ground_height(x, z),
             "collision_prefetched": self._collision_prefetched,
             "ambient": asdict(world.ambient(player.pos)),
             "surface": asdict(world.surface(x, z)),
@@ -248,6 +305,7 @@ class SimulationService:
             "events": [asdict(event) for event in events],
             "transients": [asdict(event) for event in records.transients.values()],
             "modules": self._selected,
+            "next_generator": self._next_generator,
         }
 
     def handle(self, request):
@@ -265,7 +323,7 @@ class SimulationService:
             elif op == "teleport":
                 self.teleport(request)
             elif op == "save":
-                self._simulator.save(_path(request))
+                self._simulator.save(_path(request), runtime={"generator_backend": self._selected["G"]})
             elif op == "switch_module":
                 self.switch_module(request)
             elif op != "snapshot":
@@ -310,8 +368,8 @@ def _load_backends(specifications):
             public, callable_path = specification.split("=", 1)
             stage, name = public.split(":", 1)
             module, attribute = callable_path.split(":", 1)
-            if stage not in STAGES or len(stage) != 1 or not name or name == REFERENCE:
-                raise ValueError("阶段必须为 A 至 D，且名称不能是 reference")
+            if stage not in REFERENCE_BACKENDS or not name or name == REFERENCE:
+                raise ValueError("模块必须为 A、B、C、D、G 或 T，且名称不能是 reference")
             operator = getattr(import_module(module), attribute)
             if not callable(operator):
                 raise ValueError("后端必须可调用")

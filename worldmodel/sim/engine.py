@@ -77,26 +77,30 @@ class Simulator:
 
         context = StepContext(tuple(actions), records=self.records)
         deliver_pending(self.world, self.records, context)
+        self.records.prepare_effect_targets(self.world, context)
         self.records.record_actions(self.world.tick + 1, context.actions)
         self.run_tick(self.world, context)
+        self.records.mark_effects(self.world, context)
         return tuple(context.events)
 
-    def unload(self, coord: ChunkCoord) -> None:
+    def unload(self, coord: ChunkCoord, *, discard_clean: bool = False) -> None:
         from worldmodel.sim.timeskip_ref import unload
 
-        unload(self.world, self.records, coord)
+        unload(self.world, self.records, coord, discard_clean=discard_clean)
 
     def restore(self, coord: ChunkCoord, *, terrain: TerrainChunk | None = None):
         if coord in self.records.offscreen:
             self.time_skip(self.world, self.records, coord, self.run_tick)
         return self.world.chunk(coord, terrain=terrain)
 
-    def save(self, path: Path) -> None:
+    def save(self, path: Path, *, runtime: dict | None = None) -> None:
         data = {
             "save_version": _SAVE_VERSION,
             "world": world_to_dict(self.world),
             "records": self.records.to_dict(),
         }
+        if runtime is not None:
+            data["runtime"] = runtime
         temporary = None
         try:
             with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as file:
@@ -109,9 +113,13 @@ class Simulator:
 
     @classmethod
     def load(cls, path: Path, *, stages: Stages | None = None, generator=None, time_skip=None):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return cls.from_dict(data, stages=stages, generator=generator, time_skip=time_skip)
+
+    @classmethod
+    def from_dict(cls, data: dict, *, stages: Stages | None = None, generator=None, time_skip=None):
         from worldmodel.schema.ledger import WorldRecords
 
-        data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or type(data.get("save_version")) is not int:
             raise ValueError("invalid save version")
         if data["save_version"] != _SAVE_VERSION:

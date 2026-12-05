@@ -18,6 +18,17 @@ class MatterTests(unittest.TestCase):
         self.world.add(entity)
         return entity
 
+    def test_burnout_emits_ash_event_once_without_fracture(self):
+        wood = self.add("wood", burning=True, fire_intensity=1., temp=390., fuel=.0001)
+        sim = Simulator(self.world)
+        kinds = {event.kind for event in sim.step() if event.target == wood.id}
+        self.assertIn("burnout", kinds)
+        self.assertIn("extinguish", kinds)
+        self.assertNotIn("fracture", kinds)
+        self.assertNotIn("dust", kinds)
+        self.assertFalse(wood.solid)
+        self.assertFalse(any(event.kind == "burnout" for event in sim.step()))
+
     def advance(self, *, heat=None, impacts=None, immersed=None, actions=(), sources=None,
                 records=None, incoming_water=None):
         ctx = StepContext(actions=actions, records=records)
