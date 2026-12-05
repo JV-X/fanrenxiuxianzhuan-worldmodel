@@ -95,3 +95,29 @@ class ChunkSaveTests(unittest.TestCase):
                          "2c125d96775aa36d48cc72230dc2e768740d64d8bb55ed832923ae8996a022a2")
         self.assertEqual(chunk.river_centerline, ((-128, -89), (0, -88)))
         self.assertEqual(chunk.objects[0].id, "-1:-1:rock:0")
+
+    def test_candidate_generator_is_used_for_preload_and_reload(self):
+        from dataclasses import replace
+
+        from worldmodel.chunks.generator_ref import generate_chunk
+        from worldmodel.chunks.manager import ChunkManager, measure_chunk_p99
+        from worldmodel.schema.world_state import WorldKey
+
+        def raised(world, coord):
+            terrain = generate_chunk(world, coord)
+            return replace(terrain, height=terrain.height + 10.)
+
+        world = WorldKey(54)
+        self.assertGreater(measure_chunk_p99(world, [(0, 0)], generator=raised), 0)
+        position = (64., 70., 64.)
+        with TemporaryDirectory() as directory:
+            save = Path(directory) / "candidate.json"
+            with ChunkManager(world, generator=raised) as chunks:
+                entered = chunks.visit(position)
+                chunks.wait_for_preload(timeout=5)
+                ahead = chunks.get_loaded((1, 0))
+                self.assertIsNotNone(ahead)
+                np.testing.assert_array_equal(ahead.height, generate_chunk(world, (1, 0)).height + 10.)
+                chunks.save(save)
+            with ChunkManager.load(save, generator=raised) as restored:
+                np.testing.assert_array_equal(restored.current_chunk.height, entered.height)

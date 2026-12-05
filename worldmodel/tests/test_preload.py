@@ -1,4 +1,4 @@
-from math import isfinite
+from math import isfinite, sqrt
 from threading import Event, get_ident
 from time import monotonic, sleep
 import unittest
@@ -93,13 +93,15 @@ class PreloadTests(unittest.TestCase):
             start = monotonic()
             forward_distance = 10 * 128
             forward_steps = round(forward_distance * 24 / 55)
+            descent_speed = 35
+            reverse_speed = sqrt(55**2 - descent_speed**2)
             visited = {chunk_at(x, z)}
             landed = False
             for step in range(1, forward_steps + 97):
                 sleep(max(0, start + step / 24 - monotonic()))
                 forward = step <= forward_steps
-                x += (55 if forward else -55) / 24
-                proposed_y = y if forward else y - 35 / 24
+                x += (55 if forward else -reverse_speed) / 24
+                proposed_y = y if forward else y - descent_speed / 24
                 ground = chunks.ground_height(x, z)
                 self.assertIsNotNone(ground, f"第 {step} 步脚下碰撞未就绪，区块 {chunk_at(x, z)}")
                 y = max(proposed_y, ground)
@@ -112,7 +114,7 @@ class PreloadTests(unittest.TestCase):
                     landed = True
                     break
             self.assertEqual(visited, {(cx, -1) for cx in range(11)})
-            self.assertLess(x, 64 + forward_distance - 64)
+            self.assertLess(chunk_at(x, z)[0], 10)
             self.assertTrue(landed)
 
 

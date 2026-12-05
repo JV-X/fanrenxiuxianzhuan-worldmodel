@@ -1,0 +1,255 @@
+from collections import defaultdict
+from collections.abc import Callable
+from copy import deepcopy
+from dataclasses import replace
+
+import numpy as np
+
+from worldmodel.schema.ledger import Crossing, CrossingKey, OfflineChunk, ReplayNeighbor, WorldRecords
+from worldmodel.schema.protocol import Action, StepContext
+from worldmodel.schema.units import ChunkCoord, Position, chunk_at
+from worldmodel.schema.world_state import ChunkState, Entity, WorldState
+from worldmodel.sim.stage_d_records import render_entity
+
+
+def _region(position: Position) -> ChunkCoord:
+    return chunk_at(position[0], position[2])
+
+
+def _neighbors(coord: ChunkCoord):
+    for dx in (-1, 0, 1):
+        for dz in (-1, 0, 1):
+            if dx or dz:
+                yield coord[0] + dx, coord[1] + dz
+
+
+class _ReplayBoundary:
+    def __init__(self, replayed: set[ChunkCoord]) -> None:
+        self.replayed = replayed
+
+    def __contains__(self, coord: ChunkCoord) -> bool:
+        return coord not in self.replayed
+
+
+def _needs_chunk_snapshot(world: WorldState, chunk: ChunkState) -> bool:
+    if (
+        not np.array_equal(chunk.height, chunk.base_height)
+        or not np.array_equal(chunk.water_depth, chunk.base_water_depth)
+        or chunk.ice.any() or chunk.soil_wetness.any() or chunk.smoke.any() or chunk.fog.any()
+    ):
+        return True
+    baseline = world.make_chunk(chunk.coord)
+    return (
+        chunk.surface_material != baseline.surface_material
+        or chunk.base_temp != baseline.base_temp
+        or chunk.base_humidity != baseline.base_humidity
+        or any(not np.array_equal(getattr(chunk, field), getattr(baseline, field)) for field in (
+            'water_temp', 'water_flow', 'wind', 'rain', 'storm', 'temp', 'humidity', 'light', 'roof',
+        ))
+    )
+
+
+def _capture_neighbors(world: WorldState, records: WorldRecords, coord: ChunkCoord) -> tuple[ChunkCoord, ...]:
+    # 同一步离场的区块可以共享同一份邻区影子。影子只参与回访重算，不替换活动区。
+    neighbors = tuple(peer for peer in _neighbors(coord) if peer in world.chunks)
+    needed = {peer for peer in neighbors if (world.tick, peer) not in records.replay_neighbors}
+    if needed:
+        entities = defaultdict(dict)
+        for entity_id, entity in world.entities.items():
+            region = _region(entity.pos)
+            if region in needed:
+                entities[region][entity_id] = replace(entity)
+        for peer in sorted(needed):
+            records.replay_neighbors[world.tick, peer] = ReplayNeighbor(
+                deepcopy(world.chunks[peer]), entities[peer], deepcopy(world.local_weather.get(peer)),
+            )
+    return neighbors
+
+
+def unload(world: WorldState, records: WorldRecords, coord: ChunkCoord) -> None:
+    if coord in records.offscreen:
+        return
+    chunk = world.chunks.get(coord)
+    active_entities = {entity_id: entity for entity_id, entity in world.entities.items() if _region(entity.pos) == coord}
+    initial = world.initial_entities(coord)
+    entities = initial | active_entities if chunk is None else active_entities
+    unmodified = frozenset(entity_id for entity_id, entity in entities.items() if initial.get(entity_id) == entity)
+    removed = frozenset(initial.keys() - entities.keys())
+    snapshot = chunk if chunk is not None and _needs_chunk_snapshot(world, chunk) else None
+    neighbors = _capture_neighbors(world, records, coord)
+    records.offscreen[coord] = OfflineChunk(
+        world.tick, deepcopy(world.weather), world.local_weather.pop(coord, None), snapshot,
+        entities, unmodified, removed, neighbors,
+    )
+    world.chunks.pop(coord, None)
+    for entity_id in active_entities:
+        del world.entities[entity_id]
+        records.render.pop(entity_id, None)
+    if snapshot is not None:
+        world.remember_passive(deepcopy(snapshot))
+    else:
+        world.passive_chunks.pop(coord, None)
+    world.environment_cache.clear()
+
+
+def _action_applies(action: Action, replayed: set[ChunkCoord], entities: dict[str, Entity]) -> bool:
+    if action.kind in {'weather', 'wind'}:
+        return action.region is None or action.region in replayed
+    if action.region is not None and action.region not in replayed:
+        return False
+    if action.position is not None and action.kind != 'waypoint':
+        return _region(action.position) in replayed
+    return action.target in entities or action.source in entities
+
+
+def _add_crossing(world: WorldState, context: StepContext, event: Crossing) -> None:
+    if event.kind == 'entity':
+        if event.entity is None:
+            raise ValueError('missing crossing entity')
+        world.add(replace(event.entity))
+    elif event.kind == 'heat':
+        context.heat[event.target] = context.heat.get(event.target, 0.) + event.strength
+    elif event.kind == 'water':
+        context.incoming_water.append((event.position, event.strength))
+
+
+def deliver_pending(world: WorldState, records: WorldRecords, context: StepContext) -> None:
+    # 回访才发现的出境影响若发生在目标已算过的历史步，交给目标的下一活动步。
+    tick = world.tick + 1
+    for key, due in sorted(records.pending_arrivals.items(), key=lambda item: (item[1], item[0])):
+        if due > tick or key[3] in records.offscreen:
+            continue
+        _add_crossing(world, context, records.get_crossing(key))
+        records.delivered_arrivals[key] = tick
+        del records.pending_arrivals[key]
+
+
+def _crossings_by_tick(
+    records: WorldRecords, coord: ChunkCoord, replayed: set[ChunkCoord], after: int, until: int,
+) -> dict[int, list[tuple[Crossing, bool]]]:
+    timeline = defaultdict(list)
+    for peer in sorted(replayed):
+        for event in records.entering(peer, -1, until):
+            pending = records.pending_arrivals.get(event.key) if peer == coord else None
+            delivered = records.delivered_arrivals.get(event.key)
+            if event.from_region in replayed and pending is None and delivered is None:
+                continue
+            arrival = event.tick if delivered is None else delivered
+            if pending is not None:
+                arrival = max(after + 1, pending)
+            if after < arrival <= until:
+                timeline[arrival].append((event, pending is not None or delivered is not None))
+    return timeline
+
+
+def _readonly_targets(
+    world: WorldState, records: WorldRecords, replayed: set[ChunkCoord],
+) -> dict[ChunkCoord, OfflineChunk]:
+    fringe = {neighbor for coord in replayed for neighbor in _neighbors(coord)} - replayed
+    targets = {coord: records.offscreen[coord] for coord in fringe & records.offscreen.keys()}
+    for entity in world.entities.values():
+        coord = _region(entity.pos)
+        if entity.static and coord in fringe and coord not in records.offscreen:
+            if coord not in targets:
+                targets[coord] = OfflineChunk(world.tick, world.weather, None, None, {})
+            targets[coord].entities[entity.id] = replace(entity)
+    return targets
+
+
+def _prepare_replay(world: WorldState, records: WorldRecords, coord: ChunkCoord, saved: OfflineChunk) -> WorldState:
+    replay = WorldState(world.key, world.flat_ground, generator=world.generator)
+    replay.tick = saved.tick
+    replay.day_ticks = world.day_ticks
+    replay.weather = deepcopy(saved.weather)
+    replay.chunks[coord] = deepcopy(saved.chunk) if saved.chunk is not None else world.make_chunk(coord)
+    replay.entities = {entity_id: replace(entity) for entity_id, entity in saved.entities.items()}
+    if saved.local_weather is not None:
+        replay.local_weather[coord] = deepcopy(saved.local_weather)
+    for peer in saved.neighbors:
+        neighbor = records.replay_neighbors[saved.tick, peer]
+        replay.chunks[peer] = deepcopy(neighbor.chunk)
+        replay.entities.update({entity_id: replace(entity) for entity_id, entity in neighbor.entities.items()})
+        if neighbor.local_weather is not None:
+            replay.local_weather[peer] = deepcopy(neighbor.local_weather)
+    replay.offscreen_coords = _ReplayBoundary(set(replay.chunks))
+    return replay
+
+
+def restore(
+    world: WorldState,
+    records: WorldRecords,
+    coord: ChunkCoord,
+    run_tick: Callable[[WorldState, StepContext], None],
+) -> ChunkState:
+    saved = records.offscreen.get(coord)
+    if saved is None:
+        return world.chunk(coord)
+    replay = _prepare_replay(world, records, coord, saved)
+    replayed = set(replay.chunks)
+    replay_records = WorldRecords(offscreen=_readonly_targets(world, records, replayed))
+    crossings = _crossings_by_tick(records, coord, replayed, saved.tick, world.tick)
+    delivered: dict[CrossingKey, int] = {}
+
+    for tick in range(saved.tick + 1, world.tick + 1):
+        context = StepContext(tuple(
+            action for action in records.actions_by_tick.get(tick, ())
+            if _action_applies(action, replayed, replay.entities)
+        ), records=replay_records, replaying=True)
+        incoming = crossings.get(tick, ())
+        for event, at_start in incoming:
+            if event.key in records.pending_arrivals and event.to_region == coord:
+                delivered[event.key] = tick
+            if at_start or event.kind != 'entity':
+                _add_crossing(replay, context, event)
+        run_tick(replay, context)
+        # 自定义阶段 C 若没有消费来水，则在该步末尾合入。
+        for position, amount in context.incoming_water:
+            chunk, row, col = replay.surface_cell(position[0], position[2])
+            chunk.water_depth[row, col] += amount
+        for event, at_start in incoming:
+            if not at_start and event.kind == 'entity':
+                _add_crossing(replay, context, event)
+
+    returning = {entity_id: entity for entity_id, entity in replay.entities.items() if _region(entity.pos) == coord}
+    duplicates = returning.keys() & world.entities.keys()
+    if duplicates:
+        transferred = {
+            event.target for event in records.entering(coord, saved.tick, world.tick) if event.kind == 'entity'
+        }
+        conflicts = duplicates & (saved.entities.keys() | transferred)
+        if conflicts:
+            raise ValueError(f'returning chunk contains active entities: {sorted(conflicts)}')
+        # 玩家和随行物从活动区跨入时始终保留在活动表，影子中的旧副本不能覆盖它们。
+        for entity_id in duplicates:
+            del returning[entity_id]
+    # 只有请求的区块加入活动世界。影子结果只用于提供当时的邻区边界条件。
+    world.chunks[coord] = replay.chunks[coord]
+    world.entities.update(returning)
+    if coord in replay.local_weather:
+        world.local_weather[coord] = replay.local_weather[coord]
+    else:
+        world.local_weather.pop(coord, None)
+    world.passive_chunks.pop(coord, None)
+    del records.offscreen[coord]
+    world.environment_cache.clear()
+    for entity_id in saved.entities.keys() | returning.keys():
+        if entity_id in replay_records.entity_deltas:
+            records.entity_deltas.setdefault(entity_id, {}).update(replay_records.entity_deltas[entity_id])
+    if coord in replay_records.terrain_deltas:
+        records.terrain_deltas[coord] = replay_records.terrain_deltas[coord]
+    for key, tick in delivered.items():
+        records.delivered_arrivals[key] = tick
+        del records.pending_arrivals[key]
+    for event in replay_records.crossings:
+        if event.from_region == coord and records.record_crossing(event):
+            destination = records.offscreen.get(event.to_region)
+            if destination is None or destination.tick >= event.tick:
+                records.pending_arrivals[event.key] = world.tick + 1
+    for event in (*replay_records.events.values(), *replay_records.transients.values()):
+        if _region(event.position) == coord:
+            records.emit(event)
+    records.expire(world.tick)
+    records.render.update({entity_id: render_entity(world, entity) for entity_id, entity in returning.items()})
+    records.prune_actions()
+    records.prune_neighbors()
+    return world.chunks[coord]

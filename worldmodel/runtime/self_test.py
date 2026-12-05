@@ -1,0 +1,142 @@
+"""通过正式服务进程检查自然地形的循环，并统计端到端单步延迟。"""
+
+import json
+from math import ceil
+from pathlib import Path
+import platform
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from time import perf_counter
+
+from worldmodel.exams.seeds import SeedPool, seed_for
+from worldmodel.schema.units import TICK_RATE
+
+
+SAMPLES = 240
+SEED = seed_for(SeedPool.DEVELOPMENT, 424)
+
+
+def _request(process, op, **fields):
+    process.stdin.write(json.dumps({"op": op, **fields}) + "\n")
+    process.stdin.flush()
+    line = process.stdout.readline()
+    if not line:
+        raise RuntimeError(f"服务进程在 {op} 时退出，请求 ID 为 {fields.get('id')}")
+    reply = json.loads(line)
+    if not reply["ok"] or reply["op"] != op:
+        raise RuntimeError(f"{op} 失败：{reply}")
+    return reply["snapshot"]
+
+
+def _actions(tick):
+    if tick <= 24:
+        movement = {"kind": "move", "vector": [1., 0., 0.]}
+    elif tick <= 48:
+        movement = {"kind": "run", "vector": [1., 0., 0.]}
+    elif tick == 49:
+        movement = {"kind": "jump"}
+    elif tick < 64:
+        return []
+    elif tick <= 87:
+        movement = {"kind": "fly", "vector": [1., 1., 0.]}
+    else:
+        movement = {"kind": "waypoint", "vector": [1., 0., 0.], "amount": 55.}
+    actions = [{"target": "player", **movement}]
+    if tick == 117:
+        actions.append({"kind": "weather", "vector": [.6, 0., 0.]})
+    if tick == 151:
+        actions.append({"kind": "wind", "vector": [0., 0., 20.], "duration": 60})
+    if tick == 205:
+        actions.append({"kind": "weather", "vector": [0., 0., 0.]})
+    return actions
+
+
+def _percentile(sorted_samples, percentile):
+    return sorted_samples[ceil(percentile * len(sorted_samples)) - 1]
+
+
+def _exercise(process, save_path):
+    start = _request(process, "start", seed=SEED)
+    if start["tick"] != 0 or start["tick_rate"] != TICK_RATE or len(start["active_chunks"]) != 25:
+        raise RuntimeError("开局未就绪或未进入默认精算窗口")
+    elapsed = []
+    crossings = []
+    entities = []
+    observed_rain = 0.
+    collision_misses = 0
+    current_chunk = start["current_chunk"]
+    for tick in range(1, SAMPLES + 1):
+        begin = perf_counter()
+        state = _request(process, "step", id=tick, actions=_actions(tick))
+        step_ms = (perf_counter() - begin) * 1000
+        elapsed.append(step_ms)
+        if state["tick"] != tick or len(state["active_chunks"]) != 25:
+            raise RuntimeError(f"第 {tick} 步的时钟或精算窗口与预期不符")
+        if current_chunk != state["current_chunk"]:
+            crossings.append(step_ms)
+            current_chunk = state["current_chunk"]
+        collision_misses += not state["collision_prefetched"]
+        observed_rain = max(observed_rain, state["ambient"]["rain"])
+        entities.append(len(state["entities"]))
+
+    if not crossings or not observed_rain:
+        raise RuntimeError("本轮样例没有同时触发跨区及有雨变化")
+    _request(process, "save", path=str(save_path))
+    expected = _request(process, "step")
+    loaded = _request(process, "load", path=str(save_path))
+    if loaded["tick"] != SAMPLES or loaded["player"] != state["player"]:
+        raise RuntimeError("读档没有恢复第 240 步的玩家状态")
+    if _request(process, "step") != expected:
+        raise RuntimeError("续推结果与读档前的对照结果不一致")
+
+    elapsed.sort()
+    budget_ms = 1000 / TICK_RATE
+    p99_ms = _percentile(elapsed, .99)
+    return {
+        "platform": platform.platform(),
+        "seed": SEED,
+        "samples": len(elapsed),
+        "active_chunks": len(start["active_chunks"]),
+        "min_entities": min(entities),
+        "max_entities": max(entities),
+        "boundary_crossings": len(crossings),
+        "max_boundary_ms": round(max(crossings), 3),
+        "collision_prefetch_misses": collision_misses,
+        "rain_observed": round(observed_rain, 3),
+        "p50_ms": round(_percentile(elapsed, .50), 3),
+        "p95_ms": round(_percentile(elapsed, .95), 3),
+        "p99_ms": round(p99_ms, 3),
+        "max_ms": round(elapsed[-1], 3),
+        "budget_ms": round(budget_ms, 3),
+        "over_budget": sum(sample > budget_ms for sample in elapsed),
+        "roundtrip": True,
+        "passed": p99_ms <= budget_ms and collision_misses == 0,
+    }
+
+
+def main():
+    with TemporaryDirectory() as directory, subprocess.Popen(
+        [sys.executable, "-m", "worldmodel.runtime.service"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        encoding="utf-8",
+    ) as process:
+        try:
+            report = _exercise(process, Path(directory) / "世界存档.json")
+        finally:
+            process.stdin.close()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                raise
+        if process.returncode:
+            raise RuntimeError(f"服务异常退出，返回码 {process.returncode}")
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

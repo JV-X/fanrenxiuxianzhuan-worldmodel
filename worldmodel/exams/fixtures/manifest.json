@@ -1,0 +1,2404 @@
+{
+  "schema_version": 1,
+  "name": "M1 冻结考题",
+  "groups": [
+    {
+      "id": 1,
+      "name": "无限地图方向无关性",
+      "mode": "offline",
+      "cases": [
+        {
+          "id": "river_road_reentry",
+          "name": "两岸相反接近与卸载读档",
+          "seed": 4611686020453508504,
+          "layout_family": "m1-frozen-river_road_reentry",
+          "rules": [
+            "R01-01",
+            "R01-08",
+            "R11-04"
+          ],
+          "inputs": {
+            "target_x": -4,
+            "route_rows": [
+              -3,
+              -2
+            ],
+            "entry_chunk_distance": 2
+          },
+          "checks": [
+            {
+              "metric": "direction_height_error_m",
+              "op": "lt",
+              "value": 0.01,
+              "criterion": "东西两端首次到达的高程误差小于 0.01 米",
+              "critical": true
+            },
+            {
+              "metric": "shared_edge_error_m",
+              "op": "lt",
+              "value": 0.01,
+              "criterion": "相邻区块共享边高程误差小于 0.01 米",
+              "critical": true
+            },
+            {
+              "metric": "river_connected",
+              "op": "eq",
+              "value": true,
+              "criterion": "河口位置相接且两侧连续有水",
+              "critical": true
+            },
+            {
+              "metric": "river_depth_error_m",
+              "op": "lt",
+              "value": 0.01,
+              "criterion": "河口两侧水深梯度连续",
+              "critical": true
+            },
+            {
+              "metric": "river_flow_error_m_s",
+              "op": "lt",
+              "value": 0.01,
+              "criterion": "河口两侧流速矢量连续",
+              "critical": true
+            },
+            {
+              "metric": "road_connected",
+              "op": "eq",
+              "value": true,
+              "criterion": "两侧存在道路且接口坐标重合",
+              "critical": true
+            },
+            {
+              "metric": "reload_exact",
+              "op": "eq",
+              "value": true,
+              "criterion": "卸载并从磁盘读档后，高程、水深、接口和地标完全一致",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "sword_roundtrip",
+          "name": "每秒 55 米直飞十块后掉头急降",
+          "seed": 4611686020453508505,
+          "layout_family": "m1-frozen-sword_roundtrip",
+          "rules": [
+            "R01-02",
+            "R01-08",
+            "R03-10"
+          ],
+          "inputs": {
+            "start": [
+              64,
+              76,
+              -60
+            ],
+            "speed": 55,
+            "new_chunks": 10,
+            "reverse_downward_speed": 35,
+            "max_reverse_ticks": 120,
+            "p99_trials": 25,
+            "preload_timeout_s": 10,
+            "sword_half_height": 0.5
+          },
+          "checks": [
+            {
+              "metric": "new_chunks",
+              "op": "eq",
+              "value": 10,
+              "criterion": "正向实际穿过十个新区块",
+              "critical": true
+            },
+            {
+              "metric": "unready_steps",
+              "op": "eq",
+              "value": 0,
+              "criterion": "每步同步访问之前脚下碰撞已经就绪",
+              "critical": true
+            },
+            {
+              "metric": "penetrations",
+              "op": "eq",
+              "value": 0,
+              "criterion": "飞行、掉头与急降无穿地",
+              "critical": true
+            },
+            {
+              "metric": "landing",
+              "op": "eq",
+              "value": true,
+              "criterion": "掉头后成功在真实地形上着地",
+              "critical": true
+            },
+            {
+              "metric": "max_straight_speed_error_m_s",
+              "op": "lt",
+              "value": 0.01,
+              "criterion": "直飞每步水平航速误差小于每秒 0.01 米",
+              "critical": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "地形阻挡、重力与刚体关系",
+      "mode": "offline",
+      "cases": [
+        {
+          "id": "three_slope_benches",
+          "name": "稳坡、滑坡与绝壁",
+          "seed": 4611686020453508604,
+          "layout_family": "m1-frozen-three_slope_benches",
+          "rules": [
+            "R01-04",
+            "R03-04"
+          ],
+          "inputs": {
+            "angles": [
+              25,
+              45,
+              45,
+              65
+            ],
+            "soil_wetness": [
+              0,
+              0,
+              1,
+              0
+            ],
+            "position": [
+              64,
+              0.5,
+              64
+            ],
+            "ticks": 24,
+            "mass": 75
+          },
+          "checks": [
+            {
+              "metric": "gentle_displacement_m",
+              "op": "lt",
+              "value": 0.1,
+              "criterion": "25 度停稳",
+              "critical": true
+            },
+            {
+              "metric": "dry_slide_m",
+              "op": "gt",
+              "value": 0.02,
+              "criterion": "45 度干坡会滑动",
+              "critical": true
+            },
+            {
+              "metric": "wet_minus_dry_m",
+              "op": "gt",
+              "value": 0.03,
+              "criterion": "湿坡比同角度干坡滑得更远",
+              "critical": true
+            },
+            {
+              "metric": "steep_minus_wet_m",
+              "op": "gt",
+              "value": 0.03,
+              "criterion": "65 度绝壁比 45 度湿坡滑得更远",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "basin_shoal",
+          "name": "浅水、深涉水、游泳与刚体沉浮",
+          "seed": 4611686020453508605,
+          "layout_family": "m1-frozen-basin_shoal",
+          "rules": [
+            "R01-05",
+            "R03-06",
+            "R03-07"
+          ],
+          "inputs": {
+            "depths": [
+              0,
+              0.3,
+              0.9,
+              2.5
+            ],
+            "start": [
+              40,
+              0.5,
+              64
+            ],
+            "player_mass": 75,
+            "wade_ticks": 96,
+            "basin_depth": 4,
+            "float_ticks": 288,
+            "entities": [
+              {
+                "id": "crate",
+                "material": "dry_wood",
+                "pos": [
+                  40,
+                  5,
+                  48
+                ],
+                "mass": 25
+              },
+              {
+                "id": "iron",
+                "material": "metal",
+                "pos": [
+                  40,
+                  5,
+                  80
+                ],
+                "mass": 1500
+              }
+            ],
+            "current_speed": 4,
+            "current_ticks": 144,
+            "current_bed_material": "rock",
+            "current_entities": [
+              {
+                "id": "floating-wood",
+                "material": "dry_wood",
+                "pos": [
+                  122,
+                  4,
+                  44
+                ],
+                "mass": 25,
+                "vel": [
+                  0,
+                  0,
+                  15
+                ]
+              },
+              {
+                "id": "submerged-iron",
+                "material": "metal",
+                "pos": [
+                  122,
+                  0.5,
+                  76
+                ],
+                "mass": 1500
+              }
+            ]
+          },
+          "checks": [
+            {
+              "metric": "dry_minus_shallow_m",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "浅水比干地步行慢",
+              "critical": true
+            },
+            {
+              "metric": "shallow_minus_wade_m",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "深涉水比浅水行进慢",
+              "critical": true
+            },
+            {
+              "metric": "deep_swim",
+              "op": "eq",
+              "value": true,
+              "criterion": "2.5 米深水切换到游泳或漂浮",
+              "critical": true
+            },
+            {
+              "metric": "crate_bottom_m",
+              "op": "gt",
+              "value": 2.5,
+              "criterion": "低密度木箱稳定于水面附近",
+              "critical": true
+            },
+            {
+              "metric": "iron_bottom_m",
+              "op": "le",
+              "value": 0.02,
+              "criterion": "铁块到达潭底",
+              "critical": true
+            },
+            {
+              "metric": "max_penetration_m",
+              "op": "lt",
+              "value": 0.02,
+              "criterion": "水中刚体下落全程无穿地",
+              "critical": true
+            },
+            {
+              "metric": "wood_crosses_current_boundary",
+              "op": "eq",
+              "value": true,
+              "criterion": "木箱随急流向下游穿过区块边界",
+              "critical": true
+            },
+            {
+              "metric": "wood_side_speed_m_s",
+              "op": "lt",
+              "value": 0.1,
+              "criterion": "入水前的横向冲量被明显衰减",
+              "critical": true
+            },
+            {
+              "metric": "iron_drift_m",
+              "op": "lt",
+              "value": 0.1,
+              "criterion": "潭底重铁不随流漂走",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "rock_press_and_stack",
+          "name": "同重岩块压木箱与岩台、抽底坍塌",
+          "seed": 4611686020453508606,
+          "layout_family": "m1-frozen-rock_press_and_stack",
+          "rules": [
+            "R04-01",
+            "R04-04",
+            "R04-05",
+            "R05-08"
+          ],
+          "inputs": {
+            "press_ticks": 4,
+            "stack_setup_ticks": 2,
+            "entities": [
+              {
+                "id": "crate-base",
+                "material": "dry_wood",
+                "pos": [
+                  40,
+                  0.5,
+                  60
+                ],
+                "mass": 25,
+                "static": true
+              },
+              {
+                "id": "stone-base",
+                "material": "rock",
+                "pos": [
+                  60,
+                  0.5,
+                  60
+                ],
+                "mass": 800,
+                "static": true
+              },
+              {
+                "id": "above-crate",
+                "material": "rock",
+                "pos": [
+                  40,
+                  1.5,
+                  60
+                ],
+                "mass": 800,
+                "support_parent": "crate-base"
+              },
+              {
+                "id": "above-stone",
+                "material": "rock",
+                "pos": [
+                  60,
+                  1.5,
+                  60
+                ],
+                "mass": 800,
+                "support_parent": "stone-base"
+              },
+              {
+                "id": "stack-base",
+                "material": "dry_wood",
+                "pos": [
+                  80,
+                  0.5,
+                  60
+                ],
+                "mass": 25,
+                "static": true
+              },
+              {
+                "id": "stack-mid",
+                "material": "dry_wood",
+                "pos": [
+                  80,
+                  1.5,
+                  60
+                ],
+                "mass": 25,
+                "static": true,
+                "support_parent": "stack-base"
+              },
+              {
+                "id": "stack-top",
+                "material": "dry_wood",
+                "pos": [
+                  80,
+                  2.5,
+                  60
+                ],
+                "mass": 25,
+                "static": true,
+                "support_parent": "stack-mid"
+              }
+            ]
+          },
+          "checks": [
+            {
+              "metric": "crate_broken",
+              "op": "eq",
+              "value": true,
+              "criterion": "800 公斤巨石压垮木箱",
+              "critical": true
+            },
+            {
+              "metric": "stone_intact",
+              "op": "eq",
+              "value": true,
+              "criterion": "同样载荷下岩台完整并承重",
+              "critical": true
+            },
+            {
+              "metric": "unsupported_fall",
+              "op": "eq",
+              "value": true,
+              "criterion": "底座被撤后两层在第一步同时下落",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "wall_flight_and_flame",
+          "name": "岩墙拦截御剑与定向火流",
+          "seed": 4611686020453508607,
+          "layout_family": "m1-frozen-wall_flight_and_flame",
+          "rules": [
+            "R03-10",
+            "R04-01",
+            "R04-08"
+          ],
+          "inputs": {
+            "ticks_speed": 24,
+            "ticks_wall": 12,
+            "speed": 55,
+            "wall": {
+              "id": "wall",
+              "material": "rock",
+              "pos": [
+                98,
+                8,
+                52
+              ],
+              "half": [
+                0.25,
+                8,
+                2
+              ],
+              "static": true
+            },
+            "pilot": [
+              32,
+              6,
+              52
+            ],
+            "wood": {
+              "id": "pine",
+              "material": "dry_wood",
+              "pos": [
+                104,
+                1.5,
+                52
+              ],
+              "half": [
+                0.5,
+                1.5,
+                0.5
+              ],
+              "static": true
+            },
+            "open_z_offset": 12,
+            "flame_start": [
+              94,
+              1.5,
+              52
+            ],
+            "flame_vector": [
+              14,
+              0,
+              0
+            ],
+            "flame_amount": 50
+          },
+          "checks": [
+            {
+              "metric": "exact_speed_error_m",
+              "op": "lt",
+              "value": 0.01,
+              "criterion": "24 步航点位移距 55 米误差小于 0.01 米",
+              "critical": true
+            },
+            {
+              "metric": "wall_penetration_m",
+              "op": "lt",
+              "value": 0.02,
+              "criterion": "满速撞墙后始终不得穿透墙面",
+              "critical": true
+            },
+            {
+              "metric": "blocked_heat_c",
+              "op": "eq",
+              "value": 0.0,
+              "criterion": "墙后受火致温升严格为零",
+              "critical": true
+            },
+            {
+              "metric": "open_heat_c",
+              "op": "gt",
+              "value": 1.0,
+              "criterion": "无墙同距离的木材当步明显升温",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "drop_and_impact",
+          "name": "空中落物、地面冲击与水面缓冲",
+          "seed": 4611686020453508608,
+          "layout_family": "m1-frozen-drop_and_impact",
+          "rules": [
+            "R03-01",
+            "R03-02",
+            "R03-03",
+            "R04-02"
+          ],
+          "inputs": {
+            "ticks": 144,
+            "fall_height": 20,
+            "lake_depth": 3,
+            "fall_x": 48,
+            "rock_z": 48,
+            "water_z": 80,
+            "textile_z": 96,
+            "striker_mass": 75,
+            "bounce_ticks": 144,
+            "bounce_entities": [
+              {
+                "id": "tin-ball",
+                "material": "metal",
+                "pos": [
+                  72,
+                  3.5,
+                  64
+                ],
+                "mass": 20
+              },
+              {
+                "id": "wet-crate",
+                "material": "dry_wood",
+                "pos": [
+                  72,
+                  3.5,
+                  84
+                ],
+                "mass": 20,
+                "wetness": 1
+              }
+            ]
+          },
+          "checks": [
+            {
+              "metric": "cloth_fall_lags_m",
+              "op": "gt",
+              "value": 0.5,
+              "criterion": "轻布在同一时刻比重物落得更慢",
+              "critical": true
+            },
+            {
+              "metric": "stone_damage_greater",
+              "op": "eq",
+              "value": true,
+              "criterion": "同高下落在岩上比落水受伤更重",
+              "critical": true
+            },
+            {
+              "metric": "max_penetration_m",
+              "op": "lt",
+              "value": 0.02,
+              "criterion": "各落物不穿透地面",
+              "critical": true
+            },
+            {
+              "metric": "metal_bounce_advantage_m_s",
+              "op": "gt",
+              "value": 0.25,
+              "criterion": "同高下落的金属比湿木反弹明显",
+              "critical": true
+            },
+            {
+              "metric": "vertical_speed_after_settling_m_s",
+              "op": "eq",
+              "value": 0,
+              "criterion": "静止后无垂直抖动",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "quarry_floor",
+          "name": "连续重击挖坑，停在基岩",
+          "seed": 4611686020453508609,
+          "layout_family": "m1-frozen-quarry_floor",
+          "rules": [
+            "R01-07",
+            "R11-01"
+          ],
+          "inputs": {
+            "strike_xz": [
+              76,
+              64
+            ],
+            "release_above_floor": 2.5,
+            "mass": 10000,
+            "strikes": 14,
+            "strike_speed": 100
+          },
+          "checks": [
+            {
+              "metric": "first_crater_m",
+              "op": "gt",
+              "value": 0,
+              "criterion": "首撞实际降低地面",
+              "critical": true
+            },
+            {
+              "metric": "bedrock_floor_m",
+              "op": "eq",
+              "value": -8,
+              "criterion": "反复重击达到距初始地表八米的基岩",
+              "critical": true
+            },
+            {
+              "metric": "bedrock_stays_fixed",
+              "op": "eq",
+              "value": true,
+              "criterion": "触及基岩后再撞不继续下陷",
+              "critical": true
+            },
+            {
+              "metric": "minimum_clearance_m",
+              "op": "ge",
+              "value": -0.02,
+              "criterion": "每次改形当步脚下碰撞已更新",
+              "critical": true
+            },
+            {
+              "metric": "remembered_terrain_delta",
+              "op": "eq",
+              "value": true,
+              "criterion": "永久地面改形进入增量账本",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "collisions_and_reversal",
+          "name": "同推力的轻重试件、碰撞冲量与御剑反向制动",
+          "seed": 4611686020453508610,
+          "layout_family": "m1-frozen-collisions_and_reversal",
+          "rules": [
+            "R03-01",
+            "R03-08",
+            "R03-09"
+          ],
+          "inputs": {
+            "force_n": 80,
+            "push_objects": [
+              {
+                "id": "light",
+                "material": "dry_wood",
+                "pos": [
+                  39,
+                  41,
+                  52
+                ],
+                "mass": 20
+              },
+              {
+                "id": "heavy",
+                "material": "rock",
+                "pos": [
+                  39,
+                  41,
+                  68
+                ],
+                "mass": 400
+              }
+            ],
+            "collision_objects": [
+              {
+                "id": "roller",
+                "material": "rock",
+                "pos": [
+                  39,
+                  7,
+                  44
+                ],
+                "mass": 200,
+                "vel": [
+                  12,
+                  0,
+                  0
+                ]
+              },
+              {
+                "id": "crate",
+                "material": "dry_wood",
+                "pos": [
+                  40.35,
+                  7,
+                  44
+                ],
+                "mass": 20
+              }
+            ],
+            "flyer_start": [
+              44,
+              28,
+              79
+            ],
+            "wind": [
+              0,
+              0,
+              0
+            ],
+            "speed": 24,
+            "accelerate_ticks": 36,
+            "reverse_ticks": 84
+          },
+          "checks": [
+            {
+              "metric": "crate_faster_than_roller",
+              "op": "eq",
+              "value": true,
+              "criterion": "石滚碰撞后木箱击退速度大于石滚余速",
+              "critical": true
+            },
+            {
+              "metric": "momentum_error_kg_m_s",
+              "op": "lt",
+              "value": 16,
+              "criterion": "横向总动量在微小风阻容差内守恒",
+              "critical": true
+            },
+            {
+              "metric": "force_integration_error_m_s",
+              "op": "lt",
+              "value": 0.002,
+              "criterion": "轻重试件同推力的第一步速度符合各自质量",
+              "critical": true
+            },
+            {
+              "metric": "first_reverse_still_forward",
+              "op": "eq",
+              "value": true,
+              "criterion": "反向输入第一步应减速且仍在向前",
+              "critical": true
+            },
+            {
+              "metric": "finally_reverses_m_s",
+              "op": "lt",
+              "value": -3,
+              "criterion": "随后真正进入反向运动",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "thin_panel_and_rock",
+          "name": "同一投射物穿薄木、被厚岩阻挡",
+          "seed": 4611686020453508611,
+          "layout_family": "m1-frozen-thin_panel_and_rock",
+          "rules": [
+            "R04-03"
+          ],
+          "inputs": {
+            "projectile": {
+              "id": "dart",
+              "material": "metal",
+              "mass": 10,
+              "pos": [
+                63,
+                8,
+                77
+              ],
+              "half": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "vel": [
+                100,
+                0,
+                0
+              ]
+            },
+            "wall": {
+              "id": "wall",
+              "pos": [
+                64.2,
+                8,
+                77
+              ],
+              "mass": 100,
+              "static": true
+            },
+            "wall_half_span": 2,
+            "barriers": [
+              [
+                "dry_wood",
+                0.04
+              ],
+              [
+                "rock",
+                0.75
+              ]
+            ]
+          },
+          "checks": [
+            {
+              "metric": "wood_damaged_and_pierced",
+              "op": "eq",
+              "value": true,
+              "criterion": "薄木破坏，投射物穿过后继续前行",
+              "critical": true
+            },
+            {
+              "metric": "rock_blocks_motion",
+              "op": "eq",
+              "value": true,
+              "criterion": "同样投射物被厚岩完全阻挡",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "mounted_drop_and_sealed_box",
+          "name": "飞行挂物释放与封箱防雨",
+          "seed": 4611686020453508612,
+          "layout_family": "m1-frozen-mounted_drop_and_sealed_box",
+          "rules": [
+            "R04-06",
+            "R04-07"
+          ],
+          "inputs": {
+            "speed": 20,
+            "rain": 0.95,
+            "rain_ticks": 96,
+            "mounted": [
+              {
+                "id": "sword",
+                "material": "metal",
+                "pos": [
+                  62,
+                  12,
+                  52
+                ],
+                "mass": 75,
+                "kind": "player",
+                "stance": "flying"
+              },
+              {
+                "id": "parcel",
+                "material": "dry_wood",
+                "pos": [
+                  62,
+                  13,
+                  52
+                ],
+                "mass": 25,
+                "attached_to": "sword"
+              }
+            ],
+            "sealed": [
+              {
+                "id": "case",
+                "material": "rock",
+                "pos": [
+                  40,
+                  10,
+                  60
+                ],
+                "mass": 100,
+                "half": [
+                  1,
+                  1,
+                  1
+                ],
+                "sealed": true
+              },
+              {
+                "id": "inside",
+                "material": "dry_wood",
+                "pos": [
+                  40,
+                  10.2,
+                  60
+                ],
+                "mass": 1,
+                "half": [
+                  0.1,
+                  0.1,
+                  0.1
+                ],
+                "container_id": "case"
+              },
+              {
+                "id": "outside",
+                "material": "dry_wood",
+                "pos": [
+                  42,
+                  0.5,
+                  72
+                ],
+                "static": true
+              }
+            ]
+          },
+          "checks": [
+            {
+              "metric": "mounted_error_m",
+              "op": "lt",
+              "value": 0.01,
+              "criterion": "挂物随飞剑同步位移",
+              "critical": true
+            },
+            {
+              "metric": "released_speed_error_m_s",
+              "op": "lt",
+              "value": 0.01,
+              "criterion": "松手立即继承飞剑速度",
+              "critical": true
+            },
+            {
+              "metric": "release_starts_falling",
+              "op": "eq",
+              "value": true,
+              "criterion": "松手进入自由落体",
+              "critical": true
+            },
+            {
+              "metric": "container_follow_error_m",
+              "op": "lt",
+              "value": 0.01,
+              "criterion": "密封箱移动时内部样品随箱位移",
+              "critical": true
+            },
+            {
+              "metric": "sealed_moisture_gain",
+              "op": "eq",
+              "value": 0,
+              "criterion": "封箱内部木材保持干燥",
+              "critical": true
+            },
+            {
+              "metric": "outside_moisture_gain",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "同室外样品被同场暴雨打湿",
+              "critical": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "风场地形绕流与烟雾衣摆联动",
+      "mode": "offline",
+      "cases": [
+        {
+          "id": "ridge_vs_corridor",
+          "name": "同风速山脊背风与峡谷狭管",
+          "seed": 4611686020453508704,
+          "layout_family": "m1-frozen-ridge_vs_corridor",
+          "rules": [
+            "R02-03",
+            "R02-04",
+            "R06-04",
+            "R12-02"
+          ],
+          "inputs": {
+            "wind": [
+              15,
+              0,
+              0
+            ],
+            "ticks": 144,
+            "sample": [
+              60,
+              2,
+              68
+            ],
+            "ridge": [
+              {
+                "id": "ridge",
+                "material": "rock",
+                "static": true,
+                "pos": [
+                  48,
+                  8,
+                  64
+                ],
+                "half": [
+                  4,
+                  8,
+                  16
+                ]
+              }
+            ],
+            "corridor": [
+              {
+                "id": "side-a",
+                "material": "rock",
+                "static": true,
+                "pos": [
+                  64,
+                  8,
+                  52
+                ],
+                "half": [
+                  24,
+                  8,
+                  2
+                ]
+              },
+              {
+                "id": "side-b",
+                "material": "rock",
+                "static": true,
+                "pos": [
+                  64,
+                  8,
+                  76
+                ],
+                "half": [
+                  24,
+                  8,
+                  2
+                ]
+              }
+            ]
+          },
+          "checks": [
+            {
+              "metric": "leeward_m_s",
+              "op": "le",
+              "value": 4,
+              "criterion": "15 米每秒来风下山脊背风处不超过 4 米每秒",
+              "critical": true
+            },
+            {
+              "metric": "corridor_m_s",
+              "op": "gt",
+              "value": 18,
+              "criterion": "峡谷风达到 18 米每秒以上",
+              "critical": true
+            },
+            {
+              "metric": "corridor_minus_open_m_s",
+              "op": "gt",
+              "value": 3,
+              "criterion": "峡谷风比同来风开阔地更强",
+              "critical": true
+            },
+            {
+              "metric": "body_signal_error_m_s",
+              "op": "lt",
+              "value": 0.01,
+              "criterion": "角色表现风矢量与实际环境风匹配",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "quarter_turn_smoke_and_boxes",
+          "name": "风向转九十度，烟雾与轻重物联动",
+          "seed": 4611686020453508705,
+          "layout_family": "m1-frozen-quarter_turn_smoke_and_boxes",
+          "rules": [
+            "R02-03",
+            "R03-05",
+            "R06-03",
+            "R06-04",
+            "R12-02"
+          ],
+          "inputs": {
+            "wind_before": [
+              20,
+              0,
+              0
+            ],
+            "wind_after": [
+              0,
+              0,
+              20
+            ],
+            "pre_ticks": 144,
+            "switch_ticks": 48,
+            "entities": [
+              {
+                "id": "smoke-source",
+                "material": "dry_wood",
+                "static": true,
+                "pos": [
+                  60,
+                  1,
+                  60
+                ],
+                "half": [
+                  0.5,
+                  1,
+                  0.5
+                ],
+                "burning": true,
+                "fire_intensity": 1,
+                "temp": 360,
+                "fuel": 1
+              },
+              {
+                "id": "light-box",
+                "material": "dry_wood",
+                "pos": [
+                  44,
+                  0.5,
+                  40
+                ],
+                "mass": 4
+              },
+              {
+                "id": "boulder",
+                "material": "rock",
+                "pos": [
+                  44,
+                  0.5,
+                  84
+                ],
+                "mass": 800
+              }
+            ]
+          },
+          "checks": [
+            {
+              "metric": "initial_smoke_x_offset_m",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "烟团先沿正 X 方向漂移",
+              "critical": true
+            },
+            {
+              "metric": "turn_smoke_positive_z_m",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "转风 2 秒内烟场向正 Z 产生明显位移",
+              "critical": true
+            },
+            {
+              "metric": "turn_wind_dominates_z",
+              "op": "eq",
+              "value": true,
+              "criterion": "转向后风沿正 Z 方向占优",
+              "critical": true
+            },
+            {
+              "metric": "box_displacement_m",
+              "op": "gt",
+              "value": 0.02,
+              "criterion": "强风推动轻木箱",
+              "critical": true
+            },
+            {
+              "metric": "boulder_displacement_m",
+              "op": "lt",
+              "value": 0.02,
+              "criterion": "巨石在强风下不明显移动",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "still_and_windy_mist",
+          "name": "冷湿水潭起雾，强风驱雾",
+          "seed": 4611686020453508706,
+          "layout_family": "m1-frozen-still_and_windy_mist",
+          "rules": [
+            "R02-08"
+          ],
+          "inputs": {
+            "water_depth": 2,
+            "base_temp": 5,
+            "humidity": 0.96,
+            "sample": [
+              52,
+              2,
+              52
+            ],
+            "grow_ticks": 480,
+            "clear_ticks": 720,
+            "wind": [
+              20,
+              0,
+              0
+            ]
+          },
+          "checks": [
+            {
+              "metric": "mist_before",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "冷湿水潭持续形成局地雾",
+              "critical": true
+            },
+            {
+              "metric": "windy_mist_after",
+              "op": "lt",
+              "value": 0.1,
+              "criterion": "强风把雾浓度降到 0.1 以下",
+              "critical": true
+            },
+            {
+              "metric": "still_minus_windy",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "同一时刻微风对照雾气更多",
+              "critical": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "雨雾雷暴硬闸门",
+      "mode": "offline",
+      "cases": [
+        {
+          "id": "plain_rain_global",
+          "name": "普通雨全域连续半小时",
+          "seed": 4611686020453508804,
+          "layout_family": "m1-frozen-plain_rain_global",
+          "rules": [
+            "R02-02",
+            "R02-07",
+            "R10-04"
+          ],
+          "inputs": {
+            "rain": 0.6,
+            "storm": 0,
+            "ticks": 43200,
+            "scope": "global",
+            "context_chunk": [
+              -2,
+              1
+            ],
+            "rain_target": null
+          },
+          "checks": [
+            {
+              "metric": "simulated_ticks",
+              "op": "eq",
+              "value": 43200,
+              "criterion": "完整推进 30 分钟世界时间",
+              "critical": true
+            },
+            {
+              "metric": "observed_min_rain",
+              "op": "ge",
+              "value": 0.5,
+              "criterion": "过渡后始终处于有效降雨而非漏跑",
+              "critical": true
+            },
+            {
+              "metric": "observed_max_storm",
+              "op": "eq",
+              "value": 0,
+              "criterion": "普通雨不混入雷暴",
+              "critical": true
+            },
+            {
+              "metric": "lightning_events",
+              "op": "eq",
+              "value": 0,
+              "criterion": "任何世界步均不得误闪电",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "plain_rain_local",
+          "name": "普通雨局地连续半小时",
+          "seed": 4611686020453508805,
+          "layout_family": "m1-frozen-plain_rain_local",
+          "rules": [
+            "R02-02",
+            "R02-07",
+            "R10-04"
+          ],
+          "inputs": {
+            "rain": 0.6,
+            "storm": 0,
+            "ticks": 43200,
+            "scope": "local",
+            "context_chunk": [
+              -2,
+              1
+            ],
+            "rain_target": [
+              -2,
+              1
+            ]
+          },
+          "checks": [
+            {
+              "metric": "simulated_ticks",
+              "op": "eq",
+              "value": 43200,
+              "criterion": "完整推进 30 分钟世界时间",
+              "critical": true
+            },
+            {
+              "metric": "observed_min_rain",
+              "op": "ge",
+              "value": 0.5,
+              "criterion": "过渡后始终处于有效降雨而非漏跑",
+              "critical": true
+            },
+            {
+              "metric": "observed_max_storm",
+              "op": "eq",
+              "value": 0,
+              "criterion": "普通雨不混入雷暴",
+              "critical": true
+            },
+            {
+              "metric": "lightning_events",
+              "op": "eq",
+              "value": 0,
+              "criterion": "任何世界步均不得误闪电",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "thunder_fir_and_pond",
+          "name": "雷暴择高与水潭岸上隔离",
+          "seed": 4611686020453508806,
+          "layout_family": "m1-frozen-thunder_fir_and_pond",
+          "rules": [
+            "R02-07",
+            "R06-06"
+          ],
+          "inputs": {
+            "storm_vector": [
+              0.95,
+              0.95,
+              0
+            ],
+            "natural_ticks": 7200,
+            "pond_cell": [
+              12,
+              12
+            ],
+            "pond_depth": 0.7,
+            "strike_position": [
+              51,
+              0.7,
+              50
+            ],
+            "fir": {
+              "id": "tall-fir",
+              "material": "live_wood",
+              "pos": [
+                64,
+                12,
+                64
+              ],
+              "half": [
+                1,
+                12,
+                1
+              ],
+              "static": true
+            },
+            "control": {
+              "id": "short-fir",
+              "material": "live_wood",
+              "pos": [
+                57,
+                3,
+                64
+              ],
+              "half": [
+                1,
+                3,
+                1
+              ],
+              "static": true
+            },
+            "targets": [
+              {
+                "id": "wet-player",
+                "material": "flesh",
+                "kind": "player",
+                "pos": [
+                  49,
+                  0.5,
+                  50
+                ],
+                "mass": 70
+              },
+              {
+                "id": "dry-player",
+                "material": "flesh",
+                "kind": "player",
+                "pos": [
+                  53,
+                  0.5,
+                  50
+                ],
+                "mass": 70
+              }
+            ]
+          },
+          "checks": [
+            {
+              "metric": "natural_fir_strike_events",
+              "op": "ge",
+              "value": 1,
+              "criterion": "自然雷暴至少有一次闪电击中高松",
+              "critical": true
+            },
+            {
+              "metric": "pond_shock_events",
+              "op": "eq",
+              "value": 1,
+              "criterion": "同潭目标只受一次导电",
+              "critical": true
+            },
+            {
+              "metric": "shore_shock_events",
+              "op": "eq",
+              "value": 0,
+              "criterion": "干石岸等距目标不受电",
+              "critical": true
+            },
+            {
+              "metric": "pond_health_loss",
+              "op": "gt",
+              "value": 0,
+              "criterion": "潭中电击造成真实状态变化",
+              "critical": true
+            },
+            {
+              "metric": "shore_health_loss",
+              "op": "eq",
+              "value": 0,
+              "criterion": "岸上目标健康度保持",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "rolling_rain_edge",
+          "name": "局地雨平滑升降、湿度与临时风衰减",
+          "seed": 4611686020453508807,
+          "layout_family": "m1-frozen-rolling_rain_edge",
+          "rules": [
+            "R02-02",
+            "R02-06",
+            "R10-04"
+          ],
+          "inputs": {
+            "rain": 0.85,
+            "weather_steps": 144,
+            "recovery_steps": 72,
+            "wind": [
+              25,
+              0,
+              0
+            ],
+            "region": [
+              0,
+              0
+            ],
+            "core": [
+              100,
+              2,
+              52
+            ],
+            "near_wet": [
+              124,
+              2,
+              52
+            ],
+            "near_dry": [
+              132,
+              2,
+              52
+            ],
+            "outside": [
+              160,
+              2,
+              52
+            ]
+          },
+          "checks": [
+            {
+              "metric": "rain_max_step_jump",
+              "op": "lt",
+              "value": 0.05,
+              "criterion": "临时降雨开始和结束均无单步突变",
+              "critical": true
+            },
+            {
+              "metric": "edge_rain_gradient",
+              "op": "eq",
+              "value": true,
+              "criterion": "跨边界雨势从雨区向晴区递减",
+              "critical": true
+            },
+            {
+              "metric": "local_humidity_gain",
+              "op": "gt",
+              "value": 0.05,
+              "criterion": "局地雨实质增加湿度",
+              "critical": true
+            },
+            {
+              "metric": "rain_decreased",
+              "op": "eq",
+              "value": true,
+              "criterion": "干预结束后雨势实际减弱",
+              "critical": true
+            },
+            {
+              "metric": "wind_decreased",
+              "op": "eq",
+              "value": true,
+              "criterion": "干预结束后风速实际减弱",
+              "critical": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "临界点双侧起灭火与湿热抵消",
+      "mode": "offline",
+      "cases": [
+        {
+          "id": "ignition_and_quench_brackets",
+          "name": "点燃和熄灭线上下各两度",
+          "seed": 4611686020453508904,
+          "layout_family": "m1-frozen-ignition_and_quench_brackets",
+          "rules": [
+            "R05-04",
+            "R10-01",
+            "R12-04"
+          ],
+          "inputs": {
+            "ticks": 48,
+            "extinguish_temp_c": 236,
+            "samples": [
+              {
+                "id": "ignite-high",
+                "temp": 262,
+                "burning": false,
+                "want": true,
+                "edge": "ignition"
+              },
+              {
+                "id": "ignite-low",
+                "temp": 258,
+                "burning": false,
+                "want": false,
+                "edge": "ignition"
+              },
+              {
+                "id": "quench-low",
+                "temp": 234,
+                "burning": true,
+                "want": false,
+                "edge": "extinguish"
+              },
+              {
+                "id": "quench-high",
+                "temp": 238,
+                "burning": true,
+                "want": true,
+                "edge": "extinguish"
+              }
+            ],
+            "positions": [
+              [
+                32,
+                1,
+                32
+              ],
+              [
+                64,
+                1,
+                32
+              ],
+              [
+                32,
+                1,
+                72
+              ],
+              [
+                64,
+                1,
+                72
+              ]
+            ]
+          },
+          "checks": [
+            {
+              "metric": "boundary_hits",
+              "op": "eq",
+              "value": 4,
+              "criterion": "四个临界样本当步全部判对",
+              "critical": true
+            },
+            {
+              "metric": "first_edge_errors",
+              "op": "eq",
+              "value": 0,
+              "criterion": "第一步起灭火边沿与独立期望完全一致",
+              "critical": true
+            },
+            {
+              "metric": "flicker_errors",
+              "op": "eq",
+              "value": 0,
+              "criterion": "48 步内无额外点燃或重复熄灭，未同时达到降温和零火势时不提前熄灭",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "pine_sweep_across_rain",
+          "name": "同强度火流扫过晴区与雨区松木",
+          "seed": 4611686020453508905,
+          "layout_family": "m1-frozen-pine_sweep_across_rain",
+          "rules": [
+            "R05-02",
+            "R05-03",
+            "R06-01",
+            "R06-02"
+          ],
+          "inputs": {
+            "rain": 0.9,
+            "rain_region": [
+              1,
+              0
+            ],
+            "dry_position": [
+              92,
+              1.5,
+              64
+            ],
+            "wet_position": [
+              158,
+              1.5,
+              64
+            ],
+            "dry_wetness": 0.1,
+            "wet_wetness": 0.85,
+            "settle_ticks": 72,
+            "fire_ticks": 36,
+            "flame_amount": 30,
+            "flame_start_offset": [
+              -40,
+              0,
+              0
+            ],
+            "flame_vector": [
+              44,
+              0,
+              0
+            ]
+          },
+          "checks": [
+            {
+              "metric": "dry_ignite_events",
+              "op": "eq",
+              "value": 1,
+              "criterion": "晴区干松起火一次",
+              "critical": true
+            },
+            {
+              "metric": "wet_ignite_events",
+              "op": "eq",
+              "value": 0,
+              "criterion": "雨区湿松同一火流作用期间不点燃",
+              "critical": true
+            },
+            {
+              "metric": "wet_remains_cooler",
+              "op": "eq",
+              "value": true,
+              "criterion": "湿木先消耗热量蒸发水分，温度低于干木",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "underwater_fireline",
+          "name": "水下干木持续炙烤 30 秒",
+          "seed": 4611686020453508906,
+          "layout_family": "m1-frozen-underwater_fireline",
+          "rules": [
+            "R05-05",
+            "R06-02",
+            "R10-02",
+            "R10-03"
+          ],
+          "inputs": {
+            "ticks": 720,
+            "depth": 3,
+            "pond_cells": [
+              [
+                10,
+                10
+              ],
+              [
+                10,
+                11
+              ],
+              [
+                10,
+                12
+              ]
+            ],
+            "flame_amounts": [
+              60,
+              30,
+              15
+            ],
+            "target": [
+              46,
+              1,
+              42
+            ],
+            "start": [
+              40,
+              1,
+              42
+            ],
+            "flame_vector": [
+              8,
+              0,
+              0
+            ],
+            "rain": 0.8
+          },
+          "checks": [
+            {
+              "metric": "minimum_submersion_m",
+              "op": "gt",
+              "value": 0,
+              "criterion": "所有世界步木材顶部都低于水面",
+              "critical": true
+            },
+            {
+              "metric": "submerged_ignite_events",
+              "op": "eq",
+              "value": 0,
+              "criterion": "水下干木起火事件严格为零",
+              "critical": true
+            },
+            {
+              "metric": "submerged_burning_ticks",
+              "op": "eq",
+              "value": 0,
+              "criterion": "没有任何一帧出现水下燃烧",
+              "critical": true
+            },
+            {
+              "metric": "submerged_steam_events",
+              "op": "gt",
+              "value": 0,
+              "criterion": "水火接触具有蒸汽反馈",
+              "critical": true
+            },
+            {
+              "metric": "wetness_in_bounds",
+              "op": "eq",
+              "value": true,
+              "criterion": "并发三股火流未造成含水度或温度无效",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "iron_contact_then_quench",
+          "name": "热铁贴木引燃，再投入溪水",
+          "seed": 4611686020453508907,
+          "layout_family": "m1-frozen-iron_contact_then_quench",
+          "rules": [
+            "R05-07",
+            "R06-02"
+          ],
+          "inputs": {
+            "iron_position": [
+              48,
+              0.5,
+              48
+            ],
+            "wood_position": [
+              49,
+              0.5,
+              48
+            ],
+            "iron_temp": 350,
+            "wood_temp": 210,
+            "heat_ticks": 48,
+            "quench_position": [
+              58,
+              0.5,
+              50
+            ],
+            "pond_cell": [
+              12,
+              14
+            ],
+            "pond_depth": 2.5
+          },
+          "checks": [
+            {
+              "metric": "wood_ignite_events",
+              "op": "eq",
+              "value": 1,
+              "criterion": "贴靠热铁的干木起火一次",
+              "critical": true
+            },
+            {
+              "metric": "iron_burning_ticks",
+              "op": "eq",
+              "value": 0,
+              "criterion": "金属不可燃",
+              "critical": true
+            },
+            {
+              "metric": "quenched_temp_c",
+              "op": "lt",
+              "value": 60,
+              "criterion": "热铁入水第一步低于 60 度",
+              "critical": true
+            },
+            {
+              "metric": "quench_steam_events",
+              "op": "ge",
+              "value": 1,
+              "criterion": "热铁入水当步产生蒸汽事件",
+              "critical": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "洞穴遮蔽与结冰破冰",
+      "mode": "offline",
+      "cases": [
+        {
+          "id": "cave_canopy_storm",
+          "name": "同暴雨露天、檐下和深洞",
+          "seed": 4611686020453509004,
+          "layout_family": "m1-frozen-cave_canopy_storm",
+          "rules": [
+            "R01-06",
+            "R02-05",
+            "R05-02"
+          ],
+          "inputs": {
+            "ticks": 240,
+            "rain": 0.95,
+            "wind": [
+              20,
+              0,
+              0
+            ],
+            "base_temp": 8,
+            "entities": [
+              {
+                "id": "cave-roof",
+                "material": "rock",
+                "pos": [
+                  92,
+                  6,
+                  52
+                ],
+                "half": [
+                  10,
+                  1,
+                  11
+                ],
+                "static": true
+              },
+              {
+                "id": "awning",
+                "material": "rock",
+                "pos": [
+                  54,
+                  6,
+                  52
+                ],
+                "half": [
+                  3,
+                  1,
+                  5
+                ],
+                "static": true
+              },
+              {
+                "id": "open-sample",
+                "material": "cloth",
+                "pos": [
+                  28,
+                  0.5,
+                  52
+                ],
+                "static": true
+              },
+              {
+                "id": "eave-sample",
+                "material": "cloth",
+                "pos": [
+                  52,
+                  0.5,
+                  52
+                ],
+                "static": true
+              },
+              {
+                "id": "cave-sample",
+                "material": "cloth",
+                "pos": [
+                  92,
+                  0.5,
+                  52
+                ],
+                "static": true
+              }
+            ]
+          },
+          "checks": [
+            {
+              "metric": "open_roof",
+              "op": "eq",
+              "value": 0,
+              "criterion": "露天无遮蔽",
+              "critical": true
+            },
+            {
+              "metric": "eave_roof",
+              "op": "eq",
+              "value": 0.5,
+              "criterion": "悬檐只挡住部分雨",
+              "critical": true
+            },
+            {
+              "metric": "cave_roof",
+              "op": "eq",
+              "value": 1,
+              "criterion": "深洞有完整遮蔽",
+              "critical": true
+            },
+            {
+              "metric": "cave_wetness_gain",
+              "op": "eq",
+              "value": 0,
+              "criterion": "洞内淋湿严格为零",
+              "critical": true
+            },
+            {
+              "metric": "wetness_open_gt_eave_gt_cave",
+              "op": "eq",
+              "value": true,
+              "criterion": "三处淋湿程度按遮蔽顺序变化",
+              "critical": true
+            },
+            {
+              "metric": "cave_wind_ratio",
+              "op": "le",
+              "value": 0.15,
+              "criterion": "深洞风速较露天衰减至少 85%",
+              "critical": true
+            },
+            {
+              "metric": "cave_temp_nearer_16",
+              "op": "eq",
+              "value": true,
+              "criterion": "深洞温度向 16 度靠拢",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "thin_ice_skid_break_thaw",
+          "name": "结冰、滑行、轻载承重、重载破冰与升温融化",
+          "seed": 4611686020453509005,
+          "layout_family": "m1-frozen-thin_ice_skid_break_thaw",
+          "rules": [
+            "R03-04",
+            "R04-04",
+            "R05-06"
+          ],
+          "inputs": {
+            "freezing_base_temp": -8,
+            "warm_base_temp": 16,
+            "melt_ticks": 480,
+            "grow_ticks": 96,
+            "skid_ticks": 36,
+            "support_ice_thickness": 0.04,
+            "pond_depth": 2,
+            "positions": [
+              [
+                46,
+                2.54,
+                38
+              ],
+              [
+                82,
+                2.54,
+                38
+              ]
+            ],
+            "control_position": [
+              46,
+              0.5,
+              78
+            ],
+            "skid_vx": 3,
+            "light_mass": 25,
+            "heavy_mass": 800
+          },
+          "checks": [
+            {
+              "metric": "naturally_grown_ice_m",
+              "op": "gt",
+              "value": 0.01,
+              "criterion": "低温静水生成可见冰层",
+              "critical": true
+            },
+            {
+              "metric": "ice_skid_minus_ground_m",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "冰面上比干地滑得更远",
+              "critical": true
+            },
+            {
+              "metric": "light_ice_intact",
+              "op": "eq",
+              "value": true,
+              "criterion": "薄冰承住轻木箱",
+              "critical": true
+            },
+            {
+              "metric": "heavy_ice_broken",
+              "op": "eq",
+              "value": true,
+              "criterion": "同厚冰面被 800 公斤巨石压破",
+              "critical": true
+            },
+            {
+              "metric": "heavy_below_ice",
+              "op": "eq",
+              "value": true,
+              "criterion": "破冰后巨石落入水中",
+              "critical": true
+            },
+            {
+              "metric": "melted_ice_m",
+              "op": "eq",
+              "value": 0,
+              "criterion": "升温后冰层完全融化",
+              "critical": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "跨区离屏三对照、存档与残迹",
+      "mode": "offline",
+      "cases": [
+        {
+          "id": "two_banks_late_fire",
+          "name": "三种回访时序和第九分钟跨区火线",
+          "seed": 4611686020453509104,
+          "layout_family": "m1-frozen-two_banks_late_fire",
+          "rules": [
+            "R11-01",
+            "R11-02",
+            "R11-03",
+            "R11-04",
+            "R12-03",
+            "R12-04",
+            "R12-05"
+          ],
+          "inputs": {
+            "destination": [
+              1,
+              0
+            ],
+            "origin": [
+              0,
+              0
+            ],
+            "absence_ticks": 14400,
+            "split_tick": 7200,
+            "ignite_tick": 12960,
+            "water_tick": 14160,
+            "ray_start": [
+              112,
+              1,
+              60
+            ],
+            "ray_vector": [
+              15,
+              0,
+              0
+            ],
+            "heat_amount": 400,
+            "wind": [
+              10,
+              0,
+              0
+            ],
+            "water_amount": 1000,
+            "crate_impulse": [
+              1000,
+              0,
+              0
+            ],
+            "source": {
+              "id": "west-pine",
+              "material": "dry_wood",
+              "pos": [
+                125,
+                1,
+                60
+              ],
+              "half": [
+                0.6,
+                1,
+                0.6
+              ],
+              "static": true,
+              "temp": 240
+            },
+            "target": {
+              "id": "east-pine",
+              "material": "dry_wood",
+              "pos": [
+                129,
+                1,
+                60
+              ],
+              "half": [
+                0.6,
+                1,
+                0.6
+              ],
+              "static": true
+            },
+            "moved_object": {
+              "id": "moved-crate",
+              "material": "dry_wood",
+              "pos": [
+                150,
+                0.5,
+                84
+              ],
+              "half": [
+                0.5,
+                0.5,
+                0.5
+              ],
+              "mass": 25
+            },
+            "char_tolerance": 0.05,
+            "temp_tolerance_c": 2,
+            "wetness_tolerance": 0.03
+          },
+          "checks": [
+            {
+              "metric": "crossing_in_expected_window",
+              "op": "eq",
+              "value": true,
+              "criterion": "跨区火线真实发生在第九分钟点火之后、返场之前",
+              "critical": true
+            },
+            {
+              "metric": "all_modes_charred",
+              "op": "eq",
+              "value": true,
+              "criterion": "三种途径均留下真实跨区过火焦痕",
+              "critical": true
+            },
+            {
+              "metric": "qualitative_equal",
+              "op": "eq",
+              "value": true,
+              "criterion": "三种途径烧毁、熄灭与散场判定完全一致",
+              "critical": true
+            },
+            {
+              "metric": "identity_conserved",
+              "op": "eq",
+              "value": true,
+              "criterion": "三种途径实体名称与总数完全守恒",
+              "critical": true
+            },
+            {
+              "metric": "moved_crate_position_equal",
+              "op": "eq",
+              "value": true,
+              "criterion": "离屏前搬动木箱的最终位置完全一致",
+              "critical": true
+            },
+            {
+              "metric": "state_within_tolerances",
+              "op": "eq",
+              "value": true,
+              "criterion": "三种途径温湿度与焦痕均在固定容差内",
+              "critical": true
+            },
+            {
+              "metric": "return_events_equal",
+              "op": "eq",
+              "value": true,
+              "criterion": "起灭火边沿及其准确世界步在三种途径一致",
+              "critical": true
+            },
+            {
+              "metric": "duplicate_events",
+              "op": "eq",
+              "value": 0,
+              "criterion": "三种途径均没有重复事件身份",
+              "critical": true
+            },
+            {
+              "metric": "ghost_events",
+              "op": "eq",
+              "value": 0,
+              "criterion": "没有早于火线、实体不存在或强度无效的事件",
+              "critical": true
+            },
+            {
+              "metric": "live_temporary_events",
+              "op": "eq",
+              "value": 0,
+              "criterion": "返场时目标区域的瞬时效果全部收尾",
+              "critical": true
+            },
+            {
+              "metric": "onscreen_quench_steam",
+              "op": "ge",
+              "value": 1,
+              "criterion": "旁观对照中灭火时实际产生过蒸汽",
+              "critical": true
+            },
+            {
+              "metric": "save_reload_exact",
+              "op": "eq",
+              "value": true,
+              "criterion": "生产存读档保留实体位置、焦痕、时钟和边沿事件",
+              "critical": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "玩家实机操作综合验收",
+      "mode": "unity",
+      "cases": [
+        {
+          "id": "unity_player_playthrough",
+          "name": "编辑器与发行包玩家物理操作",
+          "seed": 4611686020453509204,
+          "layout_family": "m1-frozen-unity-playthrough",
+          "rules": [
+            "R08-01",
+            "R08-02",
+            "R08-03",
+            "R08-04",
+            "R12-01",
+            "R12-02",
+            "R12-03",
+            "R12-04",
+            "R12-05"
+          ],
+          "environments": [
+            "Unity 6 编辑器",
+            "同一版本的独立发行包"
+          ],
+          "evidence": [
+            "录屏",
+            "动作与表现事件流水",
+            "错误日志",
+            "完整帧时间记录",
+            "设备和画质配置"
+          ],
+          "steps": [
+            {
+              "action": "依次在平地走、跑、跳、蹲，走过坡地和冰面后进入由浅到深的水潭。",
+              "expected": "姿态和速度对应地面，跳落无穿透，冰面有制动滑行，深水时切为游泳。"
+            },
+            {
+              "action": "拾起 25 公斤木箱，走过标线后投向薄冰，尝试拾起 800 公斤巨石。",
+              "expected": "持箱时减速，木箱以清晰抛物线落下并产生对应碰撞，巨石拾取被拒。"
+            },
+            {
+              "action": "起飞、悬停，以 55 米每秒连续跨十块，迎强风掉头急降。",
+              "expected": "区块连续加载，无空气墙，角色双脚贴剑，降落不穿地。"
+            },
+            {
+              "action": "切普通雨和雷暴，在瞄准点引雷，施加定向风和火流，再向火焰泼水。",
+              "expected": "同输入的动作流水与参考模拟器一致，雨风反馈正确，火焰与蒸汽出现和消失均符合规则。"
+            },
+            {
+              "action": "在墙后和迎风处分别绕看近景衣摆，再观察掠水和松木由干、湿、积热、燃烧到熄灭。",
+              "expected": "衣摆无穿腿穿剑，方向与记录风矢量一致，烟随风、掠水有涟漪、凉却后留焦痕。"
+            },
+            {
+              "action": "保留全程帧时间与日志，并在无操作时等待十秒。",
+              "expected": "流程无错误，无穿模，瞬时效果按寿命消失，帧率按 S3 的目标设备门槛验收。"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "code_hashes": {
+    "grader.py": "6a8d1e832c637e7426334cfcb1df72521f99faeb412b8fb10b7a841679489ac1",
+    "scenarios.py": "32143fcfbbc55b51050e8cb0bd0ce0e36f7484eab1f6495ec25f5209fa92b441",
+    "scenarios_backend.py": "a11b17d80eb9726b9781f685611d24f7e5bf4b04291232633f3861454b3a8a93",
+    "scenarios_chunks.py": "b58826aad9a48a894aa990682f70613d02afbee835bdc5035aa81920524a7376",
+    "scenarios_contacts.py": "149f86b9ab81c4dd146086fd8bd8cded7b3ea4826aea93129409158fc705fc0e",
+    "scenarios_records.py": "742ac8f73cd2019a97cef55b0e349e47a0a10f198bfce45325f716841cae6a26"
+  }
+}

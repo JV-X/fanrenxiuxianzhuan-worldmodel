@@ -1,4 +1,6 @@
-from collections.abc import Collection
+from collections import OrderedDict
+from collections.abc import Callable, Collection
+from copy import deepcopy
 from dataclasses import dataclass, field
 from math import floor, hypot, isfinite
 
@@ -53,6 +55,7 @@ class TerrainChunk:
 ZERO_VECTOR: Position = (0., 0., 0.)
 AIR_SHAPE = (AIR_LAYERS, AIR_CELLS, AIR_CELLS)
 SURFACE_SHAPE = (SURFACE_CELLS, SURFACE_CELLS)
+_PASSIVE_CACHE_SIZE = 32
 
 
 def finite_number(value: object) -> bool:
@@ -206,7 +209,8 @@ class WorldState:
         self.tick = 0
         self.day_ticks = DAY_TICKS
         self.chunks: dict[ChunkCoord, ChunkState] = {}
-        self.passive_chunks: dict[ChunkCoord, ChunkState] = {}
+        self.passive_chunks: OrderedDict[ChunkCoord, ChunkState] = OrderedDict()
+        self.passive_snapshot: Callable[[ChunkCoord], ChunkState | None] | None = None
         self.offscreen_coords: Collection[ChunkCoord] = set()
         self.entities: dict[str, Entity] = {}
         self.weather = Weather()
@@ -246,17 +250,36 @@ class WorldState:
         if coord in self.chunks:
             return self.chunks[coord]
         if coord in self.offscreen_coords:
-            if coord not in self.passive_chunks:
-                self.passive_chunks[coord] = self.make_chunk(coord)
-            return self.passive_chunks[coord]
+            chunk = self.passive_chunks.get(coord)
+            if chunk is not None:
+                self.passive_chunks.move_to_end(coord)
+                return chunk
+            saved = self.passive_snapshot(coord) if self.passive_snapshot is not None else None
+            chunk = deepcopy(saved) if saved is not None else self.make_chunk(coord)
+            self.remember_passive(chunk)
+            return chunk
         chunk, objects = self._build_chunk(coord, terrain)
         self.chunks[coord] = chunk
-        for obj in objects:
-            x, y, z = obj.position
-            self.entities.setdefault(
-                obj.id, Entity(obj.id, "rock", (x, y + .5, z), mass=800., static=True, kind=obj.kind)
-            )
+        for entity in map(self._initial_entity, objects):
+            self.entities.setdefault(entity.id, entity)
         return chunk
+
+    def remember_passive(self, chunk: ChunkState) -> None:
+        self.passive_chunks[chunk.coord] = chunk
+        self.passive_chunks.move_to_end(chunk.coord)
+        if len(self.passive_chunks) > _PASSIVE_CACHE_SIZE:
+            self.passive_chunks.popitem(last=False)
+
+    @staticmethod
+    def _initial_entity(obj: InitialObject) -> Entity:
+        x, y, z = obj.position
+        return Entity(obj.id, "rock", (x, y + .5, z), mass=800., static=True, kind=obj.kind)
+
+    def initial_entities(self, coord: ChunkCoord) -> dict[str, Entity]:
+        if self.flat_ground is not None:
+            return {}
+        terrain = self.generator(self.key, coord)
+        return {obj.id: self._initial_entity(obj) for obj in terrain.objects}
 
     def surface_cell(self, x: float, z: float) -> tuple[ChunkState, int, int]:
         cx, cz = chunk_at(x, z)
@@ -267,10 +290,32 @@ class WorldState:
     def surface(self, x: float, z: float) -> Surface:
         chunk, row, col = self.surface_cell(x, z)
         height, normal = chunk.ground(x, z)
-        return Surface(
-            height, normal, float(chunk.water_depth[row, col]), tuple(chunk.water_flow[row, col]),
-            float(chunk.ice[row, col]), float(chunk.soil_wetness[row, col]), chunk.surface_material,
+        samples = tuple(self._field_samples(chunk, row, col, x, z, SURFACE_CELL_M))
+        flow = tuple(float(sum(f * c.water_flow[r, i, axis] for c, r, i, f in samples)) for axis in range(2))
+        depth, ice, wetness = (
+            float(sum(f * getattr(c, name)[r, i] for c, r, i, f in samples))
+            for name in ("water_depth", "ice", "soil_wetness")
         )
+        return Surface(height, normal, depth, flow, ice, wetness, chunk.surface_material)
+
+    def _field_samples(
+        self, chunk: ChunkState, row: int, col: int, x: float, z: float, spacing: int,
+        *, allow_passive: bool = True,
+    ):
+        cells = CHUNK_SIZE_M // spacing
+        ix, iz = floor(x / spacing - .5), floor(z / spacing - .5)
+        u, v = x / spacing - .5 - ix, z / spacing - .5 - iz
+        for dx, dz, factor in ((0, 0, (1-u)*(1-v)), (1, 0, u*(1-v)), (0, 1, (1-u)*v), (1, 1, u*v)):
+            if not factor:
+                continue
+            cx, local_x = divmod(ix + dx, cells)
+            cz, local_z = divmod(iz + dz, cells)
+            peer = self.chunks.get((cx, cz))
+            if peer is None and allow_passive:
+                peer = self.passive_chunks.get((cx, cz))
+            if peer is None:
+                peer, local_z, local_x = chunk, row, col
+            yield peer, local_z, local_x, factor
 
     def ambient_cell(self, position: Position) -> tuple[ChunkState, int, int, int]:
         x, y, z = position
@@ -284,18 +329,10 @@ class WorldState:
     def ambient(self, position: Position) -> Ambient:
         chunk, layer, row, col = self.ambient_cell(position)
         x, y, z = position
-        ix, iz = floor(x / AIR_CELL_M - .5), floor(z / AIR_CELL_M - .5)
-        u, v = x / AIR_CELL_M - .5 - ix, z / AIR_CELL_M - .5 - iz
-        grid = []
-        for dx, dz, factor in ((0, 0, (1-u)*(1-v)), (1, 0, u*(1-v)), (0, 1, (1-u)*v), (1, 1, u*v)):
-            if not factor:
-                continue
-            cx, local_x = divmod(ix + dx, AIR_CELLS)
-            cz, local_z = divmod(iz + dz, AIR_CELLS)
-            peer = self.chunks.get((cx, cz)) or self.passive_chunks.get((cx, cz))
-            if peer is None:
-                peer, local_z, local_x = chunk, row, col
-            grid.append((peer, (layer, local_z, local_x), factor))
+        grid = [
+            (peer, (layer, row, col), factor)
+            for peer, row, col, factor in self._field_samples(chunk, row, col, x, z, AIR_CELL_M, allow_passive=False)
+        ]
         wind = tuple(sum(f * c.wind[i][j] for c, i, f in grid) for j in range(3))
         data = {
             name: float(sum(f * getattr(c, name)[i] for c, i, f in grid))

@@ -1,6 +1,7 @@
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import partial
 import json
 from math import ceil, isfinite
 from pathlib import Path
@@ -24,17 +25,22 @@ class PreparedChunk:
     collider: GroundCollider
 
 
-def prepare_chunk(world: WorldKey, coord: ChunkCoord) -> PreparedChunk:
-    terrain = generate_chunk(world, coord)
+def prepare_chunk(world: WorldKey, coord: ChunkCoord, *, generator=generate_chunk) -> PreparedChunk:
+    terrain = generator(world, coord)
+    if terrain.coord != coord:
+        raise ValueError("generated terrain has the wrong chunk coordinate")
     return PreparedChunk(terrain, GroundCollider.from_chunk(terrain))
 
 
-def measure_chunk_p99(world: WorldKey, coords: Iterable[ChunkCoord]) -> float:
+def measure_chunk_p99(
+    world: WorldKey, coords: Iterable[ChunkCoord], *, generator=None
+) -> float:
     """实测完整生成与地面碰撞体构建，返回最近秩 P99（秒）。"""
     durations = []
+    prepare = prepare_chunk if generator is None else partial(prepare_chunk, generator=generator)
     for coord in coords:
         start = perf_counter()
-        prepare_chunk(world, coord)
+        prepare(world, coord)
         durations.append(perf_counter() - start)
     if not durations:
         raise ValueError("at least one chunk coordinate is required")
@@ -60,8 +66,11 @@ def _validated_position(value: object) -> Position:
 class ChunkManager:
     """维护脚下区块、固定活跃范围和可按实测调整的预加载范围。"""
 
-    def __init__(self, world: WorldKey, *, p99_seconds: float = 0, workers: int = 2) -> None:
+    def __init__(
+        self, world: WorldKey, *, p99_seconds: float = 0, workers: int = 2, generator=None
+    ) -> None:
         self._world = world
+        self._prepare = prepare_chunk if generator is None else partial(prepare_chunk, generator=generator)
         self._position: Position | None = None
         self._center: ChunkCoord | None = None
         self._radius = preload_radius(p99_seconds)
@@ -131,7 +140,7 @@ class ChunkManager:
             if self._closed:
                 raise RuntimeError("chunk manager is closed")
             if coord not in self._loaded:
-                self._loaded[coord] = prepare_chunk(self.world, coord)
+                self._loaded[coord] = self._prepare(self.world, coord)
                 self._failures.pop(coord, None)
             self._position = position
             if coord != self._center:
@@ -177,7 +186,7 @@ class ChunkManager:
                     return
                 self._building.add(coord)
             try:
-                entry = prepare_chunk(self.world, coord)
+                entry = self._prepare(self.world, coord)
             except Exception as error:
                 with self._condition:
                     self._building.remove(coord)
@@ -242,7 +251,7 @@ class ChunkManager:
                 temporary.unlink(missing_ok=True)
 
     @classmethod
-    def load(cls, path: Path) -> "ChunkManager":
+    def load(cls, path: Path, *, generator=None) -> "ChunkManager":
         payload = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(payload, dict) or type(payload.get("save_version")) is not int:
             raise ValueError("missing or invalid save version")
@@ -253,7 +262,7 @@ class ChunkManager:
             position = payload["position"]
         except KeyError as error:
             raise ValueError(f"missing save field: {error.args[0]}") from error
-        manager = cls(world)
+        manager = cls(world, generator=generator)
         if position is not None:
             try:
                 manager.visit(position)

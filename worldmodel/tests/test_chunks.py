@@ -23,7 +23,7 @@ class ChunkGenerationTests(unittest.TestCase):
             with self.subTest(x=x, z=z):
                 self.assertEqual(chunk_at(x, z), expected)
 
-    def test_visiting_from_east_or_west_yields_same_target(self):
+    def test_r01_01_visiting_from_east_or_west_yields_same_target(self):
         world = WorldKey(seed_for(SeedPool.DEVELOPMENT, 0))
         results = []
         for start_x in (-64, 192):
