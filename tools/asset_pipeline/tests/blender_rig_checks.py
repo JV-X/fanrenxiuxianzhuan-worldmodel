@@ -186,6 +186,44 @@ def test_dragon_round_trip(rig, directory):
         assert rig.mesh_bounds([head])[1].y < -3.5, extension
 
 
+def test_rejects_geometry_modifier_before_export(rig, directory):
+    dragon_fixture(directory)
+    rig.run_preflight(
+        "mo-jiao", directory / "dragon-fixture.blend", directory / "initial-results", "-y", None,
+        directory / "dragon-guide.json", None, render=False, export=False,
+    )
+    for obj in bpy.context.scene.objects:
+        if obj.type != "MESH":
+            continue
+        rig.select_active(obj)
+        modifier = obj.modifiers.new("Raise geometry by 60 cm", "DISPLACE")
+        modifier.direction = "Z"
+        modifier.mid_level = 0
+        modifier.strength = 0.6
+        bpy.ops.object.modifier_move_up(modifier=modifier.name)
+    for label, viewport, render in (("active", True, True), ("render-only", False, True),
+                                     ("disabled", False, False)):
+        for obj in bpy.context.scene.objects:
+            if obj.type == "MESH":
+                modifier = obj.modifiers["Raise geometry by 60 cm"]
+                modifier.show_viewport = viewport
+                modifier.show_render = render
+        source = directory / f"dragon-displacement-{label}.blend"
+        bpy.ops.wm.save_as_mainfile(filepath=str(source))
+        output = directory / f"displacement-results-{label}"
+        try:
+            report = rig.run_preflight("mo-jiao", source, output, "-y", None, None, None,
+                                       render=False, export=True)
+        except ValueError as error:
+            assert viewport or render, error
+            assert "DISPLACE" in str(error) and "Raise geometry by 60 cm" in str(error), error
+            assert not output.exists()
+        else:
+            assert not viewport and not render, "需要在预检、导出前拒绝启用的网格位移"
+            assert report["status"] == "NEEDS_VISUAL_REVIEW"
+            assert report["exports"] == ["rigged.glb", "rigged.fbx"]
+
+
 def test_human_secondary(rig, directory):
     human_fixture(directory)
     output = directory / "human-results"
@@ -220,6 +258,7 @@ def main():
     test_open_seam(rig)
     with tempfile.TemporaryDirectory() as folder:
         test_dragon_round_trip(rig, Path(folder))
+        test_rejects_geometry_modifier_before_export(rig, Path(folder))
         test_human_secondary(rig, Path(folder))
     print("绑骨预检测试通过")
 

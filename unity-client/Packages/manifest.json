@@ -1,0 +1,18 @@
+{
+  "dependencies": {
+    "com.unity.cloud.gltfast": "6.21.0",
+    "com.unity.inputsystem": "1.20.1",
+    "com.unity.meshopt.decompress": "0.3.0-exp.1",
+    "com.unity.modules.animation": "1.0.0",
+    "com.unity.modules.cloth": "1.0.0",
+    "com.unity.modules.director": "1.0.0",
+    "com.unity.modules.imageconversion": "1.0.0",
+    "com.unity.modules.imgui": "1.0.0",
+    "com.unity.modules.jsonserialize": "1.0.0",
+    "com.unity.modules.physics": "1.0.0",
+    "com.unity.modules.screencapture": "1.0.0",
+    "com.unity.modules.wind": "1.0.0",
+    "com.unity.render-pipelines.universal": "17.6.0",
+    "com.unity.pipeline": "1.0.1"
+  }
+}

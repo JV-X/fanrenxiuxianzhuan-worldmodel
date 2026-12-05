@@ -1,0 +1,41 @@
+# S0 Unity 6 验收场
+
+使用 Unity `6000.6.11f1` 和 URP。在仓库根目录执行旧资产冒烟运行。
+
+```bash
+bash tools/asset_pipeline/run_unity_lab.sh --baseline
+```
+
+旧版场景使用仓库本地的墨蛟、韩立、飞剑、松树和山石。交接目录若已提供石阶与动作，冒烟运行也会纳入这两项。每个文件的实际来源和 SHA-256 写入 `inputs.json`。
+
+正式重跑采用下列入口。
+
+```bash
+bash tools/asset_pipeline/run_unity_lab.sh \
+  --input assets/production/s0_benchmarks/unity-input \
+  --output assets/production/s0_benchmarks/unity-acceptance
+```
+
+只复核正式松石、十个变体与石阶时，运行微场景分项。
+
+```bash
+bash tools/asset_pipeline/run_unity_lab.sh --environment
+```
+
+## 文件交接
+
+- 放入 `MoJiao`、`HanLi`、`FlyingSword`、`Pine`、`RidgeRock` 和 `StoneSteps`。每个槽位选择一个同名 `.glb` 或 `.fbx`。建议把 GLB 的贴图与网格一并嵌入。
+- 松树与岩石变体分别命名为 `Pine-01` 至 `Pine-05`、`RidgeRock-01` 至 `RidgeRock-05`。默认交接使用 `qc/scene/<槽位>/lods/LOD0.glb` 至 `LOD2.glb`，自定义输入默认从其 `LOD/` 子目录找相同结构，也可用 `--lod-input` 指定。每个槽位的 `qc_report.json` 必须记录当前交接模型 SHA-256，资产和各层的质量结果均须通过，并逐层记录导出文件 SHA-256 与实际面数。Unity 检查导入面数与报告一致且三个级别面数递减，并通过实渲染确认近、中、远占屏比依次选中三层。
+- 模型采用米制并以 Unity 的 Y 轴为上、+Z 为正前。模型底面置于 Y=0。验收场原样记录导入包围盒，另按报告中的 `floorOffset` 对展示副本做垂直平移。
+- 石阶中线是模型的 X=0，从 -Z 低端沿 +Z 上行。自动验收以可见网格碰撞为准，1.10 米高、半径 0.17 米的胶囊需要沿中线从平地走到平台，同时检测四段相邻且至少 0.28 米深的水平踏面，每级高度在 0.10 至 0.24 米之间。
+- 可在 `Motions/` 放入 FBX for Unity (Without Skin) 动作。韩立 FBX 可使用原生 Humanoid Avatar。GLB 的常见人形骨骼名可尝试构建 Avatar，是否有效以报告为准。
+
+## 在编辑器中复查
+
+运行脚本会生成 `Assets/S0Generated/S0Lab.unity`。打开 `unity-client` 后，选择 **S0 → 打开验收场**，进入 Play 模式。
+
+- 数字键 1 至 9 切换全场、沿 +Z 看韩立、韩立背侧、墨蛟正侧、墨蛟反侧、石阶和松石、斜坡、浅水、松树变体。数字键 0 切换山石变体。
+- W、A、S、D 控制黄色胶囊，朝 +Z 上阶。
+- Tab 依次播放导入的人形动作。R 将韩立切到斜坡布娃娃，T 和 Y 分别把墨蛟切到斜坡和浅水。Esc 恢复角色与探针起点。
+
+报告中的 `automatedStatus` 记录本轮自动检查，`s0Status` 记录最终验收状态。骨骼驱动、网格变化、碰撞与定帧可自动检查，服装穿模、盲测对照、御剑和整段表演保留为人工验收项。截图和本地输入副本均在已忽略目录。

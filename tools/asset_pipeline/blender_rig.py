@@ -579,7 +579,7 @@ def export_asset(meshes, rig, output):
     fbx = output / "rigged.fbx"
     bpy.ops.export_scene.gltf(
         filepath=str(glb), export_format="GLB", use_selection=True, export_yup=True,
-        export_animations=False, export_all_influences=False,
+        export_animations=False, export_all_influences=False, export_apply=False,
     )
     bpy.ops.export_scene.fbx(
         filepath=str(fbx), use_selection=True, axis_forward="-Z", axis_up="Y",
@@ -625,11 +625,21 @@ def joint_points(rig):
 
 def run_preflight(kind, source, output, forward, size, guide_path, humanoid_guide_path,
                   *, render, export):
-    output.mkdir(parents=True, exist_ok=True)
     if source in {output / "rigged.fbx", output / "rigged.glb"}:
         raise ValueError("输出不能覆盖源文件")
     discovered = addon_status()
     meshes, rig = import_asset(source)
+    # 蒙皮资产导出基础网格，预检和截图也必须使用同一套基础网格。
+    unapplied = [
+        f"{mesh.name} / {modifier.name} ({modifier.type})"
+        for mesh in meshes
+        for modifier in mesh.modifiers
+        if modifier.type != "ARMATURE" and (modifier.show_viewport or modifier.show_render)
+    ]
+    if unapplied:
+        raise ValueError("请应用或移除以下启用的非骨架修改器后重试，此处需要保证预检与导出网格一致："
+                         + "、".join(unapplied))
+    output.mkdir(parents=True, exist_ok=True)
     scale = normalize_asset(meshes, rig, forward, size, kind)
     guide_file = guide_path if kind == "mo-jiao" else humanoid_guide_path
     guide = json.loads(guide_file.read_text(encoding="utf-8")) if guide_file else {}

@@ -1,0 +1,11 @@
+/Library/
+/Temp/
+/Obj/
+/Logs/
+/UserSettings/
+/Assets/S0Generated/
+/Assets/S0Generated.meta
+/*.csproj
+/*.sln
+/*.slnx
+/.unity-lab-lock/
