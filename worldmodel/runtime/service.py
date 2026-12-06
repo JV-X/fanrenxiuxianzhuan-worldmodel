@@ -7,7 +7,7 @@ from dataclasses import asdict, fields
 from functools import partial
 from importlib import import_module
 import json
-from math import isfinite
+from math import atan2, hypot, isfinite, tau
 from pathlib import Path
 import sys
 
@@ -17,11 +17,13 @@ from worldmodel.chunks.generator_ref import generate_chunk
 from worldmodel.chunks.manager import ChunkManager
 from worldmodel.exams.seeds import SeedPool, seed_for
 from worldmodel.schema.protocol import action_from_dict
-from worldmodel.schema.units import Position, SURFACE_CELLS, TICK_RATE, chunk_at
+from worldmodel.schema.units import AIR_CELLS, Position, SURFACE_CELLS, TICK_RATE, chunk_at
 from worldmodel.schema.world_state import (
     GENERATOR_VERSION, SURFACE_SHAPE, Entity, TerrainChunk, WorldKey, WorldState, finite_number,
 )
 from worldmodel.sim.engine import DEFAULT_STAGES, Simulator
+from worldmodel.sim.environment_geometry import geometry_for
+from worldmodel.sim.stage_a_environment import _macro_wind, _regional_wind
 from worldmodel.sim.stage_d_records import render_entity
 from worldmodel.sim.timeskip_ref import refresh_chunk_weather, restore
 
@@ -84,6 +86,27 @@ def _sync_window(simulator, chunks, radius, *, newly_loaded=()):
         simulator.restore(coord, terrain=chunks.get_loaded(coord))
     if world.tick and fresh:
         refresh_chunk_weather(world, sorted(fresh))
+
+
+def _warm_air_geometry(world):
+    """预热活动窗口的空气几何与初始风向缓存，不改动任何世界状态。"""
+    if not world.chunks:
+        return
+    geometry = geometry_for(world)
+    geometry.sync(world)
+    wind = world.weather.wind
+    if not any(wind):
+        wind = _macro_wind(world.key.seed)
+    base_wind = np.asarray(wind)
+    middle = AIR_CELLS // 2
+    for coord in sorted(world.chunks):
+        grid = geometry.grids[coord]
+        regional = _regional_wind(base_wind, grid.regional_flow)
+        reference = regional if regional.ndim == 1 else regional[middle, middle]
+        bearing = atan2(reference[2], reference[0])
+        direction = round(24 * bearing / tau) % 24
+        tilt = round(min(24.0, hypot(reference[0], reference[2]) * 0.60) / 2) * 2
+        geometry.at(world, coord, direction, tilt)
 
 
 def _move_family(entities, player, position):
@@ -153,7 +176,7 @@ class SimulationService:
         if world.flat_ground is not None:
             generator = partial(_flat_chunk, height=world.flat_ground)
         return ChunkManager(
-            world.key, p99_seconds=self._preload_p99_seconds, generator=generator,
+            world.key, p99_seconds=self._preload_p99_seconds, workers=1, generator=generator,
             retained_chunks=RETAINED_TERRAIN_CHUNKS,
         )
 
@@ -189,6 +212,8 @@ class SimulationService:
                 player.pos = (x, world.surface(x, z).height + player.half[1], z)
             world.add(player)
             _sync_window(simulator, chunks, radius)
+            _warm_air_geometry(world)
+            chunks.wait_for_preload(timeout=10)
         except Exception:
             chunks.close()
             raise
@@ -212,6 +237,8 @@ class SimulationService:
         try:
             chunks.visit(player.pos, ready_radius=radius)
             _sync_window(simulator, chunks, radius)
+            _warm_air_geometry(simulator.world)
+            chunks.wait_for_preload(timeout=10)
         except Exception:
             chunks.close()
             raise
@@ -254,8 +281,13 @@ class SimulationService:
             position = world.entities[PLAYER].pos
             x, _, z = position
             self._collision_prefetched &= chunks.collision_ready(x, z)
-            chunks.visit(position, ready_radius=self._active_radius)
-            _sync_window(simulator, chunks, self._active_radius, newly_loaded=world.chunks.keys() - existing)
+            missing = _window(position, self._active_radius) - world.chunks.keys()
+            if any(chunks.get_loaded(coord) is None for coord in missing):
+                chunks.visit(position, ready_radius=self._active_radius)
+                _sync_window(simulator, chunks, self._active_radius, newly_loaded=world.chunks.keys() - existing)
+            else:
+                _sync_window(simulator, chunks, self._active_radius, newly_loaded=world.chunks.keys() - existing)
+                chunks.visit(position, ready_radius=self._active_radius)
         return events
 
     def switch_module(self, request):

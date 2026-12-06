@@ -47,6 +47,19 @@ class RuntimeProtocolTests(unittest.TestCase):
                             "generator_backend": "recording"})
         self.assertTrue(prepared.wait(timeout=1), "尚未跨区时应已预备下一列的地块")
 
+    def test_start_warms_air_geometry_cache_without_advancing_world_state(self):
+        from worldmodel.runtime.service import SimulationService
+
+        service = SimulationService()
+        self.addCleanup(service.close)
+        service.start({"seed": 757, "position": [64., 100., 64.]})
+        world = service._simulator.world
+        geometry = world.environment_cache.get("air_geometry")
+        self.assertIsNotNone(geometry)
+        self.assertEqual(set(geometry.grids), set(world.chunks))
+        self.assertEqual(world.tick, 0)
+        self.assertTrue(all(not chunk.rain.any() for chunk in world.chunks.values()))
+
     def launch(self, *args):
         process = subprocess.Popen(
             [sys.executable, "-m", "worldmodel.runtime.service", *args],
