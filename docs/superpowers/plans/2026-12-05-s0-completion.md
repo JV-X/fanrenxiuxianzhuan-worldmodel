@@ -22,6 +22,15 @@
 | 微场景 | 全览设定板及俯视布局用 Whatstoken 生成；Studio H3.1 做松树和山石母型，Blender 直建四级石台。松石各五个变体，附 PBR 与 LOD。Unity 13 件真实模型全部导入，四级台阶胶囊登上 0.72 米平台，12 件 36 次实际 LOD 选层通过。 | 实机图按统一冷色灯光出图。场景仍用于验收，整图氛围与正式关卡留到 S3。 |
 | 动作路线 | 三个原片镜头完成本机姿态提取。交步时脚点丢失、双手交叠时腕点进袖、出画时难以恢复落地姿态。已取得一条 Mixamo 跑步原始动作。 | 其余 Mixamo 动作、宽袖参数实测、成品韩立的修帧计时与实机验收。 |
 
+## 2026 年 12 月 6 日返修与复验
+
+- 白名单已复跑 `verify --reextract`。17 集、24 条证据、36 张原片实证和 29 张独立留验帧通过重抽校验。
+- 墨蛟 P2 白模返修后保留 23,880 个四边面，开放边、非流形和退化面归零。Studio 连接账号完成四视图 4K 去光照和 PBR。保留 Studio 原始贴图和逐角 UV，修掉贴图转移首版在角、须、胸部出现的错纹。成品关卡 A 通过，三级 LOD 分别为 57,546、28,772、11,508 三角面。[修复后近景](../../../assets/production/s0_benchmarks/tripo_professional/mo-jiao-material/exact/exact-head-front.png) · [成品质检与 LOD](../../../assets/production/s0_benchmarks/tripo_professional/mo-jiao-material/exact/qc_lod_report.json)
+- 墨蛟保留 24 节骨链，Blender B 两个姿态零掉权、零断缝，仍有新增头颈相交候选。Unity 已用第一份 PBR 候选录制盘身和抬头摆尾，斜坡与浅水倒地尚需以保真版复验。[保真贴图版 B 报告](../../../assets/production/s0_benchmarks/tripo_professional/mo-jiao-material/exact/rig-preflight/rig_report.json) · [首版 PBR Unity 实测](../../../assets/production/s0_benchmarks/unity-mojiao-motion/textured-candidate/unity-report.json)
+- 韩立已补两侧宽袖、两侧衣摆和发束骨链，整件增加至 32 骨，无权重顶点为 0。部件闭壳与内衬返修后已过静态白模关卡，四视图 4K 去光照与 PBR 已提交。屈膝时前襟与腿有局部穿插待处理。[韩立白模关卡 A](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/all-shells-paired/A-report.json)
+- Mixamo 已通过外置 Chrome 取得待机、走、跑、急停、跳、游泳、挥剑、受击与四向倒地的无蒙皮 Unity FBX。走路另留两份对照，供验证手臂间距及裁剪。原片三段增加局部修帧计时，路线已归档。[S0 动作路线定案](../../plans/S0-动作路线定案.md)
+- 本回合的复跑工具可以区分定脚动作、缺角色、缺动作、场外倒地以及部分接触。两道角色关卡、角色实机和动作工时的全部要求仍待验收，S0 状态保持 `PENDING`。
+
 ## Tripo 账号与标杆资产
 
 已在用户登录的专业版 Studio 网页核对 3,500 点。墨蛟、韩立和独立飞刃均已生成并下载。墨蛟和首版韩立使用 P2 试用，飞刃白模扣 30 点。首版韩立背面误生第二张脸，交换左右两张侧视图后复跑，扣 100 点且外形恢复。飞刃去光照和 PBR 分别扣 20 点和 5 点。本轮总计 155 点，Studio 显示剩余 3,345 点。
