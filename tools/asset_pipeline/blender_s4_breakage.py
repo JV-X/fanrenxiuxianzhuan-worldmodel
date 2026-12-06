@@ -6,14 +6,15 @@ import json
 import math
 import sys
 import tempfile
-from pathlib import Path
 from array import array
+from pathlib import Path
 
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from blender_lod import LOD_RATIOS, export_level
 from blender_micro_scene import export_meshes
 from blender_qc import file_sha256, glb_document, load_glb, object_mesh_report, pbr_check
 
@@ -135,6 +136,7 @@ def verify_export(path, expected_meshes, burning):
     nodes = {node["name"]: node.get("translation", [0, 0, 0]) for node in document["nodes"] if "mesh" in node}
     return {
         "file": path.name, "sha256": file_sha256(path), "closed_meshes": len(meshes),
+        "triangles": sum(mesh["source_triangles"] for mesh in meshes),
         "fire_nodes": list(nodes) if burning else [], "mesh_origins_gltf_xyz_m": nodes,
         "base_color_factors": [entry["base_color_factor"] for entry in pbr["primitives"]],
         "geometry_sha256": [geometry_digest(obj.data) for obj in objects],
@@ -154,7 +156,7 @@ def geometry_digest(mesh):
     return digest.hexdigest()
 
 
-def verify_pairs(states):
+def verify_pairs(states, boundary_tolerance=1e-5):
     for plain_key, scorched_key in (("intact", "burning"), ("fractured", "burning_fractured")):
         plain, scorched = states[plain_key], states[scorched_key]
         if any(plain[field] != scorched[field] for field in ("geometry_sha256", "mesh_origins_gltf_xyz_m", "bounds")):
@@ -167,12 +169,19 @@ def verify_pairs(states):
     halves = states["fractured"]["bounds"]
     for end, limit in (("min", min), ("max", max)):
         for axis, coordinate in enumerate(whole[end]):
-            if not math.isclose(coordinate, limit(piece[end][axis] for piece in halves), abs_tol=1e-5):
+            if not math.isclose(coordinate, limit(piece[end][axis] for piece in halves), abs_tol=boundary_tolerance):
                 raise ValueError("碎块合并后的边界与整石不符")
 
 
-def build_rock(source, destination):
+def check_lod_counts(state, counts):
+    if len(counts) != 3 or not counts[0] > counts[1] > counts[2] > 0:
+        raise ValueError(f"{state} 三级 LOD 面数须逐层减少，实际为 {counts}")
+
+
+def build_rock(source, destination, lods=False):
     targets = [destination / f"{name}.glb" for name in STATE_NAMES]
+    if lods:
+        targets.extend(destination / level / target.name for level in ("LOD1", "LOD2") for target in targets[:4])
     if source.resolve() in {target.resolve() for target in targets}:
         raise ValueError("四态输出不能覆盖母型")
     load_glb(source)
@@ -207,8 +216,28 @@ def build_rock(source, destination):
                        for key, (objects, burning) in states.items()},
         }
         verify_pairs(report["states"])
-        for path in staging.glob("*.glb"):
-            path.replace(destination / path.name)
+        if lods:
+            report["lods"] = {}
+            for level, ratio in LOD_RATIOS.items():
+                if level == "LOD0":
+                    continue
+                folder_path = staging / level
+                folder_path.mkdir()
+                reduced = {}
+                for key, (_, burning) in states.items():
+                    filename = f"{key}.glb"
+                    path = folder_path / filename
+                    export_level(staging / filename, path, ratio, DISTANCE)
+                    reduced[key] = verify_export(path, report["states"][key]["closed_meshes"], burning)
+                    reduced[key]["file"] = f"{level}/{filename}"
+                verify_pairs(reduced, boundary_tolerance=0.03)
+                report["lods"][level] = reduced
+            for key, state in report["states"].items():
+                check_lod_counts(key, [state["triangles"], *[level[key]["triangles"] for level in report["lods"].values()]])
+        for path in staging.rglob("*.glb"):
+            output = destination / path.relative_to(staging)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            path.replace(output)
         staged_report = staging / "breakage_report.json"
         staged_report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         staged_report.replace(destination / staged_report.name)
@@ -219,9 +248,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--lods", action="store_true", help="加做两档减面并复核四态")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     source, output = args.source.resolve(), args.output.resolve()
-    report = build_rock(source, output)
+    report = build_rock(source, output, args.lods)
     print(json.dumps({key: row["closed_meshes"] for key, row in report["states"].items()}, ensure_ascii=False))
 
 

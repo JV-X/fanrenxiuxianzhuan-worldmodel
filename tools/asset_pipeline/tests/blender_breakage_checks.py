@@ -6,7 +6,7 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from blender_s4_breakage import rock_cut_anchor, split_mesh
+from blender_s4_breakage import check_lod_counts, rock_cut_anchor, split_mesh
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.mesh.primitive_cube_add(size=2)
@@ -48,3 +48,11 @@ else:
     raise AssertionError("开口母型须报错")
 
 print("两块闭合、体积守恒，拒绝切空与开口母型。")
+
+check_lod_counts("fractured", [100, 50, 20])
+try:
+    check_lod_counts("fractured", [100, 50, 50])
+except ValueError:
+    pass
+else:
+    raise AssertionError("相邻的 LOD 必须继续减面")
