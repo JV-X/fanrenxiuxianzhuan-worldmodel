@@ -37,6 +37,8 @@
 - 韩立用局部连续权重替换腋下不连续权重后，抬手时主外衣拉伸峰值从 23.7 倍降到 3.54 倍。弯腿时前襟与裤腿的穿插仍可见。关卡 B 保留 `FAIL`。[权重试验与姿态](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/studio-torso-fit/B/rig_report.json)
 - Unity 已对走跑跳逐帧采集两侧鞋底。双腿 IK 对照中，三类动作的支撑帧均无超阈穿地或悬高，跳跃腾空保持原轨迹。部分走路和落地帧的膝角变化更急，原验收路径仍报告穿地或悬高。待将修正正式用于动作并复核衣摆后，再认定三种动作通过。[走跑跳修正对照](../../../assets/production/s0_benchmarks/unity-wind-hit/grounding-ik-smooth/unity-report.json)
 
+本轮最后一次 Unity 复跑使用局部调权墨蛟及去叠眉、修背裙的韩立。墨蛟、韩立和飞剑均实际导入。12 个 Mixamo 动作、1 个御剑站姿、12 件松石的三级 LOD 和四级石阶均已采样。墨蛟盘身与摆尾、三组倒地、韩立御剑急转、阵风和受击衔接均已取证。报告的自动失败项为原走跑跳的鞋底接触。韩立的 Blender 外观和极限姿态仍有独立验收缺口，保留为测试候选。[最终 Unity 报告](../../../assets/production/s0_benchmarks/unity-s0-dec06-handoff/unity-report.json) · [导入文件指纹](../../../assets/production/s0_benchmarks/unity-s0-dec06-handoff/inputs.json) · [韩立近景](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/studio-handoff/compared-closeups/merged-head-front.png) · [韩立成品候选关卡 B](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/studio-handoff/B-with-linked-secondary/rig_report.json)
+
 ## Tripo 账号与标杆资产
 
 已在用户登录的专业版 Studio 网页核对 3,500 点。墨蛟、韩立和独立飞刃均已生成并下载。墨蛟和首版韩立使用 P2 试用，飞刃白模扣 30 点。首版韩立背面误生第二张脸，交换左右两张侧视图后复跑，扣 100 点且外形恢复。飞刃去光照和 PBR 分别扣 20 点和 5 点。本轮总计 155 点，Studio 显示剩余 3,345 点。
