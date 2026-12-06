@@ -194,6 +194,8 @@ def main():
     parser = argparse.ArgumentParser(description="实测世界服务的单步延迟")
     parser.add_argument("--stage-c-checkpoint", type=Path)
     parser.add_argument("--route-only", action="store_true")
+    parser.add_argument("--require-p99-under-3", action="store_true",
+                        help="单步 P99 达到或超过 3 毫秒时返回失败")
     args = parser.parse_args()
     stage_c = "measured" if args.stage_c_checkpoint else None
     command = [sys.executable, "-m", "worldmodel.runtime.service"]
@@ -226,7 +228,7 @@ def main():
         if process.returncode:
             raise RuntimeError(f"服务异常退出，返回码 {process.returncode}")
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0 if report["passed"] else 1
+    return int(not report["passed"] or (args.require_p99_under_3 and not report["p99_under_3_ms"]))
 
 
 if __name__ == "__main__":
