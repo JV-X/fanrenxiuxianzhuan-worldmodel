@@ -70,36 +70,39 @@ def audit_against_frozen(rows: Iterable[Mapping]) -> dict:
     return audit_isolation(rows, load_manifest())
 
 
+def verified_manifest_rows(path: Path, manifest: Mapping) -> Iterable[dict]:
+    from worldmodel.exams.generator import SAMPLE_FAMILIES, read_shard
+
+    seen_ids = set()
+    seen_shards = set()
+    families = set()
+    for shard in manifest["shards"]:
+        name = shard["file"]
+        if name in seen_shards:
+            raise ValueError(f"分片重复：{name}")
+        if shard.get("profile", "smoke") != manifest.get("profile", "smoke"):
+            raise ValueError(f"分片配方与清单不一致：{name}")
+        seen_shards.add(name)
+        for row in read_shard(path.parent, shard):
+            sample_id = row["id"]
+            if sample_id in seen_ids:
+                raise ValueError(f"样本编号重复：{sample_id}")
+            seen_ids.add(sample_id)
+            families.add((row["split"], row["family"]))
+            yield row
+    expected = {
+        (split, family) for split in ("training", "development")
+        for family in SAMPLE_FAMILIES
+    }
+    if families != expected:
+        raise ValueError(f"未导出全部训练及开发样本：{sorted(expected - families)}")
+
+
 def audit_manifest(path: Path) -> dict:
-    from worldmodel.exams.generator import SAMPLE_FAMILIES, read_manifest, read_shard
+    from worldmodel.exams.generator import read_manifest
 
     path = Path(path)
-    manifest = read_manifest(path)
-
-    def verified_rows():
-        seen_ids = set()
-        seen_shards = set()
-        families = set()
-        for shard in manifest["shards"]:
-            name = shard["file"]
-            if name in seen_shards:
-                raise ValueError(f"分片重复：{name}")
-            seen_shards.add(name)
-            for row in read_shard(path.parent, shard):
-                sample_id = row["id"]
-                if sample_id in seen_ids:
-                    raise ValueError(f"样本编号重复：{sample_id}")
-                seen_ids.add(sample_id)
-                families.add((row["split"], row["family"]))
-                yield row
-        expected = {
-            (split, family) for split in ("training", "development")
-            for family in SAMPLE_FAMILIES
-        }
-        if families != expected:
-            raise ValueError(f"未导出全部训练及开发样本：{sorted(expected - families)}")
-
-    return audit_against_frozen(verified_rows())
+    return audit_against_frozen(verified_manifest_rows(path, read_manifest(path)))
 
 
 def main() -> None:

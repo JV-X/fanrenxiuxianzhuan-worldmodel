@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from dataclasses import fields, is_dataclass
 from hashlib import sha256
 from itertools import islice
+from math import log1p
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -42,6 +43,8 @@ _LAYOUTS = {
 }
 
 _RECIPE_LAYOUTS = {
+    'wet_heat': ('drying-hearth-east', 'drying-porch-north'),
+    'ice_load': ('ice-shelf-east', 'ice-cove-north'),
     "weather": ("shelf-and-pool", "windward-notched-roof"),
     "wind_smoke": ("western-windbreak", "southern-windbreak-cove"),
     "river_motion": ("east-sloping-river-bench", "north-stepped-ford"),
@@ -239,17 +242,19 @@ def _trace_stages(world, interventions, horizon, *, capture=None):
         stages.clear()
 
 
-def _causal_rows(pool, key, index):
-    horizons = 1, 4
+def _causal_rows(pool, key, index, *, horizons=(1, 4)):
     for threshold in ("ignition", "extinction"):
         for side in ("below", "above"):
             world, wind = _thermal_world(key, pool, index, threshold, side)
-            before = _snapshot(world)
+            before = _snapshot(world, baselines=max(horizons) > 4)
             interventions = {
                 0: (Action("wind", source="sample_gust", vector=wind, duration=4),),
                 1: (Action("push", target="carrier", vector=(3., 0., 1.)),),
             }
-            frames = [frame for _, frame in _trace_stages(world, interventions, max(horizons))]
+            frames = [frame for _, frame in _trace_stages(
+                world, interventions, max(horizons),
+                capture=set(range(max(horizons))) if max(horizons) > 4 else None,
+            )]
             for horizon in horizons:
                 yield {
                     **_header("Causal-MoE-F", pool, key, f"{threshold}-{side}-{horizon}"),
@@ -467,9 +472,52 @@ def _conductivity_recipe(scene):
     }, (0, 8, 44, 100, 140)
 
 
+def _boundary_threshold_rows(pool, key, index):
+    from worldmodel.sim.stage_c_matter import EVAPORATION_HEAT, MAX_HEAT_DOSE
+
+    horizon = 12
+    for threshold, rule in (('wet_heat', 'R05-02'), ('ice_load', 'R05-06')):
+        for side, sign in (('below', -1), ('above', 1)):
+            scene = _RecipeScene(key, pool, index, threshold)
+            x = 54. + scene.seed_offset
+            interventions = {}
+            if threshold == 'wet_heat':
+                material = 'cloth' if scene.rotated else 'dry_wood'
+                wetness = .16 + scene.seed_offset * .075
+                scene.box('threshold_target', material, (x, .75, 62.), temp=40. + scene.seed_offset,
+                          wetness=wetness, static=True)
+                # 裸露物体的火线在无雨时无衰减，反解热量饱和后落在蒸干线两侧。
+                desired = EVAPORATION_HEAT * wetness + sign * 2.
+                raw = -MAX_HEAT_DOSE * log1p(-desired / MAX_HEAT_DOSE)
+                interventions[0] = (Action('fire', position=scene.pos(x - 4., .75, 62.),
+                                           vector=scene.vector(8., 0., 0.), amount=raw),)
+            else:
+                depth = .8
+                thickness = .016 + scene.seed_offset * .004
+                scene.chunk.base_temp = -8.
+                chunk, cells = scene.pool((x, 0., 62.), depth, radius=1)
+                chunk.ice[cells] = thickness
+                scene.box('threshold_target', 'rock' if scene.rotated else 'dry_wood',
+                          (x, depth + .5, 62.), mass=3800. * thickness + sign * 2.,
+                          static=True)
+            captures = list(_trace_stages(scene.world, interventions, horizon, capture=set(range(horizon))))
+            yield {
+                **_header('Causal-MoE-F', pool, key, f'{threshold}-{side}', recipe=threshold),
+                'profile': 'training',
+                'scenario': threshold,
+                'rules': [rule],
+                'threshold': threshold,
+                'threshold_side': side,
+                'horizon_ticks': horizon,
+                'input': captures[0][0],
+                'frames': [frame for _, frame in captures],
+            }
+
+
 def _training_causal_rows(pool, key, index):
-    for row in _causal_rows(pool, key, index):
+    for row in _causal_rows(pool, key, index, horizons=(1, 4, 12)):
         yield {**row, 'profile': 'training', 'scenario': 'thermal_thresholds', 'rules': ['R05-04']}
+    yield from _boundary_threshold_rows(pool, key, index)
     recipes = {
         'weather': _weather_recipe,
         'wind_smoke': _wind_smoke_recipe,

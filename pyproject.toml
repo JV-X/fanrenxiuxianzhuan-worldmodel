@@ -2,7 +2,11 @@
 name = "fanren-worldmodel"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["numpy>=2,<3"]
+dependencies = [
+    "mlx>=0.31,<1 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "numpy>=2,<3",
+    "safetensors>=0.6,<1",
+]
 
 [tool.uv]
 package = false
