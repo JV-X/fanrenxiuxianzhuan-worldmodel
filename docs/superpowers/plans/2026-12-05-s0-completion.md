@@ -31,6 +31,12 @@
 - Mixamo 已通过外置 Chrome 取得 12 个通用动作，包括四向倒地，统一为无蒙皮 Unity FBX。走路另留两份对照，实测手臂间距和裁剪。第一份 PBR 韩立完成 12 个动作重定向。独立制作御剑站姿，第二版在 Unity 0.45 秒急转 110° 的 25 帧中，双踝、脚跟与前掌始终命中飞刃。五路阵风和受击转布娃娃已有实机视频。地面走跑跳仍需修正鞋底接触。[S0 动作路线定案](../../plans/S0-动作路线定案.md) · [御剑站姿制作与复测](../../../assets/production/s0_motion_roi/sword-stance/御剑站姿制作与复测.md) · [韩立候选实机证据](../../../assets/production/s0_benchmarks/unity-wind-hit/hanli-pbr-stance-v2-fit/unity-report.json)
 - 原片三个短镜头增加局部修帧计时。S4 采用 Mixamo 通用动作、Blender 招牌动作精修及 Unity 布娃娃落地。三段原片存在遮挡与出画，修净与替代方案对比的完整工时仍待验证。S0 状态保持 `PENDING`。
 
+### 返修后的验收缺口
+
+- 韩立原 PBR 的背裙黑条在只显示底色时仍出现。合并成一张 4K 贴图、改用参考图对位后也出现相同现象。已在 Blender 单独修后裙底色，重新投放整个角色没有消除问题。脸部近景仍有下眼睑碎边，与第 16 集留验帧相比也缺肩部云纹。[贴图对位与角色留验](../../../assets/production/s0_benchmarks/tripo_professional/han-li-material/hanli-source-reference-grid.jpg)
+- 韩立用局部连续权重替换腋下不连续权重后，抬手时主外衣拉伸峰值从 23.7 倍降到 3.54 倍。弯腿时前襟与裤腿的穿插仍可见。关卡 B 保留 `FAIL`。[权重试验与姿态](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/studio-torso-fit/B/rig_report.json)
+- Unity 已对走跑跳逐帧采集两侧鞋底。双腿 IK 对照中，三类动作的支撑帧均无超阈穿地或悬高，跳跃腾空保持原轨迹。部分走路和落地帧的膝角变化更急，原验收路径仍报告穿地或悬高。待将修正正式用于动作并复核衣摆后，再认定三种动作通过。[走跑跳修正对照](../../../assets/production/s0_benchmarks/unity-wind-hit/grounding-ik-smooth/unity-report.json)
+
 ## Tripo 账号与标杆资产
 
 已在用户登录的专业版 Studio 网页核对 3,500 点。墨蛟、韩立和独立飞刃均已生成并下载。墨蛟和首版韩立使用 P2 试用，飞刃白模扣 30 点。首版韩立背面误生第二张脸，交换左右两张侧视图后复跑，扣 100 点且外形恢复。飞刃去光照和 PBR 分别扣 20 点和 5 点。本轮总计 155 点，Studio 显示剩余 3,345 点。
