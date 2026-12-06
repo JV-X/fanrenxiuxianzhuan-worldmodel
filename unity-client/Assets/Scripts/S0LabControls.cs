@@ -10,12 +10,17 @@ public sealed class S0LabControls : MonoBehaviour
     public CharacterController stairProbe;
     public Transform hanLi;
     public Transform moJiao;
+    public Transform flyingSword;
     public TextAsset moJiaoMotionContract;
     public Animator hanLiAnimator;
     public AnimationClip[] motions;
+    public AnimationClip swordStandingClip;
     public Transform slopeAnchor;
+    public Transform dragonSlopeAnchor;
     public Transform waterAnchor;
     public int swordViewIndex = -1;
+    public int flightViewIndex = -1;
+    public int dragonSlopeViewIndex = 6;
 
     Vector3 probeStart;
     Vector3 hanLiStart;
@@ -29,6 +34,10 @@ public sealed class S0LabControls : MonoBehaviour
     int nextDragonPose;
     S0MoJiaoMotion.Pose dragonPose;
     float dragonStart;
+    S0SwordFlight flight;
+    float flightHeading;
+    float flightTurnStart;
+    bool flightTurning;
 
     void Start()
     {
@@ -50,6 +59,16 @@ public sealed class S0LabControls : MonoBehaviour
     {
         if (dragonPose != null)
             dragonMotion.Apply(dragonPose, S0MoJiaoMotion.Amplitude(Time.time - dragonStart));
+        if (flightTurning && flight != null)
+        {
+            var elapsed = Time.time - flightTurnStart;
+            flight.SetHeading(flightHeading + S0SwordFlight.TurnHeading(elapsed));
+            if (elapsed >= S0SwordFlight.TurnSeconds)
+            {
+                flightHeading += S0SwordFlight.TurnDegrees;
+                flightTurning = false;
+            }
+        }
         var keyboard = Keyboard.current;
         if (keyboard == null)
             return;
@@ -64,6 +83,10 @@ public sealed class S0LabControls : MonoBehaviour
             SelectView(swordViewIndex);
         if (keyboard.gKey.wasPressedThisFrame)
             PlayDragonMotion();
+        if (keyboard.hKey.wasPressedThisFrame)
+            StartSwordFlight();
+        if (keyboard.jKey.wasPressedThisFrame)
+            TurnSwordFlight();
 
         var input = new Vector3(
             (keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0),
@@ -75,7 +98,7 @@ public sealed class S0LabControls : MonoBehaviour
         if (keyboard.rKey.wasPressedThisFrame)
             StartCoroutine(DropOn(hanLi, slopeAnchor, false, 6));
         if (keyboard.tKey.wasPressedThisFrame)
-            StartCoroutine(DropOn(moJiao, slopeAnchor, true, 6));
+            StartCoroutine(DropOn(moJiao, dragonSlopeAnchor, true, dragonSlopeViewIndex));
         if (keyboard.yKey.wasPressedThisFrame)
             StartCoroutine(DropOn(moJiao, waterAnchor, true, 7));
         if (keyboard.escapeKey.wasPressedThisFrame)
@@ -84,7 +107,7 @@ public sealed class S0LabControls : MonoBehaviour
 
     public void PlayNextMotion()
     {
-        if (ragdoll != null)
+        if (ragdoll != null || flight != null)
             ResetActors();
         if (!hanLiAnimator || !hanLiAnimator.avatar || !hanLiAnimator.avatar.isHuman || motions.Length == 0)
         {
@@ -129,6 +152,31 @@ public sealed class S0LabControls : MonoBehaviour
         Debug.Log($"正在循环播放墨蛟动作 {dragonPose.name}");
     }
 
+    public void StartSwordFlight()
+    {
+        ResetActors();
+        flight = S0SwordFlight.Create(hanLi, flyingSword, hanLiAnimator, swordStandingClip);
+        if (flight == null || flightViewIndex < 0)
+        {
+            Debug.Log("缺少可用的韩立骨架或飞剑网格，御剑试验不可用。");
+            return;
+        }
+        flightHeading = 0;
+        var camera = cameras[flightViewIndex];
+        camera.transform.position = flight.ViewTarget + new Vector3(2.65f, 1.55f, -3.2f);
+        camera.transform.LookAt(flight.ViewTarget);
+        SelectView(flightViewIndex);
+        Debug.Log(flight.StandPoseSupplied ? "正在用御剑站姿交互核验。" : "当前用 A 形休止姿态诊断，待交付正式站姿。");
+    }
+
+    public void TurnSwordFlight()
+    {
+        if (flight == null || flightTurning)
+            return;
+        flightTurnStart = Time.time;
+        flightTurning = true;
+    }
+
     IEnumerator DropOn(Transform actor, Transform surface, bool longChain, int view)
     {
         if (!actor || !surface)
@@ -137,7 +185,7 @@ public sealed class S0LabControls : MonoBehaviour
         ResetActors();
         if (needsPhysicsCleanup)
             yield return null;
-        actor.position = surface.position;
+        S0Ragdoll.PlaceForDrop(actor, surface, longChain);
         ragdoll = S0Ragdoll.Create(actor, longChain);
         if (ragdoll == null)
         {
@@ -152,6 +200,9 @@ public sealed class S0LabControls : MonoBehaviour
     {
         if (graph.IsValid())
             graph.Destroy();
+        flight?.Dispose();
+        flight = null;
+        flightTurning = false;
         dragonMotion?.Restore();
         dragonMotion = null;
         dragonPose = null;

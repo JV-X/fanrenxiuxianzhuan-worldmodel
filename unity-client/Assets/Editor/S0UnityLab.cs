@@ -47,6 +47,7 @@ public static class S0UnityLab
         public string[] missingRequiredAssets;
         public string[] failedAutomatedChecks;
         public S0MoJiaoEvidence.Result moJiaoMotion;
+        public SwordFlightResult swordFlight;
         public StairResult stairs;
         public MotionResult[] motions;
         public MotionRequirement[] requiredMotions;
@@ -106,6 +107,7 @@ public static class S0UnityLab
         public string status;
         public float clipSeconds;
         public bool humanoid;
+        public float leftFootTravel;
         public float rightFootTravel;
         public float meshVertexTravel;
         public float minFootHeight;
@@ -124,6 +126,19 @@ public static class S0UnityLab
     }
 
     [Serializable]
+    sealed class SwordFlightResult
+    {
+        public string status;
+        public string poseSource;
+        public float turnDegrees;
+        public float turnSeconds;
+        public int sampledFrames;
+        public int supportedFrames;
+        public float minClearance;
+        public float maxClearance;
+    }
+
+    [Serializable]
     sealed class RagdollResult
     {
         public string test;
@@ -132,7 +147,20 @@ public static class S0UnityLab
         public string targetCollider;
         public int contactColliders;
         public int otherContactColliders;
+        public string[] targetContactBones;
+        public string[] otherContactBones;
         public bool rootOverTarget;
+        public Vector3 targetSize;
+        public float minimumRadiusMetres;
+        public float maximumRadiusMetres;
+        public int skinConvexColliders;
+        public float skinMinClearanceMetres;
+        public int skinSampleCount;
+        public int skinBelowTargetCount;
+        public bool waterlineMeasured;
+        public float waterlineMetres;
+        public int skinBelowWaterlineCount;
+        public string skinFitStatus;
         public float lowestBounds;
         public float highestBounds;
         public float lowestColliderGroundDifference;
@@ -169,8 +197,8 @@ public static class S0UnityLab
 
         ConfigureFbxImporters();
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        BuildEnvironment(out var stepsPosition, out var slopeAnchor, out var waterAnchor,
-            out var slopeCollider, out var waterCollider);
+        BuildEnvironment(out var stepsPosition, out var slopeAnchor, out var dragonSlopeAnchor, out var waterAnchor,
+            out var slopeCollider, out var dragonSlopeCollider, out var waterCollider);
         var assets = new List<Slot>();
         var positions = new[] {
             new Vector3(-5.2f, 0, 2f), new Vector3(-3.3f, 0, -2.2f), new Vector3(-1.25f, 0.55f, -2.2f),
@@ -220,10 +248,12 @@ public static class S0UnityLab
             ("05-墨蛟反侧", new Vector3(-0.9f, 0.3f, -0.8f), Vector3.zero),
             ("06-石阶与松石", new Vector3(8f, 5.2f, -6.8f), new Vector3(4.8f, 0.7f, 0.8f)),
             ("07-斜坡", new Vector3(-13f, 4.1f, -5.8f), new Vector3(-9.6f, 0.7f, -2.6f)),
-            ("08-浅水", new Vector3(13f, 4.1f, -1.2f), new Vector3(10f, 0.15f, -4.6f)),
+            ("08-浅水", new Vector3(28f, 8f, -11f), new Vector3(19.5f, 0.15f, -5.5f)),
             ("09-松树变体", new Vector3(0f, 15f, 6.6f), new Vector3(0f, 2.5f, 18f)),
             ("13-山石变体", new Vector3(0f, 8f, 22f), new Vector3(0f, .65f, 28f)),
             ("14-飞剑", new Vector3(0.5f, 0.7f, 1f), Vector3.zero),
+            ("16-御剑", new Vector3(3f, 4f, -8f), new Vector3(1f, 2.9f, -5.8f)),
+            ("17-墨蛟长坡", new Vector3(-26f, 8.6f, -13.6f), new Vector3(-20f, 2f, -3.6f)),
         };
         var cameras = cameraPositions.Select(view => MakeCamera(view.Item1, view.Item2, view.Item3)).ToArray();
         for (var i = 1; i < 5; i++)
@@ -242,6 +272,8 @@ public static class S0UnityLab
             Frame(cameras[10], RendererBounds(sword.gameObject), cameraPositions[10].Item2);
 
         var motionInputs = ListMotions().ToArray();
+        var swordStand = motionInputs.Where(input => MotionName(input.source) == "swordstance")
+            .SelectMany(input => input.clips).FirstOrDefault(clip => clip.humanMotion);
         var controls = new GameObject("验收控制").AddComponent<S0LabControls>();
         controls.cameras = cameras;
         controls.stairProbe = controller;
@@ -249,8 +281,13 @@ public static class S0UnityLab
         controls.moJiao = assets[0].model;
         controls.moJiaoMotionContract = dragonMotionAsset;
         controls.hanLiAnimator = hanLiAnimator;
+        controls.flyingSword = sword;
+        controls.swordStandingClip = swordStand;
+        controls.flightViewIndex = 11;
+        controls.dragonSlopeViewIndex = 12;
         controls.motions = motionInputs.SelectMany(input => input.clips).Where(clip => clip.humanMotion).ToArray();
         controls.slopeAnchor = slopeAnchor;
+        controls.dragonSlopeAnchor = dragonSlopeAnchor;
         controls.waterAnchor = waterAnchor;
         if (sword)
             controls.swordViewIndex = 10;
@@ -266,7 +303,7 @@ public static class S0UnityLab
                 continue;
             if (i == 8 && pineRow.size == Vector3.zero || i == 9 && rockRow.size == Vector3.zero)
                 continue;
-            if (i == 10 && !sword)
+            if (i == 10 && !sword || i == 11)
                 continue;
             screenshots.Add(Capture(cameras[i], cameras[i].name, output));
         }
@@ -289,9 +326,10 @@ public static class S0UnityLab
             foreach (var clip in clips)
                 motions.Add(SampleMotion(hanLi, hanLiAnimator, clip, source, cameras[1], output, motions.Count, screenshots));
         }
+        var swordFlight = ProbeSwordFlight(hanLi.model, sword, hanLiAnimator, swordStand, cameras[11], output, screenshots);
         var falls = new[] {
             ProbeFall("韩立斜坡", hanLi.model, slopeAnchor, slopeCollider, false, cameras[6], output, 0, screenshots),
-            ProbeFall("墨蛟斜坡", assets[0].model, slopeAnchor, slopeCollider, true, cameras[6], output, 1, screenshots),
+            ProbeFall("墨蛟斜坡", assets[0].model, dragonSlopeAnchor, dragonSlopeCollider, true, cameras[12], output, 1, screenshots),
             ProbeFall("墨蛟浅水", assets[0].model, waterAnchor, waterCollider, true, cameras[7], output, 2, screenshots),
         };
         var requiredMotions = mode == "candidate" ? DescribeMotionCoverage(motions) : Array.Empty<MotionRequirement>();
@@ -313,12 +351,18 @@ public static class S0UnityLab
                 failures.Add($"MoJiao 连续动作: {dragonMotionReport.status}");
             failures.AddRange(assets.Take(2).Where(slot => slot.report.rigStatus != "PASS")
                 .Select(slot => $"{slot.report.slot}: {slot.report.rigStatus}"));
+            if (hanLi.model && hanLi.report.texturedMaterials == 0)
+                failures.Add("HanLi: TEXTURES_NOT_PRESENT");
             failures.AddRange(requiredMotions.Where(motion => motion.status != "PASS")
                 .Select(motion => $"{motion.action}: {motion.status}"));
             failures.AddRange(motions.Where(motion => !MotionPassed(motion))
                 .Select(motion => $"{motion.source}/{motion.name}: {motion.status}"));
+            if (swordFlight.status != "SAMPLED")
+                failures.Add($"御剑: {swordFlight.status}");
             failures.AddRange(falls.Where(fall => fall.status != "SIMULATED")
                 .Select(fall => $"{fall.test}: {fall.status}"));
+            failures.AddRange(falls.Where(fall => fall.skinFitStatus == "PENETRATION_MEASURED")
+                .Select(fall => $"{fall.test} 蒙皮: {fall.skinFitStatus}"));
         }
 
         var report = new Report {
@@ -331,6 +375,7 @@ public static class S0UnityLab
             missingRequiredAssets = missingAssets,
             failedAutomatedChecks = failures.ToArray(),
             moJiaoMotion = dragonMotionReport,
+            swordFlight = swordFlight,
             stairs = stairs,
             motions = motions.ToArray(),
             requiredMotions = requiredMotions,
@@ -356,6 +401,63 @@ public static class S0UnityLab
         if (index < 0 || index + 1 == args.Length)
             throw new ArgumentException($"Unity 验收缺少参数 {key}。");
         return args[index + 1];
+    }
+
+    static SwordFlightResult ProbeSwordFlight(Transform actor, Transform sword, Animator animator, AnimationClip stand,
+        Camera camera, string output, List<string> screenshots)
+    {
+        var result = new SwordFlightResult { status = "ACTOR_OR_SWORD_MISSING" };
+        using var flight = S0SwordFlight.Create(actor, sword, animator, stand);
+        if (flight == null)
+            return result;
+
+        result.poseSource = flight.StandPoseSupplied ? stand.name : "A_POSE_DIAGNOSTIC";
+        result.turnDegrees = S0SwordFlight.TurnDegrees;
+        result.turnSeconds = S0SwordFlight.TurnSeconds;
+        var viewRotation = camera.transform.rotation;
+        var viewPosition = camera.transform.position;
+        camera.transform.position = flight.ViewTarget + new Vector3(2.5f, 1.35f, -3.3f);
+        camera.transform.LookAt(flight.ViewTarget);
+        try
+        {
+            var min = float.PositiveInfinity;
+            var max = float.NegativeInfinity;
+            const int frames = 25;
+            for (var frame = 0; frame < frames; frame++)
+            {
+                var time = frame * S0SwordFlight.TurnSeconds / 16f - .1125f;
+                var yaw = S0SwordFlight.TurnHeading(time);
+                flight.SetHeading(yaw);
+                var contact = flight.Probe(yaw);
+                result.sampledFrames++;
+                if (contact.leftSupport && contact.rightSupport)
+                    result.supportedFrames++;
+                if (contact.leftSupport)
+                {
+                    min = Mathf.Min(min, contact.leftClearance);
+                    max = Mathf.Max(max, contact.leftClearance);
+                }
+                if (contact.rightSupport)
+                {
+                    min = Mathf.Min(min, contact.rightClearance);
+                    max = Mathf.Max(max, contact.rightClearance);
+                }
+                if (frame % 4 == 0)
+                    screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor, camera, $"16-御剑-{frame:00}", output));
+            }
+            if (float.IsFinite(min))
+            {
+                result.minClearance = min;
+                result.maxClearance = max;
+            }
+            result.status = !flight.StandPoseSupplied ? "STAND_POSE_NOT_APPROVED"
+                : result.supportedFrames == frames && min >= -.015f && max <= .04f ? "SAMPLED" : "FOOT_SUPPORT_FAILED";
+            return result;
+        }
+        finally
+        {
+            camera.transform.SetPositionAndRotation(viewPosition, viewRotation);
+        }
     }
 
     static void ConfigureFbxImporters()
@@ -612,9 +714,10 @@ public static class S0UnityLab
 
         var transforms = animator.GetComponentsInChildren<Transform>();
         var bind = transforms.Select(bone => (bone.localPosition, bone.localRotation, bone.localScale)).ToArray();
-        var foot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+        var leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+        var rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
         var skins = actor.model.GetComponentsInChildren<SkinnedMeshRenderer>().Where(skin => skin.sharedMesh).ToArray();
-        if (!foot || skins.Length == 0)
+        if (!leftFoot || !rightFoot || skins.Length == 0)
         {
             result.status = "SKIN_OR_FEET_MISSING";
             return result;
@@ -634,7 +737,8 @@ public static class S0UnityLab
         graph.Play();
         try
         {
-            var firstFoot = Vector3.zero;
+            var firstLeftFoot = Vector3.zero;
+            var firstRightFoot = Vector3.zero;
             var firstVertices = new Vector3[skins.Length][];
             result.minFootHeight = float.PositiveInfinity;
             result.minMeshBottom = float.PositiveInfinity;
@@ -645,9 +749,13 @@ public static class S0UnityLab
                 playable.SetTime(clip.length * frame / (sampleCount - 1f));
                 graph.Evaluate(0);
                 if (frame == 0)
-                    firstFoot = foot.position;
-                result.rightFootTravel = Mathf.Max(result.rightFootTravel, Vector3.Distance(firstFoot, foot.position));
-                result.minFootHeight = Mathf.Min(result.minFootHeight, foot.position.y);
+                {
+                    firstLeftFoot = leftFoot.position;
+                    firstRightFoot = rightFoot.position;
+                }
+                result.leftFootTravel = Mathf.Max(result.leftFootTravel, Vector3.Distance(firstLeftFoot, leftFoot.position));
+                result.rightFootTravel = Mathf.Max(result.rightFootTravel, Vector3.Distance(firstRightFoot, rightFoot.position));
+                result.minFootHeight = Mathf.Min(result.minFootHeight, leftFoot.position.y, rightFoot.position.y);
                 var bottom = float.PositiveInfinity;
                 for (var indexOfSkin = 0; indexOfSkin < skins.Length; indexOfSkin++)
                 {
@@ -701,12 +809,20 @@ public static class S0UnityLab
     static RagdollResult ProbeFall(string label, Transform actor, Transform anchor, Collider target, bool longChain, Camera camera,
         string output, int index, List<string> screenshots)
     {
-        var result = new RagdollResult { test = label, targetCollider = target.name, status = "ACTOR_OR_RIG_MISSING" };
+        var result = new RagdollResult {
+            test = label, targetCollider = target.name, targetSize = target.bounds.size, status = "ACTOR_OR_RIG_MISSING"
+        };
+        var waterSurface = target.transform.parent ? target.transform.parent.Find("浅水水面") : null;
+        if (waterSurface)
+        {
+            result.waterlineMeasured = true;
+            result.waterlineMetres = waterSurface.GetComponent<Renderer>().bounds.max.y;
+        }
         if (!actor)
             return result;
         var position = actor.position;
         var rotation = actor.rotation;
-        actor.position = anchor.position;
+        S0Ragdoll.PlaceForDrop(actor, anchor, longChain);
         using var ragdoll = S0Ragdoll.Create(actor, longChain);
         if (ragdoll == null)
         {
@@ -716,9 +832,11 @@ public static class S0UnityLab
 
         var oldMode = Physics.simulationMode;
         Physics.simulationMode = SimulationMode.Script;
-        var limbColliders = ragdoll.bodies.Select(body => body.GetComponent<CapsuleCollider>())
-            .Cast<Collider>().ToHashSet();
+        var limbColliders = ragdoll.shapes.ToHashSet();
         var contacts = new Dictionary<(Collider limb, Collider surface), float>();
+        result.minimumRadiusMetres = ragdoll.sectionRadiiMetres.Min();
+        result.maximumRadiusMetres = ragdoll.sectionRadiiMetres.Max();
+        result.skinConvexColliders = limbColliders.Count(limb => limb is MeshCollider);
         foreach (var limb in limbColliders)
             limb.providesContacts = true;
         Physics.ContactEvent += TrackContacts;
@@ -726,7 +844,7 @@ public static class S0UnityLab
         try
         {
             Physics.SyncTransforms();
-            var first = ragdoll.bodies[0].position;
+            var first = ragdoll.mainBody.position;
             result.bodies = ragdoll.bodies.Length;
             const int frames = 150;
             for (var frame = 0; frame < frames; frame++)
@@ -737,17 +855,20 @@ public static class S0UnityLab
             result.highestBounds = bounds.max.y;
             result.seconds = frames * .02f;
             var targetContacts = contacts.Where(contact => contact.Key.surface == target).ToArray();
+            result.targetContactBones = targetContacts.Select(entry => entry.Key.limb.name).OrderBy(name => name).ToArray();
+            result.otherContactBones = contacts.Keys.Where(pair => pair.surface != target)
+                .Select(pair => pair.limb.name).Distinct().OrderBy(name => name).ToArray();
             result.contactColliders = targetContacts.Length;
             result.otherContactColliders = contacts.Keys.Where(pair => pair.surface != target)
                 .Select(pair => pair.limb).Distinct().Count();
             if (targetContacts.Length > 0)
                 result.lowestColliderGroundDifference = targetContacts.Min(contact => contact.Value);
 
-            var rootPosition = ragdoll.bodies[0].worldCenterOfMass;
+            var rootPosition = ragdoll.mainBody.worldCenterOfMass;
             var rootOrigin = new Vector3(rootPosition.x, Mathf.Max(bounds.max.y, target.bounds.max.y) + .5f, rootPosition.z);
             result.rootOverTarget = Physics.Raycast(rootOrigin, Vector3.down, out var hit, 10f, 1 << 0,
                 QueryTriggerInteraction.Ignore) && hit.collider == target;
-            var moved = Vector3.Distance(ragdoll.bodies[0].position, first) > .1f;
+            var moved = Vector3.Distance(ragdoll.mainBody.position, first) > .1f;
             if (moved && result.rootOverTarget && result.contactColliders > 0 && result.contactColliders >= result.otherContactColliders)
                 result.status = "SIMULATED";
             else if (result.contactColliders > 0)
@@ -756,8 +877,17 @@ public static class S0UnityLab
                 result.status = "LEFT_TARGET_SURFACE";
             else
                 result.status = "NO_TARGET_CONTACT";
-            Frame(camera, bounds, new Vector3(index == 2 ? .95f : -.72f, .40f, -.90f));
+            if (longChain)
+            {
+                MeasureFallSkin(actor, target, bounds.max.y, result);
+                result.skinFitStatus = result.skinSampleCount == 0 ? "NOT_MEASURED"
+                    : result.skinBelowTargetCount > 0 ? "PENETRATION_MEASURED" : "NO_SAMPLED_PENETRATION";
+            }
+            var viewPosition = camera.transform.position;
+            var viewRotation = camera.transform.rotation;
+            Frame(camera, bounds, new Vector3(index == 2 ? .95f : -.72f, .54f, -.90f));
             screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor, camera, $"11-倒地-{index + 1:00}", output));
+            camera.transform.SetPositionAndRotation(viewPosition, viewRotation);
         }
         finally
         {
@@ -793,8 +923,37 @@ public static class S0UnityLab
         }
     }
 
-    static void BuildEnvironment(out Vector3 stepsPosition, out Transform slopeAnchor, out Transform waterAnchor,
-        out Collider slopeCollider, out Collider waterCollider)
+    static void MeasureFallSkin(Transform actor, Collider target, float highestPoint, RagdollResult result)
+    {
+        var baked = new Mesh();
+        var min = float.PositiveInfinity;
+        foreach (var skin in actor.GetComponentsInChildren<SkinnedMeshRenderer>().Where(skin => skin.sharedMesh))
+        {
+            skin.BakeMesh(baked);
+            var vertices = baked.vertices;
+            var matrix = skin.localToWorldMatrix;
+            for (var index = 0; index < vertices.Length; index += Math.Max(1, vertices.Length / 3500))
+            {
+                var point = matrix.MultiplyPoint3x4(vertices[index]);
+                var origin = new Vector3(point.x, Mathf.Max(highestPoint, target.bounds.max.y) + .5f, point.z);
+                if (!target.Raycast(new Ray(origin, Vector3.down), out var hit, 20f))
+                    continue;
+                var clearance = point.y - hit.point.y;
+                min = Mathf.Min(min, clearance);
+                result.skinSampleCount++;
+                if (clearance < -.02f)
+                    result.skinBelowTargetCount++;
+                if (result.waterlineMeasured && point.y < result.waterlineMetres)
+                    result.skinBelowWaterlineCount++;
+            }
+        }
+        if (result.skinSampleCount > 0)
+            result.skinMinClearanceMetres = min;
+        UnityEngine.Object.DestroyImmediate(baked);
+    }
+
+    static void BuildEnvironment(out Vector3 stepsPosition, out Transform slopeAnchor, out Transform dragonSlopeAnchor,
+        out Transform waterAnchor, out Collider slopeCollider, out Collider dragonSlopeCollider, out Collider waterCollider)
     {
         var material = new Dictionary<string, Material>();
         var shader = Shader.Find("Universal Render Pipeline/Lit");
@@ -821,12 +980,16 @@ public static class S0UnityLab
         var ground = material["青灰地面"];
         var edge = material["土色池岸"];
         Box("主平地", new Vector3(-1f, -.175f, 2.5f), new Vector3(19f, .35f, 27f), ground);
-        Box("水潭外侧地", new Vector3(14.3f, -.175f, 2.5f), new Vector3(4.6f, .35f, 27f), ground);
-        Box("水潭北岸", new Vector3(10.25f, -.175f, 5f), new Vector3(3.5f, .35f, 17f), edge);
-        Box("水潭南岸", new Vector3(10.25f, -.175f, -9.5f), new Vector3(3.5f, .35f, 3f), edge);
-        waterCollider = Box("潭底碰撞", new Vector3(10.25f, -.52f, -5.55f),
-            new Vector3(3.5f, .26f, 4.9f), edge).GetComponent<Collider>();
-        var water = Box("水面高度 -0.13 米", new Vector3(10.25f, -.15f, -5.55f), new Vector3(3.5f, .04f, 4.9f), material["青蓝水面"], false);
+        Box("水潭近岸", new Vector3(10.75f, -.175f, -5.5f), new Vector3(4.5f, .35f, 20f), edge);
+        Box("水潭外侧地", new Vector3(28.75f, -.175f, -5.5f), new Vector3(5.5f, .35f, 20f), ground);
+        Box("水潭北岸", new Vector3(19.5f, -.175f, 1.75f), new Vector3(13f, .35f, 5.5f), edge);
+        Box("水潭南岸", new Vector3(19.5f, -.175f, -12.75f), new Vector3(13f, .35f, 5.5f), edge);
+        waterCollider = Box("潭底碰撞", new Vector3(19.5f, -.52f, -5.5f),
+            new Vector3(13f, .26f, 9f), edge).GetComponent<Collider>();
+        var waterTest = new GameObject("浅水测试区").transform;
+        var water = Box("浅水水面", new Vector3(19.5f, -.15f, -5.5f), new Vector3(13f, .04f, 9f), material["青蓝水面"], false);
+        water.transform.SetParent(waterTest, true);
+        waterCollider.transform.SetParent(waterTest, true);
         var waterMaterial = water.GetComponent<Renderer>().sharedMaterial;
         waterMaterial.SetFloat("_Surface", 1);
         waterMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
@@ -844,8 +1007,14 @@ public static class S0UnityLab
         slopeCollider = ramp.GetComponent<Collider>();
         slopeAnchor = new GameObject("斜坡投放点").transform;
         slopeAnchor.position = new Vector3(-9.18f, 2.05f, -2.1f);
+        var dragonRamp = Box("墨蛟 20 度长坡", new Vector3(-20f, 2f, -4f),
+            new Vector3(13f, .34f, 11f), material["灰褐斜坡"]);
+        dragonRamp.transform.rotation = Quaternion.Euler(-20f, 0, 0);
+        dragonSlopeCollider = dragonRamp.GetComponent<Collider>();
+        dragonSlopeAnchor = new GameObject("墨蛟斜坡投放点").transform;
+        dragonSlopeAnchor.SetPositionAndRotation(new Vector3(-20f, 3.35f, -2.2f), Quaternion.Euler(0, 70f, 0));
         waterAnchor = new GameObject("浅水投放点").transform;
-        waterAnchor.position = new Vector3(10.25f, .75f, -5.7f);
+        waterAnchor.SetPositionAndRotation(new Vector3(19.5f, .75f, -5.5f), Quaternion.Euler(0, 80f, 0));
         stepsPosition = new Vector3(3.2f, 0, -3.4f);
 
         var sun = new GameObject("中性日光").AddComponent<Light>();
