@@ -356,7 +356,7 @@ def _effects(world, entity, contact, was_burning, ctx):
         add_smoke(world, plume, .007)
 
 
-def step(world: WorldState, ctx: StepContext) -> None:
+def prepare_contacts(world: WorldState, ctx: StepContext):
     entities = tuple(sorted(world.entities.values(), key=lambda item: item.id))
     broken_ice = break_ice(world, entities, ctx)
     splashes = _put_water(world, ctx, entities)
@@ -366,8 +366,17 @@ def step(world: WorldState, ctx: StepContext) -> None:
     _impacts(world, entities, ctx)
     entities = tuple(entity for entity in entities if entity.integrity > 0.)
     contacts = {entity.id: _contact(world, ctx, entity, splashes.get(entity.id, 0.)) for entity in entities}
+    return entities, contacts
+
+
+def settle_contacts(entities, contacts):
     for entity in entities:
         _apply_water(entity, contacts[entity.id])
+
+
+def step(world: WorldState, ctx: StepContext, *, settle=settle_contacts) -> None:
+    entities, contacts = prepare_contacts(world, ctx)
+    settle(entities, contacts)
     doses = _heat_doses(ctx)
     _spread_fire(world, entities, contacts, doses, ctx)
     _conduct_heat(world, entities, doses, ctx)

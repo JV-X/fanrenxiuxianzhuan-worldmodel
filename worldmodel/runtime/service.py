@@ -415,6 +415,8 @@ def _load_backends(specifications):
 def main():
     parser = argparse.ArgumentParser(description="在标准输入输出上运行世界模型 NDJSON 协议")
     parser.add_argument("--backend", action="append", default=[], metavar="STAGE:NAME=MODULE:CALLABLE")
+    parser.add_argument("--checkpoint", action="append", default=[], metavar="STAGE:NAME=FILE")
+    parser.add_argument("--checkpoint-device", choices=("cpu", "gpu"), default="gpu")
     parser.add_argument("--preload-p99-seconds", type=float, default=0.)
     args = parser.parse_args()
     if not isfinite(args.preload_p99_seconds) or args.preload_p99_seconds < 0:
@@ -424,7 +426,10 @@ def main():
     output = sys.stdout
     with redirect_stdout(sys.stderr):
         try:
-            backends = _load_backends(args.backend)
+            from worldmodel.ml.backends import register_checkpoints
+
+            backends = register_checkpoints(args.checkpoint, _load_backends(args.backend),
+                                           device=args.checkpoint_device)
         except ValueError as error:
             parser.error(str(error))
         service = SimulationService(backends=backends, preload_p99_seconds=args.preload_p99_seconds)
