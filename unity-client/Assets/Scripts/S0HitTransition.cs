@@ -23,15 +23,19 @@ public sealed class S0HitTransition : IDisposable
     readonly Transform[] bones;
     readonly (Vector3 position, Quaternion rotation, Vector3 scale)[] originalPose;
     readonly AnimationClip clip;
+    readonly float handoffSeconds;
     PlayableGraph graph;
     AnimationClipPlayable playable;
 
-    public float HandoffSeconds => clip.length * HandoffFraction;
+    public float HandoffSeconds => handoffSeconds;
 
-    S0HitTransition(Transform model, Animator animator, AnimationClip source)
+    S0HitTransition(Transform model, Animator animator, AnimationClip source, float? customHandoffSeconds)
     {
         actor = model;
         clip = source;
+        handoffSeconds = customHandoffSeconds.HasValue
+            ? Mathf.Clamp(customHandoffSeconds.Value, .12f, Mathf.Max(.12f, source.length * .85f))
+            : source.length * HandoffFraction;
         bones = animator.GetComponentsInChildren<Transform>();
         originalPose = ReadLocalPose();
         graph = PlayableGraph.Create("S0 受击动画接管");
@@ -43,10 +47,10 @@ public sealed class S0HitTransition : IDisposable
         Sample(0);
     }
 
-    public static S0HitTransition Create(Transform actor, Animator animator, AnimationClip clip)
+    public static S0HitTransition Create(Transform actor, Animator animator, AnimationClip clip, float? customHandoffSeconds = null)
     {
         return actor && animator && animator.avatar && animator.avatar.isHuman && animator.avatar.isValid &&
-            clip && clip.humanMotion && clip.length > .08f ? new S0HitTransition(actor, animator, clip) : null;
+            clip && clip.humanMotion && clip.length > .08f ? new S0HitTransition(actor, animator, clip, customHandoffSeconds) : null;
     }
 
     public void Sample(float seconds)

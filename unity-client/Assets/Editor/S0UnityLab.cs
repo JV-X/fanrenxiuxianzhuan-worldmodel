@@ -279,6 +279,9 @@ public static class S0UnityLab
 
         var stepModel = assets[5].model;
         var colliders = stepModel ? AddStairColliders(stepModel) : Array.Empty<MeshCollider>();
+        AddSceneSolidColliders(assets);
+        var hanLiSolidCollider = AddActorSolidCollider(hanLi.model, "韩立实体碰撞", false);
+        var moJiaoSolidCollider = AddActorSolidCollider(moJiao.model, "墨蛟实体碰撞", true);
         var stepBounds = stepModel ? RendererBounds(stepModel.gameObject) : new Bounds(stepsPosition, Vector3.zero);
         var controller = CreateProbe(new Vector3(stepsPosition.x, 0.02f, stepBounds.min.z - 0.8f));
         var stairs = ProbeStairs(controller, stepBounds, stepsPosition.y, colliders);
@@ -338,14 +341,27 @@ public static class S0UnityLab
         controls.hitReactionAnchor = hitAnchor;
         controls.flightViewIndex = 11;
         controls.dragonSlopeViewIndex = 12;
-        var humanMotionEntries = motionInputs.SelectMany(input => input.clips.Where(clip => clip.humanMotion)
-            .Select(clip => (input.source, clip))).ToArray();
+        var preferredOrder = new[] {
+            "idle", "walk", "run", "stop", "jump", "swordswing", "swordstance",
+            "hitreaction", "fallbackward", "fallforward", "fallleft", "fallright", "swim",
+        };
+        var humanMotionEntries = motionInputs
+            .SelectMany(input => input.clips.Where(clip => clip.humanMotion).Select(clip => (input.source, clip)))
+            .OrderBy(entry => {
+                var key = MotionName(entry.source);
+                var idx = Array.IndexOf(preferredOrder, key);
+                return idx >= 0 ? idx : preferredOrder.Length;
+            })
+            .ThenBy(entry => entry.source, StringComparer.Ordinal)
+            .ToArray();
         controls.motions = humanMotionEntries.Select(entry => entry.clip).ToArray();
         controls.motionSources = humanMotionEntries.Select(entry => entry.source).ToArray();
         controls.slopeAnchor = slopeAnchor;
         controls.dragonSlopeAnchor = dragonSlopeAnchor;
         controls.waterAnchor = waterAnchor;
         controls.groundFloor = flatGround;
+        controls.hanLiSolidCollider = hanLiSolidCollider;
+        controls.moJiaoSolidCollider = moJiaoSolidCollider;
         if (sword)
             controls.swordViewIndex = 10;
         controls.SelectView(0);
@@ -843,7 +859,9 @@ public static class S0UnityLab
 
         var root = model.GetChild(0);
         var transforms = root.GetComponentsInChildren<Transform>();
+        var savedPose = transforms.Select(bone => (bone.localPosition, bone.localRotation, bone.localScale)).ToArray();
         var humanBones = new List<HumanBone>();
+        var byHuman = new Dictionary<string, Transform>(StringComparer.Ordinal);
         for (var i = 0; i < HumanBoneNames.Length; i++)
         {
             var label = HumanBoneNames[i];
@@ -852,21 +870,39 @@ public static class S0UnityLab
             if (!match && label == "Hips")
                 match = transforms.FirstOrDefault(bone => NormalizeBoneName(bone.name) == "pelvis");
             if (match)
+            {
                 humanBones.Add(new HumanBone { boneName = match.name, humanName = label, limit = new HumanLimit { useDefaultValues = true } });
+                byHuman[label] = match;
+            }
             else if (HumanTrait.RequiredBone(i))
                 return null;
         }
 
-        var skeleton = transforms.Select(bone => new SkeletonBone {
-            name = bone.name, position = bone.localPosition, rotation = bone.localRotation, scale = bone.localScale
-        }).ToArray();
+        // 韩立建模静态姿态为双臂下垂约 49° 的 A-Pose；Unity Humanoid 构建 Avatar 要求骨架参考姿态为标准 T-Pose。
+        // 这里仅在生成 Avatar 的瞬间把双臂水平拉平、双腿拉直，生成完立即还原 A-Pose，避免所有动作双臂内扣 49° 插进躯干或背后。
+        Avatar avatar = null;
+        try
+        {
+            AlignToTPose(root, byHuman);
+            var skeleton = transforms.Select(bone => new SkeletonBone {
+                name = bone.name, position = bone.localPosition, rotation = bone.localRotation, scale = bone.localScale
+            }).ToArray();
 
-        var desc = new HumanDescription {
-            human = humanBones.ToArray(), skeleton = skeleton, armStretch = .05f, legStretch = .05f,
-            upperArmTwist = .5f, lowerArmTwist = .5f, upperLegTwist = .5f, lowerLegTwist = .5f,
-            feetSpacing = 0, hasTranslationDoF = false
-        };
-        var avatar = AvatarBuilder.BuildHumanAvatar(root.gameObject, desc);
+            var desc = new HumanDescription {
+                human = humanBones.ToArray(), skeleton = skeleton, armStretch = .05f, legStretch = .05f,
+                upperArmTwist = .35f, lowerArmTwist = .35f, upperLegTwist = .5f, lowerLegTwist = .5f,
+                feetSpacing = 0, hasTranslationDoF = false
+            };
+            avatar = AvatarBuilder.BuildHumanAvatar(root.gameObject, desc);
+        }
+        finally
+        {
+            for (var i = 0; i < transforms.Length; i++)
+            {
+                transforms[i].SetLocalPositionAndRotation(savedPose[i].localPosition, savedPose[i].localRotation);
+                transforms[i].localScale = savedPose[i].localScale;
+            }
+        }
         if (!avatar || !avatar.isValid || !avatar.isHuman)
         {
             if (avatar)
@@ -967,7 +1003,11 @@ public static class S0UnityLab
         var baked = new Mesh();
         var motionName = MotionName(source);
         var isGroundMovement = motionName is "walk" or "walking" or "run" or "running" or "fastrun" or "jump" or "jumping";
-        var useOriginalRoot = motionName is "jump" or "jumping";
+        var isFallMotion = motionName is "fallbackward" or "backwardfall" or "fallforward" or "forwardfall" or
+            "fallleft" or "leftfall" or "fallright" or "rightfall";
+        var useOriginalRoot = motionName is "jump" or "jumping" || isFallMotion;
+        var savedActorPos = actor.model.position;
+        var savedActorRot = actor.model.rotation;
         var grounding = isGroundMovement ? new S0ShoeGrounding.Sampler(animator, skins, ground, baked) : null;
         Camera shoeCamera = null;
         if (grounding != null)
@@ -1142,6 +1182,7 @@ public static class S0UnityLab
             if (useOriginalRoot)
                 animator.applyRootMotion = originalRootSetting;
             RestoreLocalPose();
+            actor.model.SetPositionAndRotation(savedActorPos, savedActorRot);
         }
 
         void RestoreLocalPose()
@@ -1395,6 +1436,105 @@ public static class S0UnityLab
         box.GetComponent<Renderer>().sharedMaterial = material;
         if (!solid)
             UnityEngine.Object.DestroyImmediate(box.GetComponent<BoxCollider>());
+        return box;
+    }
+
+    static void AlignToTPose(Transform root, Dictionary<string, Transform> byHuman)
+    {
+        if (byHuman.TryGetValue("LeftUpperArm", out var leftUpper) &&
+            byHuman.TryGetValue("LeftLowerArm", out var leftLower))
+        {
+            var leftSign = Vector3.Dot(leftLower.position - leftUpper.position, root.right) >= 0f ? 1f : -1f;
+            var leftOut = root.right * leftSign;
+            AlignBoneVector(leftUpper, leftLower, leftOut);
+            if (byHuman.TryGetValue("LeftHand", out var leftHand))
+                AlignBoneVector(leftLower, leftHand, leftOut);
+        }
+        if (byHuman.TryGetValue("RightUpperArm", out var rightUpper) &&
+            byHuman.TryGetValue("RightLowerArm", out var rightLower))
+        {
+            var rightSign = Vector3.Dot(rightLower.position - rightUpper.position, root.right) >= 0f ? 1f : -1f;
+            var rightOut = root.right * rightSign;
+            AlignBoneVector(rightUpper, rightLower, rightOut);
+            if (byHuman.TryGetValue("RightHand", out var rightHand))
+                AlignBoneVector(rightLower, rightHand, rightOut);
+        }
+
+        static void AlignBoneVector(Transform bone, Transform child, Vector3 desiredDirection)
+        {
+            var current = child.position - bone.position;
+            if (current.sqrMagnitude < 1e-6f || desiredDirection.sqrMagnitude < 1e-6f)
+                return;
+            bone.rotation = Quaternion.FromToRotation(current.normalized, desiredDirection.normalized) * bone.rotation;
+        }
+    }
+
+    static void AddSceneSolidColliders(List<Slot> assets)
+    {
+        foreach (var slot in assets)
+        {
+            if (!slot.model)
+                continue;
+            if (slot.report.slot.StartsWith("RidgeRock", StringComparison.Ordinal))
+            {
+                var filters = slot.model.GetComponentsInChildren<MeshFilter>()
+                    .Where(filter => filter.sharedMesh &&
+                        !filter.gameObject.name.Contains("LOD1", StringComparison.Ordinal) &&
+                        !filter.gameObject.name.Contains("LOD2", StringComparison.Ordinal))
+                    .ToArray();
+                foreach (var filter in filters)
+                {
+                    if (filter.GetComponent<Collider>())
+                        continue;
+                    var collider = filter.gameObject.AddComponent<MeshCollider>();
+                    collider.sharedMesh = filter.sharedMesh;
+                }
+            }
+            else if (slot.report.slot.StartsWith("Pine", StringComparison.Ordinal))
+            {
+                var bounds = RendererBounds(slot.model.gameObject);
+                if (bounds.size.sqrMagnitude < .01f)
+                    continue;
+                var trunk = new GameObject("树干实体碰撞");
+                trunk.transform.SetParent(slot.model, true);
+                var horizontal = Mathf.Min(bounds.size.x, bounds.size.z);
+                var trunkRadius = Mathf.Clamp(horizontal * .11f, .35f, .72f);
+                var trunkHeight = Mathf.Max(trunkRadius * 2.2f, bounds.size.y * .78f);
+                trunk.transform.position = new Vector3(bounds.center.x, bounds.min.y + trunkHeight * .5f, bounds.center.z);
+                var capsule = trunk.AddComponent<CapsuleCollider>();
+                capsule.radius = trunkRadius;
+                capsule.height = trunkHeight;
+
+                var roots = new GameObject("树根实体碰撞");
+                roots.transform.SetParent(slot.model, true);
+                var rootRadius = Mathf.Clamp(horizontal * .20f, .75f, 1.35f);
+                roots.transform.position = new Vector3(bounds.center.x, bounds.min.y + .42f, bounds.center.z);
+                var rootSphere = roots.AddComponent<SphereCollider>();
+                rootSphere.radius = rootRadius;
+            }
+        }
+    }
+
+    static Collider AddActorSolidCollider(Transform actor, string name, bool isLongBody)
+    {
+        if (!actor)
+            return null;
+        var bounds = RendererBounds(actor.gameObject);
+        var holder = new GameObject(name);
+        holder.transform.SetParent(actor, true);
+        if (!isLongBody)
+        {
+            holder.transform.position = new Vector3(bounds.center.x, bounds.min.y + bounds.size.y * .5f, bounds.center.z);
+            var capsule = holder.AddComponent<CapsuleCollider>();
+            capsule.radius = .32f;
+            capsule.height = Mathf.Max(1.2f, bounds.size.y);
+            capsule.enabled = false;
+            return capsule;
+        }
+        holder.transform.position = bounds.center;
+        var box = holder.AddComponent<BoxCollider>();
+        box.size = new Vector3(bounds.size.x * .65f, bounds.size.y * .85f, bounds.size.z * .75f);
+        box.enabled = false;
         return box;
     }
 
