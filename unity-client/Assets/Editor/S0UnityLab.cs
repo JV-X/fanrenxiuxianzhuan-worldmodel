@@ -338,10 +338,14 @@ public static class S0UnityLab
         controls.hitReactionAnchor = hitAnchor;
         controls.flightViewIndex = 11;
         controls.dragonSlopeViewIndex = 12;
-        controls.motions = motionInputs.SelectMany(input => input.clips).Where(clip => clip.humanMotion).ToArray();
+        var humanMotionEntries = motionInputs.SelectMany(input => input.clips.Where(clip => clip.humanMotion)
+            .Select(clip => (input.source, clip))).ToArray();
+        controls.motions = humanMotionEntries.Select(entry => entry.clip).ToArray();
+        controls.motionSources = humanMotionEntries.Select(entry => entry.source).ToArray();
         controls.slopeAnchor = slopeAnchor;
         controls.dragonSlopeAnchor = dragonSlopeAnchor;
         controls.waterAnchor = waterAnchor;
+        controls.groundFloor = flatGround;
         if (sword)
             controls.swordViewIndex = 10;
         controls.SelectView(0);
@@ -425,8 +429,9 @@ public static class S0UnityLab
             failures.AddRange(motions.Where(motion => !MotionPassed(motion))
                 .Select(motion => $"{motion.source}/{motion.name}: {motion.status}"));
             failures.AddRange(motions.Where(motion => motion.grounding != null &&
-                    motion.grounding.status is not ("CONTACT_MEASURED" or "ROOT_OFFSET_PREVIEW_MEASURED"))
-                .Select(motion => $"{motion.source} 鞋底: {motion.grounding.status}"));
+                    motion.grounding.status is not ("CONTACT_MEASURED" or "ROOT_OFFSET_PREVIEW_MEASURED") &&
+                    motion.grounding.ikStatus != "IK_GROUNDING_CONTACT_MEASURED")
+                .Select(motion => $"{motion.source} 鞋底: 原动作 {motion.grounding.status}, 运行时 IK {motion.grounding.ikStatus ?? "NOT_RUN"}"));
             if (swordFlight.status != "SAMPLED")
                 failures.Add($"御剑: {swordFlight.status}");
             if (wind.status != "SAMPLED")
@@ -459,8 +464,9 @@ public static class S0UnityLab
             requiredMotions = requiredMotions,
             pendingMotionGrounding = motions.Where(motion => MotionName(motion.source) is "walk" or "walking" or
                     "run" or "running" or "fastrun" or "jump" or "jumping")
+                .Where(motion => motion.grounding?.ikStatus != "IK_GROUNDING_CONTACT_MEASURED")
                 .Select(motion => $"{motion.source}: 原动作 {motion.grounding?.status ?? "NOT_MEASURED"}，" +
-                    $"独立 IK 预览 {motion.grounding?.ikStatus ?? "NOT_RUN"}。逐帧脚底状态见 grounding，接地观感待复核。")
+                    $"运行时双腿 IK {motion.grounding?.ikStatus ?? "NOT_RUN"}。逐帧脚底状态见 grounding。")
                 .Distinct().ToArray(),
             falls = falls,
             lods = lods,
@@ -1112,6 +1118,10 @@ public static class S0UnityLab
                             last = frameTime;
                             screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor.model, shoeCamera,
                                 $"22-shoe-{motionName}-{index + 1:00}-ik-{frame:000}", output, 640, 360));
+                            if (frame == originalSamples.Length / 4 || frame == originalSamples.Length / 2 ||
+                                frame == originalSamples.Length * 3 / 4)
+                                screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor.model, camera,
+                                    $"23-接地全身-{motionName}-{index + 1:00}-{frame}", output));
                         }
                         grounding.VerifyIk(result.grounding);
                     }

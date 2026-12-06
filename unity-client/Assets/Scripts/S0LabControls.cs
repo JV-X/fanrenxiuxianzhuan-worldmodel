@@ -14,12 +14,14 @@ public sealed class S0LabControls : MonoBehaviour
     public TextAsset moJiaoMotionContract;
     public Animator hanLiAnimator;
     public AnimationClip[] motions;
+    public string[] motionSources;
     public AnimationClip swordStandingClip;
     public AnimationClip hitReactionClip;
     public Transform slopeAnchor;
     public Transform hitReactionAnchor;
     public Transform dragonSlopeAnchor;
     public Transform waterAnchor;
+    public Collider groundFloor;
     public int swordViewIndex = -1;
     public int flightViewIndex = -1;
     public int dragonSlopeViewIndex = 6;
@@ -31,6 +33,9 @@ public sealed class S0LabControls : MonoBehaviour
     Quaternion moJiaoRotation;
     PlayableGraph graph;
     int nextMotion;
+    S0FootGrounding footGrounding;
+    bool currentMotionGrounded;
+    bool currentMotionIsJump;
     S0Ragdoll ragdoll;
     S0MoJiaoMotion dragonMotion;
     int nextDragonPose;
@@ -138,14 +143,22 @@ public sealed class S0LabControls : MonoBehaviour
         if (graph.IsValid())
             graph.Destroy();
 
-        var clip = motions[nextMotion++ % motions.Length];
+        var motionIndex = nextMotion++ % motions.Length;
+        var clip = motions[motionIndex];
+        var motionLabel = motionSources != null && motionIndex < motionSources.Length && !string.IsNullOrEmpty(motionSources[motionIndex])
+            ? motionSources[motionIndex] : clip.name;
+        currentMotionGrounded = S0FootGrounding.IsGroundMovementClip(motionLabel) || S0FootGrounding.IsGroundMovementClip(clip.name);
+        currentMotionIsJump = S0FootGrounding.IsJumpClip(motionLabel) || S0FootGrounding.IsJumpClip(clip.name);
+        hanLiAnimator.applyRootMotion = currentMotionIsJump;
+        footGrounding ??= S0FootGrounding.Prepare(hanLi, hanLiAnimator, groundFloor);
+        footGrounding?.Restore();
         graph = PlayableGraph.Create("S0 Humanoid 动作");
         var animation = AnimationClipPlayable.Create(graph, clip);
         var output = AnimationPlayableOutput.Create(graph, clip.name, hanLiAnimator);
         output.SetSourcePlayable(animation);
         graph.Play();
         SelectView(1);
-        Debug.Log($"正在播放 {clip.name}");
+        Debug.Log($"正在播放 {motionLabel}" + (currentMotionGrounded ? "（已启用双腿 IK 接地）" : ""));
     }
 
     public void PlayDragonMotion()
@@ -222,6 +235,8 @@ public sealed class S0LabControls : MonoBehaviour
 
     void LateUpdate()
     {
+        if (currentMotionGrounded && graph.IsValid() && ragdoll == null && flight == null && hitReaction == null)
+            footGrounding?.Apply(Time.deltaTime, currentMotionIsJump);
         wind?.Apply(Time.time - windStarted);
     }
 
@@ -274,6 +289,11 @@ public sealed class S0LabControls : MonoBehaviour
     {
         if (graph.IsValid())
             graph.Destroy();
+        currentMotionGrounded = false;
+        currentMotionIsJump = false;
+        footGrounding?.Restore();
+        if (hanLiAnimator)
+            hanLiAnimator.applyRootMotion = false;
         wind?.Restore();
         wind = null;
         flight?.Dispose();

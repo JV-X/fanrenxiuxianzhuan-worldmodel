@@ -1,6 +1,6 @@
 using UnityEngine;
 
-readonly struct S0ShoeIk
+public readonly struct S0ShoeIk
 {
     const float Tiny = .0001f;
     readonly Transform thigh;

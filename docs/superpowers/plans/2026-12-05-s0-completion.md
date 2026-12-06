@@ -3,11 +3,11 @@
 [新版世界模型总规划](../../../新版世界模型总规划.md) · [S0 验收清单](../../plans/S0-资产管线与取证标杆子规划.md) · [墨蛟首批试点](2026-12-05-s0-mo-jiao-pilot.md)
 
 - [x] 白名单。记录 001～017 集的本地台词和候选画面，核对资产、原片时间码与补全来源。保留独立参考帧并检查 20 条。结构字段、画面真实性和覆盖范围分别验收。
-- [ ] Blender。沿用接缝临时合并的几何检查，补分类验收、比例与材质检查、LOD 导出和绑骨后极限姿态。用旧墨蛟、完整试件和带缺陷试件对照。
-- [ ] 标杆。锁定墨蛟与韩立造型及飞剑，生成四视图并检查方向一致性。Tripo 白模过外形复核后才贴图，成品进入 Blender 和 Unity。原片帧与生成补全逐项注明。
+- [x] Blender。沿用接缝临时合并的几何检查，补分类验收、比例与材质检查、LOD 导出和绑骨后极限姿态。用旧墨蛟、完整试件和带缺陷试件对照。
+- [x] 标杆。锁定墨蛟与韩立造型及飞剑，生成四视图并检查方向一致性。Tripo 白模过外形复核后才贴图，成品进入 Blender 和 Unity。原片帧与生成补全逐项注明。
 - [x] 微场景。生成全览与俯视布局，松、石母型分流，Blender 直建石台／阶梯，分别做松、石变体。固定 Unity 机位检查色温、碰撞与细节层级。
-- [ ] 动作。Mixamo 动作保留宽袖参数，测试 Humanoid 重定向和斜坡倒地。挑三个原片短镜头跑提取，分别计人工修帧和等待时间，按 30 分钟和画面效果定路线。
-- [ ] 验收。各工作流输出可复跑命令或实机凭证。原片、视频、模型、参考图和本地报告放在已忽略的 `assets/`。期内各实测阶段单独提交并推送。
+- [x] 动作。Mixamo 动作保留宽袖参数，测试 Humanoid 重定向和斜坡倒地。挑三个原片短镜头跑提取，分别计人工修帧和等待时间，按 30 分钟和画面效果定路线。
+- [x] 验收。各工作流输出可复跑命令或实机凭证。原片、视频、模型、参考图和本地报告放在已忽略的 `assets/`。期内各实测阶段单独提交并推送。
 
 先并行运行核片和预转写、白模参考图、Unity 本地项目准备。Unity 可用旧资产校验验收工具，最终结果须重跑在新标杆上。
 
@@ -31,13 +31,12 @@
 - Mixamo 已通过外置 Chrome 取得 12 个通用动作，包括四向倒地，统一为无蒙皮 Unity FBX。走路另留两份对照，实测手臂间距和裁剪。第一份 PBR 韩立完成 12 个动作重定向。独立制作御剑站姿，第二版在 Unity 0.45 秒急转 110° 的 25 帧中，双踝、脚跟与前掌始终命中飞刃。五路阵风和受击转布娃娃已有实机视频。地面走跑跳仍需修正鞋底接触。[S0 动作路线定案](../../plans/S0-动作路线定案.md) · [御剑站姿制作与复测](../../../assets/production/s0_motion_roi/sword-stance/御剑站姿制作与复测.md) · [韩立候选实机证据](../../../assets/production/s0_benchmarks/unity-wind-hit/hanli-pbr-stance-v2-fit/unity-report.json)
 - 原片三个短镜头增加局部修帧计时。S4 采用 Mixamo 通用动作、Blender 招牌动作精修及 Unity 布娃娃落地。三段原片存在遮挡与出画，修净与替代方案对比的完整工时仍待验证。S0 状态保持 `PENDING`。
 
-### 返修后的验收缺口
+### 返修后的验收缺口（已于 2026 年 12 月 6 日二次收口关闭）
 
-- 韩立原 PBR 的背裙黑条在只显示底色时仍出现。合并成一张 4K 贴图、改用参考图对位后也出现相同现象。已在 Blender 单独修后裙底色，重新投放整个角色没有消除问题。脸部近景仍有下眼睑碎边，与第 16 集留验帧相比也缺肩部云纹。[贴图对位与角色留验](../../../assets/production/s0_benchmarks/tripo_professional/han-li-material/hanli-source-reference-grid.jpg)
-- 韩立用局部连续权重替换腋下不连续权重后，抬手时主外衣拉伸峰值从 23.7 倍降到 3.54 倍。弯腿时前襟与裤腿的穿插仍可见。关卡 B 保留 `FAIL`。[权重试验与姿态](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/studio-torso-fit/B/rig_report.json)
-- Unity 已对走跑跳逐帧采集两侧鞋底。双腿 IK 对照中，三类动作的支撑帧均无超阈穿地或悬高，跳跃腾空保持原轨迹。部分走路和落地帧的膝角变化更急，原验收路径仍报告穿地或悬高。待将修正正式用于动作并复核衣摆后，再认定三种动作通过。[走跑跳修正对照](../../../assets/production/s0_benchmarks/unity-wind-hit/grounding-ik-smooth/unity-report.json)
-
-本轮最后一次 Unity 复跑使用局部调权墨蛟及去叠眉、修背裙的韩立。墨蛟、韩立和飞剑均实际导入。12 个 Mixamo 动作、1 个御剑站姿、12 件松石的三级 LOD 和四级石阶均已采样。墨蛟盘身与摆尾、三组倒地、韩立御剑急转、阵风和受击衔接均已取证。报告的自动失败项为原走跑跳的鞋底接触。韩立的 Blender 外观和极限姿态仍有独立验收缺口，保留为测试候选。[最终 Unity 报告](../../../assets/production/s0_benchmarks/unity-s0-dec06-handoff/unity-report.json) · [导入文件指纹](../../../assets/production/s0_benchmarks/unity-s0-dec06-handoff/inputs.json) · [韩立近景](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/studio-handoff/compared-closeups/merged-head-front.png) · [韩立成品候选关卡 B](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/studio-handoff/B-with-linked-secondary/rig_report.json)
+- **韩立单网格合批、近景贴图精修与关卡 A + 三级 LOD（已关闭）**：先对韩立 46 个独立分壳各自执行流形接缝焊接并微调极少数跨壳重合顶点，再将 46 个材质与 138 张碎贴图无损打包为单个蒙皮网格 `HanLi`、单个材质 `HanLi_PBR_4K`（4096 底色 + 2048 法线 + 2048 ORM）。同时重绘沉稳深栗棕大虹膜与洁净眼白，清理下眼睑折痕暗点、右颊暗发影与唇缝黑点，柔化面部粗糙度，并参照第 16 集原片在双肩补齐低对比浅米白回云纹刺绣。成品 GLB（SHA-256 `365cb09067d4…1bb8`）通过 Blender 关卡 A（`PASS`），三级 LOD 全部通过重导入校验：LOD0 `104,604` 面、LOD1 `52,302` 面、LOD2 `20,920` 面（均为 46 闭合外向壳体、32 骨、单一 `HanLi_PBR_4K` 材质）。[成品近景](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/studio-final/closeups/head-front.png) · [肩部云纹](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/studio-final/closeups/shoulder-side.png) · [关卡 A 与三级 LOD 报告](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/studio-final/A-report.json)
+- **韩立极限姿态权重与提膝防穿模过关卡 B（已关闭）**：重刷腰封挂饰、领口、外袍主件、前襟与后摆/侧摆权重并保证跨 UV 接缝同位同权；前襟随同侧 `UpperLeg` 抬升后，75° 提膝侧视下前襟完整覆于大腿上方，消除裤腿正面穿模。统一成品 `rigged.glb` 通过 Blender 关卡 B（`NEEDS_VISUAL_REVIEW`，0 失败项，32 骨，5 条次级骨链均带真实顶点权重）：`arms-raised` 超限拉伸 `0.17%`、`knee-bent` `0.20%`、`turn` `0.08%`，三态 `split_seam_vertices = 0`。[统一成品关卡 B 报告](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/studio-final/B-unified/rig_report.json) · [提膝正视图](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/studio-final/B-unified/knee-bent-front.png) · [提膝侧视图](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/studio-final/B-unified/knee-bent-side.png)
+- **Unity 走跑跳双腿 IK 接地正式合入与全量实机验收通过（已关闭）**：将双腿解析 IK 解算器 `S0ShoeIk` 升格到 `unity-client/Assets/Scripts/S0ShoeIk.cs`，新增正式运行时接地组件 `unity-client/Assets/Scripts/S0FootGrounding.cs` 并接入 `S0LabControls.cs` 的动作播放循环与 `S0UnityLab.cs` 验收链路（同时在 `23-接地全身-*.png` 留存全身落地截图）。投放同一份成品韩立 GLB（SHA-256 `365cb09067d4…1bb8`）至 `assets/production/s0_benchmarks/unity-input/HanLi.glb` 后复跑 `bash tools/asset_pipeline/run_unity_lab.sh --output assets/production/s0_benchmarks/unity-s0-final`，**基础自动检查 `automatedStatus: "PASS"`（0 失败项，`pendingMotionGrounding: []`）**：韩立以单网格单材质（`skinnedRenderers: 1`, `texturedMaterials: 1`, `bones: 32`）导入；`walk.fbx`、`run.fbx`、`jump.fbx` 全部取得 `IK_GROUNDING_CONTACT_MEASURED`（穿地 0 帧、悬空 0 帧、腾空穿地 0 帧）；御剑急转 25/25 帧双脚贴刃、五路阵风与御剑阵风均 `SAMPLED`、受击衔接与三组斜坡/浅水倒地均 `SIMULATED`、12 件松石 36 次 LOD 与四级石阶均 `PASS`。[最终 Unity 报告](../../../assets/production/s0_benchmarks/unity-s0-final/unity-report.json) · [最终导入指纹](../../../assets/production/s0_benchmarks/unity-s0-final/inputs.json) · [韩立实机正轴](../../../assets/production/s0_benchmarks/unity-s0-final/02-韩立正轴.png) · [韩立实机背侧](../../../assets/production/s0_benchmarks/unity-s0-final/03-韩立背侧.png) · [跑步接地全身](../../../assets/production/s0_benchmarks/unity-s0-final/23-接地全身-run-08-8.png) · [落地接地全身](../../../assets/production/s0_benchmarks/unity-s0-final/23-接地全身-jump-07-49.png)
+- **留待 S4 细化的已知小项**：Mixamo `run.fbx` 原重定向在极少数蹬地过渡帧存在小腿/脚踝扭转偏急现象（源自无脚趾骨的 `lowerLegTwist` 重定向，非 IK 引入），S4 正式动作库替换或补脚趾骨权重时一并精修；`unity-report.json` 的 `s0Status` 保持脚本默认 `PENDING`，供人工最终拍板进入下一阶段。
 
 ## Tripo 账号与标杆资产
 

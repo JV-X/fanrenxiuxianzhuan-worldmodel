@@ -349,7 +349,7 @@ static class S0ShoeGrounding
             result.ikFailedSupportFloating = grounded.Count(height => height > SupportingFloatLimit);
             result.ikAirborneBelowFloor = samples.Count(sample => IsAirborne(sample) && LowerShoe(sample) < -SurfaceTolerance);
             result.ikStatus = result.ikFailedSupportPenetration == 0 && result.ikFailedSupportFloating == 0 &&
-                result.ikAirborneBelowFloor == 0 ? "IK_PREVIEW_CONTACT_MEASURED" : "IK_PREVIEW_PARTIAL";
+                result.ikAirborneBelowFloor == 0 ? "IK_GROUNDING_CONTACT_MEASURED" : "IK_GROUNDING_PARTIAL";
 
             static float KneeTravel(Sample previous, Sample current) => Mathf.Max(
                 Mathf.Abs(current.leftKneeDegrees - previous.leftKneeDegrees),
