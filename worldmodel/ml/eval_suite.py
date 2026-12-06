@@ -9,6 +9,7 @@ from pathlib import Path
 from time import perf_counter_ns
 
 from worldmodel.exams.grader import grade_exam
+from worldmodel.ml.backends import register_checkpoints
 from worldmodel.runtime.service import REFERENCE_BACKENDS, STAGES, _load_backends
 
 OFFLINE_GROUPS = frozenset(range(1, 8))
@@ -90,12 +91,15 @@ def evaluate(candidates=None, *, compare_reference=False, groups=OFFLINE_GROUPS)
 def main() -> int:
     parser = argparse.ArgumentParser(description="用 M1 冻结题逐项复评候选后端")
     parser.add_argument("--backend", action="append", default=[], metavar="STAGE:NAME=MODULE:CALLABLE")
+    parser.add_argument("--checkpoint", action="append", default=[], metavar="STAGE:NAME=FILE")
+    parser.add_argument("--checkpoint-device", choices=("cpu", "gpu"), default="gpu")
     parser.add_argument("--group", action="append", type=int, choices=range(1, 8))
     parser.add_argument("--compare-reference", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
-        registrations = _load_backends(args.backend)
+        registrations = register_checkpoints(args.checkpoint, _load_backends(args.backend),
+                                             device=args.checkpoint_device)
         if any(len(operators) != 1 for operators in registrations.values()):
             raise ValueError("每个阶段请指定一个候选后端")
         report = evaluate(
