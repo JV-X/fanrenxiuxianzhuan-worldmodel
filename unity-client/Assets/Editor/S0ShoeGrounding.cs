@@ -36,6 +36,18 @@ static class S0ShoeGrounding
         public bool originalRootMotion;
         public float rootVerticalRangeMetres;
         public Sample[] previewSamples;
+        public string ikStatus;
+        public int ikFailedSupportPenetration;
+        public int ikFailedSupportFloating;
+        public int ikAirborneBelowFloor;
+        public float ikMaximumRootLiftMetres;
+        public float ikMaximumRootFrameStepMetres;
+        public float ikShortestSupportMetres;
+        public float ikTallestSupportMetres;
+        public float ikAirborneMaximumDifferenceMetres;
+        public float ikMaximumKneeFrameChangeDegrees;
+        public float sourceMaximumKneeFrameChangeDegrees;
+        public Sample[] ikSamples;
         public Sample[] samples;
     }
 
@@ -50,11 +62,22 @@ static class S0ShoeGrounding
         public float rightHeel;
         public float rightForefoot;
         public float rootY;
+        public Vector3 leftAnkle;
+        public Vector3 rightAnkle;
+        public Vector3 leftHip;
+        public Vector3 rightHip;
+        public float leftLegReach;
+        public float rightLegReach;
+        public float leftKneeDegrees;
+        public float rightKneeDegrees;
     }
 
     internal sealed class Sampler
     {
         readonly Collider floor;
+        readonly Transform[] feet;
+        readonly Transform[] thighs;
+        readonly Transform[] knees;
         readonly Dictionary<SkinnedMeshRenderer, (int vertex, int patch)[]> selections;
         readonly int[] counts;
         readonly List<Sample> samples = new();
@@ -63,6 +86,9 @@ static class S0ShoeGrounding
         {
             floor = ground;
             var foot = new[] { animator.GetBoneTransform(HumanBodyBones.LeftFoot), animator.GetBoneTransform(HumanBodyBones.RightFoot) };
+            feet = foot;
+            thighs = new[] { animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg), animator.GetBoneTransform(HumanBodyBones.RightUpperLeg) };
+            knees = new[] { animator.GetBoneTransform(HumanBodyBones.LeftLowerLeg), animator.GetBoneTransform(HumanBodyBones.RightLowerLeg) };
             var toe = new[] { animator.GetBoneTransform(HumanBodyBones.LeftToes), animator.GetBoneTransform(HumanBodyBones.RightToes) };
             var axes = foot.Select((node, side) => Vector3.ProjectOnPlane(toe[side] ? toe[side].position - node.position
                 : animator.transform.forward, Vector3.up).normalized).ToArray();
@@ -145,8 +171,19 @@ static class S0ShoeGrounding
                 }
             }
             if (heights.All(float.IsFinite))
-                samples.Add(new Sample { seconds = seconds, rootY = rootY,
-                    leftHeel = heights[0], leftForefoot = heights[1], rightHeel = heights[2], rightForefoot = heights[3] });
+                samples.Add(new Sample {
+                    seconds = seconds, rootY = rootY, leftAnkle = feet[0].position, rightAnkle = feet[1].position,
+                    leftHip = thighs[0].position, rightHip = thighs[1].position,
+                    leftLegReach = LegReach(0), rightLegReach = LegReach(1),
+                    leftKneeDegrees = KneeAngle(0), rightKneeDegrees = KneeAngle(1),
+                    leftHeel = heights[0], leftForefoot = heights[1], rightHeel = heights[2], rightForefoot = heights[3]
+                });
+
+            float LegReach(int side) => Vector3.Distance(thighs[side].position, knees[side].position)
+                + Vector3.Distance(knees[side].position, feet[side].position);
+
+            float KneeAngle(int side) => Vector3.Angle(thighs[side].position - knees[side].position,
+                feet[side].position - knees[side].position);
         }
 
         internal Result Evaluate(string motion, float duration, bool originalRootMotion)
@@ -280,9 +317,123 @@ static class S0ShoeGrounding
         }
 
         internal void ClearSamples() => samples.Clear();
+
+        internal void VerifyIk(Result result)
+        {
+            if (samples.Count != result.samples.Length)
+            {
+                result.ikStatus = "IK_EVIDENCE_MISSING";
+                return;
+            }
+            result.ikSamples = samples.ToArray();
+            for (var index = 0; index < result.samples.Length; index++)
+            {
+                var original = result.samples[index];
+                samples[index].phase = original.phase;
+                samples[index].supportFoot = original.supportFoot;
+                if (IsAirborne(original))
+                    result.ikAirborneMaximumDifferenceMetres = Mathf.Max(result.ikAirborneMaximumDifferenceMetres,
+                        Mathf.Abs(LowerShoe(samples[index]) - LowerShoe(original)));
+                if (index > 0)
+                {
+                    result.ikMaximumKneeFrameChangeDegrees = Mathf.Max(result.ikMaximumKneeFrameChangeDegrees,
+                        KneeTravel(samples[index - 1], samples[index]));
+                    result.sourceMaximumKneeFrameChangeDegrees = Mathf.Max(result.sourceMaximumKneeFrameChangeDegrees,
+                        KneeTravel(result.samples[index - 1], original));
+                }
+            }
+            var grounded = samples.Where(sample => !IsAirborne(sample)).Select(LowerShoe).ToArray();
+            result.ikShortestSupportMetres = grounded.Min();
+            result.ikTallestSupportMetres = grounded.Max();
+            result.ikFailedSupportPenetration = grounded.Count(height => height < -SurfaceTolerance);
+            result.ikFailedSupportFloating = grounded.Count(height => height > SupportingFloatLimit);
+            result.ikAirborneBelowFloor = samples.Count(sample => IsAirborne(sample) && LowerShoe(sample) < -SurfaceTolerance);
+            result.ikStatus = result.ikFailedSupportPenetration == 0 && result.ikFailedSupportFloating == 0 &&
+                result.ikAirborneBelowFloor == 0 ? "IK_PREVIEW_CONTACT_MEASURED" : "IK_PREVIEW_PARTIAL";
+
+            static float KneeTravel(Sample previous, Sample current) => Mathf.Max(
+                Mathf.Abs(current.leftKneeDegrees - previous.leftKneeDegrees),
+                Mathf.Abs(current.rightKneeDegrees - previous.rightKneeDegrees));
+        }
     }
 
     static bool IsAirborne(Sample sample) => sample.phase is "AIRBORNE" or "FLIGHT";
 
     static float LowerShoe(Sample point) => Mathf.Min(point.leftHeel, point.leftForefoot, point.rightHeel, point.rightForefoot);
+
+    internal static (Vector3 leftShift, Vector3 rightShift, float rootLift)[] PlanIk(Result result)
+    {
+        var raw = Enumerable.Range(0, result.samples.Length).Select(index => ChooseIk(result, index)).ToArray();
+        // 向相邻帧平滑传递腿长上限；这样双脚交接时也不会突然抬高根部。
+        const float maxLiftSpeed = .48f;
+        var planned = new (Vector3 leftShift, Vector3 rightShift, float rootLift)[raw.Length];
+        for (var index = 0; index < raw.Length; index++)
+        {
+            var time = result.samples[index].seconds;
+            var lift = raw[index].rootLift;
+            for (var neighbour = 0; neighbour < raw.Length; neighbour++)
+                lift = Mathf.Min(lift, raw[neighbour].rootLift +
+                    maxLiftSpeed * Mathf.Abs(result.samples[neighbour].seconds - time));
+            var lowerBy = raw[index].rootLift - lift;
+            var frame = result.samples[index];
+            var left = frame.supportFoot is "LEFT" or "BOTH" ? raw[index].leftShift + Vector3.up * lowerBy : Vector3.zero;
+            var right = frame.supportFoot is "RIGHT" or "BOTH" ? raw[index].rightShift + Vector3.up * lowerBy : Vector3.zero;
+            planned[index] = (left, right, lift);
+            if (index > 0)
+                result.ikMaximumRootFrameStepMetres = Mathf.Max(result.ikMaximumRootFrameStepMetres,
+                    Mathf.Abs(planned[index - 1].rootLift - lift));
+        }
+        return planned;
+    }
+
+    static (Vector3 leftShift, Vector3 rightShift, float rootLift) ChooseIk(Result result, int index)
+    {
+        var frame = result.samples[index];
+        if (IsAirborne(frame))
+            return (Vector3.zero, Vector3.zero, result.originalRootMotion ? 0f : result.proposedRootLiftMetres);
+        var jump = result.originalRootMotion;
+        // 走跑保留原绕地轨迹；跳跃的根部增量仅用于落脚窗口。
+        var rootLift = jump ? Mathf.Clamp(-LowerShoe(frame) - .016f, 0f, .04f) : result.proposedRootLiftMetres;
+        var leftLocked = frame.supportFoot is "LEFT" or "BOTH";
+        var rightLocked = frame.supportFoot is "RIGHT" or "BOTH";
+        var leftShift = leftLocked ? GoalShift(true, index) : Vector3.zero;
+        var rightShift = rightLocked ? GoalShift(false, index) : Vector3.zero;
+        if (!jump)
+        {
+            if (leftLocked)
+                rootLift = LimitLift(rootLift, frame.leftHip, frame.leftAnkle + leftShift, frame.leftLegReach);
+            if (rightLocked)
+                rootLift = LimitLift(rootLift, frame.rightHip, frame.rightAnkle + rightShift, frame.rightLegReach);
+        }
+        if (leftLocked)
+            leftShift.y = Mathf.Clamp(leftShift.y - rootLift, -.16f, .18f);
+        if (rightLocked)
+            rightShift.y = Mathf.Clamp(rightShift.y - rootLift, -.16f, .18f);
+        return (leftShift, rightShift, rootLift);
+
+        Vector3 GoalShift(bool left, int current)
+        {
+            var here = result.samples[current];
+            var hereAnkle = left ? here.leftAnkle : here.rightAnkle;
+            var height = left ? Mathf.Min(here.leftHeel, here.leftForefoot) : Mathf.Min(here.rightHeel, here.rightForefoot);
+            var delayFrames = jump ? 0 : 2;
+            var anchor = hereAnkle;
+            for (var previous = current - 1; previous >= Mathf.Max(0, current - delayFrames); previous--)
+            {
+                var earlier = result.samples[previous];
+                if (IsAirborne(earlier) || !(earlier.supportFoot == "BOTH" || earlier.supportFoot == (left ? "LEFT" : "RIGHT")))
+                    break;
+                anchor = left ? earlier.leftAnkle : earlier.rightAnkle;
+            }
+            var horizontal = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(anchor - hereAnkle, Vector3.up), .035f);
+            return horizontal + Vector3.up * (.008f - height);
+        }
+
+        static float LimitLift(float requested, Vector3 hip, Vector3 target, float legReach)
+        {
+            var horizontal = Vector3.ProjectOnPlane(hip - target, Vector3.up).sqrMagnitude;
+            var vertical = Mathf.Sqrt(Mathf.Max(0f, (legReach - .003f) * (legReach - .003f) - horizontal));
+            return Mathf.Min(requested, Mathf.Max(-.05f, target.y - hip.y + vertical));
+        }
+    }
 }

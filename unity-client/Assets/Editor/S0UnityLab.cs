@@ -459,7 +459,8 @@ public static class S0UnityLab
             requiredMotions = requiredMotions,
             pendingMotionGrounding = motions.Where(motion => MotionName(motion.source) is "walk" or "walking" or
                     "run" or "running" or "fastrun" or "jump" or "jumping")
-                .Select(motion => $"{motion.source}: {motion.grounding?.status ?? "NOT_MEASURED"}。逐帧脚底状态见 grounding，接地观感待复核。")
+                .Select(motion => $"{motion.source}: 原动作 {motion.grounding?.status ?? "NOT_MEASURED"}，" +
+                    $"独立 IK 预览 {motion.grounding?.ikStatus ?? "NOT_RUN"}。逐帧脚底状态见 grounding，接地观感待复核。")
                 .Distinct().ToArray(),
             falls = falls,
             lods = lods,
@@ -962,6 +963,13 @@ public static class S0UnityLab
         var isGroundMovement = motionName is "walk" or "walking" or "run" or "running" or "fastrun" or "jump" or "jumping";
         var useOriginalRoot = motionName is "jump" or "jumping";
         var grounding = isGroundMovement ? new S0ShoeGrounding.Sampler(animator, skins, ground, baked) : null;
+        Camera shoeCamera = null;
+        if (grounding != null)
+        {
+            var focus = actor.model.position + new Vector3(0, .36f, .06f);
+            shoeCamera = MakeCamera("鞋底对拍", focus + new Vector3(1.8f, .36f, -.8f), focus);
+            shoeCamera.enabled = false;
+        }
         var restVertices = skins.Select(skin => {
             skin.BakeMesh(baked);
             return baked.vertices;
@@ -998,6 +1006,9 @@ public static class S0UnityLab
                 }
                 wasSampledAt = seconds;
                 grounding?.Sample(seconds, animator.transform.position.y, baked);
+                if (shoeCamera)
+                    screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor.model, shoeCamera,
+                        $"22-shoe-{motionName}-{index + 1:00}-source-{frame:000}", output, 640, 360));
                 if (frame == 0)
                 {
                     firstLeftFoot = leftFoot.position;
@@ -1062,6 +1073,53 @@ public static class S0UnityLab
                         actor.model.position = originalY;
                     }
                 }
+                if (result.grounding.supportFrames > 0)
+                {
+                    graph.Destroy();
+                    RestoreLocalPose();
+                    animator.Rebind();
+                    graph = PlayableGraph.Create("韩立双腿接地对照");
+                    graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+                    playable = AnimationClipPlayable.Create(graph, clip);
+                    playableOutput = AnimationPlayableOutput.Create(graph, clip.name, animator);
+                    playableOutput.SetSourcePlayable(playable);
+                    var leftIk = new S0ShoeIk(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot);
+                    var rightIk = new S0ShoeIk(animator, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot);
+                    graph.Play();
+                    grounding.ClearSamples();
+                    var origin = actor.model.position;
+                    try
+                    {
+                        var last = 0f;
+                        var originalSamples = result.grounding.samples;
+                        var planned = S0ShoeGrounding.PlanIk(result.grounding);
+                        for (var frame = 0; frame < originalSamples.Length; frame++)
+                        {
+                            var frameTime = originalSamples[frame].seconds;
+                            var (leftShift, rightShift, rootLift) = planned[frame];
+                            actor.model.position = origin + Vector3.up * rootLift;
+                            result.grounding.ikMaximumRootLiftMetres = Mathf.Max(result.grounding.ikMaximumRootLiftMetres, rootLift);
+                            if (useOriginalRoot)
+                                graph.Evaluate(frameTime - last);
+                            else
+                            {
+                                playable.SetTime(frameTime);
+                                graph.Evaluate(0f);
+                            }
+                            leftIk.Place(leftShift);
+                            rightIk.Place(rightShift);
+                            grounding.Sample(frameTime, animator.transform.position.y, baked);
+                            last = frameTime;
+                            screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor.model, shoeCamera,
+                                $"22-shoe-{motionName}-{index + 1:00}-ik-{frame:000}", output, 640, 360));
+                        }
+                        grounding.VerifyIk(result.grounding);
+                    }
+                    finally
+                    {
+                        actor.model.position = origin;
+                    }
+                }
             }
             return result;
         }
@@ -1069,8 +1127,15 @@ public static class S0UnityLab
         {
             graph.Destroy();
             UnityEngine.Object.DestroyImmediate(baked);
+            if (shoeCamera)
+                UnityEngine.Object.DestroyImmediate(shoeCamera.gameObject);
             if (useOriginalRoot)
                 animator.applyRootMotion = originalRootSetting;
+            RestoreLocalPose();
+        }
+
+        void RestoreLocalPose()
+        {
             for (var i = 0; i < transforms.Length; i++)
             {
                 transforms[i].SetLocalPositionAndRotation(bind[i].Item1, bind[i].Item2);

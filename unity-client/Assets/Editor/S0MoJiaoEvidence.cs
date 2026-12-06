@@ -182,13 +182,14 @@ static class S0MoJiaoEvidence
         return bounds;
     }
 
-    internal static string CaptureActorPose(Transform actor, Camera camera, string name, string output)
+    internal static string CaptureActorPose(Transform actor, Camera camera, string name, string output,
+        int width = 1280, int height = 720)
     {
         var snapshots = actor.GetComponentsInChildren<SkinnedMeshRenderer>().Where(skin => skin.sharedMesh)
             .Select(skin => new SkinSnapshot(skin, skin.gameObject.layer)).ToArray();
         try
         {
-            return S0UnityLab.Capture(camera, name, output);
+            return S0UnityLab.Capture(camera, name, output, width, height);
         }
         finally
         {
