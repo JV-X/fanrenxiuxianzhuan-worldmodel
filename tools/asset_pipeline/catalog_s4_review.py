@@ -45,6 +45,12 @@ TERM_PATTERN = re.compile("|".join(sorted(map(re.escape, ALIASES), key=len, reve
 QWEN = "qwen4-35b-a3b"
 QWEN_URL = "http://127.0.0.1:8088/v1/chat/completions"
 CATEGORIES = {"地点", "角色", "妖兽", "器物", "事件"}
+PILOT = Path("assets/catalog/s0_pilot")
+NO_CANDIDATES = "无可用镜头"
+
+
+class ReviewTruncated(ValueError):
+    pass
 
 
 def novel_index(directory):
@@ -130,17 +136,55 @@ def prepare_episode(target, number, video, chapters):
     write_json(target / "candidates.json", {"episode": number, "source": source, "candidates": candidates})
 
 
-def parse_review(choice, frames):
-    require(choice["finish_reason"] == "stop", "Qwen 回复截断或未正常结束")
+def parse_review(choice, frames, *, allow_empty=False):
+    if choice["finish_reason"] == "length":
+        raise ReviewTruncated("Qwen 回复截断")
+    require(choice["finish_reason"] == "stop", "Qwen 回复未正常结束")
+    content = (choice["message"]["content"] or "").strip()
+    if allow_empty and content == NO_CANDIDATES:
+        return []
     slots = {frame["cell"]: frame["seconds"] for frame in frames}
     rows = []
-    for line in (choice["message"]["content"] or "").splitlines():
+    for line in content.splitlines():
         fields = [field.strip() for field in line.split("|", 2)]
         if len(fields) == 3 and fields[0] in slots and fields[1] in CATEGORIES and fields[2]:
             cell, category, observed = fields
             rows.append({"cell": cell, "seconds": slots[cell], "category": category, "observed": observed})
     require(rows, "Qwen 未返回可定位候选")
     return rows
+
+
+def review_split_sheet(image, frames, recognize, *, rows_per_part=2):
+    from PIL import Image
+    from .contact_sheet import COLUMNS, FRAME_HEIGHT, LABEL_HEIGHT
+
+    height = FRAME_HEIGHT + LABEL_HEIGHT
+    chunk_size = COLUMNS * rows_per_part
+    result = []
+    with Image.open(image) as original, tempfile.TemporaryDirectory() as folder:
+        for start in range(0, len(frames), chunk_size):
+            top = (start // COLUMNS) * height
+            part = Path(folder) / f"part-{start}.jpg"
+            subset = frames[start:start + chunk_size]
+            bottom = top + ((len(subset) + COLUMNS - 1) // COLUMNS) * height
+            require(bottom <= original.height, "联系表图像高度与格子索引不符")
+            with original.crop((0, top, original.width, bottom)) as strip:
+                strip.save(part, quality=94)
+            try:
+                result.extend(recognize(part, subset))
+            except ReviewTruncated:
+                if rows_per_part == 1:
+                    raise
+                result.extend(review_split_sheet(part, subset, recognize, rows_per_part=1))
+    return result
+
+
+def legacy_scout(folder, video, number):
+    index = read_json(folder / "scout.json")
+    require(index["episode"] == number and index["video"] == video.name, f"第 {number:03} 集 S0 联系表来源不符")
+    image = (folder / "scout.jpg").read_bytes()
+    return {**index, "image_sha256": sha256(image),
+            "index_sha256": sha256(json.dumps(index["frames"], sort_keys=True).encode())}
 
 
 def prepared_sheets(target, source):
@@ -155,40 +199,60 @@ def prepared_sheets(target, source):
     return sheets
 
 
-def review_episode(target, number, video):
+def review_episode(target, number, video, *, pilot_folder=None):
     source = source_identity(video)
-    sheets = prepared_sheets(target, source)
+    if pilot_folder is None:
+        images = target
+        sheets = prepared_sheets(target, source)
+    else:
+        images = pilot_folder
+        sheets = {"scout": legacy_scout(pilot_folder, video, number)}
+        target.mkdir(parents=True, exist_ok=True)
     require(sheets, f"第 {number:03} 集联系表缺失或已过期")
     signatures = {stem: item["image_sha256"] for stem, item in sheets.items()}
+    fingerprint = sheets["scout"].get("index_sha256")
     path = target / "qwen_scout.json"
     if path.exists():
         try:
             data = read_json(path)
             if (data["source"] == source and data["model"] == QWEN
-                    and data["sheets"] == signatures and data["candidates"]):
+                    and data["sheets"] == signatures and data.get("index_sha256") == fingerprint
+                    and data["candidates"]):
                 return False
         except (OSError, ValueError, KeyError, TypeError):
             pass
     provenance = {"episode": number, "source": source, "model": QWEN,
-                  "image_sha256": signatures["scout"], "sheets": signatures}
+                  "image_sha256": signatures["scout"], "index_sha256": fingerprint, "sheets": signatures}
     candidates = []
     for stem, sheet in sheets.items():
         try:
-            rows = request_review(target / f"{stem}.jpg", sheet["frames"])
+            image = images / f"{stem}.jpg"
+            if pilot_folder is not None:
+                rows = review_split_sheet(image, sheet["frames"], request_short_review)
+            else:
+                try:
+                    rows = request_review(image, sheet["frames"])
+                except ReviewTruncated:
+                    rows = review_split_sheet(image, sheet["frames"], request_short_review)
         except (OSError, ValueError, KeyError, TypeError) as error:
             write_json(target / "qwen_error.json", {
-                **provenance, "status": "截断" if "截断" in str(error) else "粗查失败",
+                **provenance, "status": "截断" if isinstance(error, ReviewTruncated) else "粗查失败",
                 "sheet": stem, "detail": str(error),
             })
             raise
         candidates.extend({**row, "sheet": stem} for row in rows)
     require(source == source_identity(video), f"第 {number:03} 集原片在粗查期间发生变化")
+    require(candidates, f"第 {number:03} 集没有可定位候选")
     write_json(path, {**provenance, "status": "待回看", "candidates": candidates})
     (target / "qwen_error.json").unlink(missing_ok=True)
     return True
 
 
-def request_review(image, frames):
+def request_short_review(image, frames):
+    return request_review(image, frames, short=True)
+
+
+def request_review(image, frames, *, short=False):
     encoded = base64.b64encode(image.read_bytes()).decode("ascii")
     prompt = (
         "这是动漫原片联系表，为 3D 资产取证选镜头。"
@@ -197,6 +261,9 @@ def request_review(image, frames):
         "优先选主体清楚、对建模有用、能看清远近布局或人物器物轮廓的格子。"
         "说清轮廓、朝向和可见材质，描述可见内容，不猜角色名字或地图名称。忽略片头片尾。"
     )
+    if short:
+        cells = "、".join(frame["cell"] for frame in frames)
+        prompt += f"只接受原标签 {cells}。选 1 至 3 格，每格少于 30 字。完全没有可用镜头时只输出 {NO_CANDIDATES}。"
     payload = {
         "model": QWEN, "temperature": 0.1, "max_tokens": 1200,
         "chat_template_kwargs": {"enable_thinking": False},
@@ -210,7 +277,7 @@ def request_review(image, frames):
     with local.open(request, timeout=150) as response:
         choices = json.load(response)["choices"]
     require(choices, "Qwen 没有返回候选回复")
-    return parse_review(choices[0], frames)
+    return parse_review(choices[0], frames, allow_empty=short)
 
 
 def main():
@@ -221,7 +288,8 @@ def main():
     parser.add_argument("last", type=int, metavar="结束集")
     args = parser.parse_args()
     try:
-        require(18 <= args.first <= args.last <= 202, "集数范围须在 018～202")
+        first_allowed = 18 if args.command == "prepare" else 1
+        require(first_allowed <= args.first <= args.last <= 202, f"集数范围须在 {first_allowed:03}～202")
         sources = inventory(args.root / SOURCES)
         chapters = novel_index(args.root / "assets/novel") if args.command == "prepare" else None
         failures = 0
@@ -233,7 +301,8 @@ def main():
                     prepare_episode(target, number, sources[number], chapters)
                     result = "待核联系表和台词候选就绪"
                 else:
-                    wrote = review_episode(target, number, sources[number])
+                    pilot = args.root / PILOT / "episodes" / f"{number:03}" if number <= 17 else None
+                    wrote = review_episode(target, number, sources[number], pilot_folder=pilot)
                     result = "Qwen 候选已登记" if wrote else "复用已有 Qwen 候选"
                 print(f"{number:03} {result}", flush=True)
             except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:

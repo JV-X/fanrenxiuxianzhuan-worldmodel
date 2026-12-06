@@ -62,6 +62,67 @@ class EpisodeReviewTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "截断"):
             catalog_s4_review.parse_review({**reply, "finish_reason": "length"}, frames)
 
+    def test_split_review_preserves_existing_cell_names_and_timecodes(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as folder:
+            sheet = Path(folder) / "scout.jpg"
+            with Image.new("RGB", (1024, 1026)) as image:
+                image.paste((230, 0, 0), (0, 0, 1024, 342))
+                image.paste((0, 230, 0), (0, 342, 1024, 684))
+                image.paste((0, 0, 230), (0, 684, 1024, 1026))
+                image.save(sheet)
+            frames = [{"cell": chr(65 + i), "seconds": 11.0 * i} for i in range(24)]
+
+            def recognize(path, subset):
+                with Image.open(path) as image:
+                    self.assertEqual(image.size, (1024, 342))
+                    red, green, blue = image.getpixel((120, 120))
+                    channel = {"A": red, "I": green, "Q": blue}[subset[0]["cell"]]
+                    self.assertGreater(channel, 220)
+                return [{"cell": subset[0]["cell"], "seconds": subset[0]["seconds"]}]
+
+            result = catalog_s4_review.review_split_sheet(sheet, frames, recognize)
+            self.assertEqual(result, [
+                {"cell": "A", "seconds": 0.0}, {"cell": "I", "seconds": 88.0},
+                {"cell": "Q", "seconds": 176.0},
+            ])
+
+    def test_recovered_s0_status_is_bound_to_the_same_contact_sheet_index(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            originals = root / catalog_s4.SOURCES
+            originals.mkdir(parents=True)
+            video = originals / "001 sample.mp4"
+            video.touch()
+
+            pilot = root / catalog_s4_review.PILOT / "episodes/001"
+            pilot.mkdir(parents=True)
+            (pilot / "scout.jpg").write_bytes(b"contact sheet")
+            index = {"episode": 1, "video": video.name, "frames": [{"cell": "A", "seconds": 2.5}]}
+            index_path = pilot / "scout.json"
+            catalog_s4.write_json(index_path, index)
+            catalog_s4.write_json(pilot / "qwen_scout.json", {"finish_reason": "length"})
+            original = catalog_s4_review.legacy_scout(pilot, video, 1)
+            recovered = root / catalog_s4.CATALOG / "episodes/001"
+            recovered.mkdir(parents=True)
+            catalog_s4.write_json(recovered / "qwen_scout.json", {
+                "source": catalog_s4.source_identity(video), "model": catalog_s4_review.QWEN,
+                "image_sha256": original["image_sha256"], "index_sha256": original["index_sha256"],
+                "candidates": [{"cell": "A", "seconds": 2.5}],
+            })
+            self.assertEqual(catalog_s4.status(root)[0]["qwen_status"], "待回看")
+            index["frames"][0]["seconds"] = 3
+            catalog_s4.write_json(index_path, index)
+            self.assertEqual(catalog_s4.status(root)[0]["qwen_status"], "截断")
+
+    def test_empty_chunk_requires_explicit_no_candidate_marker(self):
+        reply = {"finish_reason": "stop", "message": {"content": "无可用镜头"}}
+        self.assertEqual(catalog_s4_review.parse_review(reply, [], allow_empty=True), [])
+        reply["message"]["content"] = ""
+        with self.assertRaisesRegex(ValueError, "未返回"):
+            catalog_s4_review.parse_review(reply, [], allow_empty=True)
+
     def test_candidate_contact_sheet_samples_the_spoken_window(self):
         hits = [
             {"term": "燕家堡", "start": 373.98, "end": 374.98},

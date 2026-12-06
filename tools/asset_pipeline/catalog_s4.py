@@ -120,7 +120,7 @@ def recognize(audio, model):
 
 
 def status(root):
-    from .catalog_s4_review import QWEN, prepared_sheets
+    from .catalog_s4_review import QWEN, legacy_scout, prepared_sheets
 
     sources = inventory(root / SOURCES)
     curated = set()
@@ -148,6 +148,14 @@ def status(root):
                 record["qwen_status"] = {"stop": "待回看", "length": "截断"}.get(
                     read_json(review).get("finish_reason"), "待粗查",
                 )
+            recovered = root / CATALOG / "episodes" / f"{number:03}" / "qwen_scout.json"
+            if record["scout_ready"] and recovered.is_file():
+                data = read_json(recovered)
+                index = legacy_scout(folder, video, number)
+                if (data.get("source") == source_identity(video) and data.get("model") == QWEN
+                        and data.get("image_sha256") == index["image_sha256"]
+                        and data.get("index_sha256") == index["index_sha256"] and data.get("candidates")):
+                    record["qwen_status"] = "待回看"
         elif video:
             source = source_identity(video)
             target = root / CATALOG / "episodes" / f"{number:03}"
