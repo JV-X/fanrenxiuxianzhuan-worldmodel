@@ -26,10 +26,10 @@
 
 - 白名单已复跑 `verify --reextract`。17 集、24 条证据、36 张原片实证和 29 张独立留验帧通过重抽校验。
 - 墨蛟 P2 白模返修后保留 23,880 个四边面，开放边、非流形和退化面归零。Studio 连接账号完成四视图 4K 去光照和 PBR。保留 Studio 原始贴图和逐角 UV，修掉贴图转移首版在角、须、胸部出现的错纹。成品关卡 A 通过，三级 LOD 分别为 57,546、28,772、11,508 三角面。[修复后近景](../../../assets/production/s0_benchmarks/tripo_professional/mo-jiao-material/exact/exact-head-front.png) · [成品质检与 LOD](../../../assets/production/s0_benchmarks/tripo_professional/mo-jiao-material/exact/qc_lod_report.json)
-- 墨蛟保留 24 节骨链，Blender B 两个姿态零掉权、零断缝，仍有新增头颈相交候选。Unity 已用第一份 PBR 候选录制盘身和抬头摆尾，斜坡与浅水倒地尚需以保真版复验。[保真贴图版 B 报告](../../../assets/production/s0_benchmarks/tripo_professional/mo-jiao-material/exact/rig-preflight/rig_report.json) · [首版 PBR Unity 实测](../../../assets/production/s0_benchmarks/unity-mojiao-motion/textured-candidate/unity-report.json)
-- 韩立已补两侧宽袖、两侧衣摆和发束骨链，整件增加至 32 骨，无权重顶点为 0。部件闭壳与内衬返修后已过静态白模关卡，四视图 4K 去光照与 PBR 已提交。屈膝时前襟与腿有局部穿插待处理。[韩立白模关卡 A](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/all-shells-paired/A-report.json)
-- Mixamo 已通过外置 Chrome 取得待机、走、跑、急停、跳、游泳、挥剑、受击与四向倒地的无蒙皮 Unity FBX。走路另留两份对照，供验证手臂间距及裁剪。原片三段增加局部修帧计时，路线已归档。[S0 动作路线定案](../../plans/S0-动作路线定案.md)
-- 本回合的复跑工具可以区分定脚动作、缺角色、缺动作、场外倒地以及部分接触。两道角色关卡、角色实机和动作工时的全部要求仍待验收，S0 状态保持 `PENDING`。
+- 墨蛟保真版的 24 节骨链已在 Unity 盘身和摆尾，分别有三机位连续帧和视频。根据实际蒙皮形体逐节生成的碰撞体通过长坡、浅水实测。两组各 13 个接触件，3,524 个取样点均未穿过碰撞表面。另做局部权重副本，清除盘身时侧下颌 8 段可见交线。该副本尚需重复 Unity 与整套 LOD 验收。[原片两帧与成品对照](../../../assets/production/s0_benchmarks/tripo_professional/mo-jiao-material/exact/留验帧复核.md) · [Unity 保真版实测](../../../assets/production/s0_benchmarks/unity-flight-and-terrain/exact-main/unity-report.json) · [盘身局部相交复核](../../../assets/production/s0_benchmarks/tripo_professional/mo-jiao-material/exact-b-review/墨蛟盘身局部相交复核.md)
+- 韩立已补两侧宽袖、两侧衣摆和发束骨链，整件增加至 32 骨，无权重顶点为 0。部件闭壳与内衬返修后已过静态白模关卡。第一份 PBR 候选保留实际 UV 与材质，人工近景仍可辨背裙黑条与眼睑错纹，屈膝前襟与腿局部穿插待修。[白模关卡 A](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/all-shells-paired/A-report.json) · [第一份 PBR 的关卡 A](../../../assets/production/s0_benchmarks/tripo_professional/whiteboxes/han-li-repair/studio-merged/A-report.json)
+- Mixamo 已通过外置 Chrome 取得 12 个通用动作，包括四向倒地，统一为无蒙皮 Unity FBX。走路另留两份对照，实测手臂间距和裁剪。第一份 PBR 韩立完成 12 个动作重定向。独立制作御剑站姿，第二版在 Unity 0.45 秒急转 110° 的 25 帧中，双踝、脚跟与前掌始终命中飞刃。五路阵风和受击转布娃娃已有实机视频。地面走跑跳仍需修正鞋底接触。[S0 动作路线定案](../../plans/S0-动作路线定案.md) · [御剑站姿制作与复测](../../../assets/production/s0_motion_roi/sword-stance/御剑站姿制作与复测.md) · [韩立候选实机证据](../../../assets/production/s0_benchmarks/unity-wind-hit/hanli-pbr-stance-v2-fit/unity-report.json)
+- 原片三个短镜头增加局部修帧计时。S4 采用 Mixamo 通用动作、Blender 招牌动作精修及 Unity 布娃娃落地。三段原片存在遮挡与出画，修净与替代方案对比的完整工时仍待验证。S0 状态保持 `PENDING`。
 
 ## Tripo 账号与标杆资产
 

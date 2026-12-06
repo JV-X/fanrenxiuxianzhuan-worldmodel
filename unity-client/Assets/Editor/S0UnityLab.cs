@@ -117,6 +117,7 @@ public static class S0UnityLab
         public float minMeshBottom;
         public float maxMeshBottom;
         public float firstPoseOffset;
+        public S0ShoeGrounding.Result grounding;
     }
 
     [Serializable]
@@ -239,7 +240,7 @@ public static class S0UnityLab
         ConfigureFbxImporters();
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         BuildEnvironment(out var stepsPosition, out var slopeAnchor, out var dragonSlopeAnchor, out var waterAnchor,
-            out var slopeCollider, out var dragonSlopeCollider, out var waterCollider);
+            out var flatGround, out var slopeCollider, out var dragonSlopeCollider, out var waterCollider);
         var assets = new List<Slot>();
         var positions = new[] {
             new Vector3(-5.2f, 0, 2f), new Vector3(-3.3f, 0, -2.2f), new Vector3(-1.25f, 0.55f, -2.2f),
@@ -376,7 +377,7 @@ public static class S0UnityLab
             if (clips.Length == 0)
                 motions.Add(new MotionResult { source = source, status = "CLIP_MISSING" });
             foreach (var clip in clips)
-                motions.Add(SampleMotion(hanLi, hanLiAnimator, clip, source, cameras[1], output, motions.Count, screenshots));
+                motions.Add(SampleMotion(hanLi, hanLiAnimator, clip, source, flatGround, cameras[1], output, motions.Count, screenshots));
         }
         var swordFlight = ProbeSwordFlight(hanLi.model, sword, hanLiAnimator, swordStand, cameras[11], output, screenshots);
         var wind = ProbeWind(hanLi.model, cameras[13], output, screenshots);
@@ -423,6 +424,9 @@ public static class S0UnityLab
                 .Select(motion => $"{motion.action}: {motion.status}"));
             failures.AddRange(motions.Where(motion => !MotionPassed(motion))
                 .Select(motion => $"{motion.source}/{motion.name}: {motion.status}"));
+            failures.AddRange(motions.Where(motion => motion.grounding != null &&
+                    motion.grounding.status is not ("CONTACT_MEASURED" or "ROOT_OFFSET_PREVIEW_MEASURED"))
+                .Select(motion => $"{motion.source} 鞋底: {motion.grounding.status}"));
             if (swordFlight.status != "SAMPLED")
                 failures.Add($"御剑: {swordFlight.status}");
             if (wind.status != "SAMPLED")
@@ -455,7 +459,7 @@ public static class S0UnityLab
             requiredMotions = requiredMotions,
             pendingMotionGrounding = motions.Where(motion => MotionName(motion.source) is "walk" or "walking" or
                     "run" or "running" or "fastrun" or "jump" or "jumping")
-                .Select(motion => $"{motion.source}: 已检验动作重定向。鞋跟与前掌的接地相位、穿地和跳跃腾空待逐段复核。")
+                .Select(motion => $"{motion.source}: {motion.grounding?.status ?? "NOT_MEASURED"}。逐帧脚底状态见 grounding，接地观感待复核。")
                 .Distinct().ToArray(),
             falls = falls,
             lods = lods,
@@ -927,7 +931,7 @@ public static class S0UnityLab
         }).ToArray();
     }
 
-    static MotionResult SampleMotion(Slot actor, Animator animator, AnimationClip clip, string source,
+    static MotionResult SampleMotion(Slot actor, Animator animator, AnimationClip clip, string source, Collider ground,
         Camera camera, string output, int index, List<string> screenshots)
     {
         var result = new MotionResult {
@@ -954,10 +958,17 @@ public static class S0UnityLab
         }
 
         var baked = new Mesh();
+        var motionName = MotionName(source);
+        var isGroundMovement = motionName is "walk" or "walking" or "run" or "running" or "fastrun" or "jump" or "jumping";
+        var useOriginalRoot = motionName is "jump" or "jumping";
+        var grounding = isGroundMovement ? new S0ShoeGrounding.Sampler(animator, skins, ground, baked) : null;
         var restVertices = skins.Select(skin => {
             skin.BakeMesh(baked);
             return baked.vertices;
         }).ToArray();
+        var originalRootSetting = animator.applyRootMotion;
+        if (useOriginalRoot)
+            animator.applyRootMotion = true;
         animator.Rebind();
         var graph = PlayableGraph.Create();
         graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
@@ -967,17 +978,26 @@ public static class S0UnityLab
         graph.Play();
         try
         {
+            var wasSampledAt = 0f;
             var firstLeftFoot = Vector3.zero;
             var firstRightFoot = Vector3.zero;
             var firstVertices = new Vector3[skins.Length][];
             result.minFootHeight = float.PositiveInfinity;
             result.minMeshBottom = float.PositiveInfinity;
             result.maxMeshBottom = float.NegativeInfinity;
-            var sampleCount = Mathf.Clamp(Mathf.CeilToInt(clip.length * 15) + 1, 9, 91);
+            var sampleCount = Mathf.Clamp(Mathf.CeilToInt(clip.length * (isGroundMovement ? 30 : 15)) + 1, 9, 91);
             for (var frame = 0; frame < sampleCount; frame++)
             {
-                playable.SetTime(clip.length * frame / (sampleCount - 1f));
-                graph.Evaluate(0);
+                var seconds = clip.length * frame / (sampleCount - 1f);
+                if (useOriginalRoot)
+                    graph.Evaluate(seconds - wasSampledAt);
+                else
+                {
+                    playable.SetTime(seconds);
+                    graph.Evaluate(0);
+                }
+                wasSampledAt = seconds;
+                grounding?.Sample(seconds, animator.transform.position.y, baked);
                 if (frame == 0)
                 {
                     firstLeftFoot = leftFoot.position;
@@ -1014,12 +1034,43 @@ public static class S0UnityLab
             var canBeFixedPose = MotionName(source) is "idle" or "breathingidle" or "swordstance";
             result.status = result.meshVertexTravel > .005f ? "SAMPLED"
                 : canBeFixedPose && result.firstPoseOffset > .005f ? "POSE_APPLIED" : "POSE_STATIC";
+            if (grounding != null)
+            {
+                result.grounding = grounding.Evaluate(motionName, clip.length, useOriginalRoot);
+                if (result.grounding.status == "CONTACT_MEASURED" && result.grounding.supportPenetrationBefore > 1 &&
+                    result.grounding.proposedRootLiftMetres > .005f && motionName is not ("jump" or "jumping"))
+                {
+                    grounding.ClearSamples();
+                    var originalY = actor.model.position;
+                    actor.model.position = originalY + Vector3.up * result.grounding.proposedRootLiftMetres;
+                    try
+                    {
+                        for (var frame = 0; frame < sampleCount; frame++)
+                        {
+                            var seconds = clip.length * frame / (sampleCount - 1f);
+                            playable.SetTime(seconds);
+                            graph.Evaluate(0);
+                            grounding.Sample(seconds, animator.transform.position.y, baked);
+                            if (frame == sampleCount / 4 || frame == sampleCount * 3 / 4)
+                                screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor.model, camera,
+                                    $"21-鞋底修正预览-{index + 1:00}-{frame}", output));
+                        }
+                        grounding.VerifyPreview(result.grounding);
+                    }
+                    finally
+                    {
+                        actor.model.position = originalY;
+                    }
+                }
+            }
             return result;
         }
         finally
         {
             graph.Destroy();
             UnityEngine.Object.DestroyImmediate(baked);
+            if (useOriginalRoot)
+                animator.applyRootMotion = originalRootSetting;
             for (var i = 0; i < transforms.Length; i++)
             {
                 transforms[i].SetLocalPositionAndRotation(bind[i].Item1, bind[i].Item2);
@@ -1183,7 +1234,8 @@ public static class S0UnityLab
     }
 
     static void BuildEnvironment(out Vector3 stepsPosition, out Transform slopeAnchor, out Transform dragonSlopeAnchor,
-        out Transform waterAnchor, out Collider slopeCollider, out Collider dragonSlopeCollider, out Collider waterCollider)
+        out Transform waterAnchor, out Collider flatGround, out Collider slopeCollider, out Collider dragonSlopeCollider,
+        out Collider waterCollider)
     {
         var material = new Dictionary<string, Material>();
         var shader = Shader.Find("Universal Render Pipeline/Lit");
@@ -1209,7 +1261,7 @@ public static class S0UnityLab
 
         var ground = material["青灰地面"];
         var edge = material["土色池岸"];
-        Box("主平地", new Vector3(-1f, -.175f, 2.5f), new Vector3(19f, .35f, 27f), ground);
+        flatGround = Box("主平地", new Vector3(-1f, -.175f, 2.5f), new Vector3(19f, .35f, 27f), ground).GetComponent<Collider>();
         Box("水潭近岸", new Vector3(10.75f, -.175f, -5.5f), new Vector3(4.5f, .35f, 20f), edge);
         Box("水潭外侧地", new Vector3(28.75f, -.175f, -5.5f), new Vector3(5.5f, .35f, 20f), ground);
         Box("水潭北岸", new Vector3(19.5f, -.175f, 1.75f), new Vector3(13f, .35f, 5.5f), edge);
