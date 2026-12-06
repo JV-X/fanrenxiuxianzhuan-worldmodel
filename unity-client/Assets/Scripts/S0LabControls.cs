@@ -14,6 +14,7 @@ public sealed class S0LabControls : MonoBehaviour
     public AnimationClip[] motions;
     public Transform slopeAnchor;
     public Transform waterAnchor;
+    public int swordViewIndex = -1;
 
     Vector3 probeStart;
     Vector3 hanLiStart;
@@ -52,6 +53,8 @@ public sealed class S0LabControls : MonoBehaviour
         for (var i = 0; i < Mathf.Min(keys.Length, cameras.Length); i++)
             if (keys[i].wasPressedThisFrame)
                 SelectView(i);
+        if (keyboard.fKey.wasPressedThisFrame && swordViewIndex >= 0)
+            SelectView(swordViewIndex);
 
         var input = new Vector3(
             (keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0),

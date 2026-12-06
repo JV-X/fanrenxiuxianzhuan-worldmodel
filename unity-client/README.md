@@ -29,13 +29,15 @@ bash tools/asset_pipeline/run_unity_lab.sh --environment
 - 模型采用米制并以 Unity 的 Y 轴为上、+Z 为正前。模型底面置于 Y=0。验收场原样记录导入包围盒，另按报告中的 `floorOffset` 对展示副本做垂直平移。
 - 石阶中线是模型的 X=0，从 -Z 低端沿 +Z 上行。自动验收以可见网格碰撞为准，1.10 米高、半径 0.17 米的胶囊需要沿中线从平地走到平台，同时检测四段相邻且至少 0.28 米深的水平踏面，每级高度在 0.10 至 0.24 米之间。
 - 可在 `Motions/` 放入 FBX for Unity (Without Skin) 动作。韩立 FBX 可使用原生 Humanoid Avatar。GLB 的常见人形骨骼名可尝试构建 Avatar，是否有效以报告为准。
+- 正式动作按用途整理，建议命名为 `idle.fbx`、`walk.fbx`、`run.fbx`、`stop.fbx`、`jump.fbx`、`swim.fbx`、`sword-swing.fbx`、`hit-reaction.fbx`、`fall-forward.fbx`、`fall-backward.fbx`、`fall-left.fbx`、`fall-right.fbx`、`sword-stance.fbx`。已知的 Mixamo 原名也会识别，例如 `Fast Run.fbx` 对应跑步。每个已交文件都会单独采样。定脚动作按蒙皮网格变化判断，鞋底高度与脚位移供走跑跳复核。
 
 ## 在编辑器中复查
 
 运行脚本会生成 `Assets/S0Generated/S0Lab.unity`。打开 `unity-client` 后，选择 **S0 → 打开验收场**，进入 Play 模式。
 
 - 数字键 1 至 9 切换全场、沿 +Z 看韩立、韩立背侧、墨蛟正侧、墨蛟反侧、石阶和松石、斜坡、浅水、松树变体。数字键 0 切换山石变体。
+- F 查看飞剑单件。
 - W、A、S、D 控制黄色胶囊，朝 +Z 上阶。
 - Tab 依次播放导入的人形动作。R 将韩立切到斜坡布娃娃，T 和 Y 分别把墨蛟切到斜坡和浅水。Esc 恢复角色与探针起点。
 
-报告中的 `automatedStatus` 记录本轮自动检查，`s0Status` 记录最终验收状态。骨骼驱动、网格变化、碰撞与定帧可自动检查，服装穿模、盲测对照、御剑和整段表演保留为人工验收项。截图和本地输入副本均在已忽略目录。
+报告中的 `automatedStatus` 记录本轮自动检查，`missingRequiredAssets` 和 `requiredMotions` 分别列出缺件及动作覆盖。斜坡和潭底的布娃娃检查记录物理引擎实际接触，以及躯干是否仍处于指定表面上方。最终 `s0Status` 由完整正式证据与人工复核另行确认，包括服装穿模、盲测对照、御剑和整段表演。截图和本地输入副本均在已忽略目录。
