@@ -416,7 +416,7 @@ def main():
     parser = argparse.ArgumentParser(description="在标准输入输出上运行世界模型 NDJSON 协议")
     parser.add_argument("--backend", action="append", default=[], metavar="STAGE:NAME=MODULE:CALLABLE")
     parser.add_argument("--checkpoint", action="append", default=[], metavar="STAGE:NAME=FILE")
-    parser.add_argument("--checkpoint-device", choices=("cpu", "gpu"), default="gpu")
+    parser.add_argument("--checkpoint-device", choices=("cpu", "gpu"), default="cpu")
     parser.add_argument("--preload-p99-seconds", type=float, default=0.)
     args = parser.parse_args()
     if not isfinite(args.preload_p99_seconds) or args.preload_p99_seconds < 0:

@@ -1,5 +1,6 @@
 """通过正式服务进程检查自然地形的循环，并统计端到端单步延迟。"""
 
+import argparse
 import json
 from math import ceil
 from pathlib import Path
@@ -56,10 +57,14 @@ def _percentile(sorted_samples, percentile):
     return sorted_samples[ceil(percentile * len(sorted_samples)) - 1]
 
 
-def _exercise(process, save_path):
+def _exercise(process, save_path, *, stage_c=None):
     start = _request(process, "start", seed=SEED)
     if start["tick"] != 0 or start["tick_rate"] != TICK_RATE or len(start["active_chunks"]) != 25:
         raise RuntimeError("开局未就绪或未进入默认精算窗口")
+    if stage_c:
+        switched = _request(process, "switch_module", stage="C", backend=stage_c)
+        if switched["modules"]["C"] != stage_c:
+            raise RuntimeError("阶段 C 未切入指定候选")
     elapsed = []
     crossings = []
     entities = []
@@ -186,19 +191,30 @@ def _streaming_records(save_path):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="实测世界服务的单步延迟")
+    parser.add_argument("--stage-c-checkpoint", type=Path)
+    parser.add_argument("--route-only", action="store_true")
+    args = parser.parse_args()
+    stage_c = "measured" if args.stage_c_checkpoint else None
+    command = [sys.executable, "-m", "worldmodel.runtime.service"]
+    if stage_c:
+        command.extend(("--checkpoint", f"C:{stage_c}={args.stage_c_checkpoint}", "--checkpoint-device", "cpu"))
     with TemporaryDirectory() as directory, subprocess.Popen(
-        [sys.executable, "-m", "worldmodel.runtime.service"],
+        command,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         encoding="utf-8",
     ) as process:
         try:
-            report = _exercise(process, Path(directory) / "世界存档.json")
-            exploration = _exercise_exploration(process, Path(directory) / "探索存档.json")
-            rainy = _exercise_exploration(process, Path(directory) / "雨天探索存档.json", rain=.6)
-            report["exploration"] = exploration
-            report["rainy_exploration"] = rainy
-            report["passed"] = report["passed"] and exploration["passed"] and rainy["passed"]
+            report = _exercise(process, Path(directory) / "世界存档.json", stage_c=stage_c)
+            report["stage_c"] = stage_c or "reference"
+            report["p99_under_3_ms"] = report["p99_ms"] < 3.
+            if not args.route_only:
+                exploration = _exercise_exploration(process, Path(directory) / "探索存档.json")
+                rainy = _exercise_exploration(process, Path(directory) / "雨天探索存档.json", rain=.6)
+                report["exploration"] = exploration
+                report["rainy_exploration"] = rainy
+                report["passed"] = report["passed"] and exploration["passed"] and rainy["passed"]
         finally:
             process.stdin.close()
             try:

@@ -374,18 +374,21 @@ def settle_contacts(entities, contacts):
         _apply_water(entity, contacts[entity.id])
 
 
-def step(world: WorldState, ctx: StepContext, *, settle=settle_contacts) -> None:
+def step(
+    world: WorldState, ctx: StepContext, *, settle=settle_contacts, spread=_spread_fire,
+    conduct=_conduct_heat, spend=_spend_heat,
+) -> None:
     entities, contacts = prepare_contacts(world, ctx)
     settle(entities, contacts)
     doses = _heat_doses(ctx)
-    _spread_fire(world, entities, contacts, doses, ctx)
-    _conduct_heat(world, entities, doses, ctx)
+    spread(world, entities, contacts, doses, ctx)
+    conduct(world, entities, doses, ctx)
     if ctx.lightning or any(action.kind == "lightning" for action in ctx.actions):
         apply_lightning(world, entities, contacts, doses, ctx)
     for entity in entities:
         contact = contacts[entity.id]
         was_burning = entity.burning
-        gain = _spend_heat(world, entity, contact, doses.get(entity.id, ()))
+        gain = spend(world, entity, contact, doses.get(entity.id, ()))
         exhausted = _burn(entity, contact)
         entity.heat_energy = max(0., (entity.temp - contact.air.temp) / gain)
         _effects(world, entity, contact, was_burning, ctx)
