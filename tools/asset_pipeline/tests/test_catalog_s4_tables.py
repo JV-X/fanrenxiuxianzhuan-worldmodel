@@ -38,3 +38,16 @@ class CatalogTablesTest(unittest.TestCase):
             video.write_bytes(b"new edit")
             with self.assertRaisesRegex(ValueError, "原片.*变化"):
                 catalog_s4_tables.check_review_source(row, video)
+
+    def test_budget_does_not_count_unknown_paid_points_as_zero(self):
+        records = [
+            {"asset_id": "pilot", "name": "已验收", "episode": 17, "tier": "A", "category": "角色"},
+            {"asset_id": "lead", "name": "主角", "episode": 18, "tier": "S", "category": "角色"},
+            {"asset_id": "guard", "name": "群演", "episode": 60, "tier": "B", "category": "角色"},
+            {"asset_id": "item", "name": "法宝", "episode": 61, "tier": "A", "category": "法宝"},
+        ]
+        orders = catalog_s4_tables.build_orders(records, {"item": 40})
+        self.assertEqual(orders[0]["awaiting_estimate"], ["lead"])
+        self.assertIsNone(orders[0]["total_estimated_points"])
+        self.assertEqual(orders[0]["orders"][1]["estimated_points"], 0)
+        self.assertEqual(orders[1]["total_estimated_points"], 40)

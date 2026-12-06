@@ -9,7 +9,7 @@ from pathlib import Path
 from .catalog_s0 import (
     DEFAULT_CATALOG, ROOT, frame_moments, local_file, read_json, require, validate_catalog, validate_records,
 )
-from .catalog_s4 import CATALOG, SOURCES, inventory, source_identity, write_json
+from .catalog_s4 import CATALOG, SOURCES, batch, inventory, source_identity, write_json
 from .catalog_s4_review import review_index
 
 
@@ -43,6 +43,32 @@ def build_tables(records):
 
 def check_review_source(row, video):
     require(row.get("source") == source_identity(video), f"{row['asset_id']} 原片发生变化或缺少核片时的来源记录")
+
+
+def build_orders(records, estimates):
+    grouped = {number: [] for number in (1, 2, 3)}
+    routes = {"S": "独立设定板与建模", "A": "关键资产建模", "B": "本地素体换装", "C": "优先本地母型与 Blender"}
+    for row in sorted(records, key=lambda item: (item["episode"], item["asset_id"])):
+        if row["episode"] <= 17 or row["category"] == "事件":
+            continue
+        key, tier = row["asset_id"], row["tier"]
+        points = estimates.get(key, 0 if tier in {"B", "C"} else None)
+        require(points is None or type(points) is int and points >= 0, f"{key} 的预算须为非负整数或空值")
+        require(tier != "B" or points == 0, f"{key} 的 B 级路线须使用本地换装")
+        grouped[batch(row["episode"])].append({
+            "asset_id": key, "name": row["name"], "episode": row["episode"],
+            "tier": tier, "route": routes[tier], "estimated_points": points,
+        })
+    result = []
+    for number, orders in grouped.items():
+        awaiting = [row["asset_id"] for row in orders if row["estimated_points"] is None]
+        result.append({
+            "batch": number,
+            "orders": orders,
+            "awaiting_estimate": awaiting,
+            "total_estimated_points": None if awaiting else sum(row["estimated_points"] for row in orders),
+        })
+    return result
 
 
 def verified_records(root, reextract):
@@ -84,16 +110,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--reextract", action="store_true", help="按记录时间码重抽所有入库帧")
+    parser.add_argument("--estimates", type=Path, help="本地资产编号到预计 Tripo 点数的 JSON 对照表")
     parser.add_argument("command", choices=("verify", "export"))
     args = parser.parse_args()
     try:
         records, new_counts = verified_records(args.root, args.reextract)
         tables = build_tables(records)
         if args.command == "export":
+            orders = build_orders(records, read_json(args.estimates) if args.estimates else {})
             target = args.root / CATALOG / "tables"
             target.mkdir(parents=True, exist_ok=True)
             for table, rows in tables.items():
                 write_json(target / f"{table}.json", rows)
+            write_json(args.root / CATALOG / "work_orders.json", orders)
         result = {
             "取证覆盖集数": len({row["episode"] for row in records}), "入库条目": len(records),
             "S4新增帧": new_counts, "表行数": {table: len(rows) for table, rows in tables.items()},
