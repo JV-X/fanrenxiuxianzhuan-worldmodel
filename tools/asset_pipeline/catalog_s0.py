@@ -116,7 +116,11 @@ def validate_catalog(catalog, root, reextract):
         model_results["正常结束" if proposal["finish_reason"] == "stop" else "提前截断"] += 1
         video_paths[number] = video
     add_focused_moments(root / pilot, reviewed)
+    frame_counts = validate_records(records, root, pilot, video_paths, reviewed, reextract)
+    return {"覆盖集数": len(episodes), "条目": len(records), "模型粗查": model_results, "帧数": frame_counts, "重抽原片": reextract}
 
+
+def validate_records(records, root, base, video_paths, reviewed, reextract):
     frame_counts = {"原片实证": 0, "盲测": 0}
     reference_digests = set()
     holdout_digests = set()
@@ -142,8 +146,8 @@ def validate_catalog(catalog, root, reextract):
         require((root / item["source_video"]).resolve() == video, f"{key} 原片链接不符")
         frame_seconds = set()
         for label, frames, directory, digests in (
-            ("原片实证", reference, pilot / "references" / key, reference_digests),
-            ("盲测", holdout, pilot / "holdout" / key, holdout_digests),
+            ("原片实证", reference, base / "references" / key, reference_digests),
+            ("盲测", holdout, base / "holdout" / key, holdout_digests),
         ):
             for frame in frames:
                 seconds = frame["seconds"]
@@ -161,7 +165,7 @@ def validate_catalog(catalog, root, reextract):
                 digests.add(digest)
                 frame_counts[label] += 1
     require(not reference_digests & holdout_digests, "原片参考与盲测帧有相同画面文件")
-    return {"覆盖集数": len(episodes), "条目": len(records), "模型粗查": model_results, "帧数": frame_counts, "重抽原片": reextract}
+    return frame_counts
 
 
 def main():

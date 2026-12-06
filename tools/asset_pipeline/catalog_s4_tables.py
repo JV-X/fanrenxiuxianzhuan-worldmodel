@@ -1,0 +1,109 @@
+"""核对人工选帧白名单，生成 S4 本地五张总表。"""
+
+import argparse
+import json
+import re
+import subprocess
+from pathlib import Path
+
+from .catalog_s0 import (
+    DEFAULT_CATALOG, ROOT, frame_moments, local_file, read_json, require, validate_catalog, validate_records,
+)
+from .catalog_s4 import CATALOG, SOURCES, inventory, source_identity, write_json
+from .catalog_s4_review import review_index
+
+
+TABLE_FOR = {
+    "地点": "landmarks", "地形": "landmarks", "建筑": "landmarks",
+    "角色": "characters", "妖兽": "creatures", "灵虫": "creatures",
+    "法宝": "items", "道具": "items", "法术": "items", "阵法": "items", "丹药": "items",
+    "事件": "timecodes",
+}
+
+
+def build_tables(records):
+    result = {key: [] for key in ("landmarks", "characters", "creatures", "items", "timecodes")}
+    for row in sorted(records, key=lambda item: (item["episode"], item["asset_id"])):
+        category = TABLE_FOR[row["category"]]
+        if category != "timecodes":
+            result[category].append(row)
+        for use, frames in (
+            ("原片实证", row["evidence_layers"]["原片实证"]["frames"]), ("仅验模", row["holdout"]["frames"]),
+        ):
+            for frame in frames:
+                timecode = {
+                    **frame, "episode": row["episode"], "asset_id": row["asset_id"], "use": use,
+                }
+                if category == "timecodes":
+                    timecode["event"] = row
+                result["timecodes"].append(timecode)
+    result["timecodes"].sort(key=lambda row: (row["episode"], row["seconds"], row["asset_id"]))
+    return result
+
+
+def check_review_source(row, video):
+    require(row.get("source") == source_identity(video), f"{row['asset_id']} 原片发生变化或缺少核片时的来源记录")
+
+
+def verified_records(root, reextract):
+    pilot = read_json(root / DEFAULT_CATALOG)
+    validate_catalog(pilot, root, reextract)
+    baseline = pilot["assets"]
+    catalog = root / CATALOG / "whitelist_reviewed.json"
+    reviewed_rows = read_json(catalog)["assets"] if catalog.exists() else []
+    asset_ids = {row["asset_id"] for row in baseline}
+    sources = inventory(root / SOURCES)
+    videos = {}
+    moments = {}
+    for row in reviewed_rows:
+        key, number = row["asset_id"], row["episode"]
+        require(re.fullmatch(r"[a-z0-9][a-z0-9_-]*", key), f"编号格式有误 {key}")
+        require(key not in asset_ids, f"条目编号重复 {key}")
+        require(row["category"] in TABLE_FOR, f"{key} 类别未对应总表")
+        require(18 <= number <= 202 and number in sources, f"{key} 缺少 S4 原片")
+        asset_ids.add(key)
+        require(row["evidence_layers"]["原片实证"]["status"] == "verified", f"{key} 缺少已确认原片实证")
+        check_review_source(row, sources[number])
+        if number in videos:
+            continue
+        video = local_file(root, sources[number].relative_to(root), SOURCES)
+        target = root / CATALOG / "episodes" / f"{number:03}"
+        index = review_index(target, source_identity(video))
+        require(index and index["episode"] == number and index["video"] == video.name, f"第 {number:03} 集联系表缺失或来源不符")
+        videos[number] = video
+        moments[number] = frame_moments(index)
+        for path in target.glob("focus-*.json"):
+            focus = read_json(path)
+            require(focus["episode"] == number and focus["video"] == video.name, f"{path.name} 联系表来源不符")
+            moments[number].update(frame_moments(focus))
+    counts = validate_records(reviewed_rows, root, CATALOG, videos, moments, reextract)
+    return baseline + reviewed_rows, counts
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--reextract", action="store_true", help="按记录时间码重抽所有入库帧")
+    parser.add_argument("command", choices=("verify", "export"))
+    args = parser.parse_args()
+    try:
+        records, new_counts = verified_records(args.root, args.reextract)
+        tables = build_tables(records)
+        if args.command == "export":
+            target = args.root / CATALOG / "tables"
+            target.mkdir(parents=True, exist_ok=True)
+            for table, rows in tables.items():
+                write_json(target / f"{table}.json", rows)
+        result = {
+            "取证覆盖集数": len({row["episode"] for row in records}), "入库条目": len(records),
+            "S4新增帧": new_counts, "表行数": {table: len(rows) for table, rows in tables.items()},
+        }
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    except subprocess.CalledProcessError as error:
+        parser.error((error.stderr or b"").decode(errors="replace").strip() or str(error))
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    main()
