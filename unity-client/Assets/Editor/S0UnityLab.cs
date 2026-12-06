@@ -46,6 +46,7 @@ public static class S0UnityLab
         public AssetResult[] assets;
         public string[] missingRequiredAssets;
         public string[] failedAutomatedChecks;
+        public S0MoJiaoEvidence.Result moJiaoMotion;
         public StairResult stairs;
         public MotionResult[] motions;
         public MotionRequirement[] requiredMotions;
@@ -202,6 +203,9 @@ public static class S0UnityLab
         hanLi.report.humanoidAvatar = hanLiAnimator && hanLiAnimator.avatar && hanLiAnimator.avatar.isHuman && hanLiAnimator.avatar.isValid;
         hanLi.report.rigStatus = RigStatus(hanLi, true);
         assets[0].report.rigStatus = RigStatus(assets[0], false);
+        var moJiao = assets[0];
+        var dragonMotionReport = S0MoJiaoEvidence.Validate(moJiao.model, moJiao.report.importedSource,
+            Generated + "/Imports/MoJiao.motion.json", out var dragonMotion, out var dragonMotionAsset);
 
         var stepModel = assets[5].model;
         var colliders = stepModel ? AddStairColliders(stepModel) : Array.Empty<MeshCollider>();
@@ -243,6 +247,7 @@ public static class S0UnityLab
         controls.stairProbe = controller;
         controls.hanLi = hanLi.model;
         controls.moJiao = assets[0].model;
+        controls.moJiaoMotionContract = dragonMotionAsset;
         controls.hanLiAnimator = hanLiAnimator;
         controls.motions = motionInputs.SelectMany(input => input.clips).Where(clip => clip.humanMotion).ToArray();
         controls.slopeAnchor = slopeAnchor;
@@ -275,6 +280,7 @@ public static class S0UnityLab
             controller.transform.position = probeStart;
             controller.enabled = true;
         }
+        S0MoJiaoEvidence.Capture(dragonMotionReport, dragonMotion, moJiao.model, output, screenshots);
         var motions = new List<MotionResult>();
         foreach (var (source, clips) in motionInputs)
         {
@@ -303,6 +309,8 @@ public static class S0UnityLab
             failures.Add("松石 LOD 未通过，见 lods。");
         if (mode == "candidate")
         {
+            if (dragonMotionReport.status != "SAMPLED")
+                failures.Add($"MoJiao 连续动作: {dragonMotionReport.status}");
             failures.AddRange(assets.Take(2).Where(slot => slot.report.rigStatus != "PASS")
                 .Select(slot => $"{slot.report.slot}: {slot.report.rigStatus}"));
             failures.AddRange(requiredMotions.Where(motion => motion.status != "PASS")
@@ -322,6 +330,7 @@ public static class S0UnityLab
             assets = assets.Select(slot => slot.report).ToArray(),
             missingRequiredAssets = missingAssets,
             failedAutomatedChecks = failures.ToArray(),
+            moJiaoMotion = dragonMotionReport,
             stairs = stairs,
             motions = motions.ToArray(),
             requiredMotions = requiredMotions,
@@ -661,7 +670,8 @@ public static class S0UnityLab
                 result.minMeshBottom = Mathf.Min(result.minMeshBottom, bottom);
                 result.maxMeshBottom = Mathf.Max(result.maxMeshBottom, bottom);
                 if (frame == sampleCount / 4 || frame == sampleCount * 3 / 4)
-                    screenshots.Add(Capture(camera, $"10-动作-{index + 1:00}-{frame}", output));
+                    screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor.model, camera,
+                        $"10-动作-{index + 1:00}-{frame}", output));
             }
             var canBeFixedPose = MotionName(source) is "idle" or "breathingidle" or "swordstance";
             result.status = result.meshVertexTravel > .005f ? "SAMPLED"
@@ -747,7 +757,7 @@ public static class S0UnityLab
             else
                 result.status = "NO_TARGET_CONTACT";
             Frame(camera, bounds, new Vector3(index == 2 ? .95f : -.72f, .40f, -.90f));
-            screenshots.Add(Capture(camera, $"11-倒地-{index + 1:00}", output));
+            screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor, camera, $"11-倒地-{index + 1:00}", output));
         }
         finally
         {
@@ -972,7 +982,7 @@ public static class S0UnityLab
         return result;
     }
 
-    static Camera MakeCamera(string name, Vector3 position, Vector3 target)
+    internal static Camera MakeCamera(string name, Vector3 position, Vector3 target)
     {
         var camera = new GameObject(name).AddComponent<Camera>();
         camera.transform.position = position;
@@ -994,10 +1004,8 @@ public static class S0UnityLab
         camera.transform.LookAt(bounds.center);
     }
 
-    static string Capture(Camera camera, string name, string output)
+    internal static string Capture(Camera camera, string name, string output, int width = 1280, int height = 720)
     {
-        const int width = 1280;
-        const int height = 720;
         Debug.Log($"正在采集 {name}。");
         var target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
         var picture = new Texture2D(width, height, TextureFormat.RGB24, false);

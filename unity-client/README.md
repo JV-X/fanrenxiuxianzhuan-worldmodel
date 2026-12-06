@@ -25,11 +25,24 @@ bash tools/asset_pipeline/run_unity_lab.sh --environment
 ## 文件交接
 
 - 放入 `MoJiao`、`HanLi`、`FlyingSword`、`Pine`、`RidgeRock` 和 `StoneSteps`。每个槽位选择一个同名 `.glb` 或 `.fbx`。建议把 GLB 的贴图与网格一并嵌入。
+- 墨蛟连续动作须与 Blender B 同轮交接。将其导出的 `rigged.glb` 复制为 `MoJiao.glb`，旁边放入同一次导出的 `MoJiao.motion.json`。Unity 核对 GLB 的 SHA-256、尾到头相连的 24 节蒙皮骨骼、脊链中段固定点，以及 Blender 静止和极限姿态的三处关节位置。换模型时一起换清单。
 - 松树与岩石变体分别命名为 `Pine-01` 至 `Pine-05`、`RidgeRock-01` 至 `RidgeRock-05`。默认交接使用 `qc/scene/<槽位>/lods/LOD0.glb` 至 `LOD2.glb`，自定义输入默认从其 `LOD/` 子目录找相同结构，也可用 `--lod-input` 指定。每个槽位的 `qc_report.json` 必须记录当前交接模型 SHA-256，资产和各层的质量结果均须通过，并逐层记录导出文件 SHA-256 与实际面数。Unity 检查导入面数与报告一致且三个级别面数递减，并通过实渲染确认近、中、远占屏比依次选中三层。
 - 模型采用米制并以 Unity 的 Y 轴为上、+Z 为正前。模型底面置于 Y=0。验收场原样记录导入包围盒，另按报告中的 `floorOffset` 对展示副本做垂直平移。
 - 石阶中线是模型的 X=0，从 -Z 低端沿 +Z 上行。自动验收以可见网格碰撞为准，1.10 米高、半径 0.17 米的胶囊需要沿中线从平地走到平台，同时检测四段相邻且至少 0.28 米深的水平踏面，每级高度在 0.10 至 0.24 米之间。
 - 可在 `Motions/` 放入 FBX for Unity (Without Skin) 动作。韩立 FBX 可使用原生 Humanoid Avatar。GLB 的常见人形骨骼名可尝试构建 Avatar，是否有效以报告为准。
 - 正式动作按用途整理，建议命名为 `idle.fbx`、`walk.fbx`、`run.fbx`、`stop.fbx`、`jump.fbx`、`swim.fbx`、`sword-swing.fbx`、`hit-reaction.fbx`、`fall-forward.fbx`、`fall-backward.fbx`、`fall-left.fbx`、`fall-right.fbx`、`sword-stance.fbx`。已知的 Mixamo 原名也会识别，例如 `Fast Run.fbx` 对应跑步。每个已交文件都会单独采样。定脚动作按蒙皮网格变化判断，鞋底高度与脚位移供走跑跳复核。
+
+对已经绑骨、待交接的墨蛟 GLB，可在仓库根目录用 Blender B 生成与实际文件匹配的清单。以下以本轮贴图候选为例。
+
+```bash
+mojiao_dir=assets/production/s0_benchmarks/tripo_professional/mo-jiao-material
+"$BLENDER_BIN" --background --factory-startup --python-exit-code 1 \
+  --python tools/asset_pipeline/blender_rig.py -- \
+  mo-jiao "$mojiao_dir/MoJiao.glb" "$mojiao_dir/rig-preflight" \
+  --source-forward=-y --size-m 8.5 --motion-json "$mojiao_dir/MoJiao.motion.json"
+```
+
+由 `.blend` 重新导出时加 `--export`，然后把输出目录的 `rigged.glb` 和本次清单作为一组交给 Unity。
 
 ## 在编辑器中复查
 
@@ -37,7 +50,10 @@ bash tools/asset_pipeline/run_unity_lab.sh --environment
 
 - 数字键 1 至 9 切换全场、沿 +Z 看韩立、韩立背侧、墨蛟正侧、墨蛟反侧、石阶和松石、斜坡、浅水、松树变体。数字键 0 切换山石变体。
 - F 查看飞剑单件。
+- G 切换并循环播放墨蛟盘身、抬头摆尾，使用同一份 Blender B 旋转清单。Esc 恢复静止姿态。
 - W、A、S、D 控制黄色胶囊，朝 +Z 上阶。
 - Tab 依次播放导入的人形动作。R 将韩立切到斜坡布娃娃，T 和 Y 分别把墨蛟切到斜坡和浅水。Esc 恢复角色与探针起点。
 
 报告中的 `automatedStatus` 记录本轮自动检查，`missingRequiredAssets` 和 `requiredMotions` 分别列出缺件及动作覆盖。斜坡和潭底的布娃娃检查记录物理引擎实际接触，以及躯干是否仍处于指定表面上方。最终 `s0Status` 由完整正式证据与人工复核另行确认，包括服装穿模、盲测对照、御剑和整段表演。截图和本地输入副本均在已忽略目录。
+
+墨蛟试验沿用正式运行命令，`--input` 可指向仅有墨蛟和配套清单的临时目录。报告中的 `moJiaoMotion` 单列实际关节和网格位移、与 Blender 的位置误差及三机位序列。序列每秒 12 帧，每机位每个动作 25 张图。批处理逐帧渲染 Unity 蒙皮烘焙后的网格。贴图观感、结构穿插与连续动作仍需对照正式素材人工复核。

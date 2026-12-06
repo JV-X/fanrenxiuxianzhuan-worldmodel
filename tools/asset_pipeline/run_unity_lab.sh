@@ -174,6 +174,10 @@ for slot in slots:
 if mode != "environment":
     for motion in sorted((input_dir / "Motions").glob("*.fbx")):
         sources.append((motion.stem, motion, motions_dir / motion.name))
+if mode == "candidate" and any(slot == "MoJiao" for slot, _, _ in sources):
+    motion_contract = input_dir / "MoJiao.motion.json"
+    if motion_contract.is_file():
+        sources.append(("MoJiao/motion", motion_contract, model_dir / motion_contract.name))
 
 output.mkdir(parents=True, exist_ok=True)
 previous_report = output / "unity-report.json"
@@ -191,7 +195,8 @@ for directory in (model_dir, motions_dir, *(lod_dir / slot for slot in slots if 
     directory.mkdir(parents=True, exist_ok=True)
     pending_names = {target.name for _, _, target in sources if target.parent == directory}
     for imported in directory.iterdir():
-        if imported.suffix.lower() not in (".glb", ".fbx") or imported.name in pending_names:
+        managed = imported.suffix.lower() in (".glb", ".fbx") or imported.name == "MoJiao.motion.json"
+        if not managed or imported.name in pending_names:
             continue
         imported.unlink()
         imported.with_name(imported.name + ".meta").unlink(missing_ok=True)

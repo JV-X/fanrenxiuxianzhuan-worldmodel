@@ -1,6 +1,7 @@
 """在 Blender 后台检查绑骨姿态，并按需导出静止姿态的 GLB 和 FBX。"""
 
 import argparse
+import hashlib
 import itertools
 import json
 import math
@@ -501,6 +502,55 @@ def anchor_dragon_trunk(rig, chain, target):
     bpy.context.view_layer.update()
 
 
+def apply_dragon_pose(rig, chain, rest_anchor, rotations):
+    reset_pose(rig)
+    for name, axis, degrees in rotations:
+        rotate_bone(rig, name, axis, degrees)
+    bpy.context.view_layer.update()
+    anchor_dragon_trunk(rig, chain, rest_anchor)
+
+
+def write_dragon_motion(glb, output, chain):
+    with glb.open("rb") as stream:
+        fingerprint = hashlib.file_digest(stream, "sha256").hexdigest()
+    _, rig = import_asset(glb)
+    if rig is None or any(name not in rig.data.bones for name in chain):
+        raise ValueError("GLB 中找不到原有墨蛟骨链")
+    if any(rig.data.bones[child].parent != rig.data.bones[parent]
+           for parent, child in itertools.pairwise(chain)):
+        raise ValueError("GLB 重读后的墨蛟骨链顺序不同")
+    reset_pose(rig)
+    anchor = chain[len(chain) // 2]
+    rest_anchor = rig.pose.bones[anchor].matrix.copy()
+
+    def point(vector):
+        return dict(zip("xyz", map(float, vector)))
+
+    def landmarks():
+        joints = {"tail_joint": chain[0], "anchor_joint": anchor, "head_joint": chain[-1]}
+        return {label: point(rig.matrix_world @ rig.pose.bones[bone].head)
+                for label, bone in joints.items()}
+
+    rest = landmarks()
+    poses = []
+    for name, rotations in dragon_poses(chain).items():
+        apply_dragon_pose(rig, chain, rest_anchor, rotations)
+        poses.append({
+            "name": name,
+            "rotations": [{"bone": bone, "axis_blender_world": point(axis), "degrees": degrees}
+                          for bone, axis, degrees in rotations],
+            "landmarks_blender_m": landmarks(),
+        })
+    reset_pose(rig)
+    manifest = {
+        "schema": 1, "model_sha256": fingerprint, "chain_bones": chain, "anchor_bone": anchor,
+        "rest_landmarks_blender_m": rest, "poses": poses,
+    }
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return fingerprint
+
+
 def human_poses(rig, guide, secondary):
     bones = {name: guide.get("bone_aliases", {}).get(name, name) for name in HUMAN_BONES}
     required = set(bones.values()) - set(rig.data.bones.keys())
@@ -624,9 +674,14 @@ def joint_points(rig):
 
 
 def run_preflight(kind, source, output, forward, size, guide_path, humanoid_guide_path,
-                  *, render, export):
+                  *, render, export, motion_json=None):
     if source in {output / "rigged.fbx", output / "rigged.glb"}:
         raise ValueError("输出不能覆盖源文件")
+    if motion_json is not None:
+        if kind != "mo-jiao" or (not export and source.suffix.lower() != ".glb"):
+            raise ValueError("动作清单须使用墨蛟 GLB 或通过 --export 导出墨蛟 GLB")
+        if motion_json.suffix.lower() != ".json" or motion_json == output / "rig_report.json":
+            raise ValueError("动作清单需要独立于绑骨报告的 JSON 路径")
     discovered = addon_status()
     meshes, rig = import_asset(source)
     # 蒙皮资产导出基础网格，预检和截图也必须使用同一套基础网格。
@@ -690,12 +745,13 @@ def run_preflight(kind, source, output, forward, size, guide_path, humanoid_guid
         "poses": {},
     }
     for pose, rotations in poses.items():
-        reset_pose(rig)
-        for name, axis, degrees in rotations:
-            rotate_bone(rig, name, axis, degrees)
-        bpy.context.view_layer.update()
         if trunk_rest is not None:
-            anchor_dragon_trunk(rig, chain, trunk_rest)
+            apply_dragon_pose(rig, chain, trunk_rest, rotations)
+        else:
+            reset_pose(rig)
+            for name, axis, degrees in rotations:
+                rotate_bone(rig, name, axis, degrees)
+            bpy.context.view_layer.update()
         posed = {mesh.name: mesh_snapshot(mesh) for mesh in meshes}
         measures = {name: measure_deformation(reference[name], snapshot, pairs[name])
                     for name, snapshot in posed.items()}
@@ -724,6 +780,10 @@ def run_preflight(kind, source, output, forward, size, guide_path, humanoid_guid
     report["status"] = "FAIL" if failures else "NEEDS_VISUAL_REVIEW"
     # 保留不合格样本的证据，便于复核；报告状态用于决定是否进入下一工序。
     report["exports"] = export_asset(meshes, rig, output) if export else []
+    if motion_json is not None:
+        glb = output / "rigged.glb" if export else source
+        fingerprint = write_dragon_motion(glb, motion_json, chain)
+        report["motion_manifest"] = {"file": str(motion_json), "model_sha256": fingerprint}
     (output / "rig_report.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
@@ -742,6 +802,7 @@ def main():
     parser.add_argument("--human-guide", type=Path)
     parser.add_argument("--no-render", action="store_true")
     parser.add_argument("--export", action="store_true")
+    parser.add_argument("--motion-json", type=Path, help="以实际墨蛟 GLB 写动作清单及三处关节点")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if not args.source.is_file() or args.source.suffix.lower() not in {".blend", ".glb", ".fbx"}:
         parser.error("请提供已存在的 .blend、.glb 或 .fbx 文件")
@@ -750,6 +811,7 @@ def main():
     report = run_preflight(
         args.kind, args.source.resolve(), args.output.resolve(), args.source_forward, args.size_m,
         args.dragon_guide, args.human_guide, render=not args.no_render, export=args.export,
+        motion_json=args.motion_json.resolve() if args.motion_json else None,
     )
     print(f"绑骨检查结果 {report['status']}，报告 {args.output / 'rig_report.json'}")
     if report["status"] == "FAIL":

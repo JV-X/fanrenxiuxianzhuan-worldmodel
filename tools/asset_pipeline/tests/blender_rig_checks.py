@@ -1,5 +1,6 @@
 """运行：Blender -b --python-exit-code 1 --python tools/asset_pipeline/tests/blender_rig_checks.py。"""
 
+import hashlib
 import json
 import math
 import sys
@@ -160,9 +161,10 @@ def test_open_seam(rig):
 def test_dragon_round_trip(rig, directory):
     dragon_fixture(directory)
     output = directory / "results"
+    motion_path = output / "MoJiao.motion.json"
     report = rig.run_preflight(
         "mo-jiao", directory / "dragon-fixture.blend", output, "-y", None,
-        directory / "dragon-guide.json", None, render=False, export=True,
+        directory / "dragon-guide.json", None, render=False, export=True, motion_json=motion_path,
     )
     assert report["status"] == "NEEDS_VISUAL_REVIEW", report
     assert report["bone_count"] == 24, report
@@ -184,6 +186,22 @@ def test_dragon_round_trip(rig, directory):
         assert abs(low.z) < 1e-5 and 8.4 < high.y - low.y < 8.6, (extension, low, high)
         head = next(obj for obj in objects if obj.name == "DragonHead")
         assert rig.mesh_bounds([head])[1].y < -3.5, extension
+    motion = json.loads(motion_path.read_text(encoding="utf-8"))
+    assert motion["schema"] == 1
+    expected_digest = hashlib.sha256((output / "rigged.glb").read_bytes()).hexdigest()
+    assert motion["model_sha256"] == expected_digest
+    assert report["motion_manifest"]["model_sha256"] == expected_digest
+    assert motion["chain_bones"] == [f"Spine_{i:02}" for i in range(1, 25)]
+    assert motion["anchor_bone"] == "Spine_13"
+    rest = motion["rest_landmarks_blender_m"]
+    coil, sweep = motion["poses"]
+    assert coil["name"] == "coil" and sweep["name"] == "head-up-tail-sweep"
+    first_turn = coil["rotations"][0]
+    assert first_turn == {"bone": "Spine_03", "axis_blender_world": {"x": 0, "y": 0, "z": 1}, "degrees": 11.5}
+    for pose in (coil, sweep):
+        anchor = pose["landmarks_blender_m"]["anchor_joint"]
+        assert (Vector(tuple(anchor.values())) - Vector(tuple(rest["anchor_joint"].values()))).length < 1e-5
+    assert sweep["landmarks_blender_m"]["head_joint"]["z"] > rest["head_joint"]["z"]
 
 
 def test_rejects_geometry_modifier_before_export(rig, directory):

@@ -10,6 +10,7 @@ public sealed class S0LabControls : MonoBehaviour
     public CharacterController stairProbe;
     public Transform hanLi;
     public Transform moJiao;
+    public TextAsset moJiaoMotionContract;
     public Animator hanLiAnimator;
     public AnimationClip[] motions;
     public Transform slopeAnchor;
@@ -24,6 +25,10 @@ public sealed class S0LabControls : MonoBehaviour
     PlayableGraph graph;
     int nextMotion;
     S0Ragdoll ragdoll;
+    S0MoJiaoMotion dragonMotion;
+    int nextDragonPose;
+    S0MoJiaoMotion.Pose dragonPose;
+    float dragonStart;
 
     void Start()
     {
@@ -43,6 +48,8 @@ public sealed class S0LabControls : MonoBehaviour
 
     void Update()
     {
+        if (dragonPose != null)
+            dragonMotion.Apply(dragonPose, S0MoJiaoMotion.Amplitude(Time.time - dragonStart));
         var keyboard = Keyboard.current;
         if (keyboard == null)
             return;
@@ -55,6 +62,8 @@ public sealed class S0LabControls : MonoBehaviour
                 SelectView(i);
         if (keyboard.fKey.wasPressedThisFrame && swordViewIndex >= 0)
             SelectView(swordViewIndex);
+        if (keyboard.gKey.wasPressedThisFrame)
+            PlayDragonMotion();
 
         var input = new Vector3(
             (keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0),
@@ -95,6 +104,31 @@ public sealed class S0LabControls : MonoBehaviour
         Debug.Log($"正在播放 {clip.name}");
     }
 
+    public void PlayDragonMotion()
+    {
+        if (ragdoll != null)
+            ResetActors();
+        if (dragonMotion == null)
+        {
+            var status = S0MoJiaoMotion.Prepare(moJiao, moJiaoMotionContract, out dragonMotion);
+            if (status != "READY")
+            {
+                Debug.Log($"墨蛟连续动作不可播放。{status}");
+                return;
+            }
+            if (!S0MoJiaoMotion.MatchesBlender(dragonMotion.RestError()))
+            {
+                dragonMotion = null;
+                Debug.Log("墨蛟静止关节位置与已验收的导出记录不一致。");
+                return;
+            }
+        }
+        dragonPose = dragonMotion.Poses[nextDragonPose++ % dragonMotion.Poses.Length];
+        dragonStart = Time.time;
+        SelectView(3);
+        Debug.Log($"正在循环播放墨蛟动作 {dragonPose.name}");
+    }
+
     IEnumerator DropOn(Transform actor, Transform surface, bool longChain, int view)
     {
         if (!actor || !surface)
@@ -118,6 +152,9 @@ public sealed class S0LabControls : MonoBehaviour
     {
         if (graph.IsValid())
             graph.Destroy();
+        dragonMotion?.Restore();
+        dragonMotion = null;
+        dragonPose = null;
         ragdoll?.Dispose();
         ragdoll = null;
         if (hanLi)
