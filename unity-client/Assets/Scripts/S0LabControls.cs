@@ -15,7 +15,9 @@ public sealed class S0LabControls : MonoBehaviour
     public Animator hanLiAnimator;
     public AnimationClip[] motions;
     public AnimationClip swordStandingClip;
+    public AnimationClip hitReactionClip;
     public Transform slopeAnchor;
+    public Transform hitReactionAnchor;
     public Transform dragonSlopeAnchor;
     public Transform waterAnchor;
     public int swordViewIndex = -1;
@@ -38,6 +40,11 @@ public sealed class S0LabControls : MonoBehaviour
     float flightHeading;
     float flightTurnStart;
     bool flightTurning;
+    S0HanLiWind wind;
+    float windStarted;
+    S0HitTransition hitReaction;
+    float hitStarted;
+    bool hitPlaying;
 
     void Start()
     {
@@ -69,6 +76,18 @@ public sealed class S0LabControls : MonoBehaviour
                 flightTurning = false;
             }
         }
+        if (hitPlaying)
+        {
+            var elapsed = Time.time - hitStarted;
+            if (elapsed < hitReaction.HandoffSeconds)
+                hitReaction.Sample(elapsed);
+            else
+            {
+                ragdoll = hitReaction.Transfer(out var handoff);
+                hitPlaying = false;
+                Debug.Log($"受击接管：{handoff.bones} 节，最大位置跳变 {handoff.positionJumpMetres:F4} 米。");
+            }
+        }
         var keyboard = Keyboard.current;
         if (keyboard == null)
             return;
@@ -87,6 +106,8 @@ public sealed class S0LabControls : MonoBehaviour
             StartSwordFlight();
         if (keyboard.jKey.wasPressedThisFrame)
             TurnSwordFlight();
+        if (keyboard.kKey.wasPressedThisFrame)
+            ToggleHanLiWind();
 
         var input = new Vector3(
             (keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0),
@@ -96,7 +117,7 @@ public sealed class S0LabControls : MonoBehaviour
         if (keyboard.tabKey.wasPressedThisFrame)
             PlayNextMotion();
         if (keyboard.rKey.wasPressedThisFrame)
-            StartCoroutine(DropOn(hanLi, slopeAnchor, false, 6));
+            StartCoroutine(StartHitReaction());
         if (keyboard.tKey.wasPressedThisFrame)
             StartCoroutine(DropOn(moJiao, dragonSlopeAnchor, true, dragonSlopeViewIndex));
         if (keyboard.yKey.wasPressedThisFrame)
@@ -107,7 +128,7 @@ public sealed class S0LabControls : MonoBehaviour
 
     public void PlayNextMotion()
     {
-        if (ragdoll != null || flight != null)
+        if (ragdoll != null || flight != null || hitReaction != null)
             ResetActors();
         if (!hanLiAnimator || !hanLiAnimator.avatar || !hanLiAnimator.avatar.isHuman || motions.Length == 0)
         {
@@ -155,8 +176,10 @@ public sealed class S0LabControls : MonoBehaviour
     public void StartSwordFlight()
     {
         ResetActors();
+        if (flightViewIndex < 0)
+            return;
         flight = S0SwordFlight.Create(hanLi, flyingSword, hanLiAnimator, swordStandingClip);
-        if (flight == null || flightViewIndex < 0)
+        if (flight == null)
         {
             Debug.Log("缺少可用的韩立骨架或飞剑网格，御剑试验不可用。");
             return;
@@ -175,6 +198,57 @@ public sealed class S0LabControls : MonoBehaviour
             return;
         flightTurnStart = Time.time;
         flightTurning = true;
+    }
+
+    public void ToggleHanLiWind()
+    {
+        if (wind != null)
+        {
+            wind.Restore();
+            wind = null;
+            return;
+        }
+        if (hitReaction != null || ragdoll != null)
+            return;
+        wind = S0HanLiWind.Prepare(hanLi, out var missing);
+        if (wind == null)
+        {
+            Debug.Log($"韩立阵风缺少可用副骨：{string.Join("、", missing)}");
+            return;
+        }
+        windStarted = Time.time;
+        SelectView(flight == null ? 1 : flightViewIndex);
+    }
+
+    void LateUpdate()
+    {
+        wind?.Apply(Time.time - windStarted);
+    }
+
+    public IEnumerator StartHitReaction()
+    {
+        if (!hanLi || !hitReactionAnchor)
+            yield break;
+        if (!hitReactionClip)
+        {
+            Debug.Log("缺少可用受击动画，改为静止投放物理试验。");
+            yield return DropOn(hanLi, slopeAnchor, false, 6);
+            yield break;
+        }
+        var needsPhysicsCleanup = ragdoll != null;
+        ResetActors();
+        if (needsPhysicsCleanup)
+            yield return null;
+        hanLi.position = hitReactionAnchor.position;
+        hitReaction = S0HitTransition.Create(hanLi, hanLiAnimator, hitReactionClip);
+        if (hitReaction == null)
+        {
+            ResetActors();
+            yield break;
+        }
+        hitStarted = Time.time;
+        hitPlaying = true;
+        SelectView(6);
     }
 
     IEnumerator DropOn(Transform actor, Transform surface, bool longChain, int view)
@@ -200,6 +274,8 @@ public sealed class S0LabControls : MonoBehaviour
     {
         if (graph.IsValid())
             graph.Destroy();
+        wind?.Restore();
+        wind = null;
         flight?.Dispose();
         flight = null;
         flightTurning = false;
@@ -208,6 +284,9 @@ public sealed class S0LabControls : MonoBehaviour
         dragonPose = null;
         ragdoll?.Dispose();
         ragdoll = null;
+        hitReaction?.Dispose();
+        hitReaction = null;
+        hitPlaying = false;
         if (hanLi)
             hanLi.SetPositionAndRotation(hanLiStart, hanLiRotation);
         if (moJiao)
@@ -222,5 +301,9 @@ public sealed class S0LabControls : MonoBehaviour
     {
         if (graph.IsValid())
             graph.Destroy();
+        wind?.Restore();
+        flight?.Dispose();
+        ragdoll?.Dispose();
+        hitReaction?.Dispose();
     }
 }

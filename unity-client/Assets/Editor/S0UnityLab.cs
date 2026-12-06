@@ -48,9 +48,12 @@ public static class S0UnityLab
         public string[] failedAutomatedChecks;
         public S0MoJiaoEvidence.Result moJiaoMotion;
         public SwordFlightResult swordFlight;
+        public WindResult wind;
+        public HitTransitionResult hitTransition;
         public StairResult stairs;
         public MotionResult[] motions;
         public MotionRequirement[] requiredMotions;
+        public string[] pendingMotionGrounding;
         public RagdollResult[] falls;
         public S0LodCheck.Result[] lods;
         public string[] screenshots;
@@ -130,12 +133,50 @@ public static class S0UnityLab
     {
         public string status;
         public string poseSource;
+        public float placementYawAdjustment;
+        public Vector3[] restContactLocations;
+        public bool[] restContactMask;
         public float turnDegrees;
         public float turnSeconds;
         public int sampledFrames;
         public int supportedFrames;
         public float minClearance;
         public float maxClearance;
+        public int heelForefootSupportedFrames;
+        public float minHeelForefootClearance;
+        public float maxHeelForefootClearance;
+        public string visualStatus;
+    }
+
+    [Serializable]
+    sealed class WindResult
+    {
+        public string status;
+        public string[] missingParts;
+        public string[] drivenParts;
+        public Vector3 direction;
+        public int sampledFrames;
+        public float[] partTipTravelMetres;
+        public float maxMeshTravelMetres;
+        public string visualStatus;
+        public string onSwordStatus;
+        public string onSwordPose;
+        public float[] onSwordTipTravelMetres;
+        public float onSwordMaxMeshTravelMetres;
+    }
+
+    [Serializable]
+    sealed class HitTransitionResult
+    {
+        public string status;
+        public string source;
+        public float switchAtSeconds;
+        public int transferredBodies;
+        public float maxPositionJumpMetres;
+        public float maxRotationJumpDegrees;
+        public float maxInheritedSpeed;
+        public int targetContactsAfterHandoff;
+        public string visualStatus;
     }
 
     [Serializable]
@@ -254,6 +295,8 @@ public static class S0UnityLab
             ("14-飞剑", new Vector3(0.5f, 0.7f, 1f), Vector3.zero),
             ("16-御剑", new Vector3(3f, 4f, -8f), new Vector3(1f, 2.9f, -5.8f)),
             ("17-墨蛟长坡", new Vector3(-26f, 8.6f, -13.6f), new Vector3(-20f, 2f, -3.6f)),
+            ("18-韩立阵风", new Vector3(-2f, 2.4f, -4f), positions[1]),
+            ("19-受击转物理", new Vector3(-12.6f, 4f, -5.4f), new Vector3(-9.2f, 1.6f, -2.1f)),
         };
         var cameras = cameraPositions.Select(view => MakeCamera(view.Item1, view.Item2, view.Item3)).ToArray();
         for (var i = 1; i < 5; i++)
@@ -274,6 +317,13 @@ public static class S0UnityLab
         var motionInputs = ListMotions().ToArray();
         var swordStand = motionInputs.Where(input => MotionName(input.source) == "swordstance")
             .SelectMany(input => input.clips).FirstOrDefault(clip => clip.humanMotion);
+        var hitClip = motionInputs.Where(input => MotionName(input.source) is "hitreaction" or "hitreact")
+            .SelectMany(input => input.clips).FirstOrDefault(clip => clip.humanMotion);
+        var hitAnchor = new GameObject("韩立受击站位").transform;
+        Physics.SyncTransforms();
+        var hitRay = new Ray(slopeAnchor.position + Vector3.up * 3, Vector3.down);
+        hitAnchor.position = slopeCollider.Raycast(hitRay, out var hitPoint, 8f)
+            ? hitPoint.point + Vector3.up * .025f : slopeAnchor.position;
         var controls = new GameObject("验收控制").AddComponent<S0LabControls>();
         controls.cameras = cameras;
         controls.stairProbe = controller;
@@ -283,6 +333,8 @@ public static class S0UnityLab
         controls.hanLiAnimator = hanLiAnimator;
         controls.flyingSword = sword;
         controls.swordStandingClip = swordStand;
+        controls.hitReactionClip = hitClip;
+        controls.hitReactionAnchor = hitAnchor;
         controls.flightViewIndex = 11;
         controls.dragonSlopeViewIndex = 12;
         controls.motions = motionInputs.SelectMany(input => input.clips).Where(clip => clip.humanMotion).ToArray();
@@ -303,7 +355,7 @@ public static class S0UnityLab
                 continue;
             if (i == 8 && pineRow.size == Vector3.zero || i == 9 && rockRow.size == Vector3.zero)
                 continue;
-            if (i == 10 && !sword || i == 11)
+            if (i == 10 && !sword || i == 11 || i >= 13)
                 continue;
             screenshots.Add(Capture(cameras[i], cameras[i].name, output));
         }
@@ -327,6 +379,20 @@ public static class S0UnityLab
                 motions.Add(SampleMotion(hanLi, hanLiAnimator, clip, source, cameras[1], output, motions.Count, screenshots));
         }
         var swordFlight = ProbeSwordFlight(hanLi.model, sword, hanLiAnimator, swordStand, cameras[11], output, screenshots);
+        var wind = ProbeWind(hanLi.model, cameras[13], output, screenshots);
+        using (var windFlight = S0SwordFlight.Create(hanLi.model, sword, hanLiAnimator, swordStand))
+        {
+            if (windFlight != null)
+            {
+                var windAtSword = ProbeWind(hanLi.model, cameras[11], output, screenshots, true);
+                wind.onSwordStatus = windAtSword.status;
+                wind.onSwordPose = windFlight.StandPoseSupplied ? swordStand.name : "A_POSE_DIAGNOSTIC";
+                wind.onSwordTipTravelMetres = windAtSword.partTipTravelMetres;
+                wind.onSwordMaxMeshTravelMetres = windAtSword.maxMeshTravelMetres;
+            }
+        }
+        var hitTransition = ProbeHitTransition(hanLi.model, hanLiAnimator, hitClip, hitAnchor, slopeCollider,
+            cameras[14], output, screenshots);
         var falls = new[] {
             ProbeFall("韩立斜坡", hanLi.model, slopeAnchor, slopeCollider, false, cameras[6], output, 0, screenshots),
             ProbeFall("墨蛟斜坡", assets[0].model, dragonSlopeAnchor, dragonSlopeCollider, true, cameras[12], output, 1, screenshots),
@@ -359,6 +425,12 @@ public static class S0UnityLab
                 .Select(motion => $"{motion.source}/{motion.name}: {motion.status}"));
             if (swordFlight.status != "SAMPLED")
                 failures.Add($"御剑: {swordFlight.status}");
+            if (wind.status != "SAMPLED")
+                failures.Add($"阵风: {wind.status}");
+            if (wind.onSwordStatus != "SAMPLED")
+                failures.Add($"御剑阵风: {wind.onSwordStatus ?? "NOT_RUN"}");
+            if (hitTransition.status != "SAMPLED")
+                failures.Add($"受击到物理: {hitTransition.status}");
             failures.AddRange(falls.Where(fall => fall.status != "SIMULATED")
                 .Select(fall => $"{fall.test}: {fall.status}"));
             failures.AddRange(falls.Where(fall => fall.skinFitStatus == "PENETRATION_MEASURED")
@@ -376,9 +448,15 @@ public static class S0UnityLab
             failedAutomatedChecks = failures.ToArray(),
             moJiaoMotion = dragonMotionReport,
             swordFlight = swordFlight,
+            wind = wind,
+            hitTransition = hitTransition,
             stairs = stairs,
             motions = motions.ToArray(),
             requiredMotions = requiredMotions,
+            pendingMotionGrounding = motions.Where(motion => MotionName(motion.source) is "walk" or "walking" or
+                    "run" or "running" or "fastrun" or "jump" or "jumping")
+                .Select(motion => $"{motion.source}: 已检验动作重定向。鞋跟与前掌的接地相位、穿地和跳跃腾空待逐段复核。")
+                .Distinct().ToArray(),
             falls = falls,
             lods = lods,
             screenshots = screenshots.ToArray(),
@@ -406,12 +484,15 @@ public static class S0UnityLab
     static SwordFlightResult ProbeSwordFlight(Transform actor, Transform sword, Animator animator, AnimationClip stand,
         Camera camera, string output, List<string> screenshots)
     {
-        var result = new SwordFlightResult { status = "ACTOR_OR_SWORD_MISSING" };
+        var result = new SwordFlightResult { status = "ACTOR_OR_SWORD_MISSING", visualStatus = "PENDING" };
         using var flight = S0SwordFlight.Create(actor, sword, animator, stand);
         if (flight == null)
             return result;
 
         result.poseSource = flight.StandPoseSupplied ? stand.name : "A_POSE_DIAGNOSTIC";
+        result.placementYawAdjustment = flight.PlacementYawAdjustment;
+        result.restContactLocations = flight.NeutralContactLocations;
+        result.restContactMask = flight.ContactMask(0);
         result.turnDegrees = S0SwordFlight.TurnDegrees;
         result.turnSeconds = S0SwordFlight.TurnSeconds;
         var viewRotation = camera.transform.rotation;
@@ -422,6 +503,8 @@ public static class S0UnityLab
         {
             var min = float.PositiveInfinity;
             var max = float.NegativeInfinity;
+            var minEdge = float.PositiveInfinity;
+            var maxEdge = float.NegativeInfinity;
             const int frames = 25;
             for (var frame = 0; frame < frames; frame++)
             {
@@ -432,6 +515,13 @@ public static class S0UnityLab
                 result.sampledFrames++;
                 if (contact.leftSupport && contact.rightSupport)
                     result.supportedFrames++;
+                if (contact.heelAndForefootSupported == 4)
+                    result.heelForefootSupportedFrames++;
+                if (contact.heelAndForefootSupported > 0)
+                {
+                    minEdge = Mathf.Min(minEdge, contact.minHeelAndForefootClearance);
+                    maxEdge = Mathf.Max(maxEdge, contact.maxHeelAndForefootClearance);
+                }
                 if (contact.leftSupport)
                 {
                     min = Mathf.Min(min, contact.leftClearance);
@@ -442,21 +532,161 @@ public static class S0UnityLab
                     min = Mathf.Min(min, contact.rightClearance);
                     max = Mathf.Max(max, contact.rightClearance);
                 }
-                if (frame % 4 == 0)
-                    screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor, camera, $"16-御剑-{frame:00}", output));
+                screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor, camera, $"16-御剑-{frame:00}", output));
             }
             if (float.IsFinite(min))
             {
                 result.minClearance = min;
                 result.maxClearance = max;
             }
+            if (float.IsFinite(minEdge))
+            {
+                result.minHeelForefootClearance = minEdge;
+                result.maxHeelForefootClearance = maxEdge;
+            }
             result.status = !flight.StandPoseSupplied ? "STAND_POSE_NOT_APPROVED"
-                : result.supportedFrames == frames && min >= -.015f && max <= .04f ? "SAMPLED" : "FOOT_SUPPORT_FAILED";
+                : result.supportedFrames == frames && result.heelForefootSupportedFrames == frames
+                    && Mathf.Min(min, minEdge) >= -.015f && Mathf.Max(max, maxEdge) <= .04f
+                    ? "SAMPLED" : "FOOT_SUPPORT_FAILED";
             return result;
         }
         finally
         {
             camera.transform.SetPositionAndRotation(viewPosition, viewRotation);
+        }
+    }
+
+    static WindResult ProbeWind(Transform actor, Camera camera, string output, List<string> screenshots, bool onSword = false)
+    {
+        var wind = S0HanLiWind.Prepare(actor, out var missing);
+        var result = new WindResult { status = "SECONDARY_CHAINS_MISSING", missingParts = missing, visualStatus = "PENDING" };
+        if (wind == null)
+            return result;
+        result.drivenParts = S0HanLiWind.PartNames;
+        result.direction = wind.WindDirection;
+        var tips = wind.Tips;
+        var rest = tips.Select(tip => tip.position).ToArray();
+        var skins = actor.GetComponentsInChildren<SkinnedMeshRenderer>().Where(renderer => renderer.sharedMesh).ToArray();
+        var mesh = new Mesh();
+        var restVertices = skins.Select(skin => {
+            skin.BakeMesh(mesh);
+            return mesh.vertices;
+        }).ToArray();
+        result.partTipTravelMetres = new float[tips.Length];
+        var bounds = RendererBounds(actor.gameObject);
+        if (onSword)
+            bounds.Expand(new Vector3(.65f, .38f, .65f));
+        Frame(camera, bounds, new Vector3(.8f, .36f, 1f));
+        try
+        {
+            const int frames = 25;
+            for (var frame = 0; frame < frames; frame++)
+            {
+                wind.Apply(S0HanLiWind.ProbeSeconds * frame / (frames - 1));
+                result.sampledFrames++;
+                for (var index = 0; index < tips.Length; index++)
+                    result.partTipTravelMetres[index] = Mathf.Max(result.partTipTravelMetres[index],
+                        Vector3.Distance(rest[index], tips[index].position));
+                for (var index = 0; index < skins.Length; index++)
+                {
+                    var skin = skins[index];
+                    skin.BakeMesh(mesh);
+                    result.maxMeshTravelMetres = Mathf.Max(result.maxMeshTravelMetres,
+                        MaxVertexTravel(restVertices[index], mesh.vertices, skin.localToWorldMatrix));
+                }
+                var name = onSword ? $"20-御剑阵风-{frame:00}" : $"18-韩立阵风-{frame:00}";
+                screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor, camera, name, output));
+            }
+            result.status = result.maxMeshTravelMetres > .005f && result.partTipTravelMetres.All(travel => travel > .003f)
+                ? "SAMPLED" : "MOTION_NOT_OBSERVED";
+        }
+        finally
+        {
+            wind.Restore();
+            UnityEngine.Object.DestroyImmediate(mesh);
+        }
+        return result;
+    }
+
+    static HitTransitionResult ProbeHitTransition(Transform actor, Animator animator, AnimationClip source, Transform anchor,
+        Collider target, Camera camera, string output, List<string> screenshots)
+    {
+        var result = new HitTransitionResult { status = "ACTOR_OR_CLIP_MISSING", visualStatus = "PENDING" };
+        if (!actor)
+            return result;
+        var previous = actor.position;
+        actor.position = anchor.position;
+        var mode = Physics.simulationMode;
+        var touched = new HashSet<Collider>();
+        HashSet<Collider> shapes = null;
+        try
+        {
+            using var transition = S0HitTransition.Create(actor, animator, source);
+            if (transition == null)
+                return result;
+            result.source = source.name;
+            result.switchAtSeconds = transition.HandoffSeconds;
+
+            var bounds = RendererBounds(actor.gameObject);
+            bounds.Expand(new Vector3(1.15f, .65f, 1.4f));
+            Frame(camera, bounds, new Vector3(-.92f, .5f, .79f));
+            for (var frame = 0; frame <= 9; frame++)
+            {
+                transition.Sample(transition.HandoffSeconds * frame / 9);
+                screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor, camera, $"19-受击转物理-{frame:00}", output));
+            }
+
+            using var ragdoll = transition.Transfer(out var handoff);
+            if (ragdoll == null)
+            {
+                result.status = "RAGDOLL_NOT_CREATED";
+                return result;
+            }
+            result.transferredBodies = handoff.bones;
+            result.maxPositionJumpMetres = handoff.positionJumpMetres;
+            result.maxRotationJumpDegrees = handoff.rotationJumpDegrees;
+            result.maxInheritedSpeed = handoff.maximumInheritedSpeed;
+
+            shapes = ragdoll.shapes.ToHashSet();
+            foreach (var shape in shapes)
+                shape.providesContacts = true;
+            Physics.simulationMode = SimulationMode.Script;
+            Physics.ContactEvent += TrackTargetContacts;
+            screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor, camera, "19-受击转物理-10", output));
+            for (var frame = 11; frame <= 33; frame++)
+            {
+                for (var step = 0; step < 4; step++)
+                    Physics.Simulate(.02f);
+                screenshots.Add(S0MoJiaoEvidence.CaptureActorPose(actor, camera, $"19-受击转物理-{frame:00}", output));
+            }
+
+            result.targetContactsAfterHandoff = touched.Count;
+            result.status = result.transferredBodies > 0 && result.maxPositionJumpMetres <= .002f &&
+                result.maxRotationJumpDegrees <= .10f && result.targetContactsAfterHandoff > 0
+                ? "SAMPLED" : "CONTINUITY_OR_TARGET_FAILED";
+        }
+        finally
+        {
+            Physics.ContactEvent -= TrackTargetContacts;
+            Physics.simulationMode = mode;
+            actor.position = previous;
+        }
+        return result;
+
+        void TrackTargetContacts(PhysicsScene _, NativeArray<ContactPairHeader>.ReadOnly headers)
+        {
+            foreach (var header in headers)
+                for (var index = 0; index < header.pairCount; index++)
+                {
+                    var pair = header.GetContactPair(index);
+                    var shape = pair.collider == target ? pair.otherCollider : pair.otherCollider == target ? pair.collider : null;
+                    if (!shape || !shapes.Contains(shape))
+                        continue;
+                    if (pair.isCollisionExit)
+                        touched.Remove(shape);
+                    else if (pair.contactCount > 0)
+                        touched.Add(shape);
+                }
         }
     }
 
