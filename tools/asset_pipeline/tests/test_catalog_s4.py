@@ -106,12 +106,30 @@ class EpisodeReviewTest(unittest.TestCase):
             original = catalog_s4_review.legacy_scout(pilot, video, 1)
             recovered = root / catalog_s4.CATALOG / "episodes/001"
             recovered.mkdir(parents=True)
+            # 无来源签名的旧图不能通过，即使原片同名。
+            unsafe_result = {
+                "source": catalog_s4.source_identity(video), "model": catalog_s4_review.QWEN,
+                "image_sha256": original["image_sha256"], "index_sha256": original["index_sha256"],
+                "candidates": [{"cell": "A", "seconds": 2.5}],
+            }
+            catalog_s4.write_json(recovered / "qwen_scout.json", unsafe_result)
+            self.assertEqual(catalog_s4.status(root)[0]["qwen_status"], "截断")
+            (recovered / "scout.jpg").write_bytes(b"contact sheet")
+            catalog_s4.write_json(recovered / "scout.json", {
+                **index, "source": catalog_s4.source_identity(video),
+                "image_sha256": original["image_sha256"],
+            })
             catalog_s4.write_json(recovered / "qwen_scout.json", {
                 "source": catalog_s4.source_identity(video), "model": catalog_s4_review.QWEN,
                 "image_sha256": original["image_sha256"], "index_sha256": original["index_sha256"],
                 "candidates": [{"cell": "A", "seconds": 2.5}],
             })
             self.assertEqual(catalog_s4.status(root)[0]["qwen_status"], "待回看")
+            (recovered / "qwen_scout.json").unlink()
+            catalog_s4.write_json(recovered / "qwen_error.json", {
+                **unsafe_result, "status": "粗查失败",
+            })
+            self.assertEqual(catalog_s4.status(root)[0]["qwen_status"], "粗查失败")
             index["frames"][0]["seconds"] = 3
             catalog_s4.write_json(index_path, index)
             self.assertEqual(catalog_s4.status(root)[0]["qwen_status"], "截断")

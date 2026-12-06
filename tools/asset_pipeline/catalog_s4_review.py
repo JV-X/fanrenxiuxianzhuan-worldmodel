@@ -107,7 +107,7 @@ def prepare_sheet(target, number, video, source, stem, moments):
     from .contact_sheet import build_contact_sheet
 
     index = review_index(target, source, stem)
-    if index is None:
+    if index is None or [row["seconds"] for row in index["frames"]] != [round(time, 3) for time in moments]:
         with tempfile.TemporaryDirectory(dir=target) as temporary:
             image = Path(temporary) / f"{stem}.jpg"
             build_contact_sheet(video, image, number, moments)
@@ -202,12 +202,15 @@ def prepared_sheets(target, source):
 def review_episode(target, number, video, *, pilot_folder=None):
     source = source_identity(video)
     if pilot_folder is None:
-        images = target
         sheets = prepared_sheets(target, source)
     else:
-        images = pilot_folder
-        sheets = {"scout": legacy_scout(pilot_folder, video, number)}
+        legacy = legacy_scout(pilot_folder, video, number)
         target.mkdir(parents=True, exist_ok=True)
+        moments = [frame["seconds"] for frame in legacy["frames"]]
+        prepare_sheet(target, number, video, source, "scout", moments)
+        rebased = review_index(target, source)
+        require(rebased, f"第 {number:03} 集没有从当前原片重建的联系表")
+        sheets = {"scout": {**rebased, "index_sha256": legacy["index_sha256"]}}
     require(sheets, f"第 {number:03} 集联系表缺失或已过期")
     signatures = {stem: item["image_sha256"] for stem, item in sheets.items()}
     fingerprint = sheets["scout"].get("index_sha256")
@@ -217,7 +220,7 @@ def review_episode(target, number, video, *, pilot_folder=None):
             data = read_json(path)
             if (data["source"] == source and data["model"] == QWEN
                     and data["sheets"] == signatures and data.get("index_sha256") == fingerprint
-                    and data["candidates"]):
+                    and (data["candidates"] or data.get("status") == "未找到候选")):
                 return False
         except (OSError, ValueError, KeyError, TypeError):
             pass
@@ -226,7 +229,7 @@ def review_episode(target, number, video, *, pilot_folder=None):
     candidates = []
     for stem, sheet in sheets.items():
         try:
-            image = images / f"{stem}.jpg"
+            image = target / f"{stem}.jpg"
             if pilot_folder is not None:
                 rows = review_split_sheet(image, sheet["frames"], request_short_review)
             else:
@@ -242,8 +245,8 @@ def review_episode(target, number, video, *, pilot_folder=None):
             raise
         candidates.extend({**row, "sheet": stem} for row in rows)
     require(source == source_identity(video), f"第 {number:03} 集原片在粗查期间发生变化")
-    require(candidates, f"第 {number:03} 集没有可定位候选")
-    write_json(path, {**provenance, "status": "待回看", "candidates": candidates})
+    status = "待回看" if candidates else "未找到候选"
+    write_json(path, {**provenance, "status": status, "candidates": candidates})
     (target / "qwen_error.json").unlink(missing_ok=True)
     return True
 
