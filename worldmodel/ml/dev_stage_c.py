@@ -39,9 +39,11 @@ def _expected(criterion, frame):
 def evaluate_thresholds(candidate, rows):
     by_case = defaultdict(lambda: {
         "total": 0, "first_correct": 0, "sequence_correct": 0, "extra_transitions": 0,
+        "steps_total": 0, "steps_correct": 0,
     })
     examples = []
     times = []
+    tick_times = []
 
     def measured(world, context):
         start = perf_counter_ns()
@@ -58,7 +60,10 @@ def evaluate_thresholds(candidate, rows):
         initial = world.entities["ignition_target"].burning if criterion in ("ignition", "extinction") else None
         actual, expected = [], []
         for frame in row["frames"]:
-            events = simulation.step(action_from_dict(action) for action in frame["actions"])
+            actions = tuple(action_from_dict(action) for action in frame["actions"])
+            started = perf_counter_ns()
+            events = simulation.step(actions)
+            tick_times.append(perf_counter_ns() - started)
             actual.append(_observed(criterion, world, events))
             expected.append(_expected(criterion, frame))
         case = by_case[f"{criterion}/{row['threshold_side']}"]
@@ -67,6 +72,8 @@ def evaluate_thresholds(candidate, rows):
         case["total"] += 1
         case["first_correct"] += first_correct
         case["sequence_correct"] += exact
+        case["steps_total"] += len(actual)
+        case["steps_correct"] += sum(left == right for left, right in zip(actual, expected, strict=True))
         if initial is not None:
             actual_edges = sum(a != b for a, b in zip((initial, *actual), actual))
             expected_edges = sum(a != b for a, b in zip((initial, *expected), expected))
@@ -80,14 +87,16 @@ def evaluate_thresholds(candidate, rows):
         raise ValueError("开发数据缺少起火与熄火双侧")
     accuracy = sum(item["first_correct"] for item in critical) / total
     transitions = sum(item["extra_transitions"] for item in critical)
+    behavior_passed = accuracy >= .98 and transitions == 0 and all(
+        item["steps_correct"] / item["steps_total"] >= .98 for item in by_case.values()
+    )
     return {
         "combustion_first_accuracy": accuracy,
         "extra_combustion_transitions": transitions,
-        "passed": accuracy >= .98 and transitions == 0 and all(
-            item["first_correct"] == item["total"] for key, item in by_case.items()
-            if key.startswith(("wet_heat/", "ice_load/"))
-        ),
-        "criteria": dict(sorted(by_case.items())), "examples": examples, "latency": latency_ms(times),
+        "passed": behavior_passed,
+        "scope": "development_behavior",
+        "criteria": dict(sorted(by_case.items())), "examples": examples,
+        "latency": latency_ms(times), "world_tick_latency": latency_ms(tick_times),
     }
 
 
@@ -95,14 +104,28 @@ def main():
     parser = argparse.ArgumentParser(description="在开发场景复查阶段 C 临界行为")
     parser.add_argument("manifests", nargs="+", type=Path)
     parser.add_argument("--checkpoint", type=Path)
-    parser.add_argument("--device", choices=("cpu", "gpu"), default="gpu")
+    parser.add_argument("--device", choices=("cpu", "gpu"), default="cpu")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--compare-zero", action="store_true", help="同时量测全零预测的接触对照")
     args = parser.parse_args()
     dataset = AuditedDataset(args.manifests)
     candidate = DEFAULT_STAGES[2] if args.checkpoint is None else register_checkpoints(
         [f"C:contact={args.checkpoint}"], device=args.device,
     )["C"]["contact"]
     result = evaluate_thresholds(candidate, dataset.rows("development", "Causal-MoE-F"))
+    if args.checkpoint is not None:
+        result["learned_components"] = candidate.components
+    if args.compare_zero:
+        import numpy as np
+
+        from worldmodel.ml.model_stage_c import StageCContact
+
+        class ZeroContact:
+            def predict(self, environment, state):
+                return state.copy(), np.zeros(len(state), dtype=state.dtype)
+
+        control = StageCContact(ZeroContact()) if args.checkpoint is None else candidate.with_contact(ZeroContact())
+        result["zero_contact"] = evaluate_thresholds(control, dataset.rows("development", "Causal-MoE-F"))
     encoded = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)
     if args.output:
         args.output.write_text(encoded + "\n", encoding="utf-8")

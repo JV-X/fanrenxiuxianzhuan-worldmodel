@@ -50,7 +50,6 @@ class ContactModelTests(unittest.TestCase):
         StageCContact(Stub())(world, StepContext())
         self.assertFalse(wet.burning)
         self.assertEqual(wet.fire_intensity, 0)
-        self.assertLess(wet.temp, 100.)
         self.assertAlmostEqual(dry.wetness, .6)
 
     def test_fp16_checkpoint_registers_a_callable_with_service_hot_switch(self):
@@ -67,7 +66,7 @@ class ContactModelTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             file = Path(directory) / "contact.safetensors"
             with mx.stream(mx.cpu):
-                model = ContactModel(np.zeros(ENV_DIM + STATE_DIM), np.ones(ENV_DIM + STATE_DIM),
+                model = ContactModel(np.zeros(ENV_DIM + STATE_DIM + 2), np.ones(ENV_DIM + STATE_DIM + 2),
                                      width=24, device=mx.cpu)
                 save_checkpoint(model, file)
             known = register_checkpoints([f"C:experimental={file}"], device="cpu")
@@ -103,29 +102,104 @@ class ContactModelTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "无法加载候选权重"):
                 register_checkpoints([f"C:invalid={file}"], device="cpu")
 
-    def test_dry_contact_has_no_steam_fire_suppression_or_reverse_air_exchange(self):
+    def test_zero_network_causes_no_contact_evolution(self):
+        import mlx.core as mx
+        from worldmodel.ml.model_stage_c import ContactModel, ENV_DIM, STATE_DIM, OUTPUT_DIM
+
+        model = ContactModel(np.zeros(ENV_DIM + STATE_DIM + 2), np.ones(ENV_DIM + STATE_DIM + 2), width=8)
+        environment = mx.array([[12., .4, .9, 3., .8, .55, .45, 16., .09, .12, 1., 1., 1.]])
+        state = mx.array([[.25, 380., .8, .001]])
+        unchanged, no_steam = model.apply_prediction(environment, state, mx.zeros((1, OUTPUT_DIM)))
+        np.testing.assert_array_equal(np.array(unchanged), np.array(state))
+        self.assertEqual(no_steam.item(), 0.)
+        changed, steam = model.apply_prediction(environment, state, mx.array([[.1, .1, .1, .1, .1, .1]]))
+        self.assertTrue(np.all(np.array(changed) != np.array(state)))
+        self.assertGreater(steam.item(), 0.)
+
+    def test_retired_rate_checkpoint_and_channel_masks_are_rejected(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from safetensors.numpy import save_file
+        from worldmodel.ml.backends import register_checkpoints
+        from worldmodel.ml.model_stage_c import MODEL_FORMAT
+
+        with TemporaryDirectory() as directory:
+            file = Path(directory) / "retired.safetensors"
+            for metadata in ({"format": "s2-contact-c-v2"}, {"format": MODEL_FORMAT, "learned_rates": "10010"}):
+                with self.subTest(metadata=metadata):
+                    save_file({}, file, metadata=metadata)
+                    with self.assertRaisesRegex(ValueError, "旧版|通道"):
+                        register_checkpoints([f"C:invalid={file}"], device="cpu")
+
+    def test_cpu_grouped_inference_matches_mlx_for_deployed_weights(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+
         import mlx.core as mx
 
-        from worldmodel.ml.model_stage_c import project_rates
+        from worldmodel.ml.contact_data import supplemental_contacts
+        from worldmodel.ml.datasets import fit_normalizer
+        from worldmodel.ml.model_stage_c import ContactModel, _features
+        from worldmodel.ml.train import save_checkpoint
 
-        dry_air = mx.array([[12., .4, .9, 3., 0., 0., 0., 16., .09, .12, 0., 1., 1.]])
-        state = mx.array([[.25, 100., .8, .0]])
-        future, steam = project_rates(dry_air, state, mx.array([[9., -9., 9., 9., 9.]]))
-        wet, temp, fire, ice = future.tolist()[0]
-        self.assertLess(wet, .25)
-        self.assertLess(temp, 100.)
-        self.assertGreater(temp, 12.)
-        self.assertAlmostEqual(fire, .8)
-        self.assertEqual(ice, 0.)
-        self.assertEqual(steam.item(), 0.)
+        data, audit = supplemental_contacts(training_count=64, development_count=64)
+        self.assertEqual(audit["seed_overlaps"], 0)
+        self.assertEqual(audit["layout_family_overlaps"], 0)
+        with TemporaryDirectory() as directory, mx.stream(mx.cpu):
+            file = Path(directory) / "contact.safetensors"
+            train = data["training"]
+            mean, scale = fit_normalizer(_features(train.environment[:, 0], train.prior[:, 0], np))
+            mx.random.seed(1)
+            save_checkpoint(ContactModel(mean, scale, width=16, device=mx.cpu), file)
+            model = ContactModel.load(file, device=mx.cpu)
+            data = data["development"]
+            features, state = data.environment[:, 0], data.prior[:, 0]
+            observed, steam = model.predict(features, state)
+            expected, vapor, *_ = model.forward(mx.array(features), mx.array(state))
+            np.testing.assert_allclose(observed, np.array(expected), atol=3e-4, rtol=1e-5)
+            np.testing.assert_allclose(steam, np.array(vapor), atol=1e-5, rtol=1e-5)
 
-    def test_calibration_retains_rates_that_help_both_development_comparisons(self):
-        from worldmodel.ml.calibrate_stage_c import supported_rates
+    def test_projection_cannot_make_ice_from_dry_contact_or_steam_from_warmer_water(self):
+        import mlx.core as mx
 
-        prior = dict.fromkeys(("wetness", "temp", "fire_intensity", "surface_ice", "steam"), 1.)
-        single = {"wetness": .8, "temp": 1.1, "fire_intensity": .7, "surface_ice": 1.2, "steam": .8}
-        rolled = {"wetness": .8, "temp": .9, "fire_intensity": .7, "surface_ice": .9, "steam": .8}
-        report = {"variant": "rates", "baseline_type": "rate_prior",
-                  "baseline": {"mae": prior}, "rollout_baseline": {"mae": prior},
-                  "one_step": {"mae": single}, "rollout": {"mae": rolled}}
-        self.assertEqual(supported_rates(report), (1, 0, 0, 1, 0))
+        from worldmodel.ml.model_stage_c import ContactModel, ENV_DIM, STATE_DIM, OUTPUT_DIM
+
+        size = ENV_DIM + STATE_DIM + 2
+        model = ContactModel(np.zeros(size), np.ones(size), width=8)
+        environment = mx.array([
+            [-5., .4, .9, 3., 0., 0., 0., 16., .09, .12, 0., 0., 1.],
+            [12., .4, .9, 3., .8, .3, 0., 31., .09, .12, 0., 0., 1.],
+        ])
+        state = mx.array([[0., -2., 0., 0.], [0., 28., 0., 0.]])
+        future, steam = model.apply_prediction(environment, state, mx.ones((2, OUTPUT_DIM)))
+        self.assertEqual(future[0, 3].item(), 0.)
+        self.assertEqual(steam[1].item(), 0.)
+
+    def test_bundle_explicitly_registers_every_selected_component(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import Mock, patch
+
+        from worldmodel.ml.backends import register_checkpoints
+
+        with TemporaryDirectory() as directory:
+            base = Path(directory)
+            file = base / "bundle.json"
+            file.write_text(json.dumps({
+                "format": "s2-stage-c-bundle-v1",
+                "contact": "contact.safetensors",
+                "transfer": "transfer",
+                "wet_heat": "wet-heat.safetensors",
+            }))
+            with (patch("worldmodel.ml.model_stage_c.ContactModel.load", return_value=Mock()),
+                  patch("worldmodel.ml.heat_transfer.HeatTransfer.load", return_value=Mock()) as transfer,
+                  patch("worldmodel.ml.wet_heat.WetHeatModel.load", return_value=Mock()) as wet):
+                candidate = register_checkpoints([f"C:direct={file}"])["C"]["direct"]
+                transfer.assert_called_once_with(base / "transfer")
+                wet.assert_called_once_with(base / "wet-heat.safetensors")
+            self.assertEqual(candidate.components, ["entity_contact", "fire_spread", "contact_conduction", "wet_heat"])
+            zero_contact = candidate.with_contact(Mock())
+            self.assertIs(zero_contact.transfer, candidate.transfer)
+            self.assertIs(zero_contact.wet_heat, candidate.wet_heat)

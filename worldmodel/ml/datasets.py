@@ -35,6 +35,8 @@ class AuditedDataset:
         if any(manifest.get("profile") != "training" for _, manifest in self._batches):
             raise ValueError("只接受 --profile training 导出的正式制样清单")
         pairs = set()
+        self.seed_ids = set()
+        self.layout_families = set()
         self.audit = audit_against_frozen(self._verified_rows(pairs))
         expected = {
             (split, threshold, side)
@@ -52,6 +54,8 @@ class AuditedDataset:
                 if row["id"] in seen:
                     raise ValueError(f"不同批次的样本编号重复：{row['id']}")
                 seen.add(row["id"])
+                self.seed_ids.add(row["seed"])
+                self.layout_families.add(row["layout_family"])
                 if row.get("threshold") in _CRITICAL_THRESHOLDS and row.get("horizon_ticks", 0) >= 12:
                     pairs.add((row["split"], row["threshold"], row.get("threshold_side")))
                 yield row
