@@ -12,8 +12,9 @@ ports=0
 core=0
 sacred_mountain=0
 combined=0
+xutian=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined] [--build-only|--play-only]'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace] [--build-only|--play-only]'
 }
 while (( $# )); do
     case "$1" in
@@ -23,6 +24,7 @@ while (( $# )); do
         --core) extended=1; ports=1; core=1; shift ;;
         --sacred-mountain) extended=1; ports=1; core=1; sacred_mountain=1; shift ;;
         --combined) extended=1; ports=1; core=1; sacred_mountain=1; combined=1; shift ;;
+        --xutian-palace) xutian=1; shift ;;
         --build-only) mode=build; shift ;;
         --play-only) mode=play; shift ;;
         --input|--landmarks|--output)
@@ -37,7 +39,7 @@ while (( $# )); do
         *) usage >&2; exit 2 ;;
     esac
 done
-if (( baseline && extended )); then usage >&2; exit 2; fi
+if (( (baseline && extended) || (xutian && (baseline || extended)) )); then usage >&2; exit 2; fi
 if [[ -z "$output" ]]; then
     output="$area/unity-landmarks"
     if (( extended )); then output="$output-extended"; fi
@@ -45,6 +47,7 @@ if [[ -z "$output" ]]; then
     if (( core )); then output="$output-core"; fi
     if (( sacred_mountain )); then output="$output-sacred-mountain"; fi
     if (( combined )); then output="$area/unity-landmarks-combined"; fi
+    if (( xutian )); then output="$area/unity-landmarks-xutian-palace"; fi
 fi
 output="$(python3 - "$area" "$output" <<'PY'
 import sys
@@ -78,7 +81,10 @@ if [[ "$mode" != play ]]; then
             [[ -f "$file" ]] && install -m 0644 "$file" "$project/Assets/$directory/"
         done
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" <<'PY'
+    for file in "$src/Assets/Scripts"/S4IceFlameMotion.cs{,.meta}; do
+        install -m 0644 "$file" "$project/Assets/Scripts/"
+    done
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" <<'PY'
 import hashlib
 import json
 import math
@@ -93,6 +99,7 @@ ports = sys.argv[7] == "1"
 core = sys.argv[8] == "1"
 sacred_mountain = sys.argv[9] == "1"
 combined = sys.argv[10] == "1"
+xutian = sys.argv[11] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -139,7 +146,11 @@ def append_models(folder, group, expected):
         raise SystemExit(f"{group} 编号与约定不符：{sorted(seen)}")
     return sorted(entries, key=lambda entry: list(expected).index(entry["id"]))
 
-if baseline:
+if xutian:
+    palace = root / "assets/production/s4_batch2_xinghai/landmarks/xutian-palace"
+    biomes = append_models(palace, "landmarks", ("xutian-inner-hall",))
+    landmark_count = 1
+elif baseline:
     biomes = [{"id": key, "title": title, "scope": "baseline", "kind": "biome", "evidence": []}
               for key, title in names.items()]
     landmark_count = 0
@@ -164,42 +175,55 @@ else:
     landmark_count = len(biomes) - len(names)
 
 sources = root / "assets/production/s4_common_kit"
-for source, filename in (("rock-breakage", "rock.glb"), ("tree-breakage", "pine.glb")):
-    item = sources / source
-    report = json.loads((item / "breakage_report.json").read_text(encoding="utf-8"))
-    expected = report["states"]["intact"]["sha256"]
-    payload = (item / "intact.glb").read_bytes()
-    if hashlib.sha256(payload).hexdigest() != expected:
-        raise SystemExit(f"碰撞试件与 Blender 交付校验不符：{source}")
-    (imports / filename).write_bytes(payload)
-
-human = sources / "crowd/variants/man-lean-huangfeng-oval-1/LOD0.glb"
-auxiliary = {"rock": hashlib.sha256((imports / "rock.glb").read_bytes()).hexdigest(),
-             "pine": hashlib.sha256((imports / "pine.glb").read_bytes()).hexdigest()}
-if human.is_file():
-    model = human.read_bytes()
-    (imports / "human.glb").write_bytes(model)
-    auxiliary["huang_feng_crowd"] = hashlib.sha256(model).hexdigest()
-else:
-    (imports / "human.glb").unlink(missing_ok=True)
-
+auxiliary = {}
 manifest = {"baseline": baseline, "landmarkCount": landmark_count, "biomes": biomes, "auxiliary": auxiliary}
 if combined:
     manifest["combined"] = True
+if xutian:
+    manifest["xutianPalace"] = True
+    props = sources / "props"
+    for asset_id in ("blue-flame-ice-lotus-ep116", "xutian-tripod-ep116"):
+        source = props / asset_id
+        report = json.loads((source / "asset_report.json").read_text(encoding="utf-8"))
+        expected = report["lods"][0]["sha256"]
+        model = (source / "LOD0.glb").read_bytes()
+        if hashlib.sha256(model).hexdigest() != expected:
+            raise SystemExit(f"虚天殿道具指纹与清单不符：{asset_id}")
+        (imports / f"{asset_id}.glb").write_bytes(model)
+        auxiliary[asset_id] = expected
+else:
+    for source, asset_id in (("rock-breakage", "rock"), ("tree-breakage", "pine")):
+        item = sources / source
+        report = json.loads((item / "breakage_report.json").read_text(encoding="utf-8"))
+        expected = report["states"]["intact"]["sha256"]
+        model = (item / "intact.glb").read_bytes()
+        if hashlib.sha256(model).hexdigest() != expected:
+            raise SystemExit(f"碰撞试件与 Blender 交付校验不符：{source}")
+        (imports / f"{asset_id}.glb").write_bytes(model)
+        auxiliary[asset_id] = expected
+    human = sources / "crowd/variants/man-lean-huangfeng-oval-1/LOD0.glb"
+    if human.is_file():
+        model = human.read_bytes()
+        (imports / "human.glb").write_bytes(model)
+        auxiliary["huang_feng_crowd"] = hashlib.sha256(model).hexdigest()
+    else:
+        (imports / "human.glb").unlink(missing_ok=True)
 payload = json.dumps(manifest, ensure_ascii=False,
                      sort_keys=True, indent=2).encode() + b"\n"
 (output / "inputs.json").write_bytes(payload)
 (imports / "manifest.json").write_bytes(payload)
 (imports / "manifest-sha.txt").write_text(hashlib.sha256(payload).hexdigest(), encoding="ascii")
 PY
-    unity run "$project" --timeout 420 --log-file "$output/unity-editor.log" --no-tail \
+    build_timeout=420
+    if (( xutian )); then build_timeout=600; fi
+    unity run "$project" --timeout "$build_timeout" --log-file "$output/unity-editor.log" --no-tail \
         -- -executeMethod S4LandmarkLab.Build -s4LandmarkPlayer "$app"
 fi
 if [[ "$mode" == build ]]; then
     printf '已构建群系巡游程序：%s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" <<'PY'
+python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" <<'PY'
 import hashlib
 import json
 import subprocess
@@ -211,6 +235,8 @@ inputs = (output / "inputs.json").read_bytes()
 manifest = json.loads(inputs)
 if sys.argv[3] == "1" and not manifest.get("combined"):
     raise SystemExit("当前输出目录没有合体场构建结果。")
+if sys.argv[4] == "1" and not manifest.get("xutianPalace"):
+    raise SystemExit("当前输出目录没有虚天殿取鼎台构建结果。")
 scene_count = len(manifest["biomes"])
 report = output / "unity-report.json"
 report.unlink(missing_ok=True)
@@ -229,7 +255,10 @@ if verdict["inputsSha256"] != expected:
     raise SystemExit("Unity 程序与当前输入清单指纹不一致，请重新构建。")
 if manifest.get("combined") and verdict.get("mode") != "combined":
     raise SystemExit("Unity 程序未运行合体场验收。")
-name = "Unity 21 地块合体" if manifest.get("combined") else "Unity 八群系巡游"
+if manifest.get("xutianPalace") and verdict.get("mode") != "xutian-palace":
+    raise SystemExit("Unity 程序未运行虚天殿取鼎台验收。")
+name = "Unity 虚天殿取鼎台" if manifest.get("xutianPalace") else (
+    "Unity 21 地块合体" if manifest.get("combined") else "Unity 八群系巡游")
 print(f"{name} {verdict['status']}。报告 {report}")
 sys.exit(0 if completed.returncode == 0 and verdict["status"] == "PASS" else 1)
 PY

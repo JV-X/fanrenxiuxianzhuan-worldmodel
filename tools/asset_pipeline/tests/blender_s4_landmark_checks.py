@@ -9,6 +9,7 @@ from blender_qc import object_mesh_report
 from blender_s4_landmarks import BIOMES, SACRED_MOUNTAIN, TIANNAN_CORE_LANDMARKS, MeshBatch, TileScene, boundary_heights
 from blender_s4_landmarks import pbr_material, ravine_crossing, sacred_walkway, terrain, terrain_height
 from blender_s4_landmarks import verify_core_route, verify_flight, verify_walkability
+from blender_s4_landmarks import XUTIAN_PALACE, xutian_palace
 
 
 assert len(BIOMES) == 8
@@ -109,4 +110,28 @@ except ValueError as error:
 else:
     raise AssertionError("圣山航线未识别穿过小型高空实体")
 
-print(f"{bpy.app.version_string}：拼图边界、核心路线、弯屋顶、环山过木和圣山分层架空步道通过")
+bpy.ops.wm.read_factory_settings(use_empty=True)
+palace, = XUTIAN_PALACE
+scene = TileScene(palace)
+terrain(scene)
+xutian_palace(scene)
+scene.finish()
+ground = bpy.context.scene.objects["Solid_Terrain"]
+solids = [obj for obj in bpy.context.scene.objects if obj.name.startswith("Solid_")]
+walk = verify_walkability(ground, solids, palace.route)
+assert boundary_heights(palace.id) == heights[0]
+assert terrain_height(palace.id, 0, 2) < -3
+assert set(palace.required_route_support) <= set(walk["core_route_support"])
+assert walk["core_route_max_step_m"] <= .12
+anchors = {obj.name: obj.location for obj in bpy.context.scene.objects if obj.name.startswith("Mechanism_")}
+assert set(anchors) == {"Mechanism_IceFlame", "Mechanism_DingRest", "Mechanism_DingRaised", "Mechanism_DingHeld"}
+assert anchors["Mechanism_DingRaised"].z - anchors["Mechanism_DingRest"].z > 5
+assert anchors["Mechanism_DingHeld"].y < anchors["Mechanism_DingRest"].y - 7
+try:
+    verify_core_route([obj for obj in solids if obj.name != "Solid_XutianRingWalk"], palace.route)
+except ValueError as error:
+    assert "可走地面" in str(error)
+else:
+    raise AssertionError("移除环坑通道后仍判定能经过取鼎台")
+
+print(f"{bpy.app.version_string}：拼图边界、核心路线、弯屋顶、环山过木、圣山步道和虚天殿环坑通过")

@@ -18,6 +18,7 @@ public static partial class S4LandmarkLab
     {
         public bool baseline;
         public bool combined;
+        public bool xutianPalace;
         public int landmarkCount;
         public Entry[] biomes;
     }
@@ -51,9 +52,6 @@ public static partial class S4LandmarkLab
         QualitySettings.renderPipeline = pipeline;
         var inputsPath = Root + "/Imports/manifest.json";
         var inputs = JsonUtility.FromJson<Inputs>(File.ReadAllText(inputsPath));
-        var rock = Load("rock");
-        var pine = Load("pine");
-        var human = File.Exists(Root + "/Imports/human.glb") ? Load("human") : null;
         var camera = new GameObject("Main Camera").AddComponent<Camera>();
         camera.gameObject.tag = "MainCamera";
         camera.clearFlags = CameraClearFlags.SolidColor;
@@ -82,10 +80,15 @@ public static partial class S4LandmarkLab
         collision.skinWidth = .045f;
         collision.minMoveDistance = 0f;
         var inputFingerprint = AssetDatabase.LoadAssetAtPath<TextAsset>(Root + "/Imports/manifest-sha.txt");
-        if (inputs.combined)
+        if (inputs.xutianPalace)
+            CreateXutianPalace(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint);
+        else if (inputs.combined)
             CreateCombined(inputs, camera, avoid, collision, inputFingerprint);
         else
         {
+            var rock = Load("rock");
+            var pine = Load("pine");
+            var human = File.Exists(Root + "/Imports/human.glb") ? Load("human") : null;
             var climate = new GameObject("Clouds");
             PutCloud(climate.transform, 59f);
             PutCloud(climate.transform, 72f);

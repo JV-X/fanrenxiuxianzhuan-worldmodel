@@ -26,6 +26,8 @@ TIANNAN_CORE_EVIDENCE = TIANNAN_CORE_PATH / "evidence.json"
 STAR_SEA_PATH = ROOT / "assets/production/s4_batch2_xinghai/landmarks"
 SACRED_MOUNTAIN_PATH = STAR_SEA_PATH / "ports/sacred-mountain"
 SACRED_MOUNTAIN_EVIDENCE = SACRED_MOUNTAIN_PATH / "evidence.json"
+XUTIAN_PALACE_PATH = STAR_SEA_PATH / "xutian-palace"
+XUTIAN_PALACE_EVIDENCE = XUTIAN_PALACE_PATH / "evidence.json"
 MULAN_PATH = ROOT / "assets/production/s4_batch3_mulan/landmarks"
 BENCHMARKS = ROOT / "assets/production/s0_benchmarks/qc/scene"
 CATALOG = ROOT / "assets/catalog/ep001_202/whitelist_reviewed.json"
@@ -117,6 +119,15 @@ SACRED_MOUNTAIN = (
            ("Solid_SacredQuayWalk", "Solid_SacredResidentialWalk", "Solid_SacredBridgeWalk", "Solid_SacredHighWalk"),
            ((0, -24, 3), (0, -12, 6), (1, 2, 8.5), (0, 13, 12.0), (-7, 20, 15.6), (-14, 13, 16.3))),
 )
+XUTIAN_PALACE = (
+    Layout("xutian-inner-hall", "虚天殿内殿冰封取鼎台", "palace-ice-stone", ("ep116-xutian-inner-hall",),
+           "第 116 集露天冰雾、断裂高石柱、冰覆盖的圆形台坑和短阶。乾蓝冰焰被围束后，虚天鼎从台中升起并缩至掌前。",
+           "原片大多是腾空镜头。接缝前路、坑沿连通通道、可走宽度、断柱背面和机关重播位置按自由视角补全。",
+           ((0, -28, 0), (0, -22, .06), (0, -17, .20), (0, -12, .96), (0, -9.7, 1.07),
+            (5.6, -8.4, 1.08), (10.0, -6.0, 1.08), (12.4, -.9, 1.08), (12.1, 5.4, 1.08),
+            (9.3, 9.5, 1.08), (5.6, 11.7, 1.08), (0, 12.3, 1.08)),
+           ("Solid_XutianApproach", "Solid_XutianIceStairs", "Solid_XutianRingWalk")),
+)
 MULAN_LANDMARKS = (
     Layout("luoyun-seclusion-cave", "落云宗药园闭关洞府", "granite", ("luoyun-nascent-soul-ep156",),
            "蓝灰水池、刻纹圆台、两旁水瀑、池沿石灯与岩后青色植物",
@@ -132,6 +143,7 @@ GROUPS = (
     ("star-sea", STAR_SEA_LANDMARKS, STAR_SEA_PATH, "landmarks"),
     ("star-sea-ports", STAR_SEA_PORTS, STAR_SEA_PATH / "ports", "landmarks"),
     ("sacred-mountain", SACRED_MOUNTAIN, SACRED_MOUNTAIN_PATH, "landmarks"),
+    ("xutian-palace", XUTIAN_PALACE, XUTIAN_PALACE_PATH, "landmarks"),
     ("mulan", MULAN_LANDMARKS, MULAN_PATH, "landmarks"),
 )
 PALETTE = {
@@ -171,12 +183,19 @@ PALETTE = {
     "wet-moss": ((.12, .22, .135), .84, "earth"),
     "fallen-bark": ((.23, .18, .115), .86, "wood"),
     "violet-herbs": ((.48, .17, .68), .66, "plain"),
+    "palace-ice-stone": ((.29, .40, .48), .73, "shale"),
+    "palace-cut-stone": ((.19, .24, .29), .84, "brick"),
+    "palace-frost": ((.62, .77, .84), .51, "ice"),
+    "palace-crystal": ((.13, .59, .83), .31, "ice"),
+    "palace-trim": ((.27, .49, .55), .61, "stone"),
+    "palace-cracks": ((.048, .091, .15), .84, "shale"),
 }
 SEEDS = {layout.id: 903 + index * 791 for index, layout in enumerate(
     (*BIOMES, *LANDMARKS, *STAR_SEA_LANDMARKS, *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS,
-     *SACRED_MOUNTAIN))}
+     *SACRED_MOUNTAIN, *XUTIAN_PALACE))}
 EMISSION = {"lantern": .85, "lava": 1.5, "glow": .30, "coldlight": 1.75,
-            "lightstream": 1.8, "formation": .98, "ember": 2.5, "paper-window": .67, "violet-herbs": .28}
+            "lightstream": 1.8, "formation": .98, "ember": 2.5, "paper-window": .67, "violet-herbs": .28,
+            "palace-crystal": .68}
 
 
 def ring_basin_height(x, y):
@@ -193,6 +212,11 @@ def terrain_height(tile, x, y):
     fade_y = max(0, min(1, (TILE_RADIUS - abs(y)) / 7))
     if tile == "bloody-forbidden-ring":
         return ring_basin_height(x, y) * fade_x * fade_y
+    if tile == "xutian-inner-hall":
+        radius = math.hypot(.88 * x, y - 1.6)
+        basin = max(0, min(1, (11.6 - radius) / 3.3))
+        texture = .19 * math.sin(x * .79 + y * .56) * min(1, abs(x) / 5)
+        return (texture - 4.65 * basin) * fade_x * fade_y
     lane_width = max(0, min(1, (abs(x) - 2.7) / 4.5))
     rolling = .27 * math.sin(x * .28 + y * .15) + .23 * math.cos(y * .29 - x * .12)
     if tile in ("pine-valley", "hundred-herb-garden", "holy-mountain", "yellow-maple-terrace"):
@@ -1726,13 +1750,163 @@ def celestial_sacred_mountain(scene):
                       .118 + .032 * (i % 3), .081)
 
 
+def xutian_palace(scene):
+    route = scene.layout.route
+    approach = scene.batch("XutianApproach", "palace-cut-stone")
+    approach.loft([[(x - 2.1, y, height - .22), (x - 2.1, y, height), (x + 2.1, y, height),
+                    (x + 2.1, y, height - .22)] for x, y, height in route[:3]])
+    stairs = scene.batch("XutianIceStairs", "palace-ice-stone")
+    frost = scene.batch("FrozenStoneTreads", "palace-frost", solid=False)
+    for index in range(9):
+        front = -17 + index * 5 / 9
+        behind = -17 + (index + 1) * 5 / 9
+        height = .20 + .76 * (index + 1) / 9
+        for target, top, thickness, width in ((stairs, height, .36, 3.62), (frost, height + .018, .035, 3.50)):
+            target.box((0, (front + behind) / 2, top - thickness / 2), (width, behind - front, thickness))
+
+    ring = scene.batch("XutianRingWalk", "palace-ice-stone")
+    sections = []
+    cracks = scene.batch("CrackedCourtyardJoints", "palace-cracks", solid=False)
+    for index, (x, y, height) in enumerate(route[3:]):
+        following = Vector(route[min(index + 4, len(route) - 1)]) - Vector(route[max(index + 2, 3)])
+        across = Vector((-following.y, following.x)).normalized() * (2.10 + .15 * math.sin(index))
+        reach = Vector((following.x, following.y)).normalized() * (.6 if index == len(route) - 4 else 0)
+        sections.append([(x + s * across.x + reach.x, y + s * across.y + reach.y, height + depth)
+                         for s, depth in ((-1, -.46), (-1, 0), (1, 0), (1, -.46))])
+    ring.loft(sections)
+    for index, (first, last) in enumerate(zip(sections[:-1], sections[1:], strict=True)):
+        inner, edge = [Vector(first[side]) for side in (1, 2)], [Vector(last[side]) for side in (1, 2)]
+        count = max(1, math.ceil((inner[0] - edge[0]).length / 1.25))
+        for part in range(count):
+            phase = (part + .37) / count
+            a, b = [i.lerp(j, phase) + Vector((0, 0, .018)) for i, j in zip(inner, edge, strict=True)]
+            middle = a.lerp(b, .36 + .22 * math.sin(part + index * .72)) + Vector((.11, .2, 0))
+            cracks.beam(tuple(a), tuple(middle), .031, .041)
+            cracks.beam(tuple(middle), tuple(b), .025, .041)
+            for side, border in enumerate((a, b)):
+                inward = (middle - border).normalized()
+                p = border + inward * (.24 + .15 * math.sin(index + part + side))
+                frost.ring_prism(tuple(p - Vector((0, 0, .02))),
+                    [(-.42, -.21), (.09, -.33), (.48, -.13), (.23, .21), (-.31, .30)], .032)
+
+    stone = scene.batch("BrokenCourtyardMasonry", "palace-cut-stone")
+    trim = scene.batch("RecessedPillarFrames", "palace-trim", solid=False)
+    for index, (x, y, width, z, height) in enumerate(((-5.4, 16, 3.7, -.25, 15.6), (5.3, 16.6, 3.51, -.22, 12.4),
+            (-11.5, 13.8, 4.6, -.4, 3.0), (-18.7, 4.5, 3.22, -.28, 6.8), (17.3, 13.4, 3.0, -.31, 6.5),
+            (-18.0, -8.1, 3.18, -.55, 5.6), (18.5, -11.3, 3.3, -.33, 5.1), (13.7, 20.3, 3.1, -.2, 4.1))):
+        depth = width * .72
+        for tier, factor in enumerate((1.26, 1.15, 1.04)):
+            stone.box((x, y, z + .32 + .53 * tier), (width * factor, depth * factor, .54))
+        outline = [(-.50, -.44), (.05, -.51), (.48, -.41), (.54, .17), (.34, .46), (-.49, .42), (-.56, .03)]
+        stone.loft([[(x + a * width * scale + shift, y + b * depth * scale,
+                     z + altitude + top * (.36 * math.sin(node * 2.3 + index))) for node, (a, b) in enumerate(outline)]
+                    for scale, shift, altitude, top in ((1, 0, 1.14, 0), (.92, -.04, height * .61, 0),
+                                                          (.81, -.24, height, 1))])
+        for side in (-1, 1):
+            tx = x + side * width * .33
+            trim.beam((tx, y - depth * .464, z + 1.7), (tx - .19, y - depth * .421, z + height - .8), .13, .14)
+        for level in (1.72, height * .59):
+            trim.box((x, y - depth * .462, z + level), (width * .69, .14, .12))
+        if height > 7:
+            for tier, width_factor in enumerate((1.06, 1.19, 1.24)):
+                stone.box((x - .23, y, z + height - .51 + tier * .31), (width * width_factor, depth * 1.04, .25),
+                          -.035 * index, .04 * (index * 2 - 1))
+
+    # 圆坑中留石台和断阶，环绕的连续路线在坑沿上方且不穿过取鼎位置。
+    dais = scene.batch("XutianDais", "palace-cut-stone")
+    dais.cylinder((0, 1.6, -4.85), 5.22, .68, 19, .04)
+    dais.cylinder((0, 1.6, -4.19), 4.28, .74, 19, .04)
+    dais.cylinder((0, 1.6, -3.47), 3.18, 1.2, 19, .04)
+    for side, angle in enumerate((-2.78, -1.22, .60, 2.27)):
+        for step in range(4 + side % 2):
+            radius = 3.55 + step * .59
+            x, y = math.cos(angle) * radius, 1.6 + math.sin(angle) * radius
+            z = -2.82 - step * .32
+            stone.box((x, y, z - .17), (1.44 - step * .12, .73, .35), angle - math.pi / 2 + .07 * math.sin(step))
+            frost.box((x, y, z + .012), (1.41 - step * .12, .69, .052), angle - math.pi / 2 + .07 * math.sin(step))
+
+    crystal = scene.batch("IceAtFractureEdges", "palace-crystal")
+    hanging = scene.batch("HangingRimIcicles", "palace-frost", solid=False)
+    frozen_slabs = scene.batch("FrostedScatteredSlabs", "palace-frost", solid=False)
+    shaft = scene.batch("BrokenShaftRetainingWall", "palace-cut-stone")
+    for index in range(28):
+        angle = index * math.tau / 28 + .048 * math.cos(index * 4.2)
+        if -1.35 < angle - math.tau < -.92 or 1.2 < angle < 1.8:
+            continue
+        dx, dy = math.cos(angle), math.sin(angle)
+        x = 11.03 * dx + .22 * math.sin(index * 2.8)
+        y = 1.6 + 9.68 * dy + .21 * math.sin(index * 4.5)
+        top = .17 + .26 * math.cos(index * 2.73)
+        angle_perp = angle + math.pi / 2
+        span = scene.random.uniform(1.16, 2.65)
+        # 挡土石压住坑壁，覆冰和冰挂都留在步行面下方。
+        shaft.box((x, y, top - 1.84), (span, .53, 3.68), angle_perp, .055 * math.cos(index))
+        if index % 4 != 0:
+            frozen_slabs.box((x, y, top + .023), (span * .91, .57, .105), angle_perp)
+        for icicle in range(4 + (index % 3)):
+            along = (icicle - 2) * span / 5
+            px, py = x - .35 * dx - along * dy, y - .35 * dy + along * dx
+            length = scene.random.uniform(.20, .83)
+            width = scene.random.uniform(.06, .18)
+            profile = [(math.cos(part * math.tau / 5), math.sin(part * math.tau / 5)) for part in range(5)]
+            hanging.loft([[(px + a * width * scale, py + b * width * scale, top + height * length)
+                           for a, b in profile] for scale, height in ((.06, -1), (.59, -.49), (1, .06))])
+    for index in range(5):
+        x, y = -11.6 + .52 * index, -6.4 + 1.17 * index
+        z = .10 - .32 * index
+        shaft.box((x, y, z - 1.22), (1.77, .88, 2.44), .30 + .11 * math.sin(index))
+        frozen_slabs.box((x, y, z + .03), (1.65, .81, .13), .30 + .11 * math.sin(index))
+    rubble = scene.batch("GroundFallenMasonry", "palace-cut-stone", solid=False)
+    floating = scene.batch("SuspendedRubble", "palace-cut-stone", solid=False)
+    for index in range(42):
+        angle = index * math.tau / 42 + .12 * math.sin(index * 3.9)
+        radius = scene.random.uniform(6.1, 9.1)
+        x, y = math.cos(angle) * radius, 1.6 + math.sin(angle) * radius
+        height = scene.random.uniform(.45, 2.36)
+        jagged_pillar(scene, crystal, x, y, height * .24, height, lean=.68 * math.cos(angle))
+    for index in range(104):
+        angle = index * math.tau / 104 + scene.random.uniform(-.13, .12)
+        radius = scene.random.uniform(13, 28)
+        x, y = math.cos(angle) * radius, math.sin(angle) * radius
+        if abs(x) < 2.8 or (9 < x < 16 and -9 < y < 15):
+            continue
+        width = scene.random.uniform(.27, 2.6)
+        height = width * scene.random.uniform(.13, .49)
+        rubble.box((x, y, scene.level(x, y) + .22 * height), (width, width * .61, height), angle, .23 * math.cos(index))
+        if index % 2 == 0:
+            points = ((-.51, -.20), (-.13, -.47), (.38, -.34), (.51, .05), (.19, .38), (-.37, .31))
+            frozen_slabs.ring_prism((x + .25, y - .47, scene.level(x + .25, y - .47) + height * .41),
+                 [(px * width * .71, py * width * .95) for px, py in points], height * .16)
+        if index % 3 == 0:
+            jagged_pillar(scene, crystal, x + .38, y, .18 + width * .17, .49 + width * .79, lean=.48)
+    for index in range(91):
+        angle = index * math.tau / 91 + scene.random.uniform(-.21, .17)
+        radius = scene.random.uniform(10.7, 28)
+        x, y = math.cos(angle) * radius, 1.6 + math.sin(angle) * radius
+        altitude = scene.random.uniform(4.2, 22.4)
+        width = scene.random.uniform(.2, 1.9) * (2.0 if index % 17 == 0 else 1)
+        if index % 3 == 0:
+            floating.box((x, y, altitude), (width, width * .59, width * .53), angle, .8 * math.cos(index))
+        else:
+            jagged_pillar(scene, floating, x, y, width * .46, width, ground=altitude, lean=width * .62)
+
+    for name, position in XUTIAN_MARKERS.items():
+        anchor = bpy.data.objects.new(name, None)
+        anchor.location = position
+        bpy.context.collection.objects.link(anchor)
+
+
+XUTIAN_MARKERS = {"Mechanism_IceFlame": (0, 1.6, -2.19), "Mechanism_DingRest": (0, 1.6, -2.18),
+                  "Mechanism_DingRaised": (0, 1.6, 6.75), "Mechanism_DingHeld": (0, -8.7, 2.26)}
+
+
 ASSEMBLERS = dict(zip((layout.id for layout in (*BIOMES, *LANDMARKS, *STAR_SEA_LANDMARKS,
                                                *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS,
-                                               *SACRED_MOUNTAIN)),
+                                               *SACRED_MOUNTAIN, *XUTIAN_PALACE)),
                       (pine_valley, fortress, swamp, battlefield, sea, holy_mountain, ice_fire, nether,
                        fortress, herb_garden, yellow_maple, ice_fire_trial, spirit_abyss, luoyun_cave,
                        huanglong_formation, coastal_mountain_port, celestial_watergate, tainan_market,
-                       shenshou_valley, bloody_forbidden_ring, celestial_sacred_mountain), strict=True))
+                       shenshou_valley, bloody_forbidden_ring, celestial_sacred_mountain, xutian_palace), strict=True))
 
 
 def gltf_coordinates(point):
@@ -1757,6 +1931,16 @@ def evidence_frames(layout, catalog):
     return result
 
 
+def xutian_mechanism_anchors():
+    positions = {}
+    for name, expected in XUTIAN_MARKERS.items():
+        anchor = bpy.context.scene.objects.get(name)
+        if not anchor or anchor.type != "EMPTY" or (anchor.matrix_world.translation - Vector(expected)).length > .001:
+            raise ValueError(f"虚天殿 GLB 机关定位节点缺失或变位：{name}")
+        positions[name] = gltf_coordinates(expected)
+    return positions
+
+
 def export_tile(layout, directory, catalog):
     evidence = evidence_frames(layout, catalog)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -1779,6 +1963,7 @@ def export_tile(layout, directory, catalog):
             "procedural_scope": layout.procedural_scope or "原型地貌、道路与布景全部为程序化试制",
             "reused_lod2": {key: str((BENCHMARKS / key / "lods/LOD2.glb").relative_to(ROOT)) for key in scene.sources},
             **({"flight_gltf": [gltf_coordinates(point) for point in layout.flight]} if layout.flight else {}),
+            **({"mechanism_anchors_gltf": xutian_mechanism_anchors()} if layout.id == "xutian-inner-hall" else {}),
             "verification": checked}
 
 
@@ -1981,6 +2166,8 @@ def verify_manifest(directory, name, layouts, catalog):
         if entry.get("flight_gltf", []) != [gltf_coordinates(point) for point in layout.flight]:
             raise ValueError(f"图块清单航线与 Blender 验收航线不一致：{entry['id']}")
         result = verify_export(path, layout.route, layout.required_route_support, layout.flight)
+        if layout.id == "xutian-inner-hall" and entry.get("mechanism_anchors_gltf") != xutian_mechanism_anchors():
+            raise ValueError(f"机关清单与 Blender 重导入节点不一致：{entry['id']}")
         print(f"{entry['id']} {json.dumps(result, ensure_ascii=False)}", flush=True)
 
 
@@ -2030,6 +2217,7 @@ def render_previews(layout, directory):
         "shenshou-valley": ((1.59, -10.48, 6.25), (0, 10.5, 3.41)),
         "bloody-forbidden-ring": ((1.04, -22.4, 2.36), (3.1, -2.8, 2.5)),
         "celestial-sacred-mountain": ((-3.57, -25.4, 3.22), (4.61, 11.13, 6.07)),
+        "xutian-inner-hall": ((-2.7, -22.8, 4.49), (0, 11.4, 5.75)),
     }
     views = [("overview", (34, -42, 49), (0, 4, 1), 37)]
     if layout.id in approach:
@@ -2040,6 +2228,10 @@ def render_previews(layout, directory):
     if layout.id == "ice-fire-trial":
         views.extend((("ice-gate", (-11.32, 6.1, 2.7), (-10.9, 21.6, 3.62), 34),
                       ("fire-gate", (12.0, 6.1, 2.7), (12.1, 21.6, 3.62), 34)))
+    if layout.id == "xutian-inner-hall":
+        views.extend((("ring-pit", (11.2, -11, 8.9), (0, 2.7, -.4), 28),
+                      ("broken-pillars", (-11.4, 4.1, 3.3), (3.8, 17, 8.2), 32)))
+        preview_lamp(scene, (0, 2.4, 1.6), (.25, .73, 1), 960, 2.2)
     if layout.id == "luoyun-seclusion-cave":
         views.append(("omen", (29.5, -3.8, 5.55), (18.1, 18.7, 8.93), 34))
     if layout.id == "celestial-city-watergate":
@@ -2162,7 +2354,7 @@ def main():
     if args.verify and args.only:
         parser.error("--verify 按 --set 核验整套清单")
     catalogs = [PILOT_CATALOG, CATALOG]
-    for local_catalog in (TIANNAN_CORE_EVIDENCE, SACRED_MOUNTAIN_EVIDENCE):
+    for local_catalog in (TIANNAN_CORE_EVIDENCE, SACRED_MOUNTAIN_EVIDENCE, XUTIAN_PALACE_EVIDENCE):
         if local_catalog.is_file():
             catalogs.insert(0, local_catalog)
     catalog = {asset["asset_id"]: asset for path in catalogs
