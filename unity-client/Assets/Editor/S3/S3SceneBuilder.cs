@@ -106,6 +106,7 @@ namespace S3
             var oldMode = PlayerSettings.fullScreenMode;
             var oldArch = PlayerSettings.GetArchitecture(NamedBuildTarget.Standalone);
             var oldIdentifier = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Standalone);
+            var oldFrameTiming = PlayerSettings.enableFrameTimingStats;
             try
             {
                 GraphicsSettings.defaultRenderPipeline = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(PcPipeline);
@@ -115,6 +116,7 @@ namespace S3
                 PlayerSettings.defaultScreenHeight = 1080;
                 PlayerSettings.SetArchitecture(NamedBuildTarget.Standalone, 1);
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.fanren.m1shansea");
+                PlayerSettings.enableFrameTimingStats = true;
                 var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, target, BuildTarget.StandaloneOSX, BuildOptions.None);
                 if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
                     throw new InvalidOperationException($"S3 打包失败，错误 {report.summary.totalErrors} 项");
@@ -129,6 +131,7 @@ namespace S3
                 PlayerSettings.fullScreenMode = oldMode;
                 PlayerSettings.SetArchitecture(NamedBuildTarget.Standalone, oldArch);
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, oldIdentifier);
+                PlayerSettings.enableFrameTimingStats = oldFrameTiming;
             }
         }
 
