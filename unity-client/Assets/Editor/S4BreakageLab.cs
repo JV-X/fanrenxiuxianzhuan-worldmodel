@@ -70,8 +70,11 @@ public static class S4BreakageLab
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         CollisionAssets.Clear();
-        var rocks = ReadSource("rock");
-        var trees = Directory.Exists(Root + "/Imports/pine") ? ReadSource("pine") : null;
+        var sources = new[] { "rock", "pine", "shed", "pillar" }
+            .Where(kind => Directory.Exists(Root + "/Imports/" + kind))
+            .Select(ReadSource).ToArray();
+        if (sources.Length == 0)
+            throw new InvalidOperationException("S4 验收场没有导入四态样件。");
         var flame = CreateMaterial("Flame", "WorldModel/S4Flame", Color.white);
         var groundMaterial = CreateMaterial("Ground", "Universal Render Pipeline/Lit", new Color(.23f, .21f, .18f));
         var diagnostic = CreateMaterial("LodDiagnostic", "Universal Render Pipeline/Unlit", Color.white);
@@ -104,15 +107,13 @@ public static class S4BreakageLab
         lab.inputManifestSignature = AssetDatabase.LoadAssetAtPath<TextAsset>(Root + "/InputManifest.sha256.txt");
         if (!lab.inputManifestSignature)
             throw new InvalidOperationException("S4 验收场没有输入指纹。");
-        lab.tests = trees == null
-            ? new[] { PlaceLane(rocks, 0, flame, flameQuad) }
-            : new[] { PlaceLane(rocks, 0, flame, flameQuad), PlaceLane(trees, 17f, flame, flameQuad) };
+        lab.tests = sources.Select((source, index) => PlaceLane(source, index * 17f, flame, flameQuad)).ToArray();
         return scene;
     }
 
     static S4BreakageProbe.TestLane PlaceLane(Source source, float z, Material flame, Mesh quad)
     {
-        var gap = source.kind == "pine" ? 4.5f : 4.1f;
+        var gap = source.kind switch { "pine" => 4.5f, "shed" => 5.2f, "pillar" => 3.4f, _ => 4.1f };
         return new S4BreakageProbe.TestLane
         {
             asset = source.kind,
@@ -161,7 +162,13 @@ public static class S4BreakageLab
 
     static Source ReadSource(string kind)
     {
-        var meshPrefix = kind == "pine" ? "Pine" : "Rock";
+        var meshPrefix = kind switch
+        {
+            "pine" => "Pine",
+            "shed" => "Shed",
+            "pillar" => "Pillar",
+            _ => "Rock"
+        };
         var intact = meshPrefix + "Intact";
         var fragments = meshPrefix + "Fragment";
         var shapes = StateNames.Select((state, index) =>
@@ -252,8 +259,10 @@ public static class S4BreakageLab
         var vertices = Points(source.shapes[0][0][whole], Vector3.zero);
         var bounds = MeasureBounds(vertices);
         var solid = source.kind == "pine" ? MakeTrunk(entity, vertices, bounds) :
-            MakeConvexCollider(entity, vertices, whole, source, Vector3.zero);
-        var intactFire = MakeFlame(entity.transform, bounds, flame, quad, true, source.kind == "pine");
+            MakeMeshCollider(entity, vertices, whole, source, Vector3.zero, source.kind != "shed");
+        var fireHeight = source.kind switch { "pine" => .22f, "shed" => .72f, "pillar" => .17f, _ => .55f };
+        var fireShift = source.kind == "shed" ? new Vector3(.77f, 0, .4f) : Vector3.zero;
+        var intactFire = MakeFlame(entity.transform, bounds, flame, quad, true, fireHeight, fireShift);
 
         var shards = new List<S4Breakable.DebrisPiece>();
         foreach (var node in source.fragments)
@@ -275,7 +284,7 @@ public static class S4BreakageLab
             body.interpolation = RigidbodyInterpolation.Interpolate;
             body.linearDamping = .36f;
             body.angularDamping = .6f;
-            var collider = MakeConvexCollider(shard, normals, node, source, pivot);
+            var collider = MakeMeshCollider(shard, normals, node, source, pivot);
             collider.contactOffset = .035f;
             shards.Add(new S4Breakable.DebrisPiece
             {
@@ -283,11 +292,12 @@ public static class S4BreakageLab
                 collider = collider,
                 intactLod = MakeLod("Fractured", shard.transform, source.shapes[2], node, pivot),
                 burningLod = MakeLod("Burning fractured", shard.transform, source.shapes[3], node, pivot),
-                flame = MakeFlame(shard.transform, visibleBounds, flame, quad, false, false)
+                flame = MakeFlame(shard.transform, visibleBounds, flame, quad, false)
             });
         }
         var component = entity.AddComponent<S4Breakable>();
-        component.Configure(solid, intact, burning, intactFire, shards.ToArray(), source.kind == "pine" ? 1.02f : .86f);
+        component.Configure(solid, intact, burning, intactFire, shards.ToArray(),
+            source.kind is "pine" or "shed" ? 1.02f : .86f);
         return component;
     }
 
@@ -347,18 +357,23 @@ public static class S4BreakageLab
         return collider;
     }
 
-    static MeshCollider MakeConvexCollider(GameObject entity, Vector3[] vertices, string node, Source source, Vector3 pivot)
+    static MeshCollider MakeMeshCollider(GameObject entity, Vector3[] vertices, string node, Source source,
+        Vector3 pivot, bool convex = true)
     {
         if (!CollisionAssets.TryGetValue(node, out var hull))
         {
-            hull = source.collision.TryGetValue(node, out var proxy) ?
-                ImportCollisionProxy(proxy, pivot) : CreateSupportMesh(vertices);
+            if (source.collision.TryGetValue(node, out var proxy))
+                hull = ImportCollisionProxy(proxy, pivot);
+            else if (convex)
+                hull = CreateSupportMesh(vertices);
+            else
+                throw new InvalidOperationException($"{node} 缺少闭合的建筑静态碰撞网格。");
             hull.name = node + " collision";
-            AssetDatabase.CreateAsset(hull, $"{Root}/Generated/{node}-convex.asset");
+            AssetDatabase.CreateAsset(hull, $"{Root}/Generated/{node}-collision.asset");
             CollisionAssets[node] = hull;
         }
         var collider = entity.AddComponent<MeshCollider>();
-        collider.convex = true;
+        collider.convex = convex;
         collider.sharedMesh = hull;
         return collider;
     }
@@ -421,13 +436,14 @@ public static class S4BreakageLab
         return winner;
     }
 
-    static GameObject MakeFlame(Transform parent, Bounds bounds, Material material, Mesh quad, bool intact, bool pine)
+    static GameObject MakeFlame(Transform parent, Bounds bounds, Material material, Mesh quad, bool intact,
+        float height = .55f, Vector3 shift = default)
     {
         var root = new GameObject("Fire");
         root.transform.SetParent(parent, false);
         var center = bounds.center;
-        center.y = pine ? bounds.min.y + bounds.size.y * .22f : bounds.min.y + bounds.size.y * .55f;
-        root.transform.localPosition = center + Vector3.back * Mathf.Min(bounds.extents.z * .26f, .38f);
+        center.y = bounds.min.y + bounds.size.y * height;
+        root.transform.localPosition = center + shift + Vector3.back * Mathf.Min(bounds.extents.z * .26f, .38f);
         var scale = Mathf.Clamp(bounds.size.magnitude * (intact ? .39f : .27f), .42f, 1.55f);
         for (var i = 0; i < (intact ? 3 : 2); i++)
         {

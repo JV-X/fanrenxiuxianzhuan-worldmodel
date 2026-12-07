@@ -47,6 +47,8 @@ public sealed class S4BreakageProbe : MonoBehaviour
         public int[] debrisColliderTriangles;
         public bool intactSolid;
         public bool scorchedSolid;
+        public bool intactPassageClear;
+        public bool scorchedPassageClear;
         public bool dryBreakKeepsFireOff;
         public bool targetedFragmentIgnition;
         public int debris;
@@ -124,10 +126,13 @@ public sealed class S4BreakageProbe : MonoBehaviour
         var input = Keyboard.current;
         if (input == null || tests.Length == 0)
             return;
-        if (input.digit1Key.wasPressedThisFrame || input.digit2Key.wasPressedThisFrame)
+        for (var index = 0; index < tests.Length; index++)
         {
-            selectedTest = input.digit2Key.wasPressedThisFrame && tests.Length > 1 ? 1 : 0;
+            if (!input[(Key)((int)Key.Digit1 + index)].wasPressedThisFrame)
+                continue;
+            selectedTest = index;
             FrameTest(tests[selectedTest]);
+            break;
         }
         var current = tests[selectedTest].source;
         if (input.fKey.wasPressedThisFrame)
@@ -143,7 +148,7 @@ public sealed class S4BreakageProbe : MonoBehaviour
         var report = new Report
         {
             status = "FAIL",
-            mode = tests.Length == 2 ? "rock-and-pine" : "rock-only",
+            mode = tests.Length == 1 ? tests[0].asset + "-only" : string.Join("-and-", tests.Select(lane => lane.asset)),
             inputSha256 = inputManifestSignature.text.Trim(),
             unityVersion = Application.unityVersion,
             graphicsDevice = SystemInfo.graphicsDeviceType.ToString(),
@@ -155,6 +160,12 @@ public sealed class S4BreakageProbe : MonoBehaviour
         yield return null;
         foreach (var lane in tests)
         {
+            foreach (var other in tests)
+            {
+                other.source.gameObject.SetActive(other == lane);
+                other.neighbor.gameObject.SetActive(other == lane);
+                other.intact.gameObject.SetActive(false);
+            }
             var probe = RunLane(lane, report, output);
             while (true)
             {
@@ -194,29 +205,32 @@ public sealed class S4BreakageProbe : MonoBehaviour
         FrameTest(lane);
         Physics.SyncTransforms();
         result.intactColliderType = lane.source.IntactCollider.GetType().Name;
-        result.intactSolid = HasSideCollision(lane.source.IntactCollider);
+        var openShed = lane.asset == "shed";
+        result.intactSolid = HasSideCollision(lane.source.IntactCollider, openShed);
+        result.intactPassageClear = openShed && HasClearPassage(lane.source.IntactCollider);
         result.intactLods = TestLods(lane.source.IntactLod);
         SaveShot($"{lane.asset}-01-intact", output, report);
 
         lane.source.Ignite();
         yield return new WaitForSeconds(.25f);
-        result.scorchedSolid = HasSideCollision(lane.source.IntactCollider);
+        result.scorchedSolid = HasSideCollision(lane.source.IntactCollider, openShed);
+        result.scorchedPassageClear = openShed && HasClearPassage(lane.source.IntactCollider);
         result.burningLods = TestLods(lane.source.BurningLod);
         result.darkenedMaterialPixels = MeasureScorch(lane.source);
         result.neighborWasUnlit = lane.neighbor.State == S4Breakable.BreakageState.Intact;
         SaveShot($"{lane.asset}-02-burning", output, report);
 
+        lane.intact.gameObject.SetActive(true);
         lane.intact.Shatter(Vector3.back, 3.2f);
         Physics.SyncTransforms();
         result.dryBreakKeepsFireOff = lane.intact.State == S4Breakable.BreakageState.Fractured
             && lane.intact.VisibleFlames == 0;
         result.fracturedLods = TestPieceLods(lane.intact.Pieces, false);
-        var dryBounds = CombinedBounds(lane.intact.Pieces);
-        Frame(dryBounds.center + Vector3.back * .65f, Mathf.Max(2.4f, dryBounds.size.magnitude * .59f),
-            new Vector3(5f, 3.4f, -8f));
         lane.source.gameObject.SetActive(false);
         lane.neighbor.gameObject.SetActive(false);
         yield return new WaitForSeconds(.32f);
+        var dryBounds = CombinedBounds(lane.intact.Pieces);
+        Frame(dryBounds.center, Mathf.Max(2.4f, dryBounds.size.magnitude * .59f), new Vector3(5f, 3.4f, -8f));
         SaveShot($"{lane.asset}-03-fractured", output, report);
         lane.source.gameObject.SetActive(true);
         lane.neighbor.gameObject.SetActive(true);
@@ -256,7 +270,7 @@ public sealed class S4BreakageProbe : MonoBehaviour
 
         var traveled = new HashSet<Rigidbody>();
         var pictureTaken = false;
-        var shotStep = Mathf.CeilToInt((lane.asset == "pine" ? .56f : .3f) / Time.fixedDeltaTime);
+        var shotStep = Mathf.CeilToInt((lane.asset is "pine" or "shed" ? .56f : .3f) / Time.fixedDeltaTime);
         var floorY = floor.bounds.max.y;
         var supportPoints = lane.source.Pieces.Select(piece => ((MeshCollider)piece.collider).sharedMesh.vertices).ToArray();
         result.minimumDebrisFloorClearance = float.PositiveInfinity;
@@ -318,6 +332,7 @@ public sealed class S4BreakageProbe : MonoBehaviour
             .Select(piece => piece.body.name).ToArray();
         result.isolatedDebrisGrounded = result.isolatedGroundedNodes.Length;
         result.pass = result.intactSolid && result.scorchedSolid && result.dryBreakKeepsFireOff
+            && (!openShed || (result.intactPassageClear && result.scorchedPassageClear))
             && result.targetedFragmentIgnition && result.debris >= 2 && result.debrisWithSolidCollider == result.debris
             && result.debrisColliderTriangles.All(triangles => triangles > 0 && triangles <= 160)
             && result.debrisWithFire == result.debris && result.debrisWithFlameRenderer == result.debris
@@ -343,7 +358,7 @@ public sealed class S4BreakageProbe : MonoBehaviour
     static void StartIndividualDrops(TestLane lane, S4GroundContactProbe[] probes, Vector3[][] supportPoints, float floorY)
     {
         lane.source.enabled = false;
-        var dropLaneZ = lane.asset == "pine" ? -34f : -18f;
+        var dropLaneZ = lane.asset switch { "pine" => -34f, "shed" => -10f, "pillar" => -45f, _ => -18f };
         for (var i = 0; i < lane.source.Pieces.Length; i++)
         {
             var body = lane.source.Pieces[i].body;
@@ -364,20 +379,33 @@ public sealed class S4BreakageProbe : MonoBehaviour
         var bounds = CombinedBounds(lane.source.Pieces);
         foreach (var renderer in lane.neighbor.BurningLod.GetLODs()[0].renderers)
             bounds.Encapsulate(renderer.bounds);
-        var halfHeight = Mathf.Max(lane.asset == "pine" ? 4.3f : 2.65f,
+        var halfHeight = Mathf.Max(lane.asset is "pine" or "shed" ? 4.3f : 2.65f,
             bounds.size.y * .66f, bounds.size.x * .33f);
         Frame(bounds.center + Vector3.up * .3f, halfHeight, new Vector3(3f, 4.3f, -10f));
     }
 
     static bool HasAllLods(int[] levels) => levels.SequenceEqual(new[] { 0, 1, 2 });
 
-    static bool HasSideCollision(Collider collider)
+    static bool HasSideCollision(Collider collider, bool openShed)
     {
         if (!collider || !collider.enabled || collider.isTrigger)
             return false;
         var bounds = collider.bounds;
         var origin = bounds.center - Vector3.right * (bounds.extents.x + 1f);
+        if (openShed)
+            origin.z = bounds.min.z + bounds.size.z * .10f;
         return collider.Raycast(new Ray(origin, Vector3.right), out _, bounds.size.x + 2f);
+    }
+
+    static bool HasClearPassage(Collider collider)
+    {
+        if (collider is not MeshCollider { convex: false })
+            return false;
+        var bounds = collider.bounds;
+        var origin = bounds.center;
+        origin.z = bounds.min.z - .5f;
+        // 中央通道留给角色，外侧木柱不能被一个整棚凸包代替。
+        return !collider.Raycast(new Ray(origin, Vector3.forward), out _, bounds.size.z + 1f);
     }
 
     static Bounds CombinedBounds(S4Breakable.DebrisPiece[] pieces)
@@ -390,10 +418,16 @@ public sealed class S4BreakageProbe : MonoBehaviour
 
     void FrameTest(TestLane lane)
     {
-        var pine = lane.asset == "pine";
+        var (height, size) = lane.asset switch
+        {
+            "pine" => (2.45f, 4f),
+            "shed" => (1.30f, 3.45f),
+            "pillar" => (1.69f, 2.70f),
+            _ => (1.08f, 2.70f)
+        };
         var center = (lane.source.transform.position + lane.neighbor.transform.position) / 2;
-        center += Vector3.up * (pine ? 2.45f : 1.08f);
-        Frame(center, pine ? 4f : 2.7f, new Vector3(3f, 4.3f, -10f));
+        center += Vector3.up * height;
+        Frame(center, size, new Vector3(3f, 4.3f, -10f));
     }
 
     void Frame(Vector3 center, float size, Vector3 offset)

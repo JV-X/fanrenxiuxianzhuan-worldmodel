@@ -5,21 +5,26 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 kit="$root/assets/production/s4_common_kit"
 rock="$kit/rock-breakage"
 pine="$kit/tree-breakage"
+shed=
+pillar=
 output="$kit/unity-breakage"
 mode=all
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_breakage.sh [--rock 目录] [--pine 目录] [--rock-only] [--build-only|--play-only] [--output 本地目录]'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_breakage.sh [--rock 目录] [--pine 目录] [--rock-only] [--shed 目录] [--pillar 目录] [--with-buildings] [--build-only|--play-only] [--output 本地目录]'
 }
 while (( $# )); do
     case "$1" in
         --rock-only) pine=; shift ;;
+        --with-buildings) shed="$kit/shed-breakage"; pillar="$kit/pillar-breakage"; shift ;;
         --build-only) mode=build; shift ;;
         --play-only) mode=play; shift ;;
-        --rock|--pine|--output)
+        --rock|--pine|--shed|--pillar|--output)
             if (( $# < 2 )) || [[ "$2" == --* ]]; then usage >&2; exit 2; fi
             case "$1" in
                 --rock) rock="$2" ;;
                 --pine) pine="$2" ;;
+                --shed) shed="$2" ;;
+                --pillar) pillar="$2" ;;
                 --output) output="$2" ;;
             esac
             shift 2 ;;
@@ -58,13 +63,13 @@ for directory in Packages ProjectSettings Assets/Settings; do
     rsync -a --exclude PackageManagerSettings.asset "$source_project/$directory/" "$project/$directory/"
 done
 install -m 0644 "$source_project/Assets/Settings.meta" "$project/Assets/Settings.meta"
-for directory in Scripts Editor; do
-    for file in "$source_project/Assets/$directory"/S4*; do
-        [ -f "$file" ] && install -m 0644 "$file" "$project/Assets/$directory/"
-    done
+for path in Editor/S4BreakageLab.cs Scripts/S4BreakageProbe.cs Scripts/S4Breakable.cs \
+            Scripts/S4GroundContactProbe.cs Scripts/S4Flame.shader; do
+    install -m 0644 "$source_project/Assets/$path" "$project/Assets/$path"
+    install -m 0644 "$source_project/Assets/$path.meta" "$project/Assets/$path.meta"
 done
 
-python3 - "$project" "$output" "$rock" "$pine" <<'PY'
+python3 - "$project" "$output" "$rock" "$pine" "$shed" "$pillar" <<'PY'
 import hashlib
 import json
 import shutil
@@ -74,20 +79,23 @@ from pathlib import Path
 project, output = map(Path, sys.argv[1:3])
 imports = project / "Assets/S4Generated/Imports"
 sources = []
-selected = {kind: Path(source).resolve()
-            for kind, source in zip(("rock", "pine"), sys.argv[3:]) if source}
+kind_names = ("rock", "pine", "shed", "pillar")
+expected_debris = {"rock": range(4, 7), "pine": (4,), "shed": (9,), "pillar": (4,)}
+selected = {kind: Path(source).resolve() for kind, source in zip(kind_names, sys.argv[3:], strict=True) if source}
 production = "pine" in selected
 for kind, source in selected.items():
     report = json.loads((source / "breakage_report.json").read_text(encoding="utf-8"))
     levels = [report["states"], *(report["lods"][level] for level in ("LOD1", "LOD2"))]
     debris = levels[0]["fractured"]["closed_meshes"]
-    if production:
-        expected = range(4, 7) if kind == "rock" else (4,)
-        if report.get("kind") != kind or debris not in expected or not report.get("collision"):
+    whole = 7 if kind == "shed" else 1
+    if production or kind in ("shed", "pillar"):
+        if report.get("kind") != kind or debris not in expected_debris[kind] or not report.get("collision"):
             raise SystemExit(f"{kind} 缺少本轮破坏模型或低面数碰撞代理：{source}")
+    if kind == "shed" and report["collision"]["shell_counts"].get("ShedIntact") != whole:
+        raise SystemExit("木棚完好碰撞体必须保留七个独立闭合构件")
     for models in levels:
         if any(models[shape]["closed_meshes"] != count for shape, count in
-               (("intact", 1), ("burning", 1), ("fractured", debris), ("burning_fractured", debris))):
+               (("intact", whole), ("burning", whole), ("fractured", debris), ("burning_fractured", debris))):
             raise SystemExit(f"{kind} 的四态结点数跨 LOD 不一致：{source}")
     for level, states in enumerate(levels):
         for state in ("intact", "burning", "fractured", "burning_fractured"):
@@ -121,7 +129,7 @@ for kind, source in selected.items():
         sources.append({"asset": kind, "state": "collision", "sha256": digest, "source": str(glb)})
     else:
         target.unlink(missing_ok=True)
-for kind in {"rock", "pine"} - selected.keys():
+for kind in set(kind_names) - selected.keys():
     shutil.rmtree(imports / kind, ignore_errors=True)
 manifest = (json.dumps(sources, ensure_ascii=False, indent=2) + "\n").encode()
 (output / "inputs.json").write_bytes(manifest)
@@ -152,8 +160,9 @@ from pathlib import Path
 player, output = map(Path, sys.argv[1:])
 for name in ("unity-report.json", "unity-player.log"):
     (output / name).unlink(missing_ok=True)
-for image in [*output.glob("rock-0*.png"), *output.glob("pine-0*.png")]:
-    image.unlink()
+for kind in ("rock", "pine", "shed", "pillar"):
+    for image in output.glob(f"{kind}-0*.png"):
+        image.unlink()
 completed = subprocess.run([str(player), "-logFile", str(output / "unity-player.log"),
                             "-screen-fullscreen", "0", "-screen-width", "1088", "-screen-height", "650",
                             "-s4Output", str(output)], timeout=120)

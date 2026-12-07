@@ -9,7 +9,7 @@ from mathutils import Vector, noise
 
 # 根据母型包围盒定位，每个刀体同时给出交集与差集。
 # 第一列是待切碎块在列表中的位置，两侧共享完全相同的凹凸断面。
-FRACTURE_SEEDS = {"rock": 515, "pine": 513}
+FRACTURE_SEEDS = {"rock": 515, "pine": 513, "shed": 631, "pillar": 637}
 
 
 CUTS = {
@@ -23,6 +23,11 @@ CUTS = {
         (0, (0.51, 0.34, 0.221), (0.07, 0.05, 1.0)),
         (1, (0.51, 0.34, 0.283), (-0.05, 0.08, 1.0)),
         (2, (0.51, 0.36, 0.343), (0.06, -0.03, 1.0)),
+    ),
+    "pillar": (
+        (0, (0.48, 0.49, 0.30), (0.34, -0.20, 1.0)),
+        (1, (0.51, 0.52, 0.52), (-0.44, 0.21, 1.0)),
+        (2, (0.49, 0.51, 0.73), (0.40, 0.32, 1.0)),
     ),
 }
 
@@ -185,20 +190,28 @@ def soot_vertex_color(position, kind):
         drift = 0.55 - z * 0.14
         distance = ((x - drift) / 0.57) ** 2 + ((y - 0.28) / 0.52) ** 2 + ((z - 0.31) / 0.46) ** 2
         plume = smoothstep(1.58, 0.43, distance)
+    elif kind == "shed":
+        # 火在前檐一侧形成局部焦斑，布顶的另一侧及背柱保留本色。
+        distance = ((x - 0.24) / 0.57) ** 2 + ((y - 0.24) / 0.55) ** 2 + ((z - 0.66) / 0.62) ** 2
+        plume = smoothstep(1.50, 0.29, distance)
+    elif kind == "pillar":
+        distance = ((x - 0.55) / 0.55) ** 2 + ((y - 0.26) / 0.58) ** 2 + ((z - 0.27) / 0.48) ** 2
+        plume = smoothstep(1.40, 0.30, distance)
     else:
         distance = ((x - 0.51) / 0.54) ** 2 + ((y - 0.80) / 0.49) ** 2 + ((z - 0.27) / 0.58) ** 2
         plume = smoothstep(1.40, 0.32, distance)
     coarse = noise.noise_vector(position * 9.0)[1]
     granular = noise.noise_vector(position * 31.0)[2]
     mask = smoothstep(0.03, 0.9, plume + (0.17 * coarse + 0.07 * granular) * plume)
-    frequency = Vector((34, 27, 8) if kind == "pine" else (24, 18, 15))
+    wood = kind in ("pine", "shed")
+    frequency = Vector((34, 27, 8) if wood else (24, 18, 15))
     warped = Vector(channel * rate for channel, rate in zip(position, frequency, strict=True))
     crack_lattice = abs(noise.noise_vector(warped)[0])
     crack = (1 - smoothstep(0.014, 0.086, crack_lattice)) * mask
-    darkening = 0.94 if kind == "pine" else 0.86
+    darkening = 0.94 if wood else 0.86
     black = min(0.983, mask * (darkening + 0.07 * granular) + crack * 0.32)
     # 熏黑边沿留一圈暖灰褐过渡，核心是深炭色。
-    warm = (0.34 if kind == "pine" else 0.22) * mask * (1 - mask) * 4
+    warm = (0.34 if wood else 0.22) * mask * (1 - mask) * 4
     return (1 - black, (1 - black) * (1 - warm), (1 - black) * (1 - 1.38 * warm), 1.0)
 
 

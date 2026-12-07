@@ -1,4 +1,4 @@
-"""从闭合山石和松树母型导出四态 GLB、三级 LOD 与碎块挂点。"""
+"""从闭合母型导出四态 GLB、三级 LOD 和闭合碰撞网格。"""
 
 import argparse
 import hashlib
@@ -19,11 +19,13 @@ from blender_s4_fracture import (
     FRACTURE_SEEDS, apply_vertex_colors, collision_mesh, fracture_material, make_fragments, mesh_bounds,
     normalized_volume, use_soot_vertex_color,
 )
+from blender_s4_breakage_modules import SOURCE_EVIDENCE, save_module_source, split_shed
 from blender_qc import file_sha256, glb_document, load_glb, object_mesh_report, pbr_check
 
 
 DISTANCE = 1e-6
 STATE_NAMES = ("intact", "burning", "fractured", "burning_fractured")
+LABELS = {"rock": "Rock", "pine": "Pine", "shed": "Shed", "pillar": "Pillar"}
 
 
 def shard_object(mesh, index, label):
@@ -106,12 +108,13 @@ def verify_pairs(states, boundary_tolerance=1e-5):
         plain, scorched = states[plain_key], states[scorched_key]
         if any(plain[field] != scorched[field] for field in ("geometry_sha256", "mesh_origins_gltf_xyz_m", "bounds")):
             raise ValueError(f"{scorched_key} 的变色影响了网格或碎块位置")
-    whole = states["intact"]["bounds"][0]
+    whole = states["intact"]["bounds"]
     halves = states["fractured"]["bounds"]
     for end, limit in (("min", min), ("max", max)):
-        for axis, coordinate in enumerate(whole[end]):
+        for axis in range(3):
+            coordinate = limit(piece[end][axis] for piece in whole)
             if not math.isclose(coordinate, limit(piece[end][axis] for piece in halves), abs_tol=boundary_tolerance):
-                raise ValueError("碎块合并后的边界与整石不符")
+                raise ValueError("碎块合并后的边界与母型不符")
 
 
 def check_lod_counts(state, counts):
@@ -119,9 +122,25 @@ def check_lod_counts(state, counts):
         raise ValueError(f"{state} 三级 LOD 面数须逐层减少，实际为 {counts}")
 
 
-def export_collision(path, models):
-    proxies = []
-    for model in models:
+def export_collision(path, intact, parts, label):
+    if len(intact) > 1:
+        # 单个静态凹面代理保留构件间的空隙。动态碎块仍各用一个凸包。
+        vertices, faces = [], []
+        for member in intact:
+            hull = collision_mesh(member.data)
+            offset = len(vertices)
+            vertices.extend(vertex.co.copy() for vertex in hull.vertices)
+            faces.extend(tuple(index + offset for index in face.vertices) for face in hull.polygons)
+            bpy.data.meshes.remove(hull)
+        structure = bpy.data.meshes.new("Compound Static Collision")
+        structure.from_pydata(vertices, [], faces)
+        whole = bpy.data.objects.new(f"{label}Intact", structure)
+        bpy.context.collection.objects.link(whole)
+        proxies = [whole]
+    else:
+        proxies = []
+        parts = [*intact, *parts]
+    for model in parts:
         source_name = model.name
         model.name = f"Visual {source_name}"
         proxy = bpy.data.objects.new(source_name, collision_mesh(model.data))
@@ -131,27 +150,33 @@ def export_collision(path, models):
     export_meshes(proxies, path)
 
 
-def verify_collision(path, states):
+def verify_collision(path, states, label):
     document = glb_document(path)
     load_glb(path)
     proxies = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
     visual_origins = {
-        **states["intact"]["mesh_origins_gltf_xyz_m"],
+        f"{label}Intact": [0, 0, 0],
         **states["fractured"]["mesh_origins_gltf_xyz_m"],
     }
     origins = {node["name"]: node.get("translation", [0, 0, 0]) for node in document["nodes"] if "mesh" in node}
     if origins != visual_origins:
         raise ValueError("凸碰撞代理和外观网格的名称或中心位置不一致")
     triangles = {}
+    shell_counts = {}
     for proxy in proxies:
         mesh = object_mesh_report(proxy, DISTANCE)
         triangles[proxy.name] = mesh["source_triangles"]
-        if mesh["status"] != "PASS" or mesh["face_components"] != 1 or triangles[proxy.name] >= 160:
-            raise ValueError(f"{proxy.name} 凸碰撞代理未通过重导入检查")
-    return {"file": path.name, "sha256": file_sha256(path), "triangles": triangles}
+        is_whole = proxy.name == f"{label}Intact"
+        expected_shells = states["intact"]["closed_meshes"] if is_whole else 1
+        shell_counts[proxy.name] = mesh["face_components"]
+        if (mesh["status"] != "PASS" or mesh["face_components"] != expected_shells
+                or mesh["normalized"]["inward_components"] or mesh["normalized"]["undetermined_components"]
+                or triangles[proxy.name] >= 160 * expected_shells):
+            raise ValueError(f"{proxy.name} 的碰撞代理未通过重导入检查")
+    return {"file": path.name, "sha256": file_sha256(path), "triangles": triangles, "shell_counts": shell_counts}
 
 
-def build_rock(source, destination, lods=False, *, kind="rock"):
+def build_breakage(source, destination, lods=False, *, kind="rock", source_evidence=None):
     targets = [destination / f"{name}.glb" for name in (*STATE_NAMES, "collision")]
     if lods:
         targets.extend(destination / level / target.name for level in ("LOD1", "LOD2") for target in targets[:4])
@@ -159,26 +184,30 @@ def build_rock(source, destination, lods=False, *, kind="rock"):
         raise ValueError("四态输出不能覆盖母型")
     load_glb(source)
     meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
-    if len(meshes) != 1 or not meshes[0].data.materials:
-        raise ValueError("四态处理需要单网格的 PBR 母型")
-    intact = meshes[0]
-    label = "Rock" if kind == "rock" else "Pine"
-    intact.name = f"{label}Intact"
-    mesh = intact.data
-    mesh.transform(intact.matrix_world)
-    intact.parent = None
-    intact.matrix_world = Matrix.Identity(4)
-    origin, upper = mesh_bounds(mesh)
+    expected_members = 7 if kind == "shed" else 1
+    if len(meshes) != expected_members or any(not obj.data.materials for obj in meshes):
+        raise ValueError(f"{kind} 的 PBR 母型需要 {expected_members} 个网格")
+    label = LABELS[kind]
+    if kind != "shed":
+        meshes[0].name = f"{label}Intact"
+    for obj in meshes:
+        obj.data.transform(obj.matrix_world)
+        obj.parent = None
+        obj.matrix_world = Matrix.Identity(4)
+    bounds = [mesh_bounds(obj.data) for obj in meshes]
+    origin, upper = [Vector(extent(bound[end][axis] for bound in bounds) for axis in range(3))
+                     for end, extent in enumerate((min, max))]
     size = upper - origin
-    cut_material = fracture_material(kind)
-    parts = [shard_object(part, index, label)
-             for index, part in enumerate(make_fragments(intact, kind, cut_material), 1)]
-    for material in [*mesh.materials, cut_material]:
+    cut_material = fracture_material("pine" if kind == "shed" else kind)
+    split = split_shed(meshes, cut_material) if kind == "shed" else make_fragments(meshes[0], kind, cut_material)
+    parts = [shard_object(part, index, label) for index, part in enumerate(split, 1)]
+    materials = {material for obj in meshes for material in obj.data.materials}
+    for material in materials | {cut_material}:
         use_soot_vertex_color(material)
     bpy.context.view_layer.update()
     volumes = {part.name: normalized_volume(part.data, DISTANCE) for part in parts}
     states = {
-        "intact": ([intact], False), "burning": ([intact], True),
+        "intact": (meshes, False), "burning": (meshes, True),
         "fractured": (parts, False), "burning_fractured": (parts, True),
     }
     destination.mkdir(parents=True, exist_ok=True)
@@ -189,15 +218,17 @@ def build_rock(source, destination, lods=False, *, kind="rock"):
                 apply_vertex_colors(obj, origin, size, kind, burning)
             export_meshes(objects, staging / f"{key}.glb")
         collision = staging / "collision.glb"
-        export_collision(collision, [intact, *parts])
+        export_collision(collision, meshes, parts, label)
         report = {
             "source": source.name, "source_sha256": file_sha256(source), "kind": kind,
             "fracture_seed": FRACTURE_SEEDS[kind], "fragment_volumes_m3": volumes,
             "states": {key: verify_export(staging / f"{key}.glb", len(objects), burning)
                        for key, (objects, burning) in states.items()},
         }
+        if source_evidence is not None:
+            report["source_evidence"] = source_evidence
         verify_pairs(report["states"])
-        report["collision"] = verify_collision(collision, report["states"])
+        report["collision"] = verify_collision(collision, report["states"], label)
         if lods:
             report["lods"] = {}
             for level, ratio in LOD_RATIOS.items():
@@ -228,13 +259,21 @@ def build_rock(source, destination, lods=False, *, kind="rock"):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path)
+    parser.add_argument("source", type=Path, nargs="?", help="已有 GLB 母型")
     parser.add_argument("output", type=Path)
-    parser.add_argument("--kind", choices=("rock", "pine"), default="rock")
+    parser.add_argument("--kind", choices=LABELS, default="rock")
     parser.add_argument("--lods", action="store_true", help="加做两档减面并复核四态")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    source, output = args.source.resolve(), args.output.resolve()
-    report = build_rock(source, output, args.lods, kind=args.kind)
+    output = args.output.resolve()
+    if args.source is None:
+        if args.kind not in SOURCE_EVIDENCE:
+            parser.error(f"{args.kind} 需要提供 GLB 母型")
+        source = output / "source.glb"
+        save_module_source(args.kind, source)
+    else:
+        source = args.source.resolve()
+    evidence = SOURCE_EVIDENCE[args.kind] if args.source is None else None
+    report = build_breakage(source, output, args.lods, kind=args.kind, source_evidence=evidence)
     print(json.dumps({key: row["closed_meshes"] for key, row in report["states"].items()}, ensure_ascii=False))
 
 
