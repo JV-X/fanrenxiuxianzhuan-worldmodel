@@ -184,6 +184,9 @@ public static partial class S4LandmarkLab
 
         var soul = node.AddComponent<S4LandmarkCryingSoul>();
         soul.lodGroup = node.AddComponent<LODGroup>();
+        soul.lodEvidenceShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Scripts/S4LandmarkCryingSoulLodProof.shader");
+        if (!soul.lodEvidenceShader)
+            throw new InvalidOperationException("缺少啼魂自动切档验收着色器。");
         soul.levels = new S4LandmarkCryingSoul.Level[3];
         float[] thresholds = { .23f, .11f, .025f };
         var lods = new LOD[3];

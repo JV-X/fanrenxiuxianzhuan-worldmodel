@@ -264,6 +264,7 @@ if crying_soul:
         levels.append({"lod": level, "model": destination, "sha256": sha,
                        "triangles": expected["triangles"], "bones": len(expected["bones_blender_xyz_m"])})
     manifest["cryingSoul"] = levels
+    manifest["cryingSoulAutoLod"] = True
 if yan:
     manifest["yanFortress"] = True
 if luoyun or combined:
@@ -350,8 +351,8 @@ if sys.argv[6] == "1" and not manifest.get("huanglongDefense"):
     raise SystemExit("当前输出目录没有黄龙山边关阵区构建结果。")
 if sys.argv[7] == "1" and not manifest.get("yanFortress"):
     raise SystemExit("当前输出目录没有燕家堡城门临河坊市构建结果。")
-if sys.argv[8] == "1" and len(manifest.get("cryingSoul", [])) != 3:
-    raise SystemExit("当前输出目录没有啼魂参战的三档模型构建结果。")
+if sys.argv[8] == "1" and (len(manifest.get("cryingSoul", [])) != 3 or not manifest.get("cryingSoulAutoLod")):
+    raise SystemExit("当前输出目录没有啼魂三档参战及自动切档验收版本，请重新构建。")
 scene_count = len(manifest["biomes"])
 report = output / "unity-report.json"
 report.unlink(missing_ok=True)
@@ -379,6 +380,10 @@ if manifest.get("cryingSoul"):
     expected = [(row["lod"], row["sha256"], row["triangles"], row["bones"]) for row in manifest["cryingSoul"]]
     if not soul.get("pass") or actual != expected:
         raise SystemExit(f"合体场的啼魂入场、三档参战动作或掌骨碰撞未通过：{report}")
+    automatic = soul.get("autoLod") or {}
+    if manifest.get("cryingSoulAutoLod") and (not automatic.get("pass")
+            or len(automatic.get("boundaries", [])) != 3 or not automatic.get("motion", {}).get("pass")):
+        raise SystemExit(f"合体场的啼魂自动切档、显示边界或随动碰撞未通过：{report}")
 if manifest.get("xutianPalace") and verdict.get("mode") != "xutian-palace":
     raise SystemExit("Unity 程序未运行虚天殿取鼎台验收。")
 if manifest.get("luoyunBreakthrough") and verdict.get("mode") != "luoyun-breakthrough":

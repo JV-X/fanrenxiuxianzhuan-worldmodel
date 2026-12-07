@@ -13,6 +13,7 @@ public sealed partial class S4LandmarkCombined
         public Vector3 entry, encounter;
         public string encounterGround;
         public List<CryingSoulLodAudit> levels = new();
+        public CryingSoulAutoLodAudit autoLod;
     }
 
     [Serializable]
@@ -38,11 +39,14 @@ public sealed partial class S4LandmarkCombined
             yield break;
         result.encounterGround = floor.collider.name;
 
+        foreach (var instruction in CheckCryingSoulAutoLod(result, floor.point.y, output))
+            yield return instruction;
         for (var lod = 0; lod < cryingSoul.levels.Length; lod++)
             foreach (var instruction in CheckCryingSoulLod(result, lod, floor.point.y, output))
                 yield return instruction;
         result.pass = result.rejectedBeforeArrival && result.rejectedAtDistance && result.reachedAfterTransport
             && result.encounterGround.StartsWith("Solid_Arrival", StringComparison.Ordinal)
+            && result.autoLod is { pass: true }
             && result.levels.Count == 3 && result.levels.All(level => level.pass);
     }
 

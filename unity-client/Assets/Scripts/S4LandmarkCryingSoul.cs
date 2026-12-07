@@ -20,6 +20,7 @@ public sealed class S4LandmarkCryingSoul : MonoBehaviour
     public const string ClipName = "air-dive-land";
     public const float Duration = 2.5f;
     public LODGroup lodGroup;
+    public Shader lodEvidenceShader;
     public Level[] levels;
     public bool Playing { get; private set; }
 
