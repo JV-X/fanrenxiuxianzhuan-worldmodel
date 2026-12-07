@@ -78,6 +78,17 @@ class _Chunk(C.Structure):
     )
 
 
+class _StageAWeights(C.Structure):
+    _fields_ = [
+        (name, _P) for name in (
+            "mean", "scale", "router", "router_bias", "encode", "encode_bias",
+            "hidden", "hidden_bias", "decode", "decode_bias", "output_scale",
+            "rain_weights", "storm_weights", "light_weights", "light_floor",
+            "dry_temp", "wet_temp", "knots",
+        )
+    ] + [("width", C.c_int), ("experts", C.c_int), ("outputs", C.c_int)]
+
+
 def build(path: Path):
     source = Path(__file__).with_suffix(".c")
     path = path.absolute()
@@ -85,7 +96,7 @@ def build(path: Path):
     with NamedTemporaryFile(dir=path.parent, suffix=".dylib", delete=False) as file:
         staged = Path(file.name)
     try:
-        subprocess.run(["clang", "-std=c11", "-O3", "-ffp-contract=off", "-dynamiclib",
+        subprocess.run(["clang", "-std=c11", "-O3", "-mcpu=native", "-ffp-contract=off", "-dynamiclib",
                         str(source), "-o", str(staged)], check=True)
         staged.replace(path)
     finally:
@@ -122,6 +133,64 @@ class NativeWindow:
             self._terrain_features.argtypes = [_P] * 6 + [C.c_double, C.c_bool, _P, C.c_int,
                                                          C.c_double, C.c_double, _P]
             self._terrain_features.restype = None
+        self._eval_fused = getattr(self.library, "stage_a_eval_fused", None)
+        weights_size = getattr(self.library, "stage_a_v1_weights_size", None)
+        if self._eval_fused is not None and weights_size is not None:
+            weights_size.argtypes = []
+            weights_size.restype = C.c_size_t
+            if weights_size() == C.sizeof(_StageAWeights):
+                self._eval_fused.argtypes = [
+                    C.POINTER(_Chunk), C.c_int, C.POINTER(_StageAWeights),
+                    C.c_double, C.c_double, C.c_double, C.c_double,
+                ]
+                self._eval_fused.restype = C.c_bool
+            else:
+                self._eval_fused = None
+        else:
+            self._eval_fused = None
+        self._weight_cache = {}
+
+    @property
+    def supports_fused(self) -> bool:
+        return self._eval_fused is not None
+
+    def _fused_weights(self, fields):
+        cached = self._weight_cache.get(id(fields))
+        if cached is not None and cached[0] is fields:
+            return cached[1], cached[2]
+        from worldmodel.ml.model_stage_a import SCALES
+
+        params = fields.parameters
+        temp = fields.temperature
+        arrays = [
+            _native_array(params[name], np.float32) for name in (
+                "mean", "scale", "router.weight", "router.bias", "encode.weight", "encode.bias",
+                "hidden.weight", "hidden.bias", "decode.weight", "decode.bias",
+            )
+        ] + [
+            _native_array(SCALES[list(fields.active_fields)], np.float32),
+            *(_native_array(params[name], np.float32) for name in (
+                "linear_rain", "linear_storm", "linear_light", "light_floor",
+            )),
+            _native_array(temp.dry, np.float32),
+            _native_array(temp.wet, np.float32),
+            _native_array(temp.knots, np.float32),
+        ]
+        width = int(params["hidden.bias"].shape[-1])
+        experts = int(params["router.bias"].size)
+        outputs = len(fields.active_fields)
+        struct = _StageAWeights(*(_pointer(arr) for arr in arrays), width, experts, outputs)
+        self._weight_cache[id(fields)] = (fields, struct, arrays)
+        return struct, arrays
+
+    def step_fused(self, world, geometry, coords, sun, warmth, terrain, fields):
+        storage, references = self._prepare_chunks(world, geometry, coords, terrain)
+        weights_struct, weight_arrays = self._fused_weights(fields)
+        _ = (references, weight_arrays)
+        return bool(self._eval_fused(
+            storage, len(coords), C.byref(weights_struct),
+            sun, warmth, world.tick * DT * .09, reference.WIND_LIMIT,
+        ))
 
     def classify_terrain(self, values, flow, drift):
         from worldmodel.ml.stage_a_terrain import INPUTS
@@ -170,7 +239,7 @@ class NativeWindow:
         self._regional(len(result), _pointer(data), _pointer(result))
         return result
 
-    def collect(self, world, geometry, coords, sun, warmth, terrain):
+    def _prepare_chunks(self, world, geometry, coords, terrain):
         from worldmodel.ml.model_stage_a import FIELD_SHAPE, INPUTS, _geometry_inputs
 
         if AIR_CELLS != 16 or SURFACE_CELLS != 32 or FIELD_SHAPE != (4, 16, 16) or INPUTS != 18:
@@ -178,7 +247,6 @@ class NativeWindow:
         count = len(coords)
         storage = (_Chunk * count)()
         references = []
-        rows = np.empty((count, *FIELD_SHAPE, INPUTS), dtype=np.float32)
         air_plane = (AIR_CELLS, AIR_CELLS)
         vector_field = (*FIELD_SHAPE, 3)
         output_shapes = (FIELD_SHAPE,) * 5 + (vector_field, FIELD_SHAPE, FIELD_SHAPE)
@@ -204,26 +272,45 @@ class NativeWindow:
                     regional = cached[1]
             cover, flow, drift, _ = _geometry_inputs(world, geometry, coord, regional, terrain)
             fields = rain, storm, cover, flow, drift
-            data = (grid.points, regional, chunk.water_depth, grid.gust_phase)
+            cached_ptrs = grid.effects.get("native_static_ptrs")
+            if cached_ptrs is None or cached_ptrs[0] is not chunk:
+                outputs = (chunk.temp, chunk.light, chunk.humidity, chunk.fog, chunk.roof,
+                           chunk.wind, chunk.rain, chunk.storm)
+                if any(value.shape != shape or value.dtype != np.float64 or not (
+                    value.flags.c_contiguous and value.flags.aligned and value.flags.writeable
+                ) for value, shape in zip(outputs, output_shapes, strict=True)):
+                    raise UnsupportedLayout("环境归档数组不符合原生更新格式")
+                static_data = (grid.points, chunk.water_depth, grid.gust_phase)
+                static_shapes = (vector_field, (SURFACE_CELLS, SURFACE_CELLS), air_plane)
+                if any(value.shape != shape for value, shape in zip(static_data, static_shapes, strict=True)):
+                    raise UnsupportedLayout("原生环境场不支持当前输入格网的形状")
+                static_owners = tuple(_native_array(value, np.float64) for value in static_data)
+                static_ptrs = tuple(_pointer(value) for value in static_owners)
+                output_ptrs = tuple(_pointer(value) for value in outputs)
+                cached_ptrs = (chunk, static_owners, static_ptrs, outputs, output_ptrs)
+                grid.effects["native_static_ptrs"] = cached_ptrs
+            _, static_owners, static_ptrs, outputs, output_ptrs = cached_ptrs
             regional_shape = (3,) if regional.ndim == 1 else (*air_plane, 3)
-            input_shapes = (vector_field, regional_shape, (SURFACE_CELLS, SURFACE_CELLS), air_plane)
-            if any(value.shape != shape for value, shape in zip(data, input_shapes, strict=True)):
+            if regional.shape != regional_shape:
                 raise UnsupportedLayout("原生环境场不支持当前输入格网的形状")
-            outputs = (chunk.temp, chunk.light, chunk.humidity, chunk.fog, chunk.roof, chunk.wind, chunk.rain, chunk.storm)
-            if any(value.shape != shape or value.dtype != np.float64 or not (
-                value.flags.c_contiguous and value.flags.aligned and value.flags.writeable
-            ) for value, shape in zip(outputs, output_shapes, strict=True)):
-                raise UnsupportedLayout("环境归档数组不符合原生更新格式")
-            owners = tuple(_native_array(value, np.float64)
-                           if not np.isscalar(value) else value for value in (*fields, *data))
-            references.append((*owners, *outputs))
+            regional_owner = _native_array(regional, np.float64)
+            field_owners = tuple(_native_array(value, np.float64) if not np.isscalar(value) else value
+                                 for value in fields)
+            references.append((*field_owners, regional_owner, *static_owners, *outputs))
             storage[index] = _Chunk(
-                *(_Field.of(value) for value in owners[:5]),
-                *(_pointer(value) for value in owners[5:]),
+                *(_Field.of(value) for value in field_owners),
+                static_ptrs[0], _pointer(regional_owner), static_ptrs[1], static_ptrs[2],
                 0 if regional.ndim == 1 else 3, chunk.base_temp, chunk.base_humidity,
-                *(_pointer(value) for value in outputs),
+                *output_ptrs,
             )
-        self._collect(storage, count, sun, warmth, world.tick * DT * .09, _pointer(rows))
+        return storage, references
+
+    def collect(self, world, geometry, coords, sun, warmth, terrain):
+        from worldmodel.ml.model_stage_a import FIELD_SHAPE, INPUTS
+
+        storage, references = self._prepare_chunks(world, geometry, coords, terrain)
+        rows = np.empty((len(coords), *FIELD_SHAPE, INPUTS), dtype=np.float32)
+        self._collect(storage, len(coords), sun, warmth, world.tick * DT * .09, _pointer(rows))
         return rows, (storage, references)
 
     def publish(self, batch, rows):

@@ -170,13 +170,16 @@ class AirGeometry:
                     grid.faces = None
 
     def _roof_ray(self, world, grid, offset):
+        from worldmodel.sim.geometry import box_contact, terrain_hit
+
         points = grid.points
         endpoint = points + offset
         candidates = _box_candidates(grid.blockers, points, endpoint)
         x_slope, z_slope = grid.neighboring_slope
         rise = sum(abs(distance) * slope for distance, slope in zip((offset[0], offset[2]), (x_slope, z_slope))
                    if distance)
-        if rise > offset[1]:
+        check_terrain = rise > offset[1]
+        if check_terrain:
             ground = points[1, ..., 1] - AIR_LEVEL_HEIGHTS[1]
             terrain = grid.terrain(_roof_samples(offset), ground)
             candidates |= np.any(points[None, ..., 1] + offset[1] * ROOF_SAMPLES[:, None] <=
@@ -184,11 +187,22 @@ class AirGeometry:
         candidates[0] = False
         hits = np.zeros(SHAPE, dtype=bool)
         hits[0] = True
+        if not candidates.any():
+            return hits
+        blockers = grid.blockers
+        dx, dy, dz = offset
+        eps_y = 4 * dy * EPSILON
         for index in zip(*np.nonzero(candidates)):
             x, y, z = points[index]
-            # A ray leaving the upper face of an object starts in open air.
-            start = (x, y + 4 * offset[1] * EPSILON, z)
-            hits[index] = line_blocked(world, start, tuple(endpoint[index]))
+            start = (float(x), float(y + eps_y), float(z))
+            if check_terrain and terrain_hit(world, start, (float(x + dx), float(y + dy), float(z + dz))):
+                hits[index] = True
+                continue
+            delta = (float(dx), float(dy - eps_y), float(dz))
+            for _, center, half in blockers:
+                if box_contact(start, delta, center, half) is not None:
+                    hits[index] = True
+                    break
         return hits
 
     def faces_at(self, world, coord):

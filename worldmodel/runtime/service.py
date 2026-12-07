@@ -101,7 +101,7 @@ def _sync_window(simulator, chunks, radius, *, newly_loaded=()):
                 initialize(world.chunks[coord])
 
 
-def _warm_air_geometry(world):
+def _warm_air_geometry(world, *, stage_a=None):
     """预热活动窗口的空气几何与初始风向缓存，不改动任何世界状态。"""
     if not world.chunks:
         return
@@ -112,6 +112,7 @@ def _warm_air_geometry(world):
         wind = _macro_wind(world.key.seed)
     base_wind = np.asarray(wind)
     middle = AIR_CELLS // 2
+    terrain = getattr(stage_a, "terrain", None)
     for coord in sorted(world.chunks):
         grid = geometry.grids[coord]
         regional = _regional_wind(base_wind, grid.regional_flow)
@@ -119,7 +120,13 @@ def _warm_air_geometry(world):
         bearing = atan2(reference[2], reference[0])
         direction = round(24 * bearing / tau) % 24
         tilt = round(min(24.0, hypot(reference[0], reference[2]) * 0.60) / 2) * 2
-        geometry.at(world, coord, direction, tilt)
+        if terrain is not None:
+            from worldmodel.ml.model_stage_a import _roof_cover
+
+            _roof_cover(world, geometry, grid, direction, tilt)
+            terrain.predict(geometry, grid, direction)
+        else:
+            geometry.at(world, coord, direction, tilt)
 
 
 def _move_family(entities, player, position):
@@ -212,6 +219,7 @@ class SimulationService:
         generator_name = request.get("generator_backend", self._next_generator)
         generator = self._backend("G", generator_name)
         world = WorldState(key, flat_ground=flat_ground, generator=generator)
+        world.tiered_active = radius >= 2
         simulator = Simulator(
             world, stages=self._stages(self._selected), time_skip=self._backend("T", self._selected["T"]),
         )
@@ -225,7 +233,7 @@ class SimulationService:
                 player.pos = (x, world.surface(x, z).height + player.half[1], z)
             world.add(player)
             _sync_window(simulator, chunks, radius)
-            _warm_air_geometry(world)
+            _warm_air_geometry(world, stage_a=simulator.stages[0])
             chunks.wait_for_preload(timeout=10)
         except Exception:
             chunks.close()
@@ -251,6 +259,7 @@ class SimulationService:
             data, stages=self._stages(selection), generator=self._backend("G", generator_name),
             time_skip=self._backend("T", selection["T"]),
         )
+        simulator.world.tiered_active = radius >= 2
         player = simulator.world.entities.get(PLAYER)
         if player is None or player.kind != PLAYER:
             raise ValueError("存档中缺少玩家")
@@ -258,7 +267,7 @@ class SimulationService:
         try:
             chunks.visit(player.pos, ready_radius=radius)
             _sync_window(simulator, chunks, radius)
-            _warm_air_geometry(simulator.world)
+            _warm_air_geometry(simulator.world, stage_a=simulator.stages[0])
             chunks.wait_for_preload(timeout=10)
         except Exception:
             chunks.close()
@@ -282,6 +291,7 @@ class SimulationService:
         for entity_id in moved:
             simulator.records.render.pop(entity_id, None)
         _sync_window(simulator, chunks, radius, newly_loaded=newly_loaded)
+        simulator.world.tiered_active = radius >= 2
         self._active_radius = radius
         self._collision_prefetched = True
 
@@ -329,6 +339,8 @@ class SimulationService:
             self._simulator.time_skip = operator
         else:
             self._simulator.set_stages(self._stages(selected))
+            if stage == "A":
+                _warm_air_geometry(self._simulator.world, stage_a=operator)
         self._selected = selected
 
     def snapshot(self, events=()):

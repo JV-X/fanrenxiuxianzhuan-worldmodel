@@ -379,9 +379,12 @@ def step(
     geometry.sync(world)
     drift_fog = publish(world, geometry, sun, warmth)
     smoke = False
+    has_storm = world.weather.storm > 0.0 or any(w.storm > 0.0 for w in world.local_weather.values())
     for coord, chunk in sorted(world.chunks.items()):
-        smoke |= bool(chunk.smoke.any())
-        _lightning(world, chunk, coord, ctx)
+        if not smoke and chunk.smoke.any():
+            smoke = True
+        if has_storm:
+            _lightning(world, chunk, coord, ctx)
     if drift_fog:
         transport(world, 'fog')
     if smoke:

@@ -125,10 +125,15 @@ def move_water(world, ctx, *, outflow=_reference_outflow, evolve=_reference_evol
     neighbors = {}
     updated = {}
     offline = ctx.records.offscreen if ctx.records is not None else {}
+    scheduled = set(world.scheduled_chunks()) if world.tiered_active else None
     for coord, chunk in tuple(world.chunks.items()):
         has_water = chunk.water_depth.any()
-        if not (has_water or chunk.ice.any() or chunk.soil_wetness.any() or chunk.rain[1].any()):
+        has_ice = chunk.ice.any()
+        if not (has_water or has_ice or chunk.soil_wetness.any() or chunk.rain[1].any()):
             continue
+        if scheduled is not None and coord not in scheduled and not has_ice:
+            if not has_water or not (chunk.water_depth > chunk.base_water_depth).any():
+                continue
         updated[coord] = chunk
         if not has_water:
             continue

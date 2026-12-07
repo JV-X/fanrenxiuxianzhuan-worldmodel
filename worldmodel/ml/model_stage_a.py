@@ -207,7 +207,7 @@ class StageAModel:
         self._publish(world, geometry, *reference._sun_and_moon(world.tick, world.day_ticks), coords=coords)
 
     def _publish(self, world, geometry, sun, warmth, *, coords=None):
-        keys = sorted(world.chunks) if coords is None else coords
+        keys = world.scheduled_chunks() if coords is None else coords
         chunks = [(coord, world.chunks[coord]) for coord in keys]
         if not chunks:
             return False
@@ -215,6 +215,15 @@ class StageAModel:
         if self.native is not None:
             from worldmodel.ml.stage_a_native import UnsupportedLayout
 
+            if (self.regional is None and not self.pool and isinstance(self.fields, FieldNetwork)
+                    and self.fields.temperature is not None
+                    and self.native.supports_fused and len(self.fields.active_fields) == 5):
+                try:
+                    return self.native.step_fused(
+                        world, geometry, [coord for coord, _ in chunks], sun, warmth, self.terrain, self.fields,
+                    )
+                except UnsupportedLayout:
+                    pass
             try:
                 rows, batch = self.native.collect(
                     world, geometry, [coord for coord, _ in chunks], sun, warmth, self.terrain,

@@ -119,6 +119,7 @@ def step(world: WorldState, ctx: StepContext) -> None:
     drafts.extend(replace(event, kind='splash', ttl=0) for event in ctx.drafts if event.kind == 'water_entry')
     transfers = []
     render = {}
+    scheduled = set(world.scheduled_chunks()) if world.tiered_active else None
 
     for entity_id in sorted(world.entities):
         entity = world.entities[entity_id]
@@ -143,7 +144,15 @@ def step(world: WorldState, ctx: StepContext) -> None:
                     transfers.append(entity_id)
                     continue
         if not ctx.replaying:
-            render[entity_id] = render_entity(world, entity)
+            if (scheduled is not None and entity.static and entity.kind != 'player' and before is not None
+                    and not entity.burning and entity.wetness == before.wetness
+                    and entity.char_level == before.char_level and entity.integrity == before.integrity
+                    and entity.pos == before.pos
+                    and chunk_at(entity.pos[0], entity.pos[2]) not in scheduled
+                    and entity_id in records.render):
+                render[entity_id] = records.render[entity_id]
+            else:
+                render[entity_id] = render_entity(world, entity)
 
     for entity_id in transfers:
         del world.entities[entity_id]

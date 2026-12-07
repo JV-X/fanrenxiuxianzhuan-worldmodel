@@ -129,6 +129,10 @@ class MetalFieldNetwork:
                 for (int f = 0; f < O; f++) output[row*9+4+f] = final_values[f] * output_scale[f];
             """,
         )
+        import numpy as np
+
+        # 载入时预热一次 Metal 着色器编译，避免开局首步出现冷启动尖峰。
+        self._predict(np.zeros((1, self.inputs), dtype=np.float32), full=(temperature is not None))
 
     def __call__(self, rows):
         return self._predict(rows, full=False)

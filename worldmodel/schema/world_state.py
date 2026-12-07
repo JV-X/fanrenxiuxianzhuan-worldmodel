@@ -217,6 +217,29 @@ class WorldState:
         self.weather = Weather()
         self.local_weather: dict[ChunkCoord, Weather] = {}
         self.environment_cache: dict = {}
+        self.tiered_active: bool = False
+
+    def scheduled_chunks(self, *, near_radius: int = 1, outer_stride: int = 6) -> list[ChunkCoord]:
+        """近景 3×3 与存在活动事件/实体的区块按 24Hz 全算，其余外圈中景区按 4Hz 错峰轮询。"""
+        if not self.tiered_active or len(self.chunks) <= (2 * near_radius + 1) ** 2:
+            return sorted(self.chunks)
+        player = self.entities.get("player")
+        if player is None:
+            return sorted(self.chunks)
+        pcx, pcz = chunk_at(player.pos[0], player.pos[2])
+        urgent = set(self.local_weather)
+        for entity in self.entities.values():
+            if not entity.static or entity.burning:
+                urgent.add(chunk_at(entity.pos[0], entity.pos[2]))
+        tick = self.tick
+        selected = []
+        for coord in sorted(self.chunks):
+            cx, cz = coord
+            if (max(abs(cx - pcx), abs(cz - pcz)) <= near_radius
+                    or coord in urgent
+                    or ((cx * 7 + cz * 13 + tick) % outer_stride) == 0):
+                selected.append(coord)
+        return selected
 
     def make_chunk(self, coord: ChunkCoord) -> ChunkState:
         return self._build_chunk(coord)[0]
@@ -295,13 +318,15 @@ class WorldState:
     def surface(self, x: float, z: float) -> Surface:
         chunk, row, col = self.surface_cell(x, z)
         height, normal = chunk.ground(x, z)
-        samples = tuple(self._field_samples(chunk, row, col, x, z, SURFACE_CELL_M))
-        flow = tuple(float(sum(f * c.water_flow[r, i, axis] for c, r, i, f in samples)) for axis in range(2))
-        depth, ice, wetness = (
-            float(sum(f * getattr(c, name)[r, i] for c, r, i, f in samples))
-            for name in ("water_depth", "ice", "soil_wetness")
-        )
-        return Surface(height, normal, depth, flow, ice, wetness, chunk.surface_material)
+        fx = fz = depth = ice = wetness = 0.0
+        for c, r, i, f in self._field_samples(chunk, row, col, x, z, SURFACE_CELL_M):
+            wf = c.water_flow[r, i]
+            fx += f * float(wf[0])
+            fz += f * float(wf[1])
+            depth += f * float(c.water_depth[r, i])
+            ice += f * float(c.ice[r, i])
+            wetness += f * float(c.soil_wetness[r, i])
+        return Surface(height, normal, depth, (fx, fz), ice, wetness, chunk.surface_material)
 
     def _field_samples(
         self, chunk: ChunkState, row: int, col: int, x: float, z: float, spacing: int,
@@ -351,18 +376,37 @@ class WorldState:
                      for axis in range(3))
 
     def wind_at(self, position: Position) -> Position:
-        samples, _, _, _ = self._air_samples(position)
-        return self._wind_samples(samples)
+        chunk, layer, row, col, _ = self._ambient_location(position)
+        x, _, z = position
+        wx = wy = wz = 0.0
+        for peer, r, c, factor in self._field_samples(chunk, row, col, x, z, AIR_CELL_M, allow_passive=False):
+            w = peer.wind[layer, r, c]
+            wx += factor * float(w[0])
+            wy += factor * float(w[1])
+            wz += factor * float(w[2])
+        return (wx, wy, wz)
 
     def ambient_with_roof(self, position: Position) -> tuple[Ambient, float]:
-        samples, layer, relative_height, nearest_roof = self._air_samples(position)
-        fields = {
-            name: float(sum(factor * getattr(chunk, name)[index] for chunk, index, factor in samples))
-            for name in ("rain", "storm", "temp", "humidity", "fog", "smoke", "light", "roof")
-        }
+        chunk, layer, row, col, relative_height = self._ambient_location(position)
+        x, _, z = position
+        wx = wy = wz = 0.0
+        rain = storm = temp = humidity = fog = smoke = light = roof = 0.0
+        for peer, r, c, factor in self._field_samples(chunk, row, col, x, z, AIR_CELL_M, allow_passive=False):
+            w = peer.wind[layer, r, c]
+            wx += factor * float(w[0])
+            wy += factor * float(w[1])
+            wz += factor * float(w[2])
+            rain += factor * float(peer.rain[layer, r, c])
+            storm += factor * float(peer.storm[layer, r, c])
+            temp += factor * float(peer.temp[layer, r, c])
+            humidity += factor * float(peer.humidity[layer, r, c])
+            fog += factor * float(peer.fog[layer, r, c])
+            smoke += factor * float(peer.smoke[layer, r, c])
+            light += factor * float(peer.light[layer, r, c])
+            roof += factor * float(peer.roof[layer, r, c])
         difference = relative_height - AIR_LEVEL_HEIGHTS[layer]
-        fields["temp"] -= .006 * difference * (1 - .8 * fields["roof"])
-        return Ambient(self._wind_samples(samples), **fields), nearest_roof
+        temp -= .006 * difference * (1 - .8 * roof)
+        return Ambient((wx, wy, wz), rain, storm, temp, humidity, fog, smoke, light, roof), float(chunk.roof[layer, row, col])
 
     def ambient(self, position: Position) -> Ambient:
         return self.ambient_with_roof(position)[0]

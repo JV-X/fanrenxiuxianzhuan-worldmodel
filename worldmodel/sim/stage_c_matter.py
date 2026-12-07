@@ -364,6 +364,14 @@ def prepare_contacts(world: WorldState, ctx: StepContext, *, move=move_water):
         chunk.ice[row, col] = 0.
     _impacts(world, entities, ctx)
     entities = tuple(entity for entity in entities if entity.integrity > 0.)
+    if world.tiered_active and not (ctx.lightning or any(action.kind == "lightning" for action in ctx.actions)) and not any(entity.burning for entity in entities):
+        scheduled = set(world.scheduled_chunks())
+        entities = tuple(
+            entity for entity in entities
+            if (not entity.static or entity.id in splashes or entity.id in ctx.heat
+                or entity.id in ctx.heat_sources or entity.id in ctx.immersed
+                or chunk_at(entity.pos[0], entity.pos[2]) in scheduled)
+        )
     contacts = {entity.id: _contact(world, ctx, entity, splashes.get(entity.id, 0.)) for entity in entities}
     return entities, contacts
 
