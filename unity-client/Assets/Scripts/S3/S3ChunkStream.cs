@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -20,22 +21,29 @@ namespace S3
         };
 
         readonly Transform parent;
-        readonly Material groundMaterial, waterMaterial;
+        readonly Material groundMaterial, waterMaterial, grassMaterial;
         readonly Dictionary<Vector2Int, Tile> loaded = new();
         readonly Stack<Tile> pool = new();
         readonly HashSet<Vector2Int> active = new();
         readonly List<Vector2Int> retired = new();
+        readonly HashSet<Vector2Int> dirtyWater = new();
+        readonly Queue<Vector2Int> waterQueue = new();
+        Tile building;
+        Vector2Int buildingCoord;
+        Task baking;
+        bool buildingDiscarded;
         Vector2Int center;
 
         public int Count => loaded.Count;
         public bool HasCenter => loaded.ContainsKey(center);
         public Vector2Int Center => center;
 
-        public S3ChunkStream(Transform parent, Material ground, Material water)
+        public S3ChunkStream(Transform parent, Material ground, Material water, Material grass = null)
         {
             this.parent = parent;
             groundMaterial = ground;
             waterMaterial = water;
+            grassMaterial = grass;
         }
 
         public void Sync(JToken snapshot, bool reset = false)
@@ -43,6 +51,8 @@ namespace S3
             center = Coord(snapshot["current_chunk"]);
             active.Clear();
             foreach (var coord in snapshot["active_chunks"]) active.Add(Coord(coord));
+            if (building != null && (reset || !active.Contains(buildingCoord)))
+                buildingDiscarded = true;
             retired.Clear();
             foreach (var coord in loaded.Keys)
                 if (reset || !active.Contains(coord)) retired.Add(coord);
@@ -52,7 +62,10 @@ namespace S3
                 tile.Root.SetActive(false);
                 loaded.Remove(coord);
                 pool.Push(tile);
+                dirtyWater.Remove(coord);
             }
+            foreach (var pair in loaded)
+                pair.Value.ShowGrass(Mathf.Abs(pair.Key.x - center.x) <= 1 && Mathf.Abs(pair.Key.y - center.y) <= 1);
             if (snapshot["terrain_edits"] is not JArray edits) return;
             foreach (var entry in edits)
             {
@@ -69,7 +82,7 @@ namespace S3
                 }
                 if (!changed) continue;
                 tile.BuildGround();
-                BuildWater(coord, tile);
+                QueueWater(coord);
             }
         }
 
@@ -79,7 +92,7 @@ namespace S3
             var best = int.MaxValue;
             foreach (var coord in active)
             {
-                if (loaded.ContainsKey(coord)) continue;
+                if (loaded.ContainsKey(coord) || (building != null && coord == buildingCoord)) continue;
                 var offset = coord - center;
                 var distance = offset.sqrMagnitude;
                 if (distance >= best) continue;
@@ -94,7 +107,55 @@ namespace S3
             var coord = Coord(chunk["coord"]);
             if (!active.Contains(coord)) return null;
             if (loaded.TryGetValue(coord, out var existing)) return existing.Root;
-            var tile = pool.Count > 0 ? pool.Pop() : new Tile(parent, groundMaterial, waterMaterial);
+            var tile = PrepareTile(chunk, coord);
+            tile.BuildGround();
+            FinishTile(coord, tile);
+            if (!Application.isPlaying)
+                while (waterQueue.Count > 0) PumpWater();
+            return tile.Root;
+        }
+
+        public bool IsBuilding => building != null;
+
+        public void BeginAdd(JToken chunk)
+        {
+            var coord = Coord(chunk["coord"]);
+            if (!active.Contains(coord) || loaded.ContainsKey(coord)) return;
+            if (building != null) throw new InvalidOperationException("区块碰撞仍在准备");
+            building = PrepareTile(chunk, coord);
+            buildingCoord = coord;
+            buildingDiscarded = false;
+            building.BuildGround(bindCollider: false);
+            var meshId = building.GroundId;
+            var options = building.CookingOptions;
+            baking = Task.Run(() => Physics.BakeMesh(meshId, false, options));
+        }
+
+        public void Pump()
+        {
+            if (building != null && baking.IsCompleted)
+            {
+                baking.GetAwaiter().GetResult();
+                if (buildingDiscarded || !active.Contains(buildingCoord))
+                {
+                    pool.Push(building);
+                }
+                else
+                {
+                    building.BindGround();
+                    FinishTile(buildingCoord, building);
+                }
+                building = null;
+                baking = null;
+                return;
+            }
+            PumpWater();
+        }
+
+        Tile PrepareTile(JToken chunk, Vector2Int coord)
+        {
+            var tile = pool.Count > 0 ? pool.Pop() : new Tile(parent, groundMaterial, waterMaterial, grassMaterial);
+            tile.Water.Clear();
             tile.Root.name = $"Chunk {coord.x}, {coord.y}";
             tile.Root.transform.localPosition = new Vector3(coord.x * Size, 0, -coord.y * Size);
             tile.Height = Grid(chunk["height"], Vertices);
@@ -109,13 +170,35 @@ namespace S3
                 tile.Flow[row * Cells + col] = new Vector2(vector[0].Value<float>(), -vector[1].Value<float>());
             }
             tile.ReadBiomeWeights(chunk["biome_weights"]);
-            tile.BuildGround();
+            tile.BuildGrass(coord);
+            return tile;
+        }
+
+        void FinishTile(Vector2Int coord, Tile tile)
+        {
             loaded.Add(coord, tile);
-            BuildWater(coord, tile);
+            tile.ShowGrass(Mathf.Abs(coord.x - center.x) <= 1 && Mathf.Abs(coord.y - center.y) <= 1);
+            QueueWater(coord);
             foreach (var offset in Neighbors)
-                if (loaded.TryGetValue(coord + offset, out var neighbor)) BuildWater(coord + offset, neighbor);
+                QueueWater(coord + offset);
             tile.Root.SetActive(true);
-            return tile.Root;
+        }
+
+        void QueueWater(Vector2Int coord)
+        {
+            if (loaded.ContainsKey(coord) && dirtyWater.Add(coord))
+                waterQueue.Enqueue(coord);
+        }
+
+        void PumpWater()
+        {
+            while (waterQueue.Count > 0)
+            {
+                var coord = waterQueue.Dequeue();
+                if (!dirtyWater.Remove(coord) || !loaded.TryGetValue(coord, out var tile)) continue;
+                BuildWater(coord, tile);
+                return;
+            }
         }
 
         public void RefreshSurface(JToken chunk)
@@ -131,9 +214,9 @@ namespace S3
             if (!changed) return;
             tile.Depth = water;
             tile.Ice = ice;
-            BuildWater(coord, tile);
+            QueueWater(coord);
             foreach (var offset in Neighbors)
-                if (loaded.TryGetValue(coord + offset, out var neighbor)) BuildWater(coord + offset, neighbor);
+                QueueWater(coord + offset);
         }
 
         void BuildWater(Vector2Int coord, Tile tile)
@@ -144,10 +227,9 @@ namespace S3
                 if (depth >= .025f) { hasWater = true; break; }
             if (!hasWater) return;
 
-            var positions = new Vector3[Vertices * Vertices];
-            var flow = new Vector2[positions.Length];
-            var frost = new Vector2[positions.Length];
-            var triangles = new List<int>();
+            var coarseDepth = new float[Vertices * Vertices];
+            var coarseFlow = new Vector2[coarseDepth.Length];
+            var coarseFrost = new float[coarseDepth.Length];
             for (var row = 0; row < Vertices; row++)
             for (var col = 0; col < Vertices; col++)
             {
@@ -170,12 +252,43 @@ namespace S3
                     frozen += source.Ice[i] >= .012f ? .25f : 0;
                 }
                 var index = row * Vertices + col;
-                positions[index] = new Vector3(col * Size / Cells, tile.Height[index] + depth + .015f,
-                    -row * Size / Cells);
-                flow[index] = speed;
-                frost[index].x = frozen;
-                if (row < Cells && col < Cells && tile.Depth[row * Cells + col] >= .025f)
-                    Face(triangles, index, Vertices);
+                coarseDepth[index] = depth;
+                coarseFlow[index] = speed;
+                coarseFrost[index] = frozen;
+            }
+
+            const int fine = Cells * 2, width = fine + 1;
+            var positions = new Vector3[width * width];
+            var flow = new Vector2[positions.Length];
+            var frost = new Vector2[positions.Length];
+            var triangles = new List<int>();
+            for (var row = 0; row < width; row++)
+            for (var col = 0; col < width; col++)
+            {
+                var x = Mathf.Min(Cells - 1, col / 2);
+                var z = Mathf.Min(Cells - 1, row / 2);
+                var u = col * .5f - x;
+                var v = row * .5f - z;
+                var a = z * Vertices + x;
+                var b = a + Vertices;
+                var depth = Mathf.Lerp(Mathf.Lerp(coarseDepth[a], coarseDepth[a + 1], u),
+                    Mathf.Lerp(coarseDepth[b], coarseDepth[b + 1], u), v);
+                var ground = Mathf.Lerp(Mathf.Lerp(tile.Height[a], tile.Height[a + 1], u),
+                    Mathf.Lerp(tile.Height[b], tile.Height[b + 1], u), v);
+                var index = row * width + col;
+                positions[index] = new Vector3(col * Size / fine, ground + depth + .012f, -row * Size / fine);
+                flow[index] = Vector2.Lerp(Vector2.Lerp(coarseFlow[a], coarseFlow[a + 1], u),
+                    Vector2.Lerp(coarseFlow[b], coarseFlow[b + 1], u), v);
+                frost[index] = new Vector2(Mathf.Lerp(Mathf.Lerp(coarseFrost[a], coarseFrost[a + 1], u),
+                    Mathf.Lerp(coarseFrost[b], coarseFrost[b + 1], u), v), depth);
+            }
+            for (var row = 0; row < fine; row++)
+            for (var col = 0; col < fine; col++)
+            {
+                var index = row * width + col;
+                if (Mathf.Max(Mathf.Max(frost[index].y, frost[index + 1].y),
+                    Mathf.Max(frost[index + width].y, frost[index + width + 1].y)) > .015f)
+                    Face(triangles, index, width);
             }
             tile.Water.vertices = positions;
             tile.Water.uv = flow;
@@ -222,6 +335,11 @@ namespace S3
         {
             foreach (var tile in loaded.Values) tile.Dispose();
             foreach (var tile in pool) tile.Dispose();
+            if (building != null)
+            {
+                baking.GetAwaiter().GetResult();
+                building.Dispose();
+            }
             loaded.Clear();
             pool.Clear();
         }
@@ -233,14 +351,18 @@ namespace S3
             public float[] Height, Depth, Ice;
             public Vector2[] Flow;
             readonly Mesh ground;
+            readonly Mesh grass;
+            readonly GameObject grassObject;
             readonly MeshCollider collider;
+            public EntityId GroundId => ground.GetEntityId();
+            public MeshColliderCookingOptions CookingOptions => collider.cookingOptions;
             readonly Color[] coarseColors = new Color[Vertices * Vertices];
             static readonly Color[] Biomes =
             {
                 new(.33f, .41f, .27f), new(.36f, .39f, .33f), new(.51f, .46f, .33f),
             };
 
-            public Tile(Transform parent, Material groundMaterial, Material waterMaterial)
+            public Tile(Transform parent, Material groundMaterial, Material waterMaterial, Material grassMaterial)
             {
                 Root = new GameObject("Chunk");
                 Root.SetActive(false);
@@ -251,6 +373,62 @@ namespace S3
                 waterObject.transform.SetParent(Root.transform, false);
                 Water = MakeMesh(waterObject, waterMaterial, "Water");
                 waterObject.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+                if (grassMaterial)
+                {
+                    grassObject = new GameObject("Meadow detail");
+                    grassObject.transform.SetParent(Root.transform, false);
+                    grass = MakeMesh(grassObject, grassMaterial, "Meadow detail");
+                    grassObject.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+                }
+            }
+
+            public void ShowGrass(bool visible)
+            {
+                if (grassObject && grassObject.activeSelf != visible) grassObject.SetActive(visible);
+            }
+
+            public void BuildGrass(Vector2Int coord)
+            {
+                if (!grass) return;
+                var vertices = new List<Vector3>(10000);
+                var colors = new List<Color>(10000);
+                var random = new System.Random(unchecked(coord.x * 73856093 ^ coord.y * 19349663 ^ 1987));
+                for (var row = 0; row < Cells; row++)
+                for (var col = 0; col < Cells; col++)
+                {
+                    if (Depth[row * Cells + col] > .035f) continue;
+                    var a = row * Vertices + col;
+                    var b = a + Vertices;
+                    for (var patch = 0; patch < 2; patch++)
+                    {
+                        float u = (float)random.NextDouble(), v = (float)random.NextDouble();
+                        var y = Mathf.Lerp(Mathf.Lerp(Height[a], Height[a + 1], u),
+                            Mathf.Lerp(Height[b], Height[b + 1], u), v);
+                        var root = new Vector3((col + u) * 4, y, -(row + v) * 4);
+                        var shade = Color.Lerp(new Color(.16f,.23f,.085f), new Color(.36f,.47f,.18f),
+                            (float)random.NextDouble());
+                        for (var blade = 0; blade < 3; blade++)
+                        {
+                            var angle = (float)random.NextDouble() * Mathf.PI * 2;
+                            var side = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * .045f;
+                            var offset = side * (blade - 1) * 2;
+                            var length = .12f + (float)random.NextDouble() * .27f;
+                            vertices.Add(root + offset - side);
+                            vertices.Add(root + offset + side);
+                            vertices.Add(root + offset + Vector3.up * length + side * 1.4f);
+                            colors.Add(shade * .7f);
+                            colors.Add(shade * .7f);
+                            colors.Add(shade * 1.32f);
+                        }
+                    }
+                }
+                var triangles = new int[vertices.Count];
+                for (var index = 0; index < triangles.Length; index++) triangles[index] = index;
+                grass.Clear();
+                grass.SetVertices(vertices);
+                grass.SetColors(colors);
+                grass.triangles = triangles;
+                grass.RecalculateBounds();
             }
 
             static Mesh MakeMesh(GameObject host, Material material, string name)
@@ -274,6 +452,9 @@ namespace S3
             }
 
             public void BuildGround()
+                => BuildGround(bindCollider: true);
+
+            public void BuildGround(bool bindCollider)
             {
                 const int width = GroundCells + 1;
                 var vertices = new Vector3[width * width];
@@ -299,14 +480,17 @@ namespace S3
                 ground.colors = colors;
                 ground.triangles = GroundIndices;
                 ground.RecalculateNormals();
-                collider.sharedMesh = ground;
+                if (bindCollider) BindGround();
             }
+
+            public void BindGround() => collider.sharedMesh = ground;
 
             public void Dispose()
             {
                 Release(Root);
                 Release(ground);
                 Release(Water);
+                if (grass) Release(grass);
             }
         }
     }

@@ -157,7 +157,7 @@ public sealed class S0FootGrounding
         return Mathf.Min(requested, Mathf.Max(-.05f, target.y - thigh.position.y + vertical));
     }
 
-    static (float left, float right) MeasureSoleOffsets(Transform actor, Animator animator, Transform leftFoot, Transform rightFoot)
+    internal static (float left, float right) MeasureSoleOffsets(Transform actor, Animator animator, Transform leftFoot, Transform rightFoot)
     {
         var leftMinY = float.PositiveInfinity;
         var rightMinY = float.PositiveInfinity;
@@ -166,7 +166,7 @@ public sealed class S0FootGrounding
         var scratch = new Mesh();
         try
         {
-            foreach (var skin in actor.GetComponentsInChildren<SkinnedMeshRenderer>())
+            foreach (var skin in actor.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 if (!skin.sharedMesh || !skin.sharedMesh.isReadable)
                     continue;

@@ -11,12 +11,15 @@ namespace S3
         readonly Transform root;
         readonly GameObject player;
         readonly GameObject sword;
+        readonly Collider[] swordSurfaces;
         readonly Animator animator;
         readonly S0HanLiWind cloth;
         readonly S3Feet feet;
         readonly S3Assets assets;
         readonly Material stone, wood, leaf, fallback;
+        readonly Material timberDark, iron;
         readonly Dictionary<string, View> objects = new();
+        readonly Dictionary<string, JToken> entityIndex = new();
         readonly Dictionary<Collider, string> targets = new();
         readonly HashSet<string> present = new();
         readonly List<string> removed = new();
@@ -34,6 +37,9 @@ namespace S3
             assets = Resources.Load<S3Assets>("S3Assets");
             stone = MakeMaterial(shader, new Color(.38f, .41f, .39f));
             wood = MakeMaterial(shader, new Color(.44f, .26f, .15f));
+            timberDark = MakeMaterial(shader, new Color(.20f,.13f,.08f));
+            iron = MakeMaterial(shader, new Color(.18f,.20f,.19f));
+            iron.SetFloat("_Metallic", .72f);
             leaf = MakeMaterial(shader, new Color(.16f, .32f, .23f));
             fallback = MakeMaterial(shader, new Color(.19f, .35f, .36f));
 
@@ -48,9 +54,21 @@ namespace S3
                 feet = new S3Feet(animator);
             }
 
-            sword = assets && assets.sword ? Object.Instantiate(assets.sword, root) : Shape(PrimitiveType.Cube, root, stone);
-            sword.name = "Flying sword";
-            Fit(sword, new Vector3(.38f, .15f, 1.85f));
+            sword = new GameObject("Flying sword");
+            sword.transform.SetParent(root, false);
+            var blade = assets && assets.sword ? Object.Instantiate(assets.sword, sword.transform)
+                : Shape(PrimitiveType.Cube, sword.transform, stone);
+            Fit(blade, new Vector3(.38f, .15f, 1.85f));
+            var surfaces = new List<Collider>();
+            foreach (var mesh in blade.GetComponentsInChildren<MeshFilter>())
+            {
+                if (!mesh.sharedMesh) continue;
+                mesh.gameObject.layer = 2;
+                var collider = mesh.gameObject.AddComponent<MeshCollider>();
+                collider.sharedMesh = mesh.sharedMesh;
+                surfaces.Add(collider);
+            }
+            swordSurfaces = surfaces.ToArray();
             sword.SetActive(false);
         }
 
@@ -74,6 +92,9 @@ namespace S3
         public void Sync(JObject snapshot)
         {
             present.Clear();
+            entityIndex.Clear();
+            foreach (var entity in snapshot["entities"])
+                entityIndex[entity.Value<string>("id")] = entity;
             Carried = null;
             var anchor = S3Wire.ToUnity(snapshot["player"]["pos"]);
             foreach (var entity in snapshot["entities"])
@@ -93,8 +114,8 @@ namespace S3
                     objects.Add(id, view);
                     targets.Add(view.Collider, id);
                 }
-                var coating = kind == "trial_rock" ? FindEntity(snapshot,
-                    id.Replace(":trial_rock:", ":rock_fuel:")) : null;
+                JToken coating = null;
+                if (kind == "trial_rock") entityIndex.TryGetValue(id.Replace(":trial_rock:", ":rock_fuel:"), out coating);
                 view.Apply(entity, anchor, coating);
             }
             removed.Clear();
@@ -108,13 +129,6 @@ namespace S3
                 view.Root.SetActive(false);
                 S3ChunkStream.Release(view.Root);
             }
-        }
-
-        static JToken FindEntity(JObject snapshot, string id)
-        {
-            foreach (var entity in snapshot["entities"])
-                if (entity.Value<string>("id") == id) return entity;
-            return null;
         }
 
         View Create(string id, string kind, JToken entity)
@@ -144,8 +158,12 @@ namespace S3
             }
             else
             {
-                intact = Shape(rock ? PrimitiveType.Sphere : PrimitiveType.Cube, value.transform, stoneShape ? stone : pine ? leaf : wood);
-                intact.transform.localScale = visualSize;
+                intact = kind == "crate" ? MakeCrate(value.transform, visualSize)
+                    : kind.StartsWith("shelter_", StringComparison.Ordinal) && assets && assets.rocks.Length > 0
+                        ? StoneShelter(value.transform, visualSize)
+                        : Shape(rock ? PrimitiveType.Sphere : PrimitiveType.Cube, value.transform, stoneShape ? stone : pine ? leaf : wood);
+                if (kind != "crate" && !kind.StartsWith("shelter_", StringComparison.Ordinal))
+                    intact.transform.localScale = visualSize;
             }
             if (pine) intact.transform.localPosition = Vector3.zero;
             var render = new GameObject[4];
@@ -161,6 +179,52 @@ namespace S3
                 }
             }
             return new View(value, collider, render);
+        }
+
+        GameObject StoneShelter(Transform parent, Vector3 size)
+        {
+            var model = Object.Instantiate(assets.rocks[0].levels[0], parent);
+            Fit(model, size);
+            return model;
+        }
+
+        GameObject MakeCrate(Transform parent, Vector3 size)
+        {
+            var root = new GameObject("Planked crate");
+            root.transform.SetParent(parent, false);
+            var box = Shape(PrimitiveType.Cube, root.transform, timberDark);
+            box.transform.localScale = size * .95f;
+            for (var side = 0; side < 4; side++)
+            {
+                var face = new GameObject("Plank face").transform;
+                face.SetParent(root.transform, false);
+                face.localRotation = Quaternion.Euler(0, side * 90, 0);
+                float width = side % 2 == 0 ? size.x : size.z;
+                float depth = side % 2 == 0 ? size.z : size.x;
+                for (var plank = 0; plank < 5; plank++)
+                {
+                    var board = Shape(PrimitiveType.Cube, face, wood);
+                    board.transform.localPosition = new Vector3((plank - 2) * width / 5, 0, depth * .486f);
+                    board.transform.localScale = new Vector3(width * .19f, size.y * .90f, .028f);
+                }
+                foreach (var height in new[] { -.34f, .34f })
+                {
+                    var rail = Shape(PrimitiveType.Cube, face, timberDark);
+                    rail.transform.localPosition = new Vector3(0, height * size.y, depth * .499f);
+                    rail.transform.localScale = new Vector3(width * .98f, size.y * .13f, .035f);
+                }
+                var brace = Shape(PrimitiveType.Cube, face, iron);
+                brace.transform.localPosition = new Vector3(0, 0, depth * .514f);
+                brace.transform.localRotation = Quaternion.Euler(0, 0, side % 2 == 0 ? 45 : -45);
+                brace.transform.localScale = new Vector3(width * .075f, size.y * 1.12f, .025f);
+            }
+            for (var plank = 0; plank < 5; plank++)
+            {
+                var lid = Shape(PrimitiveType.Cube, root.transform, wood);
+                lid.transform.localPosition = new Vector3((plank - 2) * size.x / 5, size.y * .488f, 0);
+                lid.transform.localScale = new Vector3(size.x * .19f, .03f, size.z * .95f);
+            }
+            return root;
         }
 
         static GameObject Fragment(Transform parent, GameObject meshSet, string id, Vector3 size)
@@ -244,7 +308,7 @@ namespace S3
             var facing = player.transform.rotation;
             if (horizontal.sqrMagnitude > .22f)
                 facing = Quaternion.Slerp(facing, Quaternion.LookRotation(horizontal), 1 - Mathf.Exp(-14 * Time.deltaTime));
-            var visualFeet = position - Vector3.up * (half.y + (ducking ? .16f : 0));
+            var visualFeet = position - Vector3.up * half.y;
             player.transform.SetPositionAndRotation(animator ? visualFeet : position, facing);
             if (health <= 0 && animator)
             {
@@ -257,8 +321,14 @@ namespace S3
             sword.SetActive(flying);
             if (flying)
             {
-                sword.transform.SetPositionAndRotation(position - Vector3.up * (half.y + .10f),
-                    facing * Quaternion.Euler(0, horizontal.sqrMagnitude > .5f ? 0 : -25, 0));
+                var soleCentre = feet != null ? feet.Center : position - Vector3.up * half.y;
+                var footLine = feet != null ? feet.Line : facing * Vector3.forward;
+                var bladeHeading = footLine.sqrMagnitude > .005f
+                    ? Quaternion.LookRotation(footLine) : facing;
+                // 以较高鞋底定剑面，另一条腿屈膝贴合，避免绷直的腿无法向下伸长。
+                var deck = feet != null ? feet.HighestSole : position.y - half.y;
+                sword.transform.SetPositionAndRotation(new Vector3(soleCentre.x, deck - .075f, soleCentre.z), bladeHeading);
+                Physics.SyncTransforms();
             }
 
             if (animator)
@@ -279,8 +349,9 @@ namespace S3
                     pose = next;
                 }
                 animator.speed = ducking ? .65f : 1;
+                if (ducking) feet?.Crouch(.23f);
                 if (stance == "ground" || ducking) feet?.Place();
-                if (flying) feet?.PlaceOnSword(sword.transform.position.y + .075f);
+                if (flying) feet?.PlaceOnSword(swordSurfaces, sword.transform.position.y + .075f);
                 cloth?.Apply((float)now, wind - S3Wire.ToUnity(state["acc"]) * .20f);
             }
             else if (assets && !warned)
@@ -294,7 +365,7 @@ namespace S3
         {
             ragdoll?.Dispose();
             S3ChunkStream.Release(root.gameObject);
-            foreach (var material in new[] { stone, wood, leaf, fallback }) S3ChunkStream.Release(material);
+            foreach (var material in new[] { stone, wood, leaf, fallback, timberDark, iron }) S3ChunkStream.Release(material);
         }
 
         sealed class View

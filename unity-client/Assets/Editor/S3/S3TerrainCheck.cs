@@ -88,6 +88,25 @@ namespace S3
             Physics.SyncTransforms();
             rig.Follow(pivot, 1, false);
             S3BridgeCheck.Require(Vector3.Distance(original, camera.transform.position) < .02f, "镜头避障后未恢复距离");
+            var nearWall = new GameObject("Close camera blocker");
+            nearWall.transform.SetParent(parent, false);
+            nearWall.transform.SetPositionAndRotation(pivot + Vector3.up * .43f - camera.transform.forward * .9f,
+                camera.transform.rotation);
+            nearWall.AddComponent<BoxCollider>().size = new Vector3(1.5f, 1.4f, .2f);
+            Physics.SyncTransforms();
+            rig.Follow(pivot, 1, false);
+            S3BridgeCheck.Require(Vector3.Distance(camera.transform.position, pivot) >= 1.2f,
+                "镜头进入人物身体范围");
+            S3BridgeCheck.Require(!Physics.CheckSphere(camera.transform.position, .2f, Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore), "镜头落入墙内");
+            nearWall.SetActive(false);
+            Physics.SyncTransforms();
+            rig.Follow(pivot, 1, true);
+            var beforeZoom = Vector3.Distance(camera.transform.position, pivot + Vector3.up * .43f);
+            rig.Rotate(Vector2.zero, 120);
+            rig.Follow(pivot, 1, true);
+            S3BridgeCheck.Require(Vector3.Distance(camera.transform.position, pivot + Vector3.up * .43f) < beforeZoom - .1f,
+                "滚轮独立缩放没有生效");
         }
 
         static GameObject Add(S3WorldProcess bridge, S3ChunkStream stream, Vector2Int coord) =>

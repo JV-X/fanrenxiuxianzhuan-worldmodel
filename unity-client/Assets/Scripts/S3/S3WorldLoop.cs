@@ -43,6 +43,8 @@ namespace S3
         public void Pump(double now, Func<JArray> actions)
         {
             if (Error != null) return;
+            try { chunks.Pump(); }
+            catch (Exception error) { Error = error.Message; return; }
             if (pending != null)
             {
                 if (!pending.IsCompleted) return;
@@ -63,7 +65,7 @@ namespace S3
                 return;
             }
             var next = chunks.Next();
-            if (next.HasValue && (!Ready || chunks.Count < 9 || stepsSinceChunk >= 3))
+            if (next.HasValue && !chunks.IsBuilding && (!Ready || chunks.Count < 9 || stepsSinceChunk >= 3))
             {
                 pending = Query("chunk_data", next.Value);
                 stepsSinceChunk = 0;
@@ -79,7 +81,7 @@ namespace S3
                 stepsSinceChunk++;
                 return;
             }
-            if (next.HasValue)
+            if (next.HasValue && !chunks.IsBuilding)
             {
                 pending = Query("chunk_data", next.Value);
                 stepsSinceChunk = 0;
@@ -105,7 +107,7 @@ namespace S3
             }
             if (op == "chunk_data")
             {
-                chunks.Add(reply["chunk"]);
+                chunks.BeginAdd(reply["chunk"]);
                 return;
             }
             if (op == "chunk_surface")

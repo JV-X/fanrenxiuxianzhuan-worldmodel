@@ -35,7 +35,7 @@ namespace S3
             var game = root.AddComponent<S3Game>();
             var camera = new GameObject("Third person camera").AddComponent<Camera>();
             camera.tag = "MainCamera";
-            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.clearFlags = CameraClearFlags.Skybox;
             camera.backgroundColor = new Color(.62f, .73f, .75f);
             camera.nearClipPlane = .055f;
             camera.farClipPlane = 750;
@@ -67,6 +67,8 @@ namespace S3
             fields.FindProperty("objectShader").objectReferenceValue = Shader.Find("Universal Render Pipeline/Lit");
             fields.FindProperty("mistShader").objectReferenceValue = Shader.Find("S3/Mist");
             fields.FindProperty("boltShader").objectReferenceValue = Shader.Find("Universal Render Pipeline/Unlit");
+            fields.FindProperty("skyShader").objectReferenceValue = Shader.Find("S3/Sky");
+            fields.FindProperty("grassShader").objectReferenceValue = Shader.Find("S3/Grass");
             fields.ApplyModifiedPropertiesWithoutUndo();
 
             Directory.CreateDirectory("Assets/Scenes");
