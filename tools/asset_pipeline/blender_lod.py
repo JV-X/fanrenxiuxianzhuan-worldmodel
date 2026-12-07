@@ -20,6 +20,13 @@ class LODExportError(RuntimeError):
     pass
 
 
+class ReducedMeshError(LODExportError):
+    def __init__(self, level, meshes):
+        self.meshes = meshes
+        details = "，".join(f"{name} {errors}" for name, errors in meshes.items())
+        super().__init__(f"{level} 重导入后存在拓扑或法线问题：{details}")
+
+
 def skin_bindings(obj):
     return [modifier.object for modifier in obj.modifiers if modifier.type == "ARMATURE" and modifier.object]
 
@@ -96,14 +103,16 @@ def correct_normals(obj, weld_distance):
     obj.data.update()
 
 
-def export_level(source, target, ratio, weld_distance):
+def export_level(source, target, ratio, weld_distance, retain_meshes=()):
     load_glb(source)
     for obj in bpy.context.scene.objects:
         if obj.type != "MESH":
             continue
         correct_normals(obj, weld_distance)
-        if ratio < 1:
+        if ratio < 1 and obj.name not in retain_meshes:
             reduce_mesh(obj, ratio, weld_distance)
+            # 薄壳减面后需按要导出的网格复核连通件朝向。
+            correct_normals(obj, weld_distance)
         check_weights(obj)
     options = {
         "filepath": str(target),
@@ -145,6 +154,8 @@ def verify_level(source_doc, path, weld_distance, source_report):
 
     objects = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
     reports = []
+    damaged = {}
+    source_shells = {mesh["name"]: mesh["face_components"] for mesh in source_report["meshes"]}
     for obj in objects:
         check_weights(obj)
         mesh = object_mesh_report(obj, weld_distance)
@@ -153,9 +164,14 @@ def verify_level(source_doc, path, weld_distance, source_report):
             for key in (*TOPOLOGY_ERRORS, "inward_components", "undetermined_components")
             if mesh["normalized"][key]
         }
+        if obj.name in source_shells and mesh["face_components"] != source_shells[obj.name]:
+            issues["expected_shells"] = source_shells[obj.name]
+            issues["actual_shells"] = mesh["face_components"]
         if mesh["status"] != "PASS" or issues:
-            raise LODExportError(f"{path.name} 的网格 {obj.name} 重导入后存在拓扑或法线问题：{issues}")
+            damaged[obj.name] = issues
         reports.append(mesh)
+    if damaged:
+        raise ReducedMeshError(path.name, damaged)
     components = sum(mesh["face_components"] for mesh in reports)
     if components != source_report["checks"]["components"]["count"]:
         raise LODExportError(f"{path.name} 的壳体数量与源文件不同")
@@ -191,7 +207,15 @@ def export_lods(source: Path, destination: Path, weld_distance: float, source_re
         for level, ratio in LOD_RATIOS.items():
             path = staging / f"{level}.glb"
             export_level(source, path, ratio, weld_distance)
-            report = verify_level(source_doc, path, weld_distance, source_report)
+            try:
+                report = verify_level(source_doc, path, weld_distance, source_report)
+            except ReducedMeshError as error:
+                if ratio == 1:
+                    raise
+                # 仅保留本档减坏的部件，其他部件继续减面。回读时仍用同一门槛。
+                export_level(source, path, ratio, weld_distance, error.meshes)
+                report = verify_level(source_doc, path, weld_distance, source_report)
+                report["unreduced_parts"] = error.meshes
             triangles = report["triangles"]
             if (ratio == 1 and triangles != previous) or (ratio < 1 and triangles >= previous):
                 raise LODExportError(f"{level} 的三角面数未达到该层级要求：{triangles}")
