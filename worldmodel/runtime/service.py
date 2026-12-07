@@ -10,6 +10,7 @@ import json
 from math import atan2, hypot, isfinite, tau
 from pathlib import Path
 import sys
+from time import perf_counter_ns
 
 import numpy as np
 
@@ -284,7 +285,7 @@ class SimulationService:
         self._active_radius = radius
         self._collision_prefetched = True
 
-    def step(self, request):
+    def step(self, request, *, timings=None):
         ticks = request.get("ticks", 1)
         if type(ticks) is not int or not 1 <= ticks <= MAX_STEP_BATCH:
             raise ValueError(f"ticks 必须是 1 至 {MAX_STEP_BATCH} 的整数")
@@ -297,6 +298,8 @@ class SimulationService:
         events = []
         self._collision_prefetched = True
         for index in range(ticks):
+            if timings is not None:
+                started = perf_counter_ns()
             existing = set(world.chunks)
             events.extend(simulator.step(actions if index == 0 else ()))
             position = world.entities[PLAYER].pos
@@ -309,6 +312,8 @@ class SimulationService:
             else:
                 _sync_window(simulator, chunks, self._active_radius, newly_loaded=world.chunks.keys() - existing)
                 chunks.visit(position, ready_radius=self._active_radius)
+            if timings is not None:
+                timings.append(perf_counter_ns() - started)
         return events
 
     def switch_module(self, request):
@@ -359,7 +364,7 @@ class SimulationService:
             "next_generator": self._next_generator,
         }
 
-    def handle(self, request):
+    def handle(self, request, *, step_timings=None):
         op = request.get("op")
         events = ()
         if op == "start":
@@ -370,7 +375,7 @@ class SimulationService:
             if self._simulator is None:
                 raise ValueError("请先用 start 开局或用 load 读取存档")
             if op == "step":
-                events = self.step(request)
+                events = self.step(request) if step_timings is None else self.step(request, timings=step_timings)
             elif op == "teleport":
                 self.teleport(request)
             elif op == "save":
@@ -396,7 +401,7 @@ def _json_float(value):
     return number
 
 
-def serve(service, source, target):
+def serve(service, source, target, *, measure_steps=False):
     for line in source:
         reply = {"ok": False}
         try:
@@ -406,7 +411,11 @@ def serve(service, source, target):
             for field in ("id", "op"):
                 if field in request:
                     reply[field] = request[field]
-            successful = {**reply, "ok": True, "snapshot": service.handle(request)}
+            timings = [] if measure_steps and request.get("op") == "step" else None
+            snapshot = service.handle(request) if timings is None else service.handle(request, step_timings=timings)
+            successful = {**reply, "ok": True, "snapshot": snapshot}
+            if timings is not None:
+                successful["step_ns"] = timings
             encoded = json.dumps(successful, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
         except (ValueError, TypeError, OverflowError, OSError, RecursionError) as error:
             reply["error"] = str(error)
@@ -443,6 +452,7 @@ def main():
     parser.add_argument("--checkpoint-device", choices=("cpu", "gpu"), default="cpu")
     parser.add_argument("--environment-device", choices=("cpu", "gpu"))
     parser.add_argument("--preload-p99-seconds", type=float, default=0.)
+    parser.add_argument("--step-timings", action="store_true", help="在步进响应中附带内部整步耗时")
     args = parser.parse_args()
     if not isfinite(args.preload_p99_seconds) or args.preload_p99_seconds < 0:
         parser.error("--preload-p99-seconds 必须是非负有限秒数")
@@ -459,7 +469,7 @@ def main():
             parser.error(str(error))
         service = SimulationService(backends=backends, preload_p99_seconds=args.preload_p99_seconds)
         try:
-            serve(service, sys.stdin, output)
+            serve(service, sys.stdin, output, measure_steps=args.step_timings)
         finally:
             service.close()
 

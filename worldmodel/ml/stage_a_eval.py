@@ -161,6 +161,13 @@ def speed(operator, *, profile=False):
             from worldmodel.ml import model_stage_a
             from worldmodel.sim.environment_geometry import AirGeometry
 
+            if operator.native is not None:
+                session.enter_context(patch.object(
+                    operator.native, "collect", measured("inputs_including_geometry", operator.native.collect),
+                ))
+                session.enter_context(patch.object(
+                    operator.native, "publish", measured("output_projection_and_copy", operator.native.publish),
+                ))
             session.enter_context(patch.object(AirGeometry, "sync", measured("geometry_sync", AirGeometry.sync)))
             session.enter_context(patch.object(
                 model_stage_a, "_fill_fields", measured("inputs_including_geometry", model_stage_a._fill_fields),

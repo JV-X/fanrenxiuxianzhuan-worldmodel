@@ -23,6 +23,7 @@ ENTITY_SCALES = np.array([65., .35, .4, .38, .38, .012, .25, .65], dtype=np.floa
 SURFACE_SCALES = np.array([.4, .2, 9.], dtype=np.float32)
 ENTITY_CONDITION = 13
 SURFACE_CONDITION = 5
+MAX_NETWORK_WIDTH = 1024
 _MAX_SEGMENT_TICKS = 120 * TICK_RATE
 _HEAT_SETTLING_TICKS = 24 * TICK_RATE
 _NEAR_INTERACTION_M = 4 * AIR_CELL_M
@@ -107,6 +108,16 @@ class DeltaNetwork:
 
     def predict(self, raw: TimeInput):
         data = (encode(raw.state, raw.condition, raw.ticks, np).astype(np.float32) - self.mean) / self.scale
+        if self.kind == "surface" and len(data) >= 64 and len(self.layers[1][1]) >= 512:
+            # 重复地表状态的输入逐位相同，只预测一次后按原顺序还原。
+            row_dtype = np.dtype((np.void, data.shape[1] * data.itemsize))
+            rows = np.ascontiguousarray(data).view(row_dtype).ravel()
+            _, pick, positions = np.unique(rows, return_index=True, return_inverse=True)
+            if len(pick) < len(rows):
+                return self._run_layers(data[pick])[positions]
+        return self._run_layers(data)
+
+    def _run_layers(self, data):
         for index, (weight, bias) in enumerate(self.layers):
             data = data @ weight.T + bias
             if index < len(self.layers) - 1:
@@ -139,12 +150,14 @@ def climate_features(chunk):
 class TimeSkipModel:
     components = ("offline_entity_thermal", "offline_fire_and_char", "offline_surface_phase")
 
-    def __init__(self, entities, surfaces, climate=None, *, heat_tail=_HEAT_SETTLING_TICKS, passive=None, immersion=None):
+    def __init__(self, entities, surfaces, climate=None, *, heat_tail=_HEAT_SETTLING_TICKS, passive=None, immersion=None,
+                 warm_ice_guard=False):
         self.entities, self.surfaces = entities, surfaces
         self.climate = climate
         self.heat_tail = heat_tail
         self.passive = passive
         self.immersion = immersion
+        self.warm_ice_guard = warm_ice_guard
         self.parameters = entities.parameters + surfaces.parameters + (0 if climate is None else climate.size)
         if passive is not None:
             self.parameters += passive.parameters
@@ -168,7 +181,7 @@ class TimeSkipModel:
                 bias = tensors.pop(f"{prefix}{index}.bias")
                 if (weight.ndim != 2 or weight.shape[1] != inputs or
                         (index == 2 and weight.shape[0] != state_size) or
-                        not 1 <= weight.shape[0] <= 512 or bias.shape != (weight.shape[0],) or
+                        not 1 <= weight.shape[0] <= MAX_NETWORK_WIDTH or bias.shape != (weight.shape[0],) or
                         not np.isfinite(weight).all() or not np.isfinite(bias).all() or
                         weight.dtype != np.float16 or bias.dtype != np.float16):
                     raise ValueError(f"无效的离屏网络权重：{kind}")
@@ -178,7 +191,8 @@ class TimeSkipModel:
 
         try:
             with safe_open(str(path), framework="numpy") as source:
-                if (source.metadata() or {}).get("format") != FORMAT:
+                metadata = source.metadata() or {}
+                if metadata.get("format") != FORMAT:
                     raise ValueError("无效的 TimeSkip-T 权重格式")
                 tensors = {name: source.get_tensor(name) for name in source.keys()}
             entities = network(tensors, "entity", ENTITY_CONDITION, len(ENTITY_FIELDS))
@@ -190,7 +204,8 @@ class TimeSkipModel:
                 raise ValueError("TimeSkip-T 权重包含无效的环境系数")
         except (KeyError, SafetensorError) as error:
             raise ValueError("TimeSkip-T 权重不完整") from error
-        return cls(entities, surfaces, climate.astype(np.float32), passive=passive, immersion=immersion)
+        return cls(entities, surfaces, climate.astype(np.float32), passive=passive, immersion=immersion,
+                   warm_ice_guard=metadata.get("surface_ice_guard") == "warm")
 
     def __call__(self, world, records, coord, run_tick):
         def exact(replay, context):
@@ -224,11 +239,18 @@ class TimeSkipModel:
                 next_state = self._predict_entity(raw, self._water_end(world, raw, entities, thermal))
                 transitions = self._transition_ticks(raw, next_state)
         surface = []
+        minimum_air = self._minimum_surface_air(world, end, thermal) if self.warm_ice_guard else {}
         for coord, chunk in world.chunks.items():
             inputs = self._surface_inputs(chunk, elapsed, thermal[coord])
             if inputs is not None:
                 raw, indices = inputs
-                surface.append((chunk, indices, self._predict(self.surfaces, raw, "surface")))
+                predicted = self._predict(self.surfaces, raw, "surface")
+                if coord in minimum_air:
+                    resolution = SURFACE_CELLS // AIR_CELLS
+                    air = minimum_air[coord][indices[0] // resolution, indices[1] // resolution]
+                    warm = (air >= 0.) & (raw.state[:, 2] >= 0.)
+                    predicted[warm, 1] = np.minimum(predicted[warm, 1], raw.state[warm, 1])
+                surface.append((chunk, indices, predicted))
         for chunk, indices, values in surface:
             self._publish_surface(chunk, indices, values)
         for coord, chunk in world.chunks.items():
@@ -362,6 +384,18 @@ class TimeSkipModel:
         phase_change = float(np.cos(2 * np.pi * before) - np.cos(2 * np.pi * after))
         return {coord: climate_features(chunk) @ self.climate * phase_change if self.climate is not None
                 else np.zeros_like(chunk.temp) for coord, chunk in world.chunks.items()}
+
+    def _minimum_surface_air(self, world, end, thermal):
+        minimum = {coord: np.minimum(chunk.temp[1], chunk.temp[1] + thermal[coord][1])
+                   for coord, chunk in world.chunks.items()}
+        # 昼夜温度的极点是正午和午夜。跨过极点的片段需要同时检查中间温度。
+        for phase in (0, world.day_ticks // 2):
+            peak = phase + ((world.tick - phase) // world.day_ticks + 1) * world.day_ticks
+            if peak < end:
+                change = self._climate_change(world, peak)
+                for coord, air in minimum.items():
+                    np.minimum(air, world.chunks[coord].temp[1] + change[coord][1], out=air)
+        return minimum
 
     @staticmethod
     def _entity_inputs(world, end, thermal):

@@ -109,3 +109,172 @@ class ChunkGeneratorTests(unittest.TestCase):
         self.assertTrue(chunk.water_depth[:, -1].any())
         self.assertFalse(chunk.water_depth[:, 2:-2].any())
         self.assertEqual(chunk.river_centerline, ())
+
+    def test_execution_format_keeps_legacy_and_generates_identical_across_threads(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from unittest.mock import patch
+
+        from safetensors.numpy import save_file
+
+        from worldmodel.ml.model_chunk_g import (
+            ChunkGenerator, HYDRO_INPUTS, LAND_INPUTS, METAL_MODEL_FORMAT, MODEL_FORMAT,
+        )
+
+        try:
+            import mlx.core as mx
+        except ImportError:
+            self.skipTest("缺少 MLX")
+        if not mx.metal.is_available():
+            self.skipTest("Metal 不可用")
+        rng = np.random.default_rng(821)
+        width = 32
+        tensors = {}
+        for name, inputs in (("land", LAND_INPUTS), ("hydro", HYDRO_INPUTS)):
+            for layer, shape in (("encode", (width, inputs)), ("hidden", (width, width)),
+                                 ("decode", (4, width))):
+                tensors[f"{name}.{layer}.weight"] = rng.uniform(-.1, .1, shape).astype(np.float16)
+                bias = np.full(shape[0], .25, dtype=np.float16) if layer == "decode" else np.zeros(shape[0], np.float16)
+                tensors[f"{name}.{layer}.bias"] = bias
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            for path, version in ((base / "legacy.safetensors", MODEL_FORMAT), (base / "metal.safetensors", METAL_MODEL_FORMAT)):
+                save_file(tensors, path, metadata={"format": version})
+            legacy = ChunkGenerator.load(base / "legacy.safetensors")
+            with patch.object(mx.metal, "is_available", return_value=False):
+                with self.assertRaisesRegex(ValueError, "Metal"):
+                    ChunkGenerator.load(base / "metal.safetensors")
+                ChunkGenerator.load(base / "legacy.safetensors")
+            metal = ChunkGenerator.load(base / "metal.safetensors")
+        coord = (-3, 1)
+        expected = legacy(self.key, coord)
+        observed = metal(self.key, coord)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            threaded = list(pool.map(lambda _: metal(self.key, coord), range(8)))
+        for field in ("height", "water_depth", "water_flow", "biome_weights"):
+            source = getattr(observed, field)
+            np.testing.assert_allclose(source, getattr(expected, field), rtol=1e-5, atol=1e-5)
+            for item in threaded:
+                np.testing.assert_array_equal(source, getattr(item, field))
+        self.assertTrue(all(item.river_centerline == observed.river_centerline for item in threaded))
+
+
+class MetalExportTests(unittest.TestCase):
+    def test_failed_gate_writes_report_and_never_publishes_weights(self):
+        import json
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+
+        from worldmodel.ml import model_chunk_g_train as trainer
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "export"
+            source = Path(directory) / "source.safetensors"
+            source.write_bytes(b"existing")
+            args = ["chunk-g", "--metal-source", str(source), "--output", str(output),
+                    "--development-count", "2", "--benchmark-count", "2"]
+
+            def inspect(source_path, staged, *, development_count, benchmark_count):
+                self.assertEqual(source_path, source)
+                self.assertEqual(staged.parent, output)
+                self.assertNotEqual(staged.name, "chunk-g.safetensors")
+                self.assertTrue(staged.is_file())
+                self.assertFalse((output / "chunk-g.safetensors").exists())
+                return {"acceptance": {"wet_grid_unchanged": False}}
+
+            weights = {"sample": np.array([1.], dtype=np.float16)}
+            with (patch.object(trainer, "read_weights", return_value=(trainer.MODEL_FORMAT, weights)),
+                  patch.object(trainer, "_measure_metal", side_effect=inspect),
+                  patch("sys.argv", args), redirect_stdout(StringIO())):
+                self.assertEqual(trainer.main(), 1)
+            self.assertFalse((output / "chunk-g.safetensors").exists())
+            report = json.loads((output / "evaluation.json").read_text())
+            self.assertFalse(report["passed"])
+            self.assertFalse(report["published"])
+            self.assertEqual(list(output.iterdir()), [output / "evaluation.json"])
+            self.assertEqual(source.read_bytes(), b"existing")
+
+    def test_success_publishes_once_and_refuses_to_replace_a_previous_export(self):
+        import json
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+
+        from worldmodel.ml import model_chunk_g_train as trainer
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "export"
+            source = Path(directory) / "source.safetensors"
+            weights = {"sample": np.array([1.], dtype=np.float16)}
+            approved = {"acceptance": {"wet_grid_unchanged": True}}
+            with (patch.object(trainer, "read_weights", return_value=(trainer.MODEL_FORMAT, weights)),
+                  patch.object(trainer, "_measure_metal", return_value=approved),
+                  redirect_stdout(StringIO())):
+                self.assertEqual(trainer.accelerate(source, output, development_count=2, benchmark_count=2), 0)
+                checkpoint = output / "chunk-g.safetensors"
+                saved = checkpoint.read_bytes()
+                with self.assertRaises(FileExistsError):
+                    trainer.accelerate(source, output, development_count=2, benchmark_count=2)
+                self.assertEqual(checkpoint.read_bytes(), saved)
+            self.assertTrue(json.loads((output / "evaluation.json").read_text())["published"])
+            self.assertEqual({path.name for path in output.iterdir()}, {"chunk-g.safetensors", "evaluation.json"})
+
+    def test_failure_during_evaluation_keeps_evidence_and_cleans_incomplete_export(self):
+        import json
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+
+        from worldmodel.ml import model_chunk_g_train as trainer
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "export"
+            source = Path(directory) / "source.safetensors"
+            weights = {"sample": np.array([1.], dtype=np.float16)}
+            with (patch.object(trainer, "read_weights", return_value=(trainer.MODEL_FORMAT, weights)),
+                  patch.object(trainer, "_measure_metal", side_effect=RuntimeError("Metal 运行失败")),
+                  redirect_stdout(StringIO())):
+                self.assertEqual(trainer.accelerate(source, output, development_count=2, benchmark_count=2), 1)
+            report = json.loads((output / "evaluation.json").read_text())
+            self.assertIn("Metal 运行失败", report["error"])
+            self.assertFalse(report["passed"])
+            self.assertFalse(report["published"])
+            self.assertEqual(list(output.iterdir()), [output / "evaluation.json"])
+
+    def test_hard_gates_reject_an_individually_failed_metric(self):
+        from copy import deepcopy
+        from worldmodel.ml.model_chunk_g_train import _metal_acceptance
+
+        good = {
+            "weights_exact": True,
+            "all_fields_bitwise_equal_across_threads": True,
+            "wet_cell_classification_changes": 0,
+            "preload_radius": 2,
+            "development_route": {
+                "edge_height_m": 0., "edge_depth_m": 0., "edge_flow_m_s": 0., "edge_biome": 0.,
+                "districts_crossed": 10, "unready_steps": 0, "penetrations": 0,
+                "reverse_landed": True, "reload_exact": True,
+            },
+            "max_absolute_change_vs_numpy": {
+                "height": 0., "water_depth": 0., "water_flow": 0., "biome_weights": 0.,
+            },
+            "model": {
+                "river_chunks": 4, "rivers_connected_by_wet_cells": 4, "dry_chunks_with_false_river": 0,
+            },
+        }
+        self.assertTrue(all(_metal_acceptance(good).values()))
+        for gate, parent, key, bad in (
+            ("all_weights_preserved", None, "weights_exact", False),
+            ("thread_determinism", None, "all_fields_bitwise_equal_across_threads", False),
+            ("wet_grid_unchanged", None, "wet_cell_classification_changes", 1),
+            ("output_agrees_with_numpy", "max_absolute_change_vs_numpy", "height", .01),
+            ("shared_edges_exact", "development_route", "edge_depth_m", .0001),
+            ("interior_rivers_connected", "model", "rivers_connected_by_wet_cells", 3),
+            ("preload_and_collision", "development_route", "unready_steps", 1),
+            ("reloaded_fields_identical", "development_route", "reload_exact", False),
+        ):
+            with self.subTest(gate=gate):
+                result = deepcopy(good)
+                target = result[parent] if parent else result
+                target[key] = bad
+                self.assertEqual([name for name, passed in _metal_acceptance(result).items() if not passed], [gate])

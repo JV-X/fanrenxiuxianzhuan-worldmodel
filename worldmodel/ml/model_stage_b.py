@@ -138,10 +138,30 @@ class StageB:
         weights = {key: matrix.astype(np.float32) for key, matrix in saved.items()}
 
         def predict(data):
-            raw = SparseMoE.predict_cpu((data - mean) / scale, weights)
+            normalized = (data - mean) / scale
+            if len(normalized) == 1:
+                raw = _predict_single(normalized[0], weights)[None, :]
+            else:
+                raw = SparseMoE.predict_cpu(normalized, weights)
             return decode(raw, out_scale)
 
         return cls(predict, format_version=meta["format"])
+
+
+def _predict_single(features, weights):
+    logits = weights["router.weight"] @ features + weights["router.bias"]
+    first, second = np.argpartition(-logits, kth=1)[:2]
+    gates = np.exp(logits[[first, second]] - max(logits[first], logits[second]))
+    gates /= gates.sum()
+    result = np.zeros_like(weights["decode.bias"][first])
+    for expert, gate in zip((first, second), gates, strict=True):
+        values = features
+        for layer in ("encode", "hidden"):
+            values = values @ weights[f"{layer}.weight"][expert] + weights[f"{layer}.bias"][expert]
+            values /= 1. + np.exp(-np.clip(values, -80., 80.))
+        output = values @ weights["decode.weight"][expert] + weights["decode.bias"][expert]
+        result += gate * output
+    return result
 
 
 def decode(raw, scale):

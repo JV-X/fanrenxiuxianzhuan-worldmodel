@@ -2,20 +2,23 @@
 
 import argparse
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
-from time import perf_counter
+from time import perf_counter, perf_counter_ns
 
 import numpy as np
 from safetensors.numpy import save_file
 
 from worldmodel.chunks.generator_ref import generate_chunk
-from worldmodel.chunks.manager import ChunkManager, measure_chunk_p99, preload_radius
+from worldmodel.chunks.manager import ChunkManager, measure_chunk_p99, preload_radius, prepare_chunk
 from worldmodel.exams.leakage import audit_against_frozen
 from worldmodel.exams.seeds import SeedPool, seed_for
 from worldmodel.ml.model_chunk_g import (
-    MODEL_FORMAT, HYDRO_CHANNELS, LAND_CHANNELS, LAND_STEP, MAX_WIDTH, ChunkGenerator, make_features, read_inputs,
+    MODEL_FORMAT, METAL_MODEL_FORMAT, HYDRO_CHANNELS, LAND_CHANNELS, LAND_STEP, MAX_WIDTH, ChunkGenerator,
+    make_features, read_inputs, read_weights,
 )
+from worldmodel.ml.eval_suite import latency_ms
 from worldmodel.schema.protocol import Action
 from worldmodel.schema.units import CHUNK_SIZE_M, DT, chunk_at
 from worldmodel.schema.world_state import Entity, WorldKey, WorldState
@@ -133,11 +136,11 @@ def fit_network(features, labels, *, mode, width, epochs, seed, device):
                 for name, tensor in tree_flatten(model.parameters())}
 
 
-def _save_weights(path, arrays):
+def _save_weights(path, arrays, *, model_format=MODEL_FORMAT):
     with NamedTemporaryFile(dir=path.parent, suffix=".safetensors", delete=False) as temporary:
         staging = Path(temporary.name)
     try:
-        save_file(arrays, staging, metadata={"format": MODEL_FORMAT})
+        save_file(arrays, staging, metadata={"format": model_format})
         staging.replace(path)
     finally:
         staging.unlink(missing_ok=True)
@@ -302,6 +305,124 @@ def train(output, *, training_count, development_count, width, epochs, device):
     print(json.dumps(result, indent=2, ensure_ascii=False), flush=True)
 
 
+def accelerate(source, output, *, development_count, benchmark_count):
+    if development_count < 2 or benchmark_count < 2:
+        raise ValueError("开发集与耗时量测至少各需两个样本")
+    model_format, arrays = read_weights(source)
+    if model_format != MODEL_FORMAT:
+        raise ValueError("Metal 导出需要原版 Chunk-G 权重")
+    output.mkdir(parents=True, exist_ok=False)
+    checkpoint = output / "chunk-g.safetensors"
+    with NamedTemporaryFile(dir=output, prefix=".chunk-g-", suffix=".safetensors", delete=False) as temporary:
+        staged = Path(temporary.name)
+    try:
+        save_file(arrays, staged, metadata={"format": METAL_MODEL_FORMAT})
+        result = _measure_metal(source, staged, development_count=development_count,
+                                benchmark_count=benchmark_count)
+        result["passed"] = bool(result["acceptance"]) and all(result["acceptance"].values())
+        if result["passed"]:
+            # 暂存与正式文件在同一目录，原子发布时拒绝覆盖任何同名文件。
+            checkpoint.hardlink_to(staged)
+        result["published"] = result["passed"]
+    except (ImportError, OSError, RuntimeError, ValueError) as error:
+        result = {
+            "source": str(source), "format": METAL_MODEL_FORMAT, "passed": False, "published": False,
+            "error": str(error),
+        }
+    finally:
+        staged.unlink(missing_ok=True)
+
+    report = json.dumps(result, indent=2, ensure_ascii=False)
+    (output / "evaluation.json").write_text(report + "\n", encoding="utf-8")
+    print(report, flush=True)
+    return int(not result["passed"])
+
+
+def _measure_metal(source, staged, *, development_count, benchmark_count):
+    baseline = ChunkGenerator.load(source)
+    model = ChunkGenerator.load(staged)
+    _, arrays = read_weights(source)
+    _, converted = read_weights(staged)
+    weights_equal = all(np.array_equal(value, converted[name]) for name, value in arrays.items())
+
+    rows = scenarios("development", development_count)
+    # 两种设备交替跑同一批坐标，并轮换先后顺序分摊边界缓存优势。
+    key = WorldKey(seed_for(SeedPool.DEVELOPMENT, _SEED_START + 200_000))
+    samples = {"baseline": [], "metal": []}
+    first_order = ("baseline", "metal")
+    expected = {"height": 0., "water_depth": 0., "water_flow": 0., "biome_weights": 0.}
+    predictors = {"baseline": baseline, "metal": model}
+    for name in first_order:
+        prepare_chunk(key, (-999, 37), generator=predictors[name])
+    wet_mismatch = 0
+    for count in range(benchmark_count):
+        coord = (count - 320, 17 + (count // 32) * 2)
+        versions = {}
+        order = first_order if count % 2 == 0 else first_order[::-1]
+        for name in order:
+            start = perf_counter_ns()
+            versions[name] = prepare_chunk(key, coord, generator=predictors[name]).terrain
+            samples[name].append(perf_counter_ns() - start)
+        for field, previous in expected.items():
+            delta = getattr(versions["metal"], field) - getattr(versions["baseline"], field)
+            expected[field] = max(previous, float(np.max(np.abs(delta))))
+        wet_mismatch += np.count_nonzero(
+            (versions["metal"].water_depth > 0.) != (versions["baseline"].water_depth > 0.),
+        )
+    performance = {name: latency_ms(values) for name, values in samples.items()}
+    p99_seconds = performance["metal"]["p99_ms"] / 1000.
+
+    cases = [(_key(row), row["coord"]) for row in rows[:16]]
+    single = [model(world, coord) for world, coord in cases]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        threaded = list(pool.map(lambda case: model(*case), cases))
+    thread_equivalent = all(
+        all(np.array_equal(getattr(old, field), getattr(new, field)) for field in expected)
+        and old.river_centerline == new.river_centerline and old.objects == new.objects
+        for old, new in zip(single, threaded, strict=True)
+    )
+    result = {
+        "source": str(source),
+        "format": METAL_MODEL_FORMAT,
+        "parameter_count": sum(value.size for value in arrays.values()),
+        "fp16_bytes": staged.stat().st_size,
+        "weights_exact": weights_equal,
+        "all_fields_bitwise_equal_across_threads": thread_equivalent,
+        "max_absolute_change_vs_numpy": expected,
+        "wet_cell_classification_changes": int(wet_mismatch),
+        "collision_generation_latency": performance,
+        "development_chunks": development_count,
+        "model": _measures(model, rows),
+        "preload_radius": preload_radius(p99_seconds),
+        "development_route": _dev_route(model, p99_seconds),
+    }
+    result["acceptance"] = _metal_acceptance(result)
+    return result
+
+
+def _metal_acceptance(result):
+    route = result["development_route"]
+    model = result["model"]
+    changes = result["max_absolute_change_vs_numpy"]
+    return {
+        "all_weights_preserved": result["weights_exact"],
+        "thread_determinism": result["all_fields_bitwise_equal_across_threads"],
+        "wet_grid_unchanged": result["wet_cell_classification_changes"] == 0,
+        "output_agrees_with_numpy": all(changes[field] < tolerance for field, tolerance in (
+            ("height", .01), ("water_depth", .01), ("water_flow", .01), ("biome_weights", .001),
+        )),
+        "shared_edges_exact": all(route[field] == 0. for field in (
+            "edge_height_m", "edge_depth_m", "edge_flow_m_s", "edge_biome",
+        )),
+        "interior_rivers_connected": model["river_chunks"] > 0
+            and model["rivers_connected_by_wet_cells"] == model["river_chunks"]
+            and model["dry_chunks_with_false_river"] == 0,
+        "preload_and_collision": result["preload_radius"] == 2 and route["districts_crossed"] == 10
+            and route["unready_steps"] == 0 and route["penetrations"] == 0 and route["reverse_landed"],
+        "reloaded_fields_identical": route["reload_exact"],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description="从共享边界训练无限区块生成模型")
     parser.add_argument("--output", type=Path, required=True)
@@ -310,10 +431,15 @@ def main():
     parser.add_argument("--width", type=int, default=48)
     parser.add_argument("--epochs", type=int, default=18)
     parser.add_argument("--device", choices=("cpu", "gpu"), default="cpu")
+    parser.add_argument("--metal-source", type=Path, help="保留训练权重并验证 Metal 执行格式")
+    parser.add_argument("--benchmark-count", type=int, default=120)
     args = parser.parse_args()
+    if args.metal_source:
+        return accelerate(args.metal_source, args.output, development_count=args.development_count,
+                          benchmark_count=args.benchmark_count)
     train(args.output, training_count=args.training_count, development_count=args.development_count,
           width=args.width, epochs=args.epochs, device=args.device)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

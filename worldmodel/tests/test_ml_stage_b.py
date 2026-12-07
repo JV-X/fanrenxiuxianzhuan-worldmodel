@@ -105,3 +105,27 @@ class StageBTests(unittest.TestCase):
             features(close, *args, air_normalized=True, medium_relative=True),
             features(high, *args, air_normalized=True, medium_relative=True),
         )
+
+    def test_checkpoint_single_row_matches_batched_cpu_predictions(self):
+        from worldmodel.ml.model_stage_b import CHANNELS, EXPERTS, FEATURE_COUNT, MODEL_FORMAT, StageB
+        from worldmodel.ml.moe_layers import SparseMoE
+
+        rng = np.random.default_rng(42)
+        width, outputs = 16, len(CHANNELS)
+        dimensions = {"router.weight": (EXPERTS, FEATURE_COUNT), "router.bias": (EXPERTS,),
+                      "encode.weight": (EXPERTS, FEATURE_COUNT, width), "encode.bias": (EXPERTS, width),
+                      "hidden.weight": (EXPERTS, width, width), "hidden.bias": (EXPERTS, width),
+                      "decode.weight": (EXPERTS, width, outputs), "decode.bias": (EXPERTS, outputs)}
+        weights = {name: rng.normal(0., .3, shape).astype(np.float16) for name, shape in dimensions.items()}
+        weights.update(input_mean=rng.uniform(-1., 1., FEATURE_COUNT).astype(np.float32),
+                       input_scale=rng.uniform(.5, 2., FEATURE_COUNT).astype(np.float32),
+                       output_scale=rng.uniform(.5, 2., outputs).astype(np.float32))
+        inputs = rng.normal(0., 1., (64, FEATURE_COUNT)).astype(np.float32)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "weights.safetensors"
+            save_file(weights, path, metadata={"format": MODEL_FORMAT, "width": str(width)})
+            candidate = StageB.load(path)
+            batched = candidate.predict(inputs)
+            with patch.object(SparseMoE, "predict_cpu", side_effect=AssertionError("单行调用分组推理")):
+                single = np.concatenate([candidate.predict(row[None, :]) for row in inputs], axis=0)
+        np.testing.assert_allclose(single, batched, atol=1e-6, rtol=1e-5)

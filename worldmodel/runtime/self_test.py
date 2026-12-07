@@ -18,7 +18,7 @@ SAMPLES = 240
 SEED = seed_for(SeedPool.DEVELOPMENT, 424)
 
 
-def _request(process, op, **fields):
+def _request(process, op, *, timings=None, **fields):
     process.stdin.write(json.dumps({"op": op, **fields}) + "\n")
     process.stdin.flush()
     line = process.stdout.readline()
@@ -27,6 +27,13 @@ def _request(process, op, **fields):
     reply = json.loads(line)
     if not reply["ok"] or reply["op"] != op:
         raise RuntimeError(f"{op} 失败：{reply}")
+    if timings is not None:
+        samples = reply.get("step_ns")
+        if not isinstance(samples, list) or len(samples) != fields.get("ticks", 1) or any(
+            type(value) is not int or value <= 0 for value in samples
+        ):
+            raise RuntimeError("服务步进计时缺失或与请求步数不符")
+        timings.extend(value / 1e6 for value in samples)
     return reply["snapshot"]
 
 
@@ -57,6 +64,16 @@ def _percentile(sorted_samples, percentile):
     return sorted_samples[ceil(percentile * len(sorted_samples)) - 1]
 
 
+def _internal_timings(samples):
+    ordered = sorted(samples)
+    p99 = _percentile(ordered, .99)
+    return {
+        "p50_ms": round(_percentile(ordered, .50), 6),
+        "p99_ms": round(p99, 6),
+        "p99_under_3_ms": p99 < 3.,
+    }
+
+
 def _start_configured(process, modules, **fields):
     if "G" in modules:
         fields["generator_backend"] = modules["G"]
@@ -69,11 +86,12 @@ def _start_configured(process, modules, **fields):
     return snapshot
 
 
-def _exercise(process, save_path, *, modules):
+def _exercise(process, save_path, *, modules, measure_internal=False):
     start = _start_configured(process, modules, seed=SEED)
     if start["tick"] != 0 or start["tick_rate"] != TICK_RATE or len(start["active_chunks"]) != 25:
         raise RuntimeError("开局未就绪或未进入默认精算窗口")
     elapsed = []
+    internal = [] if measure_internal else None
     crossings = []
     entities = []
     observed_rain = 0.
@@ -81,7 +99,7 @@ def _exercise(process, save_path, *, modules):
     current_chunk = start["current_chunk"]
     for tick in range(1, SAMPLES + 1):
         begin = perf_counter()
-        state = _request(process, "step", id=tick, actions=_actions(tick))
+        state = _request(process, "step", timings=internal, id=tick, actions=_actions(tick))
         step_ms = (perf_counter() - begin) * 1000
         elapsed.append(step_ms)
         if state["tick"] != tick or len(state["active_chunks"]) != 25:
@@ -121,6 +139,7 @@ def _exercise(process, save_path, *, modules):
         "p95_ms": round(_percentile(elapsed, .95), 3),
         "p99_ms": round(p99_ms, 6),
         "p99_under_3_ms": p99_ms < 3.,
+        **({"internal_step": _internal_timings(internal)} if internal is not None else {}),
         "max_ms": round(elapsed[-1], 3),
         "budget_ms": round(budget_ms, 3),
         "over_budget": sum(sample > budget_ms for sample in elapsed),
@@ -198,18 +217,19 @@ def _return_distance(meters, speed, tick_rate):
     return ceil(meters * tick_rate / speed)
 
 
-def _exercise_long_return(process, save_path, modules):
+def _exercise_long_return(process, save_path, modules, *, measure_internal=False):
     origin = [64., 100., 64.]
     start = _start_configured(process, modules, seed=SEED, position=origin)
     speed = 55.
     steps = _return_distance(5_000., speed, start["tick_rate"])
-    p99, farthest, crossings, collision_misses = [], 0., 0, 0
+    p99, internal, farthest, crossings, collision_misses = [], [], 0., 0, 0
     current = start["current_chunk"]
     for heading in (1., -1.):
         timings = []
+        server_timings = [] if measure_internal else None
         for _ in range(steps):
             before = perf_counter()
-            state = _request(process, "step", actions=[
+            state = _request(process, "step", timings=server_timings, actions=[
                 {"kind": "waypoint", "target": "player", "vector": [heading, 0., 0.], "amount": speed},
             ])
             timings.append(1000 * (perf_counter() - before))
@@ -217,6 +237,8 @@ def _exercise_long_return(process, save_path, modules):
             crossings += state["current_chunk"] != current
             current = state["current_chunk"]
         p99.append(_percentile(sorted(timings), .99))
+        if server_timings is not None:
+            internal.append(_internal_timings(server_timings))
         if heading > 0.:
             farthest = dist(origin, state["player"]["pos"])
             _request(process, "save", path=str(save_path))
@@ -233,6 +255,7 @@ def _exercise_long_return(process, save_path, modules):
         "outbound_p99_ms": round(p99[0], 6),
         "return_p99_ms": round(p99[1], 6),
         "p99_under_3_ms": max(p99) < 3.,
+        **({"outbound_internal_step": internal[0], "return_internal_step": internal[1]} if internal else {}),
         "passed": farthest >= 5_000. and home_error < .01 and crossings > 0 and collision_misses == 0,
     }
 
@@ -249,6 +272,7 @@ def main():
     parser.add_argument("--environment-device", choices=("cpu", "gpu"))
     parser.add_argument("--route-only", action="store_true")
     parser.add_argument("--return-five-km", action="store_true")
+    parser.add_argument("--measure-internal", action="store_true", help="同时记录服务内部整步耗时")
     parser.add_argument("--require-p99-under-3", action="store_true",
                         help="单步 P99 达到或超过 3 毫秒时返回失败")
     args = parser.parse_args()
@@ -257,6 +281,8 @@ def main():
         checkpoints.append(f"C:measured={args.stage_c_checkpoint}")
     modules = {}
     command = [sys.executable, "-m", "worldmodel.runtime.service"]
+    if args.measure_internal:
+        command.append("--step-timings")
     if args.environment_device is not None:
         command.extend(("--environment-device", args.environment_device))
     for checkpoint in checkpoints:
@@ -273,11 +299,13 @@ def main():
         encoding="utf-8",
     ) as process:
         try:
-            report = _exercise(process, Path(directory) / "世界存档.json", modules=modules)
+            report = _exercise(process, Path(directory) / "世界存档.json", modules=modules,
+                               measure_internal=args.measure_internal)
             report["selected_modules"] = modules
             report["stage_c"] = modules.get("C", "reference")
             if args.return_five_km:
-                long_return = _exercise_long_return(process, Path(directory) / "远程存档.json", modules)
+                long_return = _exercise_long_return(process, Path(directory) / "远程存档.json", modules,
+                                                   measure_internal=args.measure_internal)
                 report["return_five_km"] = long_return
                 report["passed"] = report["passed"] and long_return["passed"]
                 report["p99_under_3_ms"] = report["p99_under_3_ms"] and long_return["p99_under_3_ms"]

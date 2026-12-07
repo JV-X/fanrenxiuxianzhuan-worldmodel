@@ -118,7 +118,7 @@ def _reference_evolve(chunk, temperature, rain):
     _evolve_soil(chunk, temperature, rain, water)
 
 
-def move_water(world, ctx, *, outflow=_reference_outflow, evolve=_reference_evolve):
+def move_water(world, ctx, *, outflow=_reference_outflow, evolve=_reference_evolve, evolve_raw=None):
     # 先确定所有出水，最后合并入水，避免同一步穿过多格或受区块遍历顺序影响。
     incoming = {}
     heights = {}
@@ -212,6 +212,11 @@ def move_water(world, ctx, *, outflow=_reference_outflow, evolve=_reference_evol
         chunk.water_depth[row, col] += amount
         updated[chunk.coord] = chunk
     ctx.incoming_water.clear()
+
+    if evolve_raw is not None:
+        for chunk in updated.values():
+            evolve_raw(chunk)
+        return
 
     for chunk in updated.values():
         temperature = _surface_grid(chunk.temp[1])
