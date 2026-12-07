@@ -78,6 +78,28 @@ class ChunkGeneratorTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "权重字段"):
                 ChunkGenerator.load(path)
 
+    def test_full_capacity_checkpoint_predicts_inside_and_keeps_the_seam(self):
+        from safetensors.numpy import save_file
+        from worldmodel.ml.model_chunk_g import ChunkGenerator, HYDRO_INPUTS, LAND_INPUTS, MODEL_FORMAT
+
+        width = 900
+        weights = {}
+        for name, inputs, bias in (("land", LAND_INPUTS, [.25, .5, .25, .25]),
+                                   ("hydro", HYDRO_INPUTS, [1., .5, .25, -.25])):
+            shapes = {"encode.weight": (width, inputs), "encode.bias": (width,),
+                      "hidden.weight": (width, width), "hidden.bias": (width,),
+                      "decode.weight": (4, width)}
+            weights.update({f"{name}.{key}": np.zeros(shape, dtype=np.float16) for key, shape in shapes.items()})
+            weights[f"{name}.decode.bias"] = np.asarray(bias, dtype=np.float16)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "candidate.safetensors"
+            save_file(weights, path, metadata={"format": MODEL_FORMAT})
+            model = ChunkGenerator.load(path)
+            west, east = model(self.key, (-3, 1)), model(self.key, (-2, 1))
+        self.assertEqual(west.height[5, 6], 45.)
+        self.assertEqual(west.water_depth[7, 8], .5)
+        np.testing.assert_array_equal(west.height[:, -1], east.height[:, 0])
+
     def test_mouths_cannot_certify_an_unpredicted_river_interior(self):
         from worldmodel.ml.model_chunk_g import ChunkGenerator, HYDRO_CHANNELS
 

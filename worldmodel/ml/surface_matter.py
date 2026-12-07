@@ -16,6 +16,7 @@ COMPACT_FORMAT = "s2-surface-matter-compact-v1"
 FLOW_DIM = 4
 SURFACE_DIM = 11
 SURFACE_SCALE = np.array([1e-4, 1e-3, 1e-3, .1], dtype=np.float32)
+_FLOW_OFFSETS = np.asarray(_DIRECTIONS)[:, ::-1]
 
 
 def flow_features(water, mobile, drop):
@@ -86,20 +87,19 @@ class SurfaceMatterModel:
 
     def outflow(self, chunk, mobile, drop, direction):
         water = chunk.water_depth
-        active = (direction >= 0) & (mobile > MIN_DEPTH) & (chunk.ice <= .012)
+        active = np.nonzero((direction >= 0) & (mobile > MIN_DEPTH) & (chunk.ice <= .012))
         amount = np.zeros_like(water)
         flow = chunk.water_flow
-        flow[chunk.base_water_depth <= MIN_DEPTH] *= self.flow_memory
-        if not active.any():
+        np.multiply(flow, self.flow_memory, out=flow, where=(chunk.base_water_depth <= MIN_DEPTH)[..., None])
+        if not active[0].size:
             return amount
-        prediction = self._flow_updates(water[active], mobile[active], drop[active])
-        amounts = np.clip(prediction[:, 0], 0., 1.) * mobile[active]
+        mobile_active = mobile[active]
+        prediction = self._flow_updates(water[active], mobile_active, drop[active])
+        amounts = np.clip(prediction[:, 0], 0., 1.) * mobile_active
         speeds = np.clip(prediction[:, 1], 0., 1.) * (SURFACE_CELL_M / DT)
         amount[active] = amounts
-        selected = direction[active]
-        offsets = np.asarray(_DIRECTIONS)[selected]
         # 位移轴来自地形选中的下坡邻居，每笔出水随后由共同账本入账。
-        flow[active] += speeds[:, None] * offsets[:, ::-1]
+        flow[active] += speeds[:, None] * _FLOW_OFFSETS[direction[active]]
         return amount
 
     def evolve(self, chunk, temperature, rain):
@@ -112,24 +112,30 @@ class SurfaceMatterModel:
         active = (water > MIN_DEPTH) | (soil > 0.) | (rain > 0.)
         if active.any():
             speed = np.hypot(flow[..., 0][active], flow[..., 1][active])
+            local_water = water[active]
+            local_base = base[active]
+            local_ice = ice[active]
+            local_soil = soil[active]
+            local_temperature = temperature[active]
+            local_rain = rain[active]
+            local_water_temp = water_temp[active]
             loss, ice_delta, soil_delta, temperature_delta = self._surface_updates(
-                water[active], base[active], ice[active], speed, soil[active],
-                temperature[active], rain[active], water_temp[active],
+                local_water, local_base, local_ice, speed, local_soil,
+                local_temperature, local_rain, local_water_temp,
             ).T
-            updated_depth = np.maximum(water[active] - np.maximum(loss, 0.), base[active])
+            updated_depth = np.maximum(local_water - np.maximum(loss, 0.), local_base)
             updated_depth[updated_depth < MIN_DEPTH] = 0.
             water[active] = updated_depth
-            local_temperature = temperature[active]
             ice_delta = np.where(local_temperature < 0., np.maximum(ice_delta, 0.),
                                  np.where(local_temperature > 0., np.minimum(ice_delta, 0.), 0.))
-            ice[active] = np.clip(ice[active] + ice_delta, 0., updated_depth)
-            wetted = (rain[active] > 0.) | (updated_depth > MIN_DEPTH)
+            ice[active] = np.clip(local_ice + ice_delta, 0., updated_depth)
+            wetted = (local_rain > 0.) | (updated_depth > MIN_DEPTH)
             soil_delta = np.where(wetted, np.maximum(soil_delta, 0.), np.minimum(soil_delta, 0.))
-            soil[active] = np.clip(soil[active] + soil_delta, 0., 1.)
-            difference = local_temperature - water_temp[active]
+            soil[active] = np.clip(local_soil + soil_delta, 0., 1.)
+            difference = local_temperature - local_water_temp
             temperature_delta = np.clip(temperature_delta, np.minimum(difference, 0.),
                                         np.maximum(difference, 0.))
-            water_temp[active] += np.where(updated_depth > MIN_DEPTH, temperature_delta, 0.)
+            water_temp[active] = local_water_temp + np.where(updated_depth > MIN_DEPTH, temperature_delta, 0.)
         dry = water <= MIN_DEPTH
         ice[dry] = 0.
         flow[dry] = 0.
@@ -205,15 +211,36 @@ class CompactSurfaceModel(SurfaceMatterModel):
     def _dry_soil_wetting(self, rain, temperature):
         return rain * self._curve("rain_soil", rain)
 
+    def _soil_update(self, water, soil, temp, rain, wet):
+        wetted = self._dry_soil_wetting(rain, temp) + self._curve("puddle_soil", water)
+        return np.where(wet, (1. - soil) * wetted, self._curve("dry_soil", temp))
+
     def _surface_updates(self, water, base, ice, speed, soil, temp, rain, water_temp):
         wet = water > MIN_DEPTH
         loss = self._curve("loss", temp)
         frozen = (wet & (speed < self.still_speed)) * self._curve("freeze", temp)
         thawed = self._curve("thaw", temp)
-        wetted = self._dry_soil_wetting(rain, temp) + self._curve("puddle_soil", water)
-        soil_delta = np.where(wet | (rain > 0.), (1. - soil) * wetted, self._curve("dry_soil", temp))
+        soil_delta = self._soil_update(water, soil, temp, rain, wet | (rain > 0.))
         water_delta = wet * self._curve("water_temp", temp - water_temp)
         return np.column_stack((loss, frozen + thawed, soil_delta, water_delta))
+
+    def evolve(self, chunk, temperature, rain):
+        if chunk.water_depth.any() or chunk.base_water_depth.any():
+            super().evolve(chunk, temperature, rain)
+            return
+
+        # 无积水的地表仍按学到的曲线保留雨痕和干燥速度。
+        soil = chunk.soil_wetness
+        wet = rain > 0.
+        active = wet | (soil > 0.)
+        if active.any():
+            local_soil = soil[active]
+            local_wet = wet[active]
+            change = self._soil_update(0., local_soil, temperature[active], rain[active], local_wet)
+            change = np.where(local_wet, np.maximum(change, 0.), np.minimum(change, 0.))
+            soil[active] = np.clip(local_soil + change, 0., 1.)
+        chunk.ice.fill(0.)
+        chunk.water_flow.fill(0.)
 
     @classmethod
     def load_tensors(cls, data):

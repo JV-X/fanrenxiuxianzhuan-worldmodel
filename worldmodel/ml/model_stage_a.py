@@ -80,36 +80,76 @@ def _fill_fields(out, world, geometry, coord, chunk, sun, warmth, terrain):
     return rain, storm, regional, cover, bearing
 
 
-def _write_fields(chunk, values, state):
-    prescribed_rain, prescribed_storm, regional, cover, _ = state
+def _write_weather(chunk, temp, rain, storm, light, state):
+    prescribed_rain, prescribed_storm, _, cover, _ = state
     chunk.roof[:] = cover
-    np.clip(values[..., 0], -100., 100., out=chunk.temp)
-    np.clip(values[..., 1], 0., prescribed_rain, out=chunk.rain)
-    np.copyto(chunk.rain, 0., where=cover >= 1.)
-    np.clip(values[..., 2], 0., prescribed_storm, out=chunk.storm)
-    np.clip(values[..., 3], .05, 1., out=chunk.light)
-    np.copyto(chunk.light, .05, where=values[..., 3] <= np.float32(.05))
-    np.add(chunk.humidity, values[..., 4], out=chunk.humidity)
-    np.clip(chunk.humidity, 0., 1., out=chunk.humidity)
+    np.clip(temp, -100., 100., out=chunk.temp)
+    if np.isscalar(prescribed_rain) and prescribed_rain == 0.:
+        chunk.rain.fill(0.)
+    else:
+        np.clip(rain, 0., prescribed_rain, out=chunk.rain)
+        np.copyto(chunk.rain, 0., where=cover >= 1.)
+    if np.isscalar(prescribed_storm) and prescribed_storm == 0.:
+        chunk.storm.fill(0.)
+    else:
+        np.clip(storm, 0., prescribed_storm, out=chunk.storm)
+    np.minimum(light, 1., out=chunk.light)
+    np.copyto(chunk.light, .05, where=light <= np.float32(.05))
+
+
+def _project_moisture(humidity, fog, humidity_delta, fog_delta):
+    np.add(humidity, humidity_delta, out=humidity)
+    np.clip(humidity, 0., 1., out=humidity)
     # 规格书明确规定湿度超过 0.75 才能生成雾。已有雾可经过干燥格并消散。
-    fog_delta = np.where(chunk.humidity > .75, values[..., 5], np.minimum(values[..., 5], 0.))
-    np.add(chunk.fog, fog_delta, out=chunk.fog)
-    np.clip(chunk.fog, 0., 1., out=chunk.fog)
-    np.copyto(chunk.fog, 0., where=chunk.fog < 1e-8)
+    fog_delta = np.where(humidity > .75, fog_delta, np.minimum(fog_delta, 0.))
+    np.add(fog, fog_delta, out=fog)
+    np.clip(fog, 0., 1., out=fog)
+    np.copyto(fog, 0., where=fog < 1e-8)
+
+
+def _project_wind(wind, regional, along, cross, up):
     east, vertical, north = np.moveaxis(regional, -1, 0)
     speed = np.hypot(east, north)
     normal = np.divide(1., speed, out=np.zeros_like(speed), where=speed > 0.)
     vx, vz = east * normal, north * normal
-    forward, cross = values[..., 6], values[..., 7]
-    wind = chunk.wind
-    wind[..., 0] = vx * forward - vz * cross
-    wind[..., 2] = vz * forward + vx * cross
-    np.copyto(wind[..., 1], np.where((speed > 0.) | (vertical != 0.), values[..., 8], 0.))
-    norm = np.sqrt(np.einsum("...i,...i->...", wind, wind))
-    peak = norm.max()
-    if peak > reference.WIND_LIMIT:
-        wind *= (reference.WIND_LIMIT / np.maximum(reference.WIND_LIMIT, norm))[..., None]
-    return bool(peak > .5 and chunk.fog.any())
+    wind[..., 0] = vx * along - vz * cross
+    wind[..., 2] = vz * along + vx * cross
+    wind[..., 1] = np.where((speed > 0.) | (vertical != 0.), up, 0.)
+    squared = np.einsum("...i,...i->...", wind, wind)
+    peaks = np.sqrt(squared.max(axis=(-3, -2, -1), keepdims=True))
+    limited = peaks > reference.WIND_LIMIT
+    if limited.any():
+        np.sqrt(squared, out=squared)
+        scale = reference.WIND_LIMIT / np.maximum(reference.WIND_LIMIT, squared)
+        np.multiply(wind, scale[..., None], out=wind, where=limited[..., None])
+    return peaks.ravel()
+
+
+def _write_fields(chunks, output, states):
+    fields = np.moveaxis(output, -1, 0)
+    if len(chunks) == 1:
+        chunk, = chunks
+        state, = states
+        temp, rain, storm, light, humidity, fog, along, cross, up = fields[:, 0]
+        _write_weather(chunk, temp, rain, storm, light, state)
+        _project_moisture(chunk.humidity, chunk.fog, humidity, fog)
+        peak, = _project_wind(chunk.wind, state[2], along, cross, up)
+        return bool(peak > .5 and chunk.fog.any())
+
+    # 让全窗口的每个通道连续存放，再批量计算湿度、雾和三维风。
+    temp, rain, storm, light, humidity, fog, along, cross, up = np.ascontiguousarray(fields)
+    current_humidity = np.stack([chunk.humidity for chunk in chunks])
+    current_fog = np.stack([chunk.fog for chunk in chunks])
+    _project_moisture(current_humidity, current_fog, humidity, fog)
+    regional = np.stack([np.broadcast_to(state[2], (AIR_CELLS, AIR_CELLS, 3)) for state in states])[:, None]
+    wind = np.empty((*temp.shape, 3), dtype=chunks[0].wind.dtype)
+    peaks = _project_wind(wind, regional, along, cross, up)
+    for i, (chunk, state) in enumerate(zip(chunks, states, strict=True)):
+        _write_weather(chunk, temp[i], rain[i], storm[i], light[i], state)
+        chunk.humidity[:] = current_humidity[i]
+        chunk.fog[:] = current_fog[i]
+        chunk.wind[:] = wind[i]
+    return bool(((peaks > .5) & current_fog.any(axis=(1, 2, 3))).any())
 
 
 def pooled_features(rows):
@@ -180,10 +220,7 @@ class StageAModel:
         output = np.asarray(output)
         if output.shape != (len(flat), len(FIELD_NAMES)) or not np.isfinite(output).all():
             raise ValueError("环境模型输出尺寸或数值无效")
-        fog = False
-        for result, (_, chunk), state in zip(output.reshape(*rows.shape[:-1], -1), chunks, resolved, strict=True):
-            fog |= _write_fields(chunk, result, state)
-        return fog
+        return _write_fields([chunk for _, chunk in chunks], output.reshape(*rows.shape[:-1], -1), resolved)
 
     @classmethod
     def load(cls, path: Path, *, device=None):

@@ -17,6 +17,7 @@ MODEL_FORMAT = "s2-chunk-g-direct-v1"
 LAND_CHANNELS = HYDRO_CHANNELS = 4
 LAND_STEP = 2
 LAND_INPUTS, HYDRO_INPUTS = 34, 12
+MAX_WIDTH = 1024
 _LAND_SIDE = SURFACE_CELLS // LAND_STEP + 1
 _LAND_IDX = np.arange(0, SURFACE_CELLS + 1, LAND_STEP)
 _CELL_MIDPOINTS = (np.arange(SURFACE_CELLS) + .5) * SURFACE_CELL_M
@@ -211,7 +212,7 @@ class ChunkGenerator:
 
 def _read_network(tensors, name, inputs, outputs):
     bias_shape = tensors[f"{name}.encode.bias"].shape
-    if len(bias_shape) != 1 or not 8 <= bias_shape[0] <= 256:
+    if len(bias_shape) != 1 or not 8 <= bias_shape[0] <= MAX_WIDTH:
         raise ValueError("Chunk-G 网络宽度无效")
     width = bias_shape[0]
     expected = {

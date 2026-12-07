@@ -14,7 +14,7 @@ from worldmodel.chunks.manager import ChunkManager, measure_chunk_p99, preload_r
 from worldmodel.exams.leakage import audit_against_frozen
 from worldmodel.exams.seeds import SeedPool, seed_for
 from worldmodel.ml.model_chunk_g import (
-    MODEL_FORMAT, HYDRO_CHANNELS, LAND_CHANNELS, LAND_STEP, ChunkGenerator, make_features, read_inputs,
+    MODEL_FORMAT, HYDRO_CHANNELS, LAND_CHANNELS, LAND_STEP, MAX_WIDTH, ChunkGenerator, make_features, read_inputs,
 )
 from worldmodel.schema.protocol import Action
 from worldmodel.schema.units import CHUNK_SIZE_M, DT, chunk_at
@@ -266,7 +266,7 @@ def _dev_route(candidate, p99):
 def train(output, *, training_count, development_count, width, epochs, device):
     import mlx.core as mx
 
-    if not 8 <= width <= 256 or epochs < 1:
+    if not 8 <= width <= MAX_WIDTH or epochs < 1:
         raise ValueError("Chunk-G 网络宽度或轮数无效")
     output.mkdir(parents=True, exist_ok=False)
     training, development = scenarios("training", training_count), scenarios("development", development_count)
