@@ -31,6 +31,8 @@ XUTIAN_PALACE_EVIDENCE = XUTIAN_PALACE_PATH / "evidence.json"
 MULAN_PATH = ROOT / "assets/production/s4_batch3_mulan/landmarks"
 LUOYUN_BREAKTHROUGH_PATH = MULAN_PATH / "luoyun-breakthrough"
 LUOYUN_BREAKTHROUGH_EVIDENCE = LUOYUN_BREAKTHROUGH_PATH / "evidence.json"
+HUANGLONG_DEFENSE_PATH = MULAN_PATH / "huanglong-defense"
+HUANGLONG_DEFENSE_EVIDENCE = HUANGLONG_DEFENSE_PATH / "evidence.json"
 BENCHMARKS = ROOT / "assets/production/s0_benchmarks/qc/scene"
 CATALOG = ROOT / "assets/catalog/ep001_202/whitelist_reviewed.json"
 PILOT_CATALOG = ROOT / "assets/catalog/s0_pilot/whitelist_ep001_017.json"
@@ -146,6 +148,16 @@ LUOYUN_BREAKTHROUGH = (
             (0, 1.1, .19), (0, 4.4, .35), (0, 6.2, .472), (0, 8.5, .472), (0, 10.4, .472)),
            ("Solid_LuoyunGardenPath", "Solid_CaveAccessSteppingStones", "Solid_MeditationDais")),
 )
+HUANGLONG_DEFENSE = (
+    Layout("huanglong-defense", "黄龙山边关阵区", "border-earth",
+           ("huanglong-formation-ep192", "cloud-ravine-bridge-ep192", "huanglong-vanguard-ep193",
+            "huanglong-beam-tower-ep193", "qianyin-array-disc-ep193", "ep194-huanglong-shield"),
+           "云崖直栏长桥、绿雾石垣和山隘、金圈阵点、橙色火线、双层方塔顶部蓝柱和蓝色屏障。",
+           "原片给出离散机位。长桥与阵区归并、桥台宽度、可走路线、阵盘安放、阵塔联动和启闭机制为自由补全。",
+           ((0, -28, 0), (0, -24, .06), (0, -18, .36), (0, -14, .49), (0, -6, .49), (0, -3, .65),
+            (1.9, -.4, .65), (0, 1.5, .65), (0, 6.5, .65), (0, 12.6, .65), (0, 21, .65)),
+           ("Solid_HuanglongApproach", "Solid_HuanglongBridge", "Solid_HuanglongCourt")),
+)
 GROUPS = (
     ("biomes", BIOMES, KIT_PATH, "biomes"),
     ("landmarks", LANDMARKS, LANDMARK_PATH, "landmarks"),
@@ -156,6 +168,7 @@ GROUPS = (
     ("xutian-palace", XUTIAN_PALACE, XUTIAN_PALACE_PATH, "landmarks"),
     ("mulan", MULAN_LANDMARKS, MULAN_PATH, "landmarks"),
     ("luoyun-breakthrough", LUOYUN_BREAKTHROUGH, LUOYUN_BREAKTHROUGH_PATH, "landmarks"),
+    ("huanglong-defense", HUANGLONG_DEFENSE, HUANGLONG_DEFENSE_PATH, "landmarks"),
 )
 PALETTE = {
     "moss": ((.20, .27, .12), .86, "earth"), "earth": ((.28, .21, .15), .93, "earth"),
@@ -205,10 +218,15 @@ PALETTE = {
     "luoyun-moss": ((.24, .35, .16), .89, "earth"),
     "luoyun-forage": ((.35, .43, .13), .91, "earth"),
     "luoyun-thatch": ((.43, .30, .13), .91, "shale"),
+    "border-earth": ((.15, .22, .19), .94, "earth"),
+    "border-dark": ((.14, .21, .24), .85, "shale"),
+    "border-slate": ((.21, .29, .31), .72, "stone"),
+    "border-carved": ((.27, .36, .36), .78, "stone"),
+    "border-bronze": ((.47, .35, .18), .62, "wood"),
 }
 SEEDS = {layout.id: 903 + index * 791 for index, layout in enumerate(
     (*BIOMES, *LANDMARKS, *STAR_SEA_LANDMARKS, *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS,
-     *SACRED_MOUNTAIN, *XUTIAN_PALACE, *LUOYUN_BREAKTHROUGH))}
+     *SACRED_MOUNTAIN, *XUTIAN_PALACE, *LUOYUN_BREAKTHROUGH, *HUANGLONG_DEFENSE))}
 EMISSION = {"lantern": .85, "lava": 1.5, "glow": .30, "coldlight": 1.75,
             "lightstream": 1.8, "formation": .98, "ember": 2.5, "paper-window": .67, "violet-herbs": .28,
             "palace-crystal": .68}
@@ -233,6 +251,10 @@ def terrain_height(tile, x, y):
         basin = max(0, min(1, (11.6 - radius) / 3.3))
         texture = .19 * math.sin(x * .79 + y * .56) * min(1, abs(x) / 5)
         return (texture - 4.65 * basin) * fade_x * fade_y
+    if tile == "huanglong-defense":
+        ravine = 5.3 * math.exp(-((y + 11.2 + .11 * x) / 4.06) ** 4)
+        sides = .64 * math.sin(x * .79 + y * .48) * min(1, max(0, (abs(x) - 2.3) / 7))
+        return (sides - ravine) * fade_x * fade_y
     lane_width = max(0, min(1, (abs(x) - 2.7) / 4.5))
     rolling = .27 * math.sin(x * .28 + y * .15) + .23 * math.cos(y * .29 - x * .12)
     if tile in ("pine-valley", "hundred-herb-garden", "holy-mountain", "yellow-maple-terrace"):
@@ -2061,14 +2083,121 @@ XUTIAN_MARKERS = {"Mechanism_IceFlame": (0, 1.6, -2.19), "Mechanism_DingRest": (
                   "Mechanism_DingRaised": (0, 1.6, 6.75), "Mechanism_DingHeld": (0, -8.7, 2.26)}
 
 
+HUANGLONG_MARKERS = {"Defense_Shield": (0, 3.49, .65), "Defense_Disc": (3.53, -.41, 1.69),
+                     "Defense_TowerWest": (-7.8, 6, .64), "Defense_TowerEast": (7.8, 6, .64),
+                     "Defense_TowerRear": (6.12, 18.10, .64)}
+
+
+def huanglong_defense(scene):
+    route_sections = scene.layout.route[:6]
+    for name, material, points, half_width in (
+            ("HuanglongApproach", "border-slate", route_sections[:4], 1.73),
+            ("HuanglongBridge", "border-dark", route_sections[3:6], 1.88)):
+        mesh = scene.batch(name, material)
+        mesh.loft([[(x - half_width, y, z - .34), (x - half_width, y, z), (x + half_width, y, z),
+                    (x + half_width, y, z - .34)] for x, y, z in points])
+    court = scene.batch("HuanglongCourt", "border-slate")
+    court.box((0, 10, .13), (22, 26.1, 1.04))
+    slabs = scene.batch("HuanglongCourtFlagstones", "border-carved", solid=False)
+    for row in range(12):
+        y = -2.50 + row * 2.18
+        for col in range(9):
+            x = (col - 4) * 2.38
+            slabs.box((x, y, .649 + .003 * math.cos(row + col)), (2.30, 2.08, .027))
+
+    parapet = scene.batch("HuanglongBridgeParapet", "border-bronze")
+    etching = scene.batch("HuanglongBridgeApron", "border-carved", solid=False)
+    for side in (-1, 1):
+        x = 1.77 * side
+        for i in range(10):
+            y = -17.91 + 1.65 * i
+            parapet.box((x, y, .86), (.27, .28, .98))
+            parapet.box((x, y, 1.38), (.36, .34, .10))
+            if i < 9:
+                for alt in (.74, 1.15):
+                    parapet.box((x, y + .82, alt), (.13, 1.37, .18))
+                etching.box((side * 1.84, y + .82, .16), (.115, 1.41, .22))
+    support = scene.batch("HuanglongBridgePiers", "border-dark")
+    for y in (-15.6, -8.2):
+        support.box((0, y, -2.41), (3.42, 1.27, 5.11))
+
+    wall = scene.batch("HuanglongGateWalls", "border-dark")
+    moulding = scene.batch("HuanglongGateTrim", "border-carved", solid=False)
+    for side in (-1, 1):
+        for i in range(5):
+            x = side * (3.12 + i * 1.89)
+            height = 3.9 + .64 * math.cos(i * .85)
+            wall.box((x, 3.51, .65 + height / 2), (1.66, 1.22, height))
+            moulding.box((x, 3.49, .65 + height), (1.90, 1.64, .33))
+            for face in (-1, 1):
+                py = 3.51 + .66 * face
+                moulding.beam((x - .68, py, 1.29), (x - .68, py, .57 + height), .17, .064)
+                moulding.beam((x + .68, py, 1.29), (x + .68, py, .57 + height), .17, .064)
+        wall.box((side * 6.8, 3.55, 2.04), (9.20, .83, 2.78))
+        for block in range(10):
+            y = 5.2 + block * 1.84
+            wall.box((side * 11.19, y, 1.75), (1.24, 1.96, 2.32))
+            moulding.box((side * 11.19, y, 2.88), (1.55, 1.88, .25))
+    wall.box((0, 3.54, 5.17), (4.78, 1.37, .86))
+    moulding.box((0, 3.59, 5.71), (5.08, 1.69, .32))
+    stone_help = scene.batch("HuanglongDiscAltar", "border-dark")
+    trim = scene.batch("HuanglongDiscAltarTrim", "border-bronze", solid=False)
+    x, y, z = HUANGLONG_MARKERS["Defense_Disc"]
+    stone_help.cylinder((x, y, .64), .68, .21, 8, .38)
+    stone_help.cylinder((x, y, .80), .43, .69, 8, .38)
+    stone_help.cylinder((x, y, 1.43), .64, z - 1.44, 8, .38)
+    annulus(trim, (x, y, 1.665), .545, .043, .037, 25)
+
+    formations = scene.batch("HuanglongGroundFormations", "formation", solid=False)
+    red = scene.batch("HuanglongFireChannels", "ember", solid=False)
+    copper = scene.batch("HuanglongChannelRims", "border-bronze", solid=False)
+    for side in (-1, 1):
+        for i in range(4):
+            x, y = side * (2.66 + .31 * math.sin(i)), 8.7 + 3.41 * i
+            for radius in (.68, 1.075, 1.21):
+                annulus(formations, (x, y, .687), radius, .045, .023, 32)
+            for spoke in range(12):
+                angle = spoke * math.tau / 12
+                a = (x + .78 * math.cos(angle), y + .78 * math.sin(angle), .694)
+                b = (x + 1.07 * math.cos(angle + .14), y + 1.07 * math.sin(angle + .14), .694)
+                formations.beam(a, b, .047, .028)
+        for i in range(23):
+            y = 4.80 + i * .79
+            x = side * (9.75 + .079 * math.cos(i * 1.23))
+            copper.box((x, y, .66), (.31, .72, .14))
+            red.box((x, y, .74), (.078 + .051 * math.sin(i * 2.8) ** 2, .71, .054))
+    rock = scene.batch("HuanglongMountainSides", "border-dark")
+    moss = scene.batch("HuanglongRidgeVegetation", "wet-moss", solid=False)
+    for x, y, width, height in ((-10.7, 27.9, 4.6, 12.3), (-5.7, 28.6, 4.9, 15.8),
+                                (-.8, 28.1, 3.9, 12.6), (3.8, 26.9, 4.3, 13.2), (8.7, 27.5, 4.0, 15.4)):
+        jagged_pillar(scene, rock, x, y, width, height, lean=.84 * math.sin(x))
+    for side in (-1, 1):
+        for i in range(14):
+            x = side * (15.2 + 8.9 * math.sin(i * 2.06) ** 2)
+            y = -26.16 + i * 4.18
+            width = scene.random.uniform(1.85, 3.71)
+            height = scene.random.uniform(6.1, 17.1)
+            jagged_pillar(scene, rock, x, y, width, height, lean=scene.random.uniform(-1.36, 1.42))
+            for part in range(5):
+                a = part * 1.7 + i * .42
+                p = (x + width * .55 * math.cos(a), y + width * .53 * math.sin(a),
+                     scene.level(x, y) + height * (.48 + .076 * part))
+                moss.cylinder(p, width * .43, .49, 7, part * .45)
+
+    for name, position in HUANGLONG_MARKERS.items():
+        anchor = bpy.data.objects.new(name, None)
+        anchor.location = position
+        bpy.context.collection.objects.link(anchor)
+
+
 ASSEMBLERS = dict(zip((layout.id for layout in (*BIOMES, *LANDMARKS, *STAR_SEA_LANDMARKS,
                                                *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS,
-                                               *SACRED_MOUNTAIN, *XUTIAN_PALACE, *LUOYUN_BREAKTHROUGH)),
+                                               *SACRED_MOUNTAIN, *XUTIAN_PALACE, *LUOYUN_BREAKTHROUGH, *HUANGLONG_DEFENSE)),
                       (pine_valley, fortress, swamp, battlefield, sea, holy_mountain, ice_fire, nether,
                        fortress, herb_garden, yellow_maple, ice_fire_trial, spirit_abyss, luoyun_cave,
                        huanglong_formation, coastal_mountain_port, celestial_watergate, tainan_market,
                        shenshou_valley, bloody_forbidden_ring, celestial_sacred_mountain, xutian_palace,
-                       luoyun_breakthrough), strict=True))
+                       luoyun_breakthrough, huanglong_defense), strict=True))
 
 
 def gltf_coordinates(point):
@@ -2093,7 +2222,8 @@ def evidence_frames(layout, catalog):
     return result
 
 
-LANDMARK_MARKERS = {"xutian-inner-hall": XUTIAN_MARKERS, "luoyun-breakthrough": LUOYUN_MARKERS}
+LANDMARK_MARKERS = {"xutian-inner-hall": XUTIAN_MARKERS, "luoyun-breakthrough": LUOYUN_MARKERS,
+                    "huanglong-defense": HUANGLONG_MARKERS}
 
 
 def landmark_mechanism_anchors(layout):
@@ -2384,6 +2514,7 @@ def render_previews(layout, directory):
         "celestial-sacred-mountain": ((-3.57, -25.4, 3.22), (4.61, 11.13, 6.07)),
         "xutian-inner-hall": ((-2.7, -22.8, 4.49), (0, 11.4, 5.75)),
         "luoyun-breakthrough": ((1.3, -5.7, 2.5), (0, 10.4, 1.54)),
+        "huanglong-defense": ((-3.85, -17.8, 3.95), (0, 3.6, 2.1)),
     }
     views = [("overview", (34, -42, 49), (0, 4, 1), 37)]
     if layout.id in approach:
@@ -2404,6 +2535,9 @@ def render_previews(layout, directory):
         preview_lamp(scene, (-3.2, 8.4, 4.6), (.30, .61, 1), 1640, 4.8)
         preview_lamp(scene, (6.7, 12.2, 3.3), (.44, .77, 1), 760, 2.6)
         preview_lamp(scene, (-5.4, 15.3, 1.7), (1, .58, .27), 240, .75)
+    if layout.id == "huanglong-defense":
+        views.append(("frontline", (-10.4, 27.42, 15.2), (0, 5.1, 1.1), 35))
+        preview_lamp(scene, (1.4, 3.4, 3.3), (.26, .64, 1), 1620, 3.2)
     if layout.id == "luoyun-seclusion-cave":
         views.append(("omen", (29.5, -3.8, 5.55), (18.1, 18.7, 8.93), 34))
     if layout.id == "celestial-city-watergate":
@@ -2527,7 +2661,7 @@ def main():
         parser.error("--verify 按 --set 核验整套清单")
     catalogs = [PILOT_CATALOG, CATALOG]
     for local_catalog in (TIANNAN_CORE_EVIDENCE, SACRED_MOUNTAIN_EVIDENCE, XUTIAN_PALACE_EVIDENCE,
-                          LUOYUN_BREAKTHROUGH_EVIDENCE):
+                          LUOYUN_BREAKTHROUGH_EVIDENCE, HUANGLONG_DEFENSE_EVIDENCE):
         if local_catalog.is_file():
             catalogs.insert(0, local_catalog)
     catalog = {asset["asset_id"]: asset for path in catalogs

@@ -15,6 +15,7 @@ public static class PropAnchorCheck
     const string Ice = "blue-flame-ice-lotus-ep116";
     const string GoldenBlades = "golden-mother-child-blades-ep011";
     const string Transport = "outer-sea-transport-dais-ep121";
+    const string Eruption = "xutian-ice-eruption-ep116";
 
     [Serializable]
     sealed class Anchor
@@ -89,6 +90,7 @@ public static class PropAnchorCheck
         public List<IceResult> iceFlames = new();
         public List<BladeSetResult> motherChildBlades = new();
         public List<TransportResult> transportDais = new();
+        public List<EruptionResult> iceEruptions = new();
         public LightningResult lightning;
     }
 
@@ -144,6 +146,13 @@ public static class PropAnchorCheck
     }
 
     [Serializable]
+    sealed class EruptionResult
+    {
+        public int lod, stones, streaks, crystals, burstBluePixels;
+        public float minimumOutwardM, minimumStoneSpin, crystalDriftM, returnErrorM;
+    }
+
+    [Serializable]
     sealed class TransportResult
     {
         public int lod;
@@ -196,6 +205,8 @@ public static class PropAnchorCheck
                         report.furnaceLids.Add(CheckFurnaceLid(instance, model.lod));
                     if (model.asset == Transport)
                         report.transportDais.Add(CheckTransport(instance, model.lod, Path.GetDirectoryName(output)));
+                    if (model.asset == Eruption)
+                        report.iceEruptions.Add(CheckEruption(instance, model.lod, Path.GetDirectoryName(output)));
                     if (!string.IsNullOrEmpty(model.effectAnchor))
                         report.follow.Add(CheckMovingEffect(instance, model, baseline[model.effectAnchor]));
                     if (model.asset == Ice)
@@ -218,6 +229,7 @@ public static class PropAnchorCheck
             && report.furnaceLids.Count == inputs.models.Count(model => model.asset == Furnace)
             && report.iceFlames.Count == inputs.models.Count(model => model.asset == Ice)
             && report.transportDais.Count == inputs.models.Count(model => model.asset == Transport)
+            && report.iceEruptions.Count == inputs.models.Count(model => model.asset == Eruption)
             && report.motherChildBlades.Count == inputs.models.Count(model => model.asset == GoldenBlades);
         File.WriteAllText(output, JsonUtility.ToJson(report, true));
         if (!report.passed)
@@ -368,41 +380,81 @@ public static class PropAnchorCheck
         if (effect.IsActive || lights.Any(light => light.enabled) || result.returnErrorDegrees > .05f)
             throw new InvalidOperationException("传送阵结束后没有回到待机状态");
         if (lod == 0)
-            result.beamBluePixels = CaptureTransport(instance, effect, lights, output);
+            result.beamBluePixels = CaptureBlueEffect(instance, lights, output, "transport", new Vector3(0, 1.65f, 0), 2.8f,
+                () => { effect.Activate(); effect.Advance(S4OuterSeaTransport.Duration / 2f); }, effect.StopEffect);
         return result;
     }
 
-    static int CaptureTransport(GameObject instance, S4OuterSeaTransport effect, MeshRenderer[] lights, string output)
+    static EruptionResult CheckEruption(GameObject instance, int lod, string output)
     {
-        const int baseLayer = 27, beamLayer = 28;
+        var effect = instance.AddComponent<S4IceEruption>();
+        effect.Bind();
+        var center = FindAnchor(instance, "BurstOrigin");
+        var crystals = FindAnchor(instance, "CrystalRoot").GetComponentsInChildren<MeshRenderer>(true);
+        var fragments = center.GetComponentsInChildren<MeshRenderer>(true);
+        var stones = fragments.Where(bit => bit.name.StartsWith("StoneChip", StringComparison.Ordinal)).ToArray();
+        var rest = fragments.Select(bit => bit.transform.position).ToArray();
+        var crystalRest = crystals.Select(bit => bit.transform.position).ToArray();
+        var stoneRotations = stones.Select(bit => bit.transform.rotation).ToArray();
+        var result = new EruptionResult { lod = lod, crystals = crystals.Length, stones = stones.Length,
+            streaks = fragments.Count(bit => bit.name.StartsWith("IceStreak", StringComparison.Ordinal)) };
+        if (result.crystals != 11 || result.stones != 14 || result.streaks != 20 ||
+            effect.IsPlaying || fragments.Any(bit => bit.enabled) || crystals.Any(bit => !bit.enabled))
+            throw new InvalidOperationException("冰坑高晶与待机飞石的分组或可见性错误");
+        effect.Play();
+        for (var frame = 0; frame < 36; frame++)
+            effect.Advance(1f / 60f);
+        result.minimumOutwardM = fragments.Select((bit, i) =>
+            Vector3.Distance(bit.transform.position, center.position) - Vector3.Distance(rest[i], center.position)).Min();
+        result.minimumStoneSpin = stones.Select((bit, i) => Quaternion.Angle(stoneRotations[i], bit.transform.rotation)).Min();
+        result.crystalDriftM = crystals.Select((bit, i) => Vector3.Distance(crystalRest[i], bit.transform.position)).Max();
+        if (!effect.IsPlaying || fragments.Any(bit => !bit.enabled) || result.minimumOutwardM < .3f ||
+            result.minimumStoneSpin < 20f || result.crystalDriftM > Tolerance)
+            throw new InvalidOperationException($"冰焰爆散方向、翻转或坑沿晶簇有误：LOD{lod}");
+        effect.Play();
+        var replayError = fragments.Select((bit, i) => Vector3.Distance(rest[i], bit.transform.position)).Max();
+        effect.Advance(S4IceEruption.Duration);
+        result.returnErrorM = fragments.Select((bit, i) => Vector3.Distance(rest[i], bit.transform.position)).Max();
+        if (effect.IsPlaying || fragments.Any(bit => bit.enabled) || replayError > Tolerance || result.returnErrorM > Tolerance)
+            throw new InvalidOperationException("冰焰爆散复位或重复触发失败");
+        if (lod == 0)
+            result.burstBluePixels = CaptureBlueEffect(instance, fragments, output, "ice-eruption", new Vector3(-.32f, .77f, 0), 1.95f,
+                () => { effect.Play(); effect.Advance(.62f); }, effect.StopEffect);
+        return result;
+    }
+
+    static int CaptureBlueEffect(GameObject instance, MeshRenderer[] moving, string output, string prefix,
+        Vector3 localAim, float size, Action play, Action stop)
+    {
+        const int baseLayer = 27, effectLayer = 28;
         foreach (var mesh in instance.GetComponentsInChildren<MeshRenderer>(true))
             mesh.gameObject.layer = baseLayer;
-        foreach (var mesh in lights)
-            mesh.gameObject.layer = beamLayer;
-        var rig = new GameObject("悬环阵台验收摄影");
+        foreach (var mesh in moving)
+            mesh.gameObject.layer = effectLayer;
+        var rig = new GameObject("道具特效验收摄影");
         var camera = rig.AddComponent<Camera>();
         var frame = new RenderTexture(400, 400, 24);
         var pixels = new Texture2D(400, 400, TextureFormat.RGB24, false);
         var previous = RenderTexture.active;
         try
         {
-            var aim = instance.transform.TransformPoint(new Vector3(0, 1.65f, 0));
+            var aim = instance.transform.TransformPoint(localAim);
             camera.transform.position = aim + new Vector3(4f, 2.5f, -7f);
             camera.transform.LookAt(aim);
             camera.orthographic = true;
-            camera.orthographicSize = 2.8f;
+            camera.orthographicSize = size;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(.025f, .025f, .025f);
             camera.targetTexture = frame;
-            var lamp = new GameObject("阵台验收侧光").AddComponent<Light>();
+            var lamp = new GameObject("道具验收侧光").AddComponent<Light>();
             lamp.transform.SetParent(rig.transform, false);
             lamp.transform.rotation = Quaternion.Euler(50f, -34f, 0f);
             lamp.type = LightType.Directional;
             lamp.intensity = 1.25f;
-            lamp.cullingMask = (1 << baseLayer) | (1 << beamLayer);
-            int Capture(bool beamOnly, string file)
+            lamp.cullingMask = (1 << baseLayer) | (1 << effectLayer);
+            int Capture(bool effectOnly, string file)
             {
-                camera.cullingMask = beamOnly ? 1 << beamLayer : lamp.cullingMask;
+                camera.cullingMask = effectOnly ? 1 << effectLayer : lamp.cullingMask;
                 camera.Render();
                 RenderTexture.active = frame;
                 pixels.ReadPixels(new Rect(0, 0, frame.width, frame.height), 0, 0);
@@ -411,15 +463,14 @@ public static class PropAnchorCheck
                     File.WriteAllBytes(Path.Combine(output, file), pixels.EncodeToPNG());
                 return pixels.GetPixels32().Count(p => p.b > 72 && p.b > p.r + 20 && p.g > p.r + 8);
             }
-            Capture(false, "transport-standby.png");
+            Capture(false, prefix + "-standby.png");
             var idle = Capture(true, null);
-            effect.Activate();
-            effect.Advance(S4OuterSeaTransport.Duration / 2f);
-            Capture(false, "transport-active.png");
+            play();
+            Capture(false, prefix + "-active.png");
             var lit = Capture(true, null);
-            effect.StopEffect();
-            if (idle != 0 || lit < 100 || lights.Any(light => light.enabled))
-                throw new InvalidOperationException($"实拍启阵蓝光像素不足或未熄灭：{idle}/{lit}");
+            stop();
+            if (idle != 0 || lit < 100 || moving.Any(bit => bit.enabled))
+                throw new InvalidOperationException($"{prefix} 实拍蓝光像素不足或未熄灭：{idle}/{lit}");
             return lit;
         }
         finally

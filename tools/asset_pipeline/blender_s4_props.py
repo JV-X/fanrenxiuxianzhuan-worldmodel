@@ -18,6 +18,7 @@ from blender_s4_fracture import image_texture
 
 
 PROPS = {
+    "xutian-ice-eruption-ep116": ("CrystalRoot", "BurstOrigin"),
     "outer-sea-transport-dais-ep121": ("ArrivalPoint", "BeamOrigin", "OuterRingPivot", "MiddleRingPivot", "InnerRingPivot"),
     "golden-mother-child-blades-ep011": (
         "SetPlacement", "MotherGrip", *(f"ChildBlade{i:02}" for i in range(1, 9))),
@@ -624,6 +625,62 @@ def make_ice_flame(segments):
     return pieces
 
 
+def make_xutian_eruption(segments):
+    ice = prop_material("Blue Pit Crystal", (.10, .49, .72), .12, .25, "ice")
+    rock = prop_material("Broken Frozen Stone", (.28, .32, .39), .08, .81, "stone")
+    streak = prop_material("Ice Burst Glint", (.35, .83, .98), .01, .28, "ice")
+    for material, opacity, strength in ((ice, .79, .25), (streak, .82, 1.8)):
+        surface = material.node_tree.nodes.get("Principled BSDF")
+        surface.inputs["Alpha"].default_value = opacity
+        surface.inputs["Emission Color"].default_value = material.diffuse_color
+        surface.inputs["Emission Strength"].default_value = strength
+    rim = anchor("CrystalRoot", (0, 0, 0))
+    burst = anchor("BurstOrigin", (0, 0, .72))
+    pieces = [rim, burst]
+    sides = max(4, segments // 6)
+    # 坑沿的冰簇偏在爆点一侧。每根尖晶保留切面和不同倾向。
+    for i in range(11):
+        angle = 2.4 * i
+        radius = .22 * math.sqrt(i)
+        height = 1.48 if i == 0 else .44 + .64 * (.5 + .5 * math.cos(1.7 * i))
+        width = .085 + .05 * math.cos(2.8 * i) ** 2
+        profile = [(width * r, h) for r, h in ((.77, 0), (1, .19), (.78, .66), (.46, .82), (.015, 1))]
+        shard = lathe(f"RimCrystal{i:02}", profile, sides, ice)
+        for vertex in shard.data.vertices:
+            x, y, h = vertex.co
+            vertex.co = (x + math.cos(angle) * .26 * h, y * .73 + math.sin(angle) * .22 * h,
+                         height * h)
+        shard.location = (1.26 + radius * math.cos(angle), radius * math.sin(angle), 0)
+        shard.parent = rim
+        pieces.append(shard)
+    for i in range(34):
+        is_stone = i < 14
+        n = i if is_stone else i - 14
+        angle = 2.4 * n + (0 if is_stone else .89)
+        radius = .24 + .09 * math.sin(1.7 * n)
+        if is_stone:
+            width = .072 + .042 * math.cos(1.39 * n) ** 2
+            profile = [(width * r, width * h) for r, h in ((.54, -.55), (1, -.22), (.82, .31), (.38, .66))]
+            bit = lathe(f"StoneChip{n:02}", profile, max(4, segments // 10), rock)
+            for vertex in bit.data.vertices:
+                x, y, z = vertex.co
+                vertex.co = (1.24*x + .31*z, .70*y + .15*x, z + .24*y)
+            bit.rotation_euler = (.55 * math.cos(angle), .72 * math.sin(angle), angle)
+        else:
+            bit = lathe(f"IceStreak{n:02}", [(.002, 0), (.010, .032), (.006, .16), (.001, .24)],
+                        max(3, segments // 12), streak)
+        bit.location = (radius * math.cos(angle), radius * math.sin(angle), .17 * math.sin(2.8 * n))
+        if not is_stone:
+            bit.rotation_euler = Vector(bit.location).to_track_quat("Z", "Y").to_euler()
+        bit.parent = burst
+        pieces.append(bit)
+    for part in pieces:
+        if part.type == "MESH":
+            for face in part.data.polygons:
+                face.use_smooth = False
+    return pieces
+
+
 def make_huanglong_tower(segments):
     stone = prop_material("Grey Rampart Stone", (.38,.375,.35), .10,.78,"stone")
     trim = prop_material("Worn Tower Cornice", (.44,.425,.39), .15,.61,"stone")
@@ -789,6 +846,8 @@ def make_outer_sea_dais(segments):
 
 
 def make_prop(asset_id, segments):
+    if asset_id == "xutian-ice-eruption-ep116":
+        return make_xutian_eruption(segments)
     if asset_id == "outer-sea-transport-dais-ep121":
         return make_outer_sea_dais(segments)
     if asset_id == "golden-mother-child-blades-ep011":
@@ -916,6 +975,14 @@ def verify_export(asset_id, path):
     }
     if set(anchors) != set(PROPS[asset_id]):
         raise ValueError(f"{path.name} 缺少挂点")
+    if asset_id == "xutian-ice-eruption-ep116":
+        rim = bpy.data.objects["CrystalRoot"]
+        burst = bpy.data.objects["BurstOrigin"]
+        if {obj.name for obj in rim.children} != {f"RimCrystal{i:02}" for i in range(11)} or (
+            {obj.name for obj in burst.children} !=
+            {*(f"StoneChip{i:02}" for i in range(14)), *(f"IceStreak{i:02}" for i in range(20))}
+        ):
+            raise ValueError(f"{path.name} 坑边高晶与爆点飞石未分别挂接")
     if asset_id == "outer-sea-transport-dais-ep121":
         glow = next(material for material in gltf["materials"] if material["name"] == "Transport Axis Glow")
         if glow.get("alphaMode") != "BLEND" or not any(glow.get("emissiveFactor", [])):
@@ -998,6 +1065,9 @@ def main():
         }
         if record.get("holdout", {}).get("frames"):
             result["holdout_for_validation_only"] = record["holdout"]["frames"]
+        if asset_id == "xutian-ice-eruption-ep116":
+            result["parent_asset_id"] = "blue-flame-ice-lotus-ep116"
+            result["scope"] = "虚天殿冰坑边的高晶簇与前段冰焰爆散时的飞石和冰光。晶簇位置与爆点可分别挂接。"
         if asset_id == "outer-sea-transport-dais-ep121":
             result["parent_asset_id"] = "outer-sea-transport-hall-ep121"
             result["scope"] = "第121集传送厅中央阵台、悬环与启阵光柱。环数、尺寸、启停时长按游戏制作。"

@@ -11,6 +11,7 @@ from blender_s4_landmarks import pbr_material, ravine_crossing, sacred_walkway, 
 from blender_s4_landmarks import verify_core_route, verify_flight, verify_walkability
 from blender_s4_landmarks import XUTIAN_PALACE, xutian_palace
 from blender_s4_landmarks import LUOYUN_BREAKTHROUGH, luoyun_breakthrough
+from blender_s4_landmarks import HUANGLONG_DEFENSE, huanglong_defense
 
 
 assert len(BIOMES) == 8
@@ -159,4 +160,26 @@ except ValueError as error:
 else:
     raise AssertionError("移除过水踏石后仍判定能登上圆台")
 
-print(f"{bpy.app.version_string}：拼图边界、核心路线、弯屋顶、环山过木、圣山步道、虚天殿和落云宗通过")
+bpy.ops.wm.read_factory_settings(use_empty=True)
+defense, = HUANGLONG_DEFENSE
+scene = TileScene(defense)
+terrain(scene)
+huanglong_defense(scene)
+scene.finish()
+ground = bpy.context.scene.objects["Solid_Terrain"]
+solids = [obj for obj in bpy.context.scene.objects if obj.name.startswith("Solid_")]
+assert boundary_heights(defense.id) == heights[0]
+assert terrain_height(defense.id, 0, -12) < -3.4
+walk = verify_walkability(ground, solids, defense.route)
+assert set(defense.required_route_support) <= set(walk["core_route_support"])
+assert walk["core_route_max_step_m"] <= .13
+scene_names = {obj.name for obj in bpy.context.scene.objects}
+assert {"Defense_Shield", "Defense_Disc", "Defense_TowerWest", "Defense_TowerEast", "Defense_TowerRear"} <= scene_names
+try:
+    verify_core_route([obj for obj in solids if obj.name != "Solid_HuanglongBridge"], defense.route)
+except ValueError as error:
+    assert "可走地面" in str(error) or "台阶过高" in str(error)
+else:
+    raise AssertionError("移除峡谷长桥后仍判定能跨谷")
+
+print(f"{bpy.app.version_string}：拼图边界、核心路线、弯屋顶、环山过木、圣山步道、虚天殿、落云宗和黄龙山通过")

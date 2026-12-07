@@ -20,6 +20,7 @@ public static partial class S4LandmarkLab
         public bool combined;
         public bool xutianPalace;
         public bool luoyunBreakthrough;
+        public bool huanglongDefense;
         public int landmarkCount;
         public Entry[] biomes;
     }
@@ -81,7 +82,9 @@ public static partial class S4LandmarkLab
         collision.skinWidth = .045f;
         collision.minMoveDistance = 0f;
         var inputFingerprint = AssetDatabase.LoadAssetAtPath<TextAsset>(Root + "/Imports/manifest-sha.txt");
-        if (inputs.luoyunBreakthrough)
+        if (inputs.huanglongDefense)
+            CreateHuanglongDefense(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint);
+        else if (inputs.luoyunBreakthrough)
             CreateLuoyunBreakthrough(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint);
         else if (inputs.xutianPalace)
             CreateXutianPalace(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint);

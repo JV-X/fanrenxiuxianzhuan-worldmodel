@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from blender_s4_props import make_prop
 
 for asset_id, wanted in (
+    ("xutian-ice-eruption-ep116", {"CrystalRoot", "BurstOrigin"}),
     ("outer-sea-transport-dais-ep121", {"ArrivalPoint", "BeamOrigin", "OuterRingPivot", "MiddleRingPivot", "InnerRingPivot"}),
     ("golden-mother-child-blades-ep011", {"SetPlacement", "MotherGrip", *(f"ChildBlade{i:02}" for i in range(1,9))}),
     ("huanglong-beam-tower-ep193", {"TowerFoot", "BeamEmitter"}),
@@ -27,6 +28,9 @@ for asset_id, wanted in (
     bpy.ops.wm.read_factory_settings(use_empty=True)
     objects = make_prop(asset_id, 24)
     assert {item.name for item in objects if item.type == "EMPTY"} == wanted
+    if asset_id == "xutian-ice-eruption-ep116":
+        assert len(bpy.data.objects["CrystalRoot"].children) == 11
+        assert len(bpy.data.objects["BurstOrigin"].children) == 34
     if asset_id == "outer-sea-transport-dais-ep121":
         for prefix in ("Outer", "Middle", "Inner"):
             band = bpy.data.objects[prefix + "RuneBand"]

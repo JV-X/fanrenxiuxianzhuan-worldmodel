@@ -13,6 +13,7 @@ cp "$root/unity-client/Assets/Scripts/S4SwordFormation.cs" "$project/Assets/"
 cp "$root/unity-client/Assets/Scripts/S4MotherChildBlades.cs" "$project/Assets/"
 cp "$root/unity-client/Assets/Scripts/S4OuterSeaTransport.cs" "$project/Assets/"
 cp "$root/unity-client/Assets/Scripts/S4IceFlameMotion.cs" "$project/Assets/"
+cp "$root/unity-client/Assets/Scripts/S4IceEruption.cs" "$project/Assets/"
 cp "$root/unity-client/Assets/Scripts/"S4BaneLightning.{cs,shader} "$project/Assets/"
 
 manifest="$output/inputs.json"
@@ -25,6 +26,7 @@ from pathlib import Path
 
 props, project, output = map(Path, sys.argv[1:])
 assets = {
+    "xutian-ice-eruption-ep116": ("CrystalRoot", "BurstOrigin"),
     "outer-sea-transport-dais-ep121": ("ArrivalPoint", "BeamOrigin", "OuterRingPivot", "MiddleRingPivot", "InnerRingPivot"),
     "golden-mother-child-blades-ep011": ("SetPlacement", "MotherGrip", *(f"ChildBlade{i:02}" for i in range(1,9))),
     "huanglong-beam-tower-ep193": ("TowerFoot", "BeamEmitter"),
@@ -77,7 +79,7 @@ for key, anchors in assets.items():
             "triangles": row["triangles"], "anchors": nodes,
             "effectAnchor": next((name for name in ("LampFlame", "TripodVfx", "WingVfx", "LightningAnchor",
                                                    "TalismanVfx", "FlagVfx", "FurnaceMouth", "FlameCore",
-                                                   "BeamEmitter", "DiscFocus", "BeamOrigin")
+                                                   "BeamEmitter", "DiscFocus", "BeamOrigin", "BurstOrigin")
                                   if name in anchors), ""),
         })
 rig = props / "dageng-sword-array-ep159"
@@ -117,6 +119,10 @@ if (not report["passed"] or actual != checks
         or {row["lod"] for row in report["swordFormations"]} != {0, 1, 2}
         or {row["lod"] for row in report["furnaceLids"]} != {0, 1, 2}
         or {row["lod"] for row in report["iceFlames"]} != {0, 1, 2}
+        or {row["lod"] for row in report["iceEruptions"] if row["stones"] == 14 and row["streaks"] == 20
+            and row["minimumOutwardM"] > .3 and row["crystalDriftM"] < .0001
+            and row["returnErrorM"] < .0001} != {0, 1, 2}
+        or next(row for row in report["iceEruptions"] if row["lod"] == 0)["burstBluePixels"] < 100
         or {row["lod"] for row in report["transportDais"] if row["lightMeshes"] == 2
             and row["minimumRingRotation"] > 10 and row["arrivalDriftM"] < .0001
             and row["returnErrorDegrees"] < .05} != {0, 1, 2}
@@ -134,6 +140,7 @@ print(f"Unity {report['unity']}：{len(report['levels'])}/{len(models)} 档导�
       f"{len(report['swordFormations'])}/3 档各提交 72 柄剑，"
       f"{len(report['furnaceLids'])}/3 档独立开盖，"
       f"{len(report['iceFlames'])}/3 档冰焰核心起伏，"
+      f"{len(report['iceEruptions'])}/3 档冰坑飞石爆散，"
       f"{len(report['transportDais'])}/3 档悬环启阵，"
       f"辟邪神雷 {report['lightning']['branches']} 条分叉、{report['lightning']['loops']} 条闭合雷网")
 PY

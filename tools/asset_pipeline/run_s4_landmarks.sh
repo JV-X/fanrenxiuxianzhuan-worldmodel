@@ -14,8 +14,9 @@ sacred_mountain=0
 combined=0
 xutian=0
 luoyun=0
+huanglong=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough] [--build-only|--play-only]'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense] [--build-only|--play-only]'
 }
 while (( $# )); do
     case "$1" in
@@ -27,6 +28,7 @@ while (( $# )); do
         --combined) extended=1; ports=1; core=1; sacred_mountain=1; combined=1; shift ;;
         --xutian-palace) xutian=1; shift ;;
         --luoyun-breakthrough) luoyun=1; shift ;;
+        --huanglong-defense) huanglong=1; shift ;;
         --build-only) mode=build; shift ;;
         --play-only) mode=play; shift ;;
         --input|--landmarks|--output)
@@ -41,7 +43,8 @@ while (( $# )); do
         *) usage >&2; exit 2 ;;
     esac
 done
-if (( (baseline && extended) || ((xutian || luoyun) && (baseline || extended)) || (xutian && luoyun) )); then
+single_modes=$((xutian + luoyun + huanglong))
+if (( (baseline && extended) || (single_modes && (baseline || extended)) || single_modes > 1 )); then
     usage >&2; exit 2
 fi
 if [[ -z "$output" ]]; then
@@ -53,6 +56,7 @@ if [[ -z "$output" ]]; then
     if (( combined )); then output="$area/unity-landmarks-combined"; fi
     if (( xutian )); then output="$area/unity-landmarks-xutian-palace"; fi
     if (( luoyun )); then output="$area/unity-landmarks-luoyun-breakthrough"; fi
+    if (( huanglong )); then output="$area/unity-landmarks-huanglong-defense"; fi
 fi
 output="$(python3 - "$area" "$output" <<'PY'
 import sys
@@ -89,7 +93,7 @@ if [[ "$mode" != play ]]; then
     for file in "$src/Assets/Scripts"/S4IceFlameMotion.cs{,.meta}; do
         install -m 0644 "$file" "$project/Assets/Scripts/"
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" <<'PY'
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" <<'PY'
 import hashlib
 import json
 import math
@@ -106,6 +110,7 @@ sacred_mountain = sys.argv[9] == "1"
 combined = sys.argv[10] == "1"
 xutian = sys.argv[11] == "1"
 luoyun = sys.argv[12] == "1"
+huanglong = sys.argv[13] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -152,7 +157,11 @@ def append_models(folder, group, expected):
         raise SystemExit(f"{group} 编号与约定不符：{sorted(seen)}")
     return sorted(entries, key=lambda entry: list(expected).index(entry["id"]))
 
-if luoyun:
+if huanglong:
+    defense = root / "assets/production/s4_batch3_mulan/landmarks/huanglong-defense"
+    biomes = append_models(defense, "landmarks", ("huanglong-defense",))
+    landmark_count = 1
+elif luoyun:
     cave = root / "assets/production/s4_batch3_mulan/landmarks/luoyun-breakthrough"
     biomes = append_models(cave, "landmarks", ("luoyun-breakthrough",))
     landmark_count = 1
@@ -199,16 +208,18 @@ if luoyun:
         raise SystemExit("落云宗韩立复用资产的指纹与清单不符。")
     (imports / "luoyun-hanli.glb").write_bytes(model)
     auxiliary["luoyun-hanli"] = expected
-elif xutian:
-    manifest["xutianPalace"] = True
+elif xutian or huanglong:
+    manifest["xutianPalace" if xutian else "huanglongDefense"] = True
     props = sources / "props"
-    for asset_id in ("blue-flame-ice-lotus-ep116", "xutian-tripod-ep116"):
+    ids = ("blue-flame-ice-lotus-ep116", "xutian-tripod-ep116") if xutian else (
+        "huanglong-beam-tower-ep193", "qianyin-array-disc-ep193")
+    for asset_id in ids:
         source = props / asset_id
         report = json.loads((source / "asset_report.json").read_text(encoding="utf-8"))
         expected = report["lods"][0]["sha256"]
         model = (source / "LOD0.glb").read_bytes()
         if hashlib.sha256(model).hexdigest() != expected:
-            raise SystemExit(f"虚天殿道具指纹与清单不符：{asset_id}")
+            raise SystemExit(f"地标道具指纹与清单不符：{asset_id}")
         (imports / f"{asset_id}.glb").write_bytes(model)
         auxiliary[asset_id] = expected
 else:
@@ -235,7 +246,7 @@ payload = json.dumps(manifest, ensure_ascii=False,
 (imports / "manifest-sha.txt").write_text(hashlib.sha256(payload).hexdigest(), encoding="ascii")
 PY
     build_timeout=420
-    if (( xutian || luoyun )); then build_timeout=600; fi
+    if (( single_modes )); then build_timeout=600; fi
     unity run "$project" --timeout "$build_timeout" --log-file "$output/unity-editor.log" --no-tail \
         -- -executeMethod S4LandmarkLab.Build -s4LandmarkPlayer "$app"
 fi
@@ -243,7 +254,7 @@ if [[ "$mode" == build ]]; then
     printf '已构建群系巡游程序：%s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" <<'PY'
+python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" <<'PY'
 import hashlib
 import json
 import subprocess
@@ -259,6 +270,8 @@ if sys.argv[4] == "1" and not manifest.get("xutianPalace"):
     raise SystemExit("当前输出目录没有虚天殿取鼎台构建结果。")
 if sys.argv[5] == "1" and not manifest.get("luoyunBreakthrough"):
     raise SystemExit("当前输出目录没有落云宗结婴洞府构建结果。")
+if sys.argv[6] == "1" and not manifest.get("huanglongDefense"):
+    raise SystemExit("当前输出目录没有黄龙山边关阵区构建结果。")
 scene_count = len(manifest["biomes"])
 report = output / "unity-report.json"
 report.unlink(missing_ok=True)
@@ -281,7 +294,9 @@ if manifest.get("xutianPalace") and verdict.get("mode") != "xutian-palace":
     raise SystemExit("Unity 程序未运行虚天殿取鼎台验收。")
 if manifest.get("luoyunBreakthrough") and verdict.get("mode") != "luoyun-breakthrough":
     raise SystemExit("Unity 程序未运行落云宗结婴洞府验收。")
-name = next((label for key, label in (("luoyunBreakthrough", "Unity 落云宗结婴洞府"),
+if manifest.get("huanglongDefense") and verdict.get("mode") != "huanglong-defense":
+    raise SystemExit("Unity 程序未运行黄龙山边关阵区验收。")
+name = next((label for key, label in (("huanglongDefense", "Unity 黄龙山边关阵区"), ("luoyunBreakthrough", "Unity 落云宗结婴洞府"),
              ("xutianPalace", "Unity 虚天殿取鼎台"), ("combined", "Unity 21 地块合体"))
              if manifest.get(key)), "Unity 八群系巡游")
 print(f"{name} {verdict['status']}。报告 {report}")
