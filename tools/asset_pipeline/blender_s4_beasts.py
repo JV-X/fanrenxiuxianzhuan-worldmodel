@@ -3,16 +3,20 @@
 import argparse
 import json
 import math
+import struct
 import sys
 from pathlib import Path
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from blender_qc import file_sha256, glb_document, load_glb, object_mesh_report
+from blender_qc import file_sha256, glb_document, inspect_loaded_asset, load_glb, object_mesh_report, profile_values
 from blender_rig import add_chains, add_deformer, measure_deformation, mesh_bounds, mesh_snapshot, new_armature, rotate_bone, select_active
+from blender_s4_fracture import image_texture
+from blender_s4_tiger_armor import tiger_back_armor, tiger_face_armor
 
 
 X = (1, 0, 0)
@@ -20,6 +24,8 @@ Y = (0, 1, 0)
 Z = (0, 0, 1)
 SIDES = (("L", -1), ("R", 1))
 SEGMENTS = (24, 16, 10)
+PBR_BEASTS = {"tiger-puppet", "cave-spider"}
+TEXTURE_RESOLUTION = 512
 
 ARCHETYPES = {
     "tiger-puppet": {
@@ -43,9 +49,11 @@ PALETTE = {
     "red": ((.42, .045, .021), .35, .38),
     "dark-red": ((.125, .017, .011), .15, .5),
     "bronze": ((.57, .28, .064), .68, .32),
+    "aged-bronze": ((.24, .15, .055), .75, .40),
     "iron": ((.09, .074, .056), .68, .35),
     "bone": ((.78, .63, .38), .1, .34),
     "glow": ((.95, .29, .018), .06, .26),
+    "iris": ((.31, .141, .025), .04, .29),
     "wing-dark": ((.043, .064, .083), .13, .51),
     "wing-blue": ((.073, .134, .176), .13, .43),
     "wing-light": ((.16, .25, .29), .09, .47),
@@ -72,6 +80,121 @@ def build_materials(names):
     return materials
 
 
+def spider_veins(u, v):
+    first = np.full_like(u, np.inf)
+    second = first.copy()
+    rng = np.random.default_rng(37261)
+    for y in range(9):
+        for x in range(6):
+            center_u = (x + rng.uniform(.22, .78)) / 6
+            center_v = (y + rng.uniform(.23, .77)) / 9
+            dx = (u - center_u + .5) % 1 - .5
+            dy = (v - center_v + .5) % 1 - .5
+            distance = dx * dx + .50 * dy * dy
+            second = np.minimum(second, np.maximum(first, distance))
+            first = np.minimum(first, distance)
+    gap = np.sqrt(second) - np.sqrt(first)
+    return np.exp(-((gap + .0014 * np.sin(math.tau * (11 * u + 17 * v))) / .0042) ** 2)
+
+
+def color_image(linear):
+    values = np.clip(linear, 0, 1)
+    return np.where(values <= .0031308, 12.92 * values, 1.055 * values ** (1 / 2.4) - .055)
+
+
+def texture_beast_materials(materials, kind):
+    phase = np.linspace(0, 1, TEXTURE_RESOLUTION, endpoint=False, dtype=np.float32)
+    u, v = np.meshgrid(phase, phase)
+    angle = math.tau
+    grain = (.50 * np.sin(angle * (31 * u + 22 * v) + 1.5 * np.sin(angle * 7 * v))
+             + .29 * np.sin(angle * (61 * u - 17 * v)) + .21 * np.cos(angle * (109 * u + 91 * v)))
+    mottling = (.48 * np.cos(angle * (3 * u + 5 * v) + 2 * np.sin(angle * 2 * u))
+                + .31 * np.sin(angle * (7 * u - 11 * v)) + .21 * grain)
+    if kind == "cave-spider":
+        relief = spider_veins(u, v)
+        wear = np.zeros_like(relief)
+    else:
+        bend = .42 * np.sin(angle * 3 * u) + .26 * np.sin(angle * 6 * u)
+        relief = np.exp(-15 * np.abs(np.sin(angle * (v * 2) + bend)))
+        nicks = np.maximum(0, np.sin(angle * (27 * u + 4 * v) + 4 * np.sin(angle * 3 * v))) ** 18
+        wear = np.clip(.57 * relief + .62 * nicks * np.maximum(0, mottling), 0, 1)
+
+    for name, material in materials.items():
+        color, metal, roughness = PALETTE[name]
+        emission = None
+        if kind == "tiger-puppet":
+            color, metal, roughness = TIGER_PBR[name]
+            contour = relief if name in {"red", "bronze", "aged-bronze"} else relief * .27
+            finish = .91 + .22 * mottling - .25 * contour
+            base = finish[..., None] * np.array(color)
+            if name in {"red", "dark-red", "bronze", "aged-bronze"}:
+                edge = wear * .37
+                base = base * (1 - edge[..., None]) + edge[..., None] * np.array((.29, .162, .056))
+            height = .007 * grain + .023 * contour
+            if name == "glow":
+                emission = (.62 + .26 * mottling)[..., None] * np.array((.47, .19, .018))
+        else:
+            contour = relief if name in {"spider", "spider-light", "dark-red"} else relief * .15
+            finish = .88 + .27 * mottling
+            base = finish[..., None] * np.array(SPIDER_PBR[name])
+            base += contour[..., None] * np.array((.30, .050, .018))
+            height = .011 * grain + .021 * contour
+            metal = .03
+            roughness = .48 if name != "glow" else .31
+            emission = contour[..., None] ** 2 * np.array((.59, .075, .014))
+            if name == "glow":
+                emission = (.78 + .22 * mottling)[..., None] * np.array((.91, .27, .025))
+
+        dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 10
+        dy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * 10
+        normals = np.stack((-dx, -dy, np.ones_like(dx)), axis=-1)
+        normals /= np.linalg.norm(normals, axis=-1, keepdims=True)
+        masks = np.stack((np.ones_like(u), np.clip(roughness + .093 * mottling - .12 * contour, .14, .92),
+                          np.clip(metal + wear * (1 - metal) * .49, 0, 1)), axis=-1)
+        use_beast_maps(material, color_image(base), normals * .5 + .5, masks, emission)
+
+
+TIGER_PBR = {
+    "red": ((.21, .020, .011), .31, .39),
+    "dark-red": ((.075, .012, .009), .17, .54),
+    "bronze": ((.47, .257, .074), .76, .38),
+    "aged-bronze": ((.24, .15, .055), .75, .40),
+    "iron": ((.032, .033, .030), .57, .46),
+    "bone": ((.59, .44, .24), .04, .48),
+    "glow": ((.47, .24, .035), .08, .33),
+    "iris": ((.31, .141, .025), .04, .29),
+}
+SPIDER_PBR = {
+    "spider": (.17, .028, .024), "spider-light": (.27, .055, .039),
+    "dark-red": (.083, .011, .014), "bone": (.25, .041, .025), "glow": (.68, .18, .028),
+}
+
+
+def use_beast_maps(material, base, normal, masks, emission):
+    tree = material.node_tree
+    surface = tree.nodes.get("Principled BSDF")
+
+    def texture(label, pixels, *, linear=False):
+        node = tree.nodes.new("ShaderNodeTexImage")
+        node.label = label
+        pixels_rgba = np.concatenate((pixels, np.ones((*pixels.shape[:2], 1))), axis=-1)
+        node.image = image_texture(f"{material.name} {label}", pixels_rgba, linear=linear)
+        return node.outputs["Color"]
+
+    links = tree.links
+    links.new(texture("Base Color", base), surface.inputs["Base Color"])
+    normal_map = tree.nodes.new("ShaderNodeNormalMap")
+    links.new(texture("Normal", normal, linear=True), normal_map.inputs["Color"])
+    links.new(normal_map.outputs["Normal"], surface.inputs["Normal"])
+    channels = tree.nodes.new("ShaderNodeSeparateColor")
+    links.new(texture("Metallic Roughness", masks, linear=True), channels.inputs["Color"])
+    links.new(channels.outputs["Green"], surface.inputs["Roughness"])
+    links.new(channels.outputs["Blue"], surface.inputs["Metallic"])
+    if emission is not None:
+        links.new(texture("Emission", color_image(emission)), surface.inputs["Emission Color"])
+        surface.inputs["Emission Strength"].default_value = .82
+
+
 class Beast:
     def __init__(self, resolution):
         self.resolution = resolution
@@ -80,6 +203,8 @@ class Beast:
         self.faces = []
         self.materials = []
         self.weight_spans = []
+        self.uv_faces = []
+        self.armor_spans = {}
 
     def chain(self, prefix, parent, positions):
         names = []
@@ -106,16 +231,52 @@ class Beast:
                 self.points.append(center + scale * shape * (
                     math.cos(angle) * width * axis_a + math.sin(angle) * depth * axis_b
                 ))
+        alongs = [(pos - profile[0][0]) / (profile[-1][0] - profile[0][0]) for pos, _ in profile]
+        self.close_rings(bone, material, first, n, alongs)
+
+    def close_rings(self, bone, material, first, n, alongs):
         quads = [
             (first + j * n + i, first + j * n + (i + 1) % n,
              first + (j + 1) * n + (i + 1) % n, first + (j + 1) * n + i)
-            for j in range(len(profile) - 1) for i in range(n)
+            for j in range(len(alongs) - 1) for i in range(n)
         ]
         self.faces.extend(quads)
         self.faces.append(tuple(reversed(range(first, first + n))))
         self.faces.append(tuple(range(len(self.points) - n, len(self.points))))
         self.materials.extend([material] * (len(quads) + 2))
         self.weight_spans.append((bone, range(first, len(self.points))))
+        self.uv_faces.extend([[(i / n, a), ((i + 1) / n, a), ((i + 1) / n, b), (i / n, b)]
+                              for a, b in zip(alongs, alongs[1:]) for i in range(n)])
+        disk = [(.5 + .38 * math.cos(math.tau * i / n), .5 + .38 * math.sin(math.tau * i / n)) for i in range(n)]
+        self.uv_faces.append([(1 - u, v) for u, v in reversed(disk)])
+        self.uv_faces.append(disk)
+
+    def sweep(self, bone, stations, material, *, lateral=X):
+        points = [Vector(point) for point, _, _ in stations]
+        n, first = self.resolution, len(self.points)
+        guide = Vector(lateral)
+        for index, (center, width, depth) in enumerate(stations):
+            tangent = (points[min(index + 1, len(points) - 1)] - points[max(0, index - 1)]).normalized()
+            across = (guide - tangent * tangent.dot(guide)).normalized()
+            thickness = tangent.cross(across)
+            for j in range(n):
+                angle = j * math.tau / n
+                self.points.append(Vector(center) + width * math.cos(angle) * across
+                                   + depth * math.sin(angle) * thickness)
+        alongs = [index / (len(points) - 1) for index in range(len(points))]
+        self.close_rings(bone, material, first, n, alongs)
+
+    def plate(self, bone, outline, thickness, material):
+        points = [Vector(point) for point in outline]
+        center = sum(points, Vector()) / len(points)
+        first = len(self.points)
+        for depth, profile in ((0, .88), (.17, 1), (.81, .98), (1, .84)):
+            offset = Vector((0, depth * thickness, 0))
+            self.points.extend(center + profile * (point - center) + offset for point in points)
+        self.close_rings(bone, material, first, len(points), (0, .17, .81, 1))
+
+    def mark_armor(self, name, bone, first):
+        self.armor_spans[name] = {"bone": bone, "vertices": [first, len(self.points)]}
 
     def shell(self, bone, center, length, width, depth, material, axis=Y, *, direction_hint=Z):
         extent = Vector(axis).normalized() * length / 2
@@ -130,7 +291,7 @@ class Beast:
         self.loft(bone, a, b, width, depth, material, profile, direction_hint=X, lobes=4)
 
 
-def tiger(resolution):
+def tiger(resolution, *, armored=False):
     q = Beast(resolution)
     q.bones.extend([
         ("Trunk", None, (0, .52, 1.18), (0, -.40, 1.34)),
@@ -144,19 +305,24 @@ def tiger(resolution):
         q.shell("Trunk", (0, y, z), .47, size, .47 - abs(y) * .13, "red")
         q.shell("Trunk", (0, y - .13, z + .025), .07, size * .98, .47 - abs(y) * .13, "bronze")
     q.shell("Neck", (0, -.62, 1.41), .74, .40, .42, "iron")
-    q.shell("Head", (0, -.96, 1.61), .68, .35, .34, "red")
-    q.shell("Head", (0, -1.262, 1.48), .34, .174, .251, "red")
-    q.shell("Head", (0, -1.40, 1.54), .105, .098, .18, "iron")
-    q.shell("Jaw", (0, -1.157, 1.327), .58, .13, .26, "dark-red")
+    if armored:
+        tiger_face_armor(q)
+        tiger_back_armor(q)
+    else:
+        q.shell("Head", (0, -.96, 1.61), .68, .35, .34, "red")
+        q.shell("Head", (0, -1.262, 1.48), .34, .174, .251, "red")
+        q.shell("Head", (0, -1.40, 1.54), .105, .098, .18, "iron")
+        q.shell("Jaw", (0, -1.157, 1.327), .58, .13, .26, "dark-red")
     for side, sign in SIDES:
         x = sign
-        q.shell("Head", (x * .244, -.912, 1.86), .37, .12, .165, "bronze", (x * .3, .06, 1), direction_hint=Y)
-        q.shell("Head", (x * .251, -.982, 1.878), .27, .107, .118, "dark-red", (x * .3, .06, 1), direction_hint=Y)
-        q.shell("Head", (x * .208, -1.18, 1.66), .28, .102, .09, "bronze", (x * .72, .36, .12))
-        q.shell("Head", (x * .239, -1.237, 1.65), .13, .056, .055, "glow", (x * .42, .75, .10))
-        q.loft("Head", (x * .173, -1.305, 1.457), (x * .176, -1.353, 1.279), .052, .053, "bone",
-               ((0, .82), (.20, 1), (.62, .62), (1, .07)))
-        q.shell("Head", (x * .303, -1.031, 1.525), .44, .22, .105, "red", (x * .13, .18, -1), direction_hint=Y)
+        if not armored:
+            q.shell("Head", (x * .244, -.912, 1.86), .37, .12, .165, "bronze", (x * .3, .06, 1), direction_hint=Y)
+            q.shell("Head", (x * .251, -.982, 1.878), .27, .107, .118, "dark-red", (x * .3, .06, 1), direction_hint=Y)
+            q.shell("Head", (x * .208, -1.18, 1.66), .28, .102, .09, "bronze", (x * .72, .36, .12))
+            q.shell("Head", (x * .239, -1.237, 1.65), .13, .056, .055, "glow", (x * .42, .75, .10))
+            q.loft("Head", (x * .173, -1.305, 1.457), (x * .176, -1.353, 1.279), .052, .053, "bone",
+                   ((0, .82), (.20, 1), (.62, .62), (1, .07)))
+            q.shell("Head", (x * .303, -1.031, 1.525), .44, .22, .105, "red", (x * .13, .18, -1), direction_hint=Y)
         for name, points in (
             ("Front", ((x * .35, -.45, 1.25), (x * .44, -.48, .71), (x * .41, -.52, .235),
                        (x * .41, -.75, .13))),
@@ -266,8 +432,8 @@ def spider(resolution):
 BUILDERS = {"tiger-puppet": tiger, "mountain-crow": crow, "cave-spider": spider}
 
 
-def build_beast(kind, lod):
-    design = BUILDERS[kind](SEGMENTS[lod])
+def build_beast(kind, lod, *, textured=False, tiger_armor=False):
+    design = tiger(SEGMENTS[lod], armored=True) if tiger_armor else BUILDERS[kind](SEGMENTS[lod])
     mesh = bpy.data.meshes.new(f"{kind}-mesh")
     mesh.from_pydata(design.points, [], design.faces)
     topology = bmesh.new()
@@ -278,6 +444,13 @@ def build_beast(kind, lod):
     finally:
         topology.free()
     materials = build_materials(dict.fromkeys(design.materials))
+    if textured:
+        texture_beast_materials(materials, kind)
+        uv = mesh.uv_layers.new(name="Surface")
+        for face, vertices, coordinates in zip(mesh.polygons, design.faces, design.uv_faces, strict=True):
+            mapping = dict(zip(vertices, coordinates, strict=True))
+            for loop, vertex in zip(face.loop_indices, face.vertices, strict=True):
+                uv.uv[loop].vector = mapping[vertex]
     for mat in materials.values():
         mesh.materials.append(mat)
     indices = {name: index for index, name in enumerate(materials)}
@@ -285,6 +458,8 @@ def build_beast(kind, lod):
         polygon.material_index = indices[material]
         polygon.use_smooth = len(polygon.vertices) == 4
     obj = bpy.data.objects.new(kind, mesh)
+    if tiger_armor:
+        obj["armor_spans"] = design.armor_spans
     bpy.context.collection.objects.link(obj)
     rig = new_armature(f"{kind}-rig")
     add_chains(rig, design.bones)
@@ -422,11 +597,11 @@ def camera_look(obj, target):
     obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()
 
 
-def render_poses(rig, mesh, kind, output):
+def render_poses(rig, mesh, kind, output, *, neutral=False, tiger_armor=False):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 6
+    scene.cycles.samples = 16 if neutral else 6
     scene.cycles.use_denoising = True
     scene.render.resolution_percentage = 100
     scene.render.resolution_x = 692
@@ -435,7 +610,7 @@ def render_poses(rig, mesh, kind, output):
     world = bpy.data.worlds.new("S4 Neutral World")
     world.use_nodes = True
     background = world.node_tree.nodes.get("Background")
-    background.inputs["Color"].default_value = (.32, .37, .46, 1)
+    background.inputs["Color"].default_value = (.45, .45, .45, 1) if neutral else (.32, .37, .46, 1)
     background.inputs["Strength"].default_value = .43
     scene.world = world
     camera_data = bpy.data.cameras.new("Camera")
@@ -458,7 +633,7 @@ def render_poses(rig, mesh, kind, output):
         light.energy = energy
         light.shape = "DISK"
         light.size = size
-        light.color = color
+        light.color = (1, 1, 1) if neutral else color
         obj = bpy.data.objects.new(label, light)
         bpy.context.collection.objects.link(obj)
         obj.location = Vector(position)
@@ -468,7 +643,7 @@ def render_poses(rig, mesh, kind, output):
         load_pose(rig, pose)
         low, high = mesh_bounds([mesh])
         center = (high + low) * .5
-        camera.data.ortho_scale = max(max(high - low), span) * 1.30
+        camera.data.ortho_scale = max(max(high - low), span) * (1.53 if tiger_armor else 1.30)
         angle = (3.8, -7.6, 3.8) if kind != "mountain-crow" else (3.3, -7.5, 4.9)
         if i == 2:
             angle = (-3.5, -7.2, 3.65)
@@ -478,21 +653,122 @@ def render_poses(rig, mesh, kind, output):
         scene.render.filepath = str(target.resolve())
         bpy.ops.render.render(write_still=True)
         views.append({"file": target.name, "pose": pose or "休止"})
+    if tiger_armor:
+        load_pose(rig)
+        for label, target, direction, scale in (
+            ("face-front", (0, -1.18, 1.666), (.2, -8, .18), 1.34),
+            ("body-side", (0, .02, 1.46), (8, -.2, .62), 4.66),
+        ):
+            camera.location = Vector(target) + Vector(direction)
+            camera_look(camera, target)
+            camera.data.ortho_scale = scale
+            scene.render.filepath = str((output / f"{label}.png").resolve())
+            bpy.ops.render.render(write_still=True)
+            views.append({"file": f"{label}.png", "pose": "休止"})
     return views
 
 
-def produce(kind, output, record, render):
+def rig_data(path):
+    doc = glb_document(path)
+    with path.open("rb") as stream:
+        stream.seek(12)
+        size = struct.unpack("<I", stream.read(4))[0]
+        stream.seek(20 + size)
+        size, tag = struct.unpack("<I4s", stream.read(8))
+        if tag != b"BIN\0":
+            raise ValueError(f"缺少 GLB 网格数据：{path}")
+        body = stream.read(size)
+
+    def read(index):
+        acc = doc["accessors"][index]
+        view = doc["bufferViews"][acc["bufferView"]]
+        dtype = np.dtype({5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}[acc["componentType"]])
+        columns = {"SCALAR": 1, "VEC3": 3, "VEC4": 4, "MAT4": 16}[acc["type"]]
+        offset = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
+        return np.ndarray((acc["count"], columns), dtype, buffer=body, offset=offset,
+                          strides=(view.get("byteStride", columns * dtype.itemsize), dtype.itemsize))
+
+    def skin_node(i):
+        node = doc["nodes"][i]
+        values = {key: node[key] for key in ("translation", "rotation", "scale", "matrix") if key in node}
+        values["children"] = [doc["nodes"][child]["name"] for child in node.get("children", [])]
+        return node["name"], values
+
+    skin = doc["skins"][0]
+    skeleton = dict(map(skin_node, skin["joints"]))
+    matrices = {f"bone/{doc['nodes'][joint]['name']}": matrix
+                for joint, matrix in zip(skin["joints"], read(skin["inverseBindMatrices"]), strict=True)}
+    arrays = dict(matrices)
+    for i, entry in enumerate(doc["meshes"]):
+        for primitive in entry["primitives"]:
+            material = doc["materials"][primitive["material"]]["name"]
+            attributes = primitive["attributes"]
+            indices = read(primitive["indices"]).ravel()
+            attrs = []
+            for channel in ("POSITION", "NORMAL", "JOINTS_0", "WEIGHTS_0"):
+                data = read(attributes[channel])[indices]
+                if channel == "JOINTS_0":
+                    names = sorted(skeleton)
+                    global_order = [names.index(doc["nodes"][joint]["name"]) for joint in skin["joints"]]
+                    data = np.asarray(global_order)[data]
+                attrs.append(data)
+            corners = np.concatenate(attrs, axis=1)
+            # UV 会复制顶点，但每个三角形应保留原来的坐标、法线和蒙皮值。
+            arrays[f"mesh/{i}/{material}"] = corners
+    for animation in doc["animations"]:
+        for channel in animation["channels"]:
+            target = channel["target"]
+            sampler = animation["samplers"][channel["sampler"]]
+            key = f"motion/{animation['name']}/{doc['nodes'][target['node']]['name']}/{target['path']}"
+            arrays[f"{key}/time"] = read(sampler["input"])
+            arrays[f"{key}/value"] = read(sampler["output"])
+    return skeleton, arrays
+
+
+def verify_material_upgrade(source, candidate, *, armor_replacement=False):
+    old_skeleton, old_data = rig_data(source)
+    new_skeleton, new_data = rig_data(candidate)
+    if armor_replacement:
+        old_data = {key: value for key, value in old_data.items() if not key.startswith("mesh/")}
+        new_data = {key: value for key, value in new_data.items() if not key.startswith("mesh/")}
+    if old_skeleton != new_skeleton or old_data.keys() != new_data.keys():
+        raise ValueError(f"{candidate.name} 纹理版更改骨链或模型通道")
+    for key, values in old_data.items():
+        if not np.array_equal(values, new_data[key]):
+            raise ValueError(f"{candidate.name} 纹理版更改 {key}")
+
+
+def produce(kind, output, record, render, *, baseline=None, tiger_armor=False):
     archetype = ARCHETYPES[kind]
+    textured = baseline is not None
     result = {"kind": kind, "display_name": archetype["name"], "quality_scope": "关节活动开发件，未经正式盲测和 Unity 验收",
               "source_record": archetype["record"], "limits": archetype["limits"], "levels": {}}
     if archetype["record"]:
         result["official_reference"] = record["evidence_layers"]["原片实证"]["frames"]
         result["episode"] = record["episode"]
+    if textured:
+        if kind not in PBR_BEASTS:
+            raise ValueError(f"没有可用于制作 {kind} 材质的已核原片证据")
+        source_report = json.loads((baseline / "rig_prototype_report.json").read_text(encoding="utf-8"))
+        if source_report["kind"] != kind or source_report["source_record"] != archetype["record"]:
+            raise ValueError(f"既有原型报告与材质制作工单不符：{baseline}")
+        result["quality_scope"] = "中性 PBR 材质候选，静态外形仍为原型，待原片留验与 Unity 实机复核"
+        if tiger_armor:
+            result["quality_scope"] = "虎形傀儡外形复核候选，已重做头甲和背板，待独立留验与 Unity 实机复核"
+            result["limits"] = "仅使用第 017 集制作用参考帧。腿腹与尾部沿用游戏原型，背板安装和不可见剖面为游戏补全。"
+        result["texture_resolution_px"] = TEXTURE_RESOLUTION
+        result["holdout_reference"] = record["holdout"]["frames"]
+        repo = Path(__file__).resolve().parents[2]
+        for frame in (*result["official_reference"], *result["holdout_reference"]):
+            if file_sha256(repo / frame["file"]) != frame["sha256"]:
+                raise ValueError(f"材质取证帧与备档指纹不一致：{frame['file']}")
     previous = None
     for lod in range(len(SEGMENTS)):
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        rig, mesh = build_beast(kind, lod)
+        rig, mesh = build_beast(kind, lod, textured=textured, tiger_armor=tiger_armor)
         check = validate_rig(kind, rig, mesh)
+        if tiger_armor:
+            result["armor_attachment_bones"] = {key: entry["bone"] for key, entry in mesh["armor_spans"].items()}
         names = {bone.name for bone in rig.data.bones}
         bones = {bone.name: {"head": list(bone.head_local), "tail": list(bone.tail_local),
                              "parent": bone.parent.name if bone.parent else None} for bone in rig.data.bones}
@@ -504,6 +780,40 @@ def produce(kind, output, record, render):
                                   export_animations=True, export_animation_mode="NLA_TRACKS")
         names_in_export = {f"{kind}-{i:02}" for i, _ in enumerate(archetype["moves"], 1)}
         row = verify_export(path, names, names_in_export)
+        if textured:
+            source_level = source_report["levels"][path.stem]
+            source = baseline / source_level["file"]
+            if file_sha256(source) != source_level["sha256"]:
+                raise ValueError(f"原型模型指纹与档案不符：{source}")
+            if not tiger_armor and row["triangles"] != source_level["triangles"]:
+                raise ValueError(f"原型模型指纹或纹理版面数与档案不符：{source}")
+            verify_material_upgrade(source, path, armor_replacement=tiger_armor)
+            measure = {"input_sha256": source_level["sha256"]}
+            if tiger_armor:
+                measure["same_rig_and_animation"] = True
+                profile = profile_values({
+                    "max_components": check["topology"]["face_components"],
+                    "dimensions_min_m": [1.35, 3.15, 2.60], "dimensions_max_m": [1.65, 3.45, 3.10],
+                })
+            else:
+                measure["same_triangles_skin_and_animation"] = True
+                profile = profile_values({"max_components": source_level["qc"]["topology"]["face_components"]})
+            gate_a = inspect_loaded_asset(path, 1e-6, profile, None, "production")
+            gate_a.pop("meshes")
+            row.update(gate_a=gate_a, baseline=measure)
+            failures = {key for key, value in gate_a["checks"].items() if value["status"] == "FAIL"}
+            floor = gate_a["checks"]["ground"]["blender_min_z_m"]
+            baseline_floor = source_level["qc"]["topology"]["world_bounds_xyz"]["min"][2]
+            if "ground" in failures and math.isclose(floor, baseline_floor, abs_tol=1e-5):
+                failures.remove("ground")
+                measure["ground_failure_preserved_from_baseline_m"] = baseline_floor
+            if failures:
+                raise ValueError(f"{path} 未通过关卡 A：{sorted(failures)}")
+            model = next(obj for obj in bpy.context.scene.objects if obj.type == "MESH")
+            skeleton = next(obj for obj in bpy.context.scene.objects if obj.type == "ARMATURE")
+            skeleton.animation_data_clear()
+            skeleton["beast_kind"] = kind
+            row["roundtrip_deformation"] = validate_rig(kind, skeleton, model)["poses"]
         if previous is not None and row["triangles"] >= previous:
             raise ValueError(f"{kind} 面数未逐档下降")
         previous = row["triangles"]
@@ -513,8 +823,8 @@ def produce(kind, output, record, render):
             result["animations"] = dict(zip(sorted(names_in_export), archetype["moves"], strict=True))
     if render:
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        rig, mesh = build_beast(kind, 0)
-        result["previews"] = render_poses(rig, mesh, kind, output)
+        rig, mesh = build_beast(kind, 0, textured=textured, tiger_armor=tiger_armor)
+        result["previews"] = render_poses(rig, mesh, kind, output, neutral=textured, tiger_armor=tiger_armor)
     return result
 
 
@@ -524,13 +834,25 @@ def main():
     parser.add_argument("--catalog", type=Path, action="append", required=True)
     parser.add_argument("--kind", choices=ARCHETYPES, action="append")
     parser.add_argument("--render", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--textured", action="store_true", help="为已制虎形傀儡和赤蛛导出 PBR 候选，保留原型")
+    mode.add_argument("--tiger-armor", action="store_true", help="导出红金虎形傀儡外形复核候选，保留原型与材质候选")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     records = {row["asset_id"]: row for path in args.catalog
                for row in json.loads(path.read_text(encoding="utf-8"))["assets"]}
-    for kind in args.kind or ARCHETYPES:
+    if args.tiger_armor and args.kind and args.kind != ["tiger-puppet"]:
+        parser.error("--tiger-armor 仅支持 tiger-puppet")
+    kinds = ("tiger-puppet",) if args.tiger_armor else (
+        args.kind or [kind for kind in ARCHETYPES if not args.textured or kind in PBR_BEASTS]
+    )
+    for kind in kinds:
+        baseline = args.output / kind if args.textured or args.tiger_armor else None
         output = args.output / kind
+        if args.textured or args.tiger_armor:
+            output = args.output / ("armor-candidates" if args.tiger_armor else "material-candidates") / kind
         output.mkdir(parents=True, exist_ok=True)
-        report = produce(kind, output, records.get(ARCHETYPES[kind]["record"]), args.render)
+        report = produce(kind, output, records.get(ARCHETYPES[kind]["record"]), args.render,
+                         baseline=baseline, tiger_armor=args.tiger_armor)
         (output / "rig_prototype_report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"{kind}: {len(report['bones_blender_xyz_m'])} 节骨骼 / "
               f"{[level['triangles'] for level in report['levels'].values()]} 三角面数", flush=True)

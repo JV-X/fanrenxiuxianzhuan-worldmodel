@@ -4,11 +4,13 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 area="$root/assets/production/s4_common_kit"
 output="$area/unity-beasts"
 mode=both
-usage() { printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_beasts.sh [--build-only|--play-only] [--output 本地目录]'; }
+tiger_armor=0
+usage() { printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_beasts.sh [--tiger-armor] [--build-only|--play-only] [--output 本地目录]'; }
 while (( $# )); do
     case "$1" in
         --build-only) mode=build; shift ;;
         --play-only) mode=play; shift ;;
+        --tiger-armor) tiger_armor=1; shift ;;
         --output) (( $# >= 2 )) || { usage >&2; exit 2; }; output="$2"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
@@ -46,19 +48,20 @@ if [[ "$mode" != play ]]; then
     for file in "$src/Assets/Scripts"/S0MoJiaoMotion.cs{,.meta} "$src/Assets/Scripts"/S0Ragdoll.cs{,.meta}; do
         install -m 0644 "$file" "$project/Assets/Scripts/"
     done
-    python3 - "$root" "$output" <<'PY'
+    python3 - "$root" "$output" "$tiger_armor" <<'PY'
 import hashlib
 import json
 import sys
 from pathlib import Path
 
-root, output = (Path(value) for value in sys.argv[1:])
+root, output = (Path(value) for value in sys.argv[1:3])
+tiger_armor = sys.argv[3] == "1"
 imports = output / "project/Assets/S4BeastsGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 beast_dir = root / "assets/production/s4_batch1_tiannan/beasts"
 entries = []
 for key in ("tiger-puppet", "mountain-crow", "cave-spider"):
-    folder = beast_dir / key
+    folder = beast_dir / "armor-candidates" / key if tiger_armor and key == "tiger-puppet" else beast_dir / key
     report = json.loads((folder / "rig_prototype_report.json").read_text())
     lod = report["levels"]["LOD0"]
     model = folder / lod["file"]
