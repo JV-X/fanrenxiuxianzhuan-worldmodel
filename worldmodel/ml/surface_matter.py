@@ -339,19 +339,23 @@ def _compile_native_surface():
     # 机器上的编译器缺席时继续使用同一组曲线的 Python 实现。
     source = Path(__file__).with_name("surface_matter_native.cpp")
     try:
-        identity = sha256(source.read_bytes()).hexdigest()[:20]
-        directory = Path.home() / ".cache" / "fanren-s2" / "surface"
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        library = directory / f"{identity}.so"
-        if not library.is_file():
-            with TemporaryDirectory(dir=directory) as workspace:
-                staging = Path(workspace) / library.name
-                subprocess.run(
-                    [os.environ.get("CXX", "c++"), "-std=c++17", "-O3", "-ffp-contract=off",
-                     "-shared", "-fPIC", str(source), "-o", str(staging)],
-                    check=True, capture_output=True, timeout=20,
-                )
-                staging.replace(library)
+        bundled = os.getenv("WORLDMODEL_SURFACE_NATIVE")
+        if bundled:
+            library = Path(bundled)
+        else:
+            identity = sha256(source.read_bytes()).hexdigest()[:20]
+            directory = Path.home() / ".cache" / "fanren-s2" / "surface"
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            library = directory / f"{identity}.so"
+            if not library.is_file():
+                with TemporaryDirectory(dir=directory) as workspace:
+                    staging = Path(workspace) / library.name
+                    subprocess.run(
+                        [os.environ.get("CXX", "c++"), "-std=c++17", "-O3", "-ffp-contract=off",
+                         "-shared", "-fPIC", str(source), "-o", str(staging)],
+                        check=True, capture_output=True, timeout=20,
+                    )
+                    staging.replace(library)
         kernel = ct.CDLL(str(library)).s2_evolve_surface
         kernel.argtypes = [ct.POINTER(_NativeCurve), ct.c_bool, ct.c_double, ct.c_double, ct.c_int,
                            ct.c_int, *([ct.c_void_p] * 9)]

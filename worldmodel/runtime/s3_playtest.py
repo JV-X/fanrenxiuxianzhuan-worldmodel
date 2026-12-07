@@ -19,6 +19,7 @@ CHECKPOINTS = {
     "T": ("fast", "timeskip-capacity-r7-burn/time-skip.safetensors"),
 }
 NATIVE = "stage-a-r6/stage-a-native.dylib"
+SURFACE_NATIVE = "surface-matter-native.dylib"
 
 
 def main():
@@ -38,6 +39,9 @@ def main():
             if not native.is_file():
                 parser.error(f"缺少正式环境模块：{native}")
             os.environ["WORLDMODEL_STAGE_A_NATIVE"] = str(native)
+            surface = root / SURFACE_NATIVE
+            if surface.is_file():
+                os.environ["WORLDMODEL_SURFACE_NATIVE"] = str(surface)
             specs = [f"{stage}:{name}={root / path}" for stage, (name, path) in CHECKPOINTS.items()]
             try:
                 backends = register_checkpoints(specs, device="cpu", environment_device="cpu")

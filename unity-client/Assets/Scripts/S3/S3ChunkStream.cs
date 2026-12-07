@@ -53,6 +53,24 @@ namespace S3
                 loaded.Remove(coord);
                 pool.Push(tile);
             }
+            if (snapshot["terrain_edits"] is not JArray edits) return;
+            foreach (var entry in edits)
+            {
+                var coord = Coord(entry[0]);
+                if (!loaded.TryGetValue(coord, out var tile)) continue;
+                var changed = false;
+                foreach (var vertex in entry[1])
+                {
+                    var index = vertex[0].Value<int>() * Vertices + vertex[1].Value<int>();
+                    var height = vertex[2].Value<float>();
+                    if (Mathf.Abs(tile.Height[index] - height) < .00001f) continue;
+                    tile.Height[index] = height;
+                    changed = true;
+                }
+                if (!changed) continue;
+                tile.BuildGround();
+                BuildWater(coord, tile);
+            }
         }
 
         public Vector2Int? Next()
@@ -90,7 +108,8 @@ namespace S3
                 var vector = chunk["water_flow"][row][col];
                 tile.Flow[row * Cells + col] = new Vector2(vector[0].Value<float>(), -vector[1].Value<float>());
             }
-            tile.BuildGround(chunk["biome_weights"]);
+            tile.ReadBiomeWeights(chunk["biome_weights"]);
+            tile.BuildGround();
             loaded.Add(coord, tile);
             BuildWater(coord, tile);
             foreach (var offset in Neighbors)
@@ -215,6 +234,7 @@ namespace S3
             public Vector2[] Flow;
             readonly Mesh ground;
             readonly MeshCollider collider;
+            readonly Color[] coarseColors = new Color[Vertices * Vertices];
             static readonly Color[] Biomes =
             {
                 new(.33f, .41f, .27f), new(.36f, .39f, .33f), new(.51f, .46f, .33f),
@@ -241,9 +261,8 @@ namespace S3
                 return mesh;
             }
 
-            public void BuildGround(JToken weights)
+            public void ReadBiomeWeights(JToken weights)
             {
-                var coarseColors = new Color[Vertices * Vertices];
                 for (var row = 0; row < Vertices; row++)
                 for (var col = 0; col < Vertices; col++)
                 {
@@ -252,7 +271,10 @@ namespace S3
                         + Biomes[2] * values[2].Value<float>();
                     coarseColors[row * Vertices + col] = blend;
                 }
+            }
 
+            public void BuildGround()
+            {
                 const int width = GroundCells + 1;
                 var vertices = new Vector3[width * width];
                 var colors = new Color[vertices.Length];

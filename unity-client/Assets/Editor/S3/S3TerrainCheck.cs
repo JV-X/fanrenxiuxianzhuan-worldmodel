@@ -41,6 +41,19 @@ namespace S3
                     S3BridgeCheck.Require(hitA && hitB && Mathf.Abs(first.point.y - second.point.y) < .01f,
                         "相邻区块碰撞边界存在缺口或高程跳变");
                 }
+                var dentRay = new Ray(new Vector3(32, 1000, -32), Vector3.down);
+                S3BridgeCheck.Require(a.Raycast(dentRay, out var originalGround, 2000), "凹坑取样位置缺少地面");
+                var dentHeight = originalGround.point.y - .36f;
+                var dent = (JObject)snapshot.DeepClone();
+                dent["terrain_edits"] = new JArray
+                {
+                    new JArray(new JArray(0, 0), new JArray { new JArray(8, 8, dentHeight) }),
+                };
+                stream.Sync(dent);
+                Physics.SyncTransforms();
+                S3BridgeCheck.Require(a.Raycast(dentRay, out var modifiedGround, 2000) &&
+                    Mathf.Abs(modifiedGround.point.y - dentHeight) < .008f, "冲击后未刷新 Unity 地面碰撞");
+
                 var moved = Request(bridge, new JObject { ["op"] = "teleport", ["position"] = new JArray(-576, 100, 64) })["snapshot"];
                 stream.Sync(moved);
                 S3BridgeCheck.Require(!center.activeSelf && !east.activeSelf, "卸载后仍有旧区块碰撞");

@@ -100,3 +100,59 @@ class PlaytestLayoutTests(unittest.TestCase):
         thrown = self.send("step", actions=[dict(kind="throw", target=crate, vector=[1, .35, 0], amount=20)])
         self.assertIsNone(self.entity(thrown, crate)["attached_to"])
         self.assertGreater(self.entity(thrown, crate)["vel"][1], 0)
+
+    def test_exhausted_pine_leaves_solid_charred_fragments(self):
+        pine = "0:0:pine:trial:15:13"
+        x, y, z = self.entity(self.initial, pine)["pos"]
+        self.send("teleport", position=[x, y + 5., z + 4.])
+        self.send("step", actions=[dict(kind="fire", position=[x, y + 5., z + 4.],
+                                       vector=[0, -5.1, -4.08], amount=4200, source="player")])
+        tree = self.service._simulator.world.entities[pine]
+        self.assertTrue(tree.burning)
+        tree.fuel = .00001
+        burnt = self.send("step")
+        self.assertTrue(any(event["kind"] == "burnout" and event["target"] == pine for event in burnt["events"]))
+        fragments = [item for item in burnt["entities"] if item["id"].startswith(pine + ":debris:")]
+        self.assertEqual(len(fragments), 3)
+        self.assertTrue(all(item["solid"] and item["fuel"] == 0 and item["char_level"] > 0 for item in fragments))
+
+    def test_loading_ordinary_save_keeps_ordinary_ground(self):
+        ordinary = SimulationService()
+        self.addCleanup(ordinary.close)
+        scene = ordinary.handle({"op": "start", "seed": 4611686020453509204, "position": [88, 80, 56],
+                                 "active_radius": 0})
+        with TemporaryDirectory() as directory:
+            path = str(Path(directory) / "旧通用档.json")
+            ordinary.handle({"op": "save", "path": path})
+            loaded = self.send("load", path=path)
+        self.assertEqual(scene["base_collision_height"], loaded["base_collision_height"])
+        self.assertEqual(scene["surface"], loaded["surface"])
+
+    def test_ordinary_service_rejects_s3_save_before_replacing_world(self):
+        ordinary = SimulationService()
+        self.addCleanup(ordinary.close)
+        before = ordinary.handle({"op": "start", "seed": 41, "active_radius": 0})
+        with TemporaryDirectory() as directory:
+            path = str(Path(directory) / "试玩档.json")
+            self.send("save", path=path)
+            with self.assertRaisesRegex(ValueError, "布局"):
+                ordinary.handle({"op": "load", "path": path})
+        self.assertEqual(ordinary.handle({"op": "snapshot"}), before)
+
+
+    def test_impact_dent_is_available_in_live_mesh_and_reload(self):
+        baseline = self.service.query({"op": "chunk_data", "coord": [0, 0]})["chunk"]["height"]
+        self.send("teleport", position=[64, 520, 64])
+        self.send("step", ticks=240)
+        landed = self.send("step", ticks=120)
+        edits = dict(landed["terrain_edits"])[(0, 0)]
+        self.assertGreater(len(edits), 0)
+        current = self.service.query({"op": "chunk_data", "coord": [0, 0]})["chunk"]["height"]
+        for row, col, height in edits:
+            self.assertLess(height, baseline[row][col])
+            self.assertEqual(height, current[row][col])
+        with TemporaryDirectory() as directory:
+            path = str(Path(directory) / "落地地形.json")
+            self.send("save", path=path)
+            self.send("load", path=path)
+        self.assertEqual(self.service.query({"op": "chunk_data", "coord": [0, 0]})["chunk"]["height"], current)

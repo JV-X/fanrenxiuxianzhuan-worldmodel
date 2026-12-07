@@ -11,7 +11,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from worldmodel.runtime.s3_playtest import CHECKPOINTS, NATIVE
+from worldmodel.runtime.s3_playtest import CHECKPOINTS, NATIVE, SURFACE_NATIVE
 
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -57,16 +57,31 @@ def copy_weights(source, destination):
     for relative in (NATIVE, CHECKPOINTS["C"][1]):
         shutil.copy2(source / relative, destination / relative)
     shutil.copy2(source / "route-a-lean/weights-summary.json", destination / "weights-summary.json")
+    subprocess.run(
+        ["/usr/bin/xcrun", "clang++", "-std=c++17", "-O3", "-ffp-contract=off", "-dynamiclib",
+         PROJECT / "worldmodel/ml/surface_matter_native.cpp", "-o", destination / SURFACE_NATIVE],
+        check=True, timeout=120,
+    )
 
 
 def check(root):
     request = '{"op":"start","seed":4611686020453509204,"active_radius":0}\n'
-    process = subprocess.run(
-        [root / "python/bin/python3.12", "-u", "-m", "worldmodel.runtime.s3_playtest", "--layout",
-         "--weights", root / "weights"],
-        cwd=root, env={"PATH": "/usr/bin:/bin", "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1"},
-        text=True, input=request, capture_output=True, timeout=40, check=False,
-    )
+    python = root / "python/bin/python3.12"
+    with TemporaryDirectory(prefix="s3-runtime-home-") as user_directory:
+        env = {"PATH": "/usr/bin:/bin", "HOME": user_directory, "CXX": "/s3-build-tools-unavailable",
+               "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+        subprocess.run(
+            [python, "-c", "from worldmodel.ml.surface_matter import _compile_native_surface; "
+                           "assert _compile_native_surface() is not None"],
+            cwd=root, env={**env, "WORLDMODEL_SURFACE_NATIVE": str(root / "weights" / SURFACE_NATIVE)},
+            check=True, timeout=15,
+        )
+        process = subprocess.run(
+            [python, "-u", "-m", "worldmodel.runtime.s3_playtest", "--layout", "--weights", root / "weights"],
+            cwd=root, env=env, text=True, input=request, capture_output=True, timeout=15, check=False,
+        )
+        if (Path(user_directory) / ".cache/fanren-s2/surface").exists():
+            raise RuntimeError("离线启动尝试在用户目录编译地表库")
     if process.returncode:
         raise RuntimeError(process.stderr)
     result = json.loads(process.stdout)

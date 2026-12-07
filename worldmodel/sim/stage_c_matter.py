@@ -304,6 +304,38 @@ def _release(world, entity):
         pending.extend(supports[child.id])
 
 
+def _scatter_fragments(world, entity, burning_material=None, flame=0.):
+    for index, offset in enumerate((-.38, 0., .38)):
+        debris_id = f"{entity.id}:debris:{index}"
+        if debris_id in world.entities:
+            continue
+        x, y, z = entity.pos
+        debris = Entity(debris_id, entity.material, (x + offset * entity.half[0], y, z),
+                        mass=entity.mass / 3., half=tuple(size * .22 for size in entity.half),
+                        vel=(entity.vel[0] + 2. * offset, entity.vel[1], entity.vel[2]),
+                        solid=False, kind="debris", fuel=0., wetness=entity.wetness,
+                        char_level=entity.char_level, temp=entity.temp)
+        if entity.kind in {"pine", "trial_rock"}:
+            debris.kind = f"{entity.kind}_fragment"
+            debris.solid = True
+            debris.vel = (offset * 9., 1.2 + index * .22, (index - 1) * 1.3)
+            debris.pos = (x + offset * (entity.half[0] + .45), y + index * .17, z + (index - 1) * .19)
+            if flame > 0.:
+                if entity.kind == "trial_rock":
+                    # 矿石保持不可燃，热源是附在碎石上随行的引火物。
+                    fuel = Entity(debris_id + ":fuel", "dry_wood",
+                                  (debris.pos[0], debris.pos[1] + debris.half[1], debris.pos[2]),
+                                  mass=.6, half=(.16, .08, .16), solid=False, kind="ember",
+                                  attached_to=debris.id, temp=burning_material.temp,
+                                  burning=True, fire_intensity=flame * .70, fuel=min(.45, burning_material.fuel))
+                    world.add(fuel)
+                else:
+                    debris.burning = True
+                    debris.fire_intensity = flame * .70
+                    debris.fuel = min(.55, entity.fuel)
+        world.add(debris)
+
+
 def _impacts(world, entities, ctx):
     for entity in entities:
         energy = ctx.impacts.get(entity.id, 0.)
@@ -331,35 +363,7 @@ def _impacts(world, entities, ctx):
             _release(world, entity)
             ctx.drafts.append(Event(world.tick, "fracture", entity.id, entity.id, entity.pos, 1., 0))
             ctx.drafts.append(Event(world.tick, "dust", entity.id, entity.id, entity.pos, .65, 48))
-            for index, offset in enumerate((-.38, 0., .38)):
-                debris_id = f"{entity.id}:debris:{index}"
-                if debris_id in world.entities:
-                    continue
-                x, y, z = entity.pos
-                debris = Entity(debris_id, entity.material, (x + offset * entity.half[0], y, z),
-                                mass=entity.mass / 3., half=tuple(size * .22 for size in entity.half),
-                                vel=(entity.vel[0] + 2. * offset, entity.vel[1], entity.vel[2]),
-                                solid=False, kind="debris", fuel=0., wetness=entity.wetness,
-                                char_level=entity.char_level, temp=entity.temp)
-                if entity.kind in {"pine", "trial_rock"}:
-                    debris.kind = f"{entity.kind}_fragment"
-                    debris.solid = True
-                    debris.vel = (offset * 9., 1.2 + index * .22, (index - 1) * 1.3)
-                    debris.pos = (x + offset * (entity.half[0] + .45), y + index * .17, z + (index - 1) * .19)
-                    if flame > 0.:
-                        if entity.kind == "trial_rock":
-                            # 矿石保持不可燃，热源是附在碎石上随行的引火物。
-                            fuel = Entity(debris_id + ":fuel", "dry_wood",
-                                          (debris.pos[0], debris.pos[1] + debris.half[1], debris.pos[2]),
-                                          mass=.6, half=(.16, .08, .16), solid=False, kind="ember",
-                                          attached_to=debris.id, temp=burning_material.temp,
-                                          burning=True, fire_intensity=flame * .70, fuel=.45)
-                            world.add(fuel)
-                        else:
-                            debris.burning = True
-                            debris.fire_intensity = flame * .70
-                            debris.fuel = .55
-                world.add(debris)
+            _scatter_fragments(world, entity, burning_material, flame)
         elif previous > .6 >= entity.integrity:
             ctx.drafts.append(Event(world.tick, "crack", entity.id, entity.id, entity.pos,
                                     1. - entity.integrity, 0))
@@ -429,4 +433,7 @@ def step(
         _effects(world, entity, contact, was_burning, ctx)
         if exhausted:
             _release(world, entity)
+            if entity.kind == "pine":
+                _scatter_fragments(world, entity)
+                ctx.drafts.append(Event(world.tick, "dust", entity.id, entity.id, entity.pos, .45, 36))
             ctx.drafts.append(Event(world.tick, "burnout", entity.id, entity.id, entity.pos))

@@ -40,6 +40,7 @@ RETAINED_TERRAIN_CHUNKS = 96
 MAX_STEP_BATCH = 240
 MAX_AMBIENT_PROBES = 16
 QUERY_OPS = {"chunk_data", "chunk_surface", "local_ambient"}
+PLAYTEST_LAYOUT = "s3-v1"
 ENTITY_FIELDS = tuple(field.name for field in fields(Entity))
 RENDER_FIELDS = tuple(field.name for field in fields(EntityRender))
 
@@ -172,9 +173,10 @@ class SimulationService:
             stage: {**(backends or {}).get(stage, {}), REFERENCE: operator}
             for stage, operator in REFERENCE_BACKENDS.items()
         }
-        if decorate_generators is not None:
-            self._backends["G"] = {name: decorate_generators(generator)
-                                   for name, generator in self._backends["G"].items()}
+        self._layout_generators = ({name: decorate_generators(generator)
+                                    for name, generator in self._backends["G"].items()}
+                                   if decorate_generators is not None else None)
+        self._layout = None
         self._selected = dict.fromkeys(REFERENCE_BACKENDS, REFERENCE)
         for stage, name in (default_backends or {}).items():
             if stage not in self._backends:
@@ -202,6 +204,30 @@ class SimulationService:
             raise ValueError(f"模块 {stage} 没有注册后端 {name!r}")
         return self._backends[stage][name]
 
+    def _generator(self, name, layout):
+        base = self._backend("G", name)
+        if layout is None:
+            return base
+        if layout == PLAYTEST_LAYOUT and self._layout_generators is not None:
+            return self._layout_generators[name]
+        raise ValueError(f"当前服务不支持存档的区块布局 {layout!r}")
+
+    @staticmethod
+    def _stored_layout(runtime, data):
+        if "layout" in runtime:
+            return runtime["layout"]
+        # 最早的 S3 试制包以带编号的试玩物件存档，尚无布局字段。
+        world = data.get("world")
+        entities = world.get("entities") if isinstance(world, dict) else None
+        if isinstance(entities, list):
+            for entity in entities:
+                if not isinstance(entity, dict) or entity.get("kind") not in {"pine", "crate", "shelter_roof"}:
+                    continue
+                parts = entity.get("id", "").split(":") if isinstance(entity.get("id"), str) else []
+                if len(parts) == 6 and parts[2] == entity["kind"]:
+                    return PLAYTEST_LAYOUT
+        return None
+
     def _chunk_manager(self, world):
         generator = world.generator
         if world.flat_ground is not None:
@@ -211,11 +237,12 @@ class SimulationService:
             retained_chunks=RETAINED_TERRAIN_CHUNKS,
         )
 
-    def _adopt(self, simulator, chunks, radius, generator_name):
+    def _adopt(self, simulator, chunks, radius, generator_name, layout):
         self.close()
         self._simulator = simulator
         self._chunks = chunks
         self._selected["G"] = generator_name
+        self._layout = layout
         self._active_radius = radius
         self._collision_prefetched = True
 
@@ -228,7 +255,8 @@ class SimulationService:
             flat_ground = _number(flat_ground, "flat_ground")
         position = _position(request.get("position", [64., 0., 64.]))
         generator_name = request.get("generator_backend", self._next_generator)
-        generator = self._backend("G", generator_name)
+        layout = PLAYTEST_LAYOUT if self._layout_generators is not None else None
+        generator = self._generator(generator_name, layout)
         world = WorldState(key, flat_ground=flat_ground, generator=generator)
         world.tiered_active = radius >= 2
         simulator = Simulator(
@@ -249,7 +277,7 @@ class SimulationService:
         except Exception:
             chunks.close()
             raise
-        self._adopt(simulator, chunks, radius, generator_name)
+        self._adopt(simulator, chunks, radius, generator_name, layout)
 
     def load(self, request):
         radius = _radius(request.get("active_radius", self._active_radius))
@@ -266,8 +294,9 @@ class SimulationService:
             for stage, name in stored.items():
                 self._backend(stage, name)
             selection = {**self._selected, **stored}
+        layout = self._stored_layout(runtime, data)
         simulator = Simulator.from_dict(
-            data, stages=self._stages(selection), generator=self._backend("G", generator_name),
+            data, stages=self._stages(selection), generator=self._generator(generator_name, layout),
             time_skip=self._backend("T", selection["T"]),
         )
         simulator.world.tiered_active = radius >= 2
@@ -283,7 +312,7 @@ class SimulationService:
         except Exception:
             chunks.close()
             raise
-        self._adopt(simulator, chunks, radius, generator_name)
+        self._adopt(simulator, chunks, radius, generator_name, layout)
         self._selected = {**selection, "G": generator_name}
 
     def teleport(self, request):
@@ -366,7 +395,7 @@ class SimulationService:
             if signals is None:
                 signals = render_entity(world, entity)
             render[entity.id] = {name: getattr(signals, name) for name in RENDER_FIELDS}
-        return {
+        snapshot = {
             "tick": world.tick,
             "tick_rate": TICK_RATE,
             "seed": world.key.seed,
@@ -387,6 +416,13 @@ class SimulationService:
             "next_generator": self._next_generator,
         }
 
+        if self._layout_generators is not None:
+            snapshot["terrain_edits"] = [
+                (coord, [(row, col, height) for (row, col), height in heights.items()])
+                for coord, heights in records.terrain_deltas.items() if coord in world.chunks
+            ]
+        return snapshot
+
     def query(self, request):
         if self._simulator is None:
             raise ValueError("请先用 start 开局或用 load 读取存档")
@@ -399,6 +435,7 @@ class SimulationService:
             if request["op"] == "chunk_surface":
                 return {"tick": world.tick, "chunk": {
                     "coord": coord,
+                    "height": active.height.tolist(),
                     "water_depth": active.water_depth.tolist(),
                     "ice": active.ice.tolist(),
                 }}
@@ -408,7 +445,7 @@ class SimulationService:
             return {"chunk": {
                 "coord": coord,
                 "size_m": CHUNK_SIZE_M,
-                "height": terrain.height.tolist(),
+                "height": active.height.tolist(),
                 "base_water_depth": terrain.water_depth.tolist(),
                 "initial_ice": None if terrain.initial_ice is None else terrain.initial_ice.tolist(),
                 "water_flow": terrain.water_flow.tolist(),
@@ -441,10 +478,13 @@ class SimulationService:
             elif op == "teleport":
                 self.teleport(request)
             elif op == "save":
-                self._simulator.save(_path(request), runtime={
+                runtime = {
                     "generator_backend": self._selected["G"],
                     "modules": {stage: self._selected[stage] for stage in (*STAGES, "T")},
-                })
+                }
+                if self._layout is not None:
+                    runtime["layout"] = self._layout
+                self._simulator.save(_path(request), runtime=runtime)
             elif op == "switch_module":
                 self.switch_module(request)
             elif op != "snapshot":
