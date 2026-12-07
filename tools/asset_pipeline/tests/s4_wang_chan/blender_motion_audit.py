@@ -12,6 +12,7 @@ from mathutils.kdtree import KDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from blender_rig import MAX_DISTORTED_EDGE_FRACTION, import_asset, mesh_snapshot
+from blender_s4_wang_chan_panels import partition
 from blender_s4_wang_chan_rig import RobePoseCorrection
 
 PARTS = ("00", "01", "06", "07")
@@ -53,7 +54,7 @@ def read_frames(stream, rest):
         yield name, seconds, {part: read_points(stream)[remap[part]] for part in PARTS}
 
 
-def contact_layers(pose, outer_faces, full_contact):
+def contact_layers(pose, outer_faces, full_contact, panels, robe_snapshot):
     """诊断表层交叠及内向投影深度。保持原本完整双层的验收结果。"""
     trees = {part: BVHTree.FromPolygons(pose[part], triangles, all_triangles=True)
              for part, triangles in outer_faces.items()}
@@ -62,32 +63,56 @@ def contact_layers(pose, outer_faces, full_contact):
     for part, body in trees.items():
         contacts = robe.overlap(body)
         robe_faces = {cloth_face for cloth_face, _ in contacts}
+        counts_by_panel = {}
+        for face, _ in contacts:
+            name, _ = panels[face]
+            counts_by_panel[name] = counts_by_panel.get(name, 0) + 1
+        panel_evidence = {name: {"pairs": count, "deepest_sample": None}
+                          for name, count in sorted(counts_by_panel.items())}
         deepest = 0.
         deep_faces = 0
-        for face in robe_faces:
-            points = CONTACT_SAMPLES @ pose["00"][outer_faces["00"][face]]
-            depth = 0.
+        for face in sorted(robe_faces):
+            vertices = outer_faces["00"][face]
+            points = CONTACT_SAMPLES @ pose["00"][vertices]
+            projections = []
             for point in points:
                 closest, normal, _, _ = body.find_nearest(point)
-                depth = max(depth, float((np.asarray(closest) - point) @ np.asarray(normal)))
+                projections.append(float((np.asarray(closest) - point) @ np.asarray(normal)))
+            sample = int(np.argmax(projections))
+            depth = projections[sample]
             deepest = max(depth, deepest)
             deep_faces += depth > .002
+            panel, triangle = panels[face]
+            previous = panel_evidence[panel]["deepest_sample"]
+            if depth > 0 and (previous is None or depth > previous["depth_m"]):
+                panel_evidence[panel]["deepest_sample"] = {
+                    "depth_m": depth,
+                    "robe_triangle": int(triangle),
+                    "rest_point_m": (CONTACT_SAMPLES[sample] @ robe_snapshot.points[vertices]).round(5).tolist(),
+                }
         measurements[part] = {
             "outer_intersection_pairs": len(contacts),
             "pairs_including_lining_or_rim": full_contact[part] - len(contacts),
             "outer_triangles_sampled_deeper_than_2mm": deep_faces,
             "max_inward_normal_projection_mm": round(deepest * 1000, 3),
+            "outer_panels": panel_evidence,
         }
     return measurements
 
 
 def audit(output, layer_evidence=False):
     meshes, _ = import_asset(output / "WangChan-rigged-whitebox.blend")
-    reference = {mesh.name[-2:]: mesh_snapshot(mesh) for mesh in meshes if mesh.name[-2:] in PARTS}
+    objects = {mesh.name[-2:]: mesh for mesh in meshes if mesh.name[-2:] in PARTS}
+    reference = {part: mesh_snapshot(mesh) for part, mesh in objects.items()}
     robe = reference["00"]
     shell = RobePoseCorrection(robe, reference["01"])
     indices = {part: reference[part].triangles.tolist() for part in PARTS}
     if layer_evidence:
+        garment = objects["00"]
+        owners, _, _, _ = partition(garment)
+        garment.data.calc_loop_triangles()
+        outer_indices = np.flatnonzero(np.all(robe.triangles < shell.outer_count, axis=1))
+        panels = [(owners[garment.data.loop_triangles[face].polygon_index], face) for face in outer_indices]
         outer_faces = {
             part: snap.triangles[np.all(snap.triangles < len(snap.points) // 2, axis=1)].tolist()
             for part, snap in reference.items()
@@ -113,7 +138,7 @@ def audit(output, layer_evidence=False):
                 "contact_gate": not any(contacts.values()) and self_contact == 0,
             }
             if layer_evidence:
-                row["robe_contact_layers"] = contact_layers(posed, outer_faces, contacts)
+                row["robe_contact_layers"] = contact_layers(posed, outer_faces, contacts, panels, robe)
             frames.setdefault(action, []).append(row)
     summary = {action: {
         "frames": len(sampled),

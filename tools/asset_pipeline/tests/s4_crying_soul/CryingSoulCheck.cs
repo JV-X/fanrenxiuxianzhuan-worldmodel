@@ -13,7 +13,7 @@ using UnityEngine.Animations;
 using UnityEngine.Playables;
 using UnityEngine.Rendering;
 
-public sealed class CryingSoulCheck : MonoBehaviour
+public sealed partial class CryingSoulCheck : MonoBehaviour
 {
     const string CombatClipName = "air-dive-land";
     static readonly Vector3 ExpectedPalmOffset = new Vector3(0, .015f, 0);
@@ -28,10 +28,12 @@ public sealed class CryingSoulCheck : MonoBehaviour
     }
 
     [SerializeField] Input[] playerLevels;
+    [SerializeField] bool hammerTrial;
     [Serializable] sealed class Report
     {
         public bool passed;
         public bool standalone;
+        public bool hammerTrial;
         public string unity = Application.unityVersion;
         public string graphics = SystemInfo.graphicsDeviceType.ToString();
         public List<Level> levels = new();
@@ -45,6 +47,7 @@ public sealed class CryingSoulCheck : MonoBehaviour
         public float rigidBodyReboundMS;
         public List<ActionResult> actions = new();
         public CombatResult combat;
+        public HammerTrialReport hammer;
         public List<Capture> captures = new();
     }
     [Serializable] sealed class ActionResult
@@ -85,7 +88,7 @@ public sealed class CryingSoulCheck : MonoBehaviour
         if (option < 0 || option + 1 >= args.Length)
             return;
         Application.runInBackground = true;
-        var report = Measure(playerLevels, args[option + 1], capture: true);
+        var report = Measure(playerLevels, args[option + 1], capture: true, hammerTrial);
         Application.Quit(report.passed ? 0 : 1);
     }
 
@@ -94,7 +97,7 @@ public sealed class CryingSoulCheck : MonoBehaviour
     {
         var args = Environment.GetCommandLineArgs();
         var inputs = LoadInputs(Argument(args, "-soulInputs"));
-        var report = Measure(inputs.levels, Argument(args, "-soulReport"), args.Contains("-soulCapture"));
+        var report = Measure(inputs.levels, Argument(args, "-soulReport"), args.Contains("-soulCapture"), args.Contains("-soulHammer"));
         if (!report.passed)
             throw new InvalidOperationException(string.Join("\n", report.failures));
     }
@@ -105,7 +108,11 @@ public sealed class CryingSoulCheck : MonoBehaviour
         var inputs = LoadInputs(Argument(args, "-soulInputs"));
         PlayerSettings.runInBackground = true;
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        new GameObject("Crying Soul Trial").AddComponent<CryingSoulCheck>().playerLevels = inputs.levels;
+        var run = new GameObject("Crying Soul Trial").AddComponent<CryingSoulCheck>();
+        run.playerLevels = inputs.levels;
+        run.hammerTrial = args.Contains("-soulHammer");
+        Require(!run.hammerTrial || inputs.levels.All(level => level.combatClip == CombatClipName),
+            "啼魂锤柄验收需要 combat-v1 三档参战模型");
         const string scenePath = "Assets/CryingSoulPlayback.unity";
         Require(EditorSceneManager.SaveScene(scene, scenePath), "啼魂独立验收场保存失败");
         var build = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
@@ -138,16 +145,22 @@ public sealed class CryingSoulCheck : MonoBehaviour
     }
 #endif
 
-    static Report Measure(Input[] levels, string output, bool capture)
+    static Report Measure(Input[] levels, string output, bool capture, bool hammerTrial)
     {
-        var report = new Report { standalone = !Application.isEditor };
+        var report = new Report { standalone = !Application.isEditor, hammerTrial = hammerTrial };
         var directory = Path.GetDirectoryName(output);
         Directory.CreateDirectory(directory);
         if (capture && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Metal)
             report.failures.Add("啼魂截图需要 Metal 图形设备。");
         foreach (var input in levels)
         {
-            try { report.levels.Add(Check(input, directory, capture)); }
+            try
+            {
+                var level = Check(input, directory, capture, hammerTrial);
+                report.levels.Add(level);
+                if (hammerTrial && !level.hammer.pass)
+                    report.failures.Add($"LOD{input.lod} 锤柄交互未通过：{string.Join("、", level.hammer.cases.Where(row => !row.pass).Select(row => row.name))}");
+            }
             catch (Exception error) { report.failures.Add($"LOD{input.lod}：{error.Message}"); }
         }
         report.passed = report.failures.Count == 0 && report.levels.Count == 3;
@@ -160,7 +173,7 @@ public sealed class CryingSoulCheck : MonoBehaviour
         if (!ok) throw new InvalidOperationException(message);
     }
 
-    static Level Check(Input input, string directory, bool capture)
+    static Level Check(Input input, string directory, bool capture, bool hammerTrial)
     {
         var model = Instantiate(input.prefab);
         var cooked = new Mesh();
@@ -207,6 +220,12 @@ public sealed class CryingSoulCheck : MonoBehaviour
             if (actualCombat)
                 level.combat = PlayCombat(model, skin, animator, clips[CombatClipName], joints["Hips"],
                     joints["Chest"], joints["Hand.R"], palm, cooked, directory, capture && input.lod == 0 ? level.captures : null);
+            if (hammerTrial)
+            {
+                Require(actualCombat, "啼魂锤柄验收需要 combat-v1 三档参战模型");
+                level.hammer = PlayHammerTrial(model, skin, animator, clips[CombatClipName], palm, cooked,
+                    directory, capture && input.lod == 0 ? level.captures : null);
+            }
             return level;
         }
         finally

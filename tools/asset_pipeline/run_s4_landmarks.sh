@@ -13,12 +13,13 @@ core=0
 sacred_mountain=0
 combined=0
 crying_soul=0
+breakage=0
 xutian=0
 luoyun=0
 huanglong=0
 yan=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul 需配合 --combined] [--build-only|--play-only]'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--breakage] [--build-only|--play-only]。啼魂和四态件均需配合 --combined。'
 }
 while (( $# )); do
     case "$1" in
@@ -29,6 +30,7 @@ while (( $# )); do
         --sacred-mountain) extended=1; ports=1; core=1; sacred_mountain=1; shift ;;
         --combined) extended=1; ports=1; core=1; sacred_mountain=1; combined=1; shift ;;
         --crying-soul) crying_soul=1; shift ;;
+        --breakage) breakage=1; shift ;;
         --xutian-palace) xutian=1; shift ;;
         --luoyun-breakthrough) luoyun=1; shift ;;
         --huanglong-defense) huanglong=1; shift ;;
@@ -48,7 +50,8 @@ while (( $# )); do
     esac
 done
 single_modes=$((xutian + luoyun + huanglong + yan))
-if (( (baseline && extended) || (single_modes && (baseline || extended)) || single_modes > 1 || (crying_soul && !combined) )); then
+if (( (baseline && extended) || (single_modes && (baseline || extended)) || single_modes > 1 ||
+      ((crying_soul || breakage) && !combined) )); then
     usage >&2; exit 2
 fi
 if [[ -z "$output" ]]; then
@@ -59,6 +62,7 @@ if [[ -z "$output" ]]; then
     if (( sacred_mountain )); then output="$output-sacred-mountain"; fi
     if (( combined )); then output="$area/unity-landmarks-combined-transport"; fi
     if (( crying_soul )); then output="$area/unity-landmarks-combined-crying-soul"; fi
+    if (( breakage )); then output="$output-breakage"; fi
     if (( xutian )); then output="$area/unity-landmarks-xutian-palace"; fi
     if (( luoyun )); then output="$area/unity-landmarks-luoyun-breakthrough"; fi
     if (( huanglong )); then output="$area/unity-landmarks-huanglong-defense"; fi
@@ -99,7 +103,12 @@ if [[ "$mode" != play ]]; then
     for file in "$src/Assets/Scripts"/S4IceFlameMotion.cs{,.meta}; do
         install -m 0644 "$file" "$project/Assets/Scripts/"
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" <<'PY'
+    for path in Editor/S4BreakageAssembly.cs Scripts/S4BreakageLane.cs Scripts/S4Breakable.cs \
+                Scripts/S4GroundContactProbe.cs Scripts/S4Flame.shader; do
+        install -m 0644 "$src/Assets/$path" "$project/Assets/$path"
+        install -m 0644 "$src/Assets/$path.meta" "$project/Assets/$path.meta"
+    done
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" <<'PY'
 import hashlib
 import json
 import math
@@ -109,6 +118,9 @@ import sys
 from pathlib import Path
 
 root, input_dir, output = (Path(arg).resolve() for arg in sys.argv[1:4])
+sys.path.insert(0, str(root / "tools/asset_pipeline"))
+from s4_breakage_imports import ASSET_DIRS, prepare_breakage
+
 baseline = sys.argv[4] == "1"
 extended = sys.argv[6] == "1"
 ports = sys.argv[7] == "1"
@@ -120,6 +132,7 @@ luoyun = sys.argv[12] == "1"
 huanglong = sys.argv[13] == "1"
 yan = sys.argv[14] == "1"
 crying_soul = sys.argv[15] == "1"
+breakage = sys.argv[16] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -217,6 +230,10 @@ else:
 sources = root / "assets/production/s4_common_kit"
 auxiliary = {}
 manifest = {"baseline": baseline, "landmarkCount": landmark_count, "biomes": biomes, "auxiliary": auxiliary}
+if breakage:
+    manifest["breakage"] = True
+    manifest["breakageInputs"] = prepare_breakage(output / "project",
+                                                 [sources / name for name in ASSET_DIRS])
 if combined:
     manifest["combined"] = True
     transport = xinghai / "outer-sea-transport"
@@ -328,7 +345,7 @@ if [[ "$mode" == build ]]; then
     printf '已构建群系巡游程序：%s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" <<'PY'
+python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" <<'PY'
 import hashlib
 import json
 import subprocess
@@ -353,6 +370,8 @@ if sys.argv[7] == "1" and not manifest.get("yanFortress"):
     raise SystemExit("当前输出目录没有燕家堡城门临河坊市构建结果。")
 if sys.argv[8] == "1" and (len(manifest.get("cryingSoul", [])) != 3 or not manifest.get("cryingSoulAutoLod")):
     raise SystemExit("当前输出目录没有啼魂三档参战及自动切档验收版本，请重新构建。")
+if sys.argv[9] == "1" and (not manifest.get("breakage") or len(manifest.get("breakageInputs", [])) != 52):
+    raise SystemExit("当前输出目录没有四类四态件的完整输入，请重新构建。")
 scene_count = len(manifest["biomes"])
 report = output / "unity-report.json"
 report.unlink(missing_ok=True)
@@ -373,6 +392,10 @@ if manifest.get("combined") and verdict.get("mode") != "combined":
     raise SystemExit("Unity 程序未运行合体场验收。")
 if manifest.get("combined") and (not verdict.get("transportPass") or verdict.get("transportCount") != 1):
     raise SystemExit(f"合体场缺少步行登阵、一次传送和落脚后续走的通过记录：{report}")
+if manifest.get("breakage"):
+    rows = verdict.get("breakage") or []
+    if {row["asset"] for row in rows if row.get("pass")} != {"rock", "pine", "shed", "pillar"} or len(rows) != 4:
+        raise SystemExit(f"四态件在合体场的碎裂、引燃或角色绕行未通过：{report}")
 if manifest.get("cryingSoul"):
     soul = verdict.get("cryingSoul") or {}
     levels = soul.get("levels", [])

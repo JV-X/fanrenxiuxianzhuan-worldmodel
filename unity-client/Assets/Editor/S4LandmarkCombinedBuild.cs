@@ -156,6 +156,8 @@ public static partial class S4LandmarkLab
             renderers = transportRoot.GetComponentsInChildren<MeshRenderer>().Count(renderer => renderer.enabled),
         });
         combined.tiles = tiles.ToArray();
+        if (inputs.breakage)
+            CreateBreakageSites(combined, links);
         combined.structuralRoot = links;
         combined.westRoad = west;
         combined.overviewTarget = new Vector3(lastX / 2f, 0, -45f);
@@ -166,6 +168,32 @@ public static partial class S4LandmarkLab
         wall.layer = SolidLayer;
         combined.testWall = wall.GetComponent<Collider>();
         camera.farClipPlane = 920f;
+    }
+
+    static void CreateBreakageSites(S4LandmarkCombined combined, Transform links)
+    {
+        var assembly = new S4BreakageAssembly();
+        var positions = new[]
+        {
+            (asset: "rock", tile: "pine-valley"),
+            (asset: "pine", tile: "shenshou-valley"),
+            (asset: "shed", tile: "yue-town"),
+            (asset: "pillar", tile: "yellow-maple-terrace")
+        };
+        Physics.SyncTransforms();
+        combined.breakageSites = positions.Select(site =>
+        {
+            var tile = combined.tiles.Single(tile => tile.id == site.tile);
+            var center = tile.junction + new Vector3(10f, 0f, 7f);
+            if (!Physics.Raycast(center + Vector3.up, Vector3.down, out var floor, 2f, 1 << SolidLayer)
+                || !floor.collider.transform.IsChildOf(links))
+                throw new InvalidOperationException($"四态件 {site.asset} 的路旁点缺少合体地图地面。");
+            var root = new GameObject(site.asset + " roadside breakage").transform;
+            root.SetParent(tile.root.transform, false);
+            var lane = assembly.CreateLane(site.asset, floor.point, floor.point - Vector3.right * 10f,
+                floor.collider, root, SolidLayer);
+            return new S4LandmarkCombined.BreakageSite { tileId = site.tile, lane = lane, junction = tile.junction };
+        }).ToArray();
     }
 
     static S4LandmarkCryingSoul CreateCryingSoul(CryingSoulInput[] inputs, S4OuterSeaTransportRoute transport)

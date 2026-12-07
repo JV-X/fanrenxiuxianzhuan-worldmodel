@@ -82,6 +82,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public int transportCount, transportLitLods;
         public float transportLandingDriftMeters, transportLandingGapMeters;
         public CryingSoulAudit cryingSoul;
+        public List<BreakageAudit> breakage = new();
         public List<MapPoint> map = new();
         public List<Walk> walks = new();
         public List<View> views = new();
@@ -167,6 +168,10 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0)).normalized;
         if (direction.sqrMagnitude > .01f)
             look = direction;
+        if (keyboard.fKey.wasPressedThisFrame)
+            TryBreakage(look, true);
+        if (keyboard.hKey.wasPressedThisFrame)
+            TryBreakage(look, false);
         var speed = keyboard.leftShiftKey.isPressed ? TestSpeed : WalkSpeed;
         actor.Move(direction * (speed * Mathf.Min(Time.unscaledDeltaTime, .05f)) + Vector3.down * .12f);
         if (cryingSoul)
@@ -217,7 +222,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         if (report.standalonePlayer && report.graphicsDevice == "Metal" && report.oneLoadedScene
             && report.continuousActivation && report.activeBiomeCount == 8 && report.activeLandmarkCount == 15
             && report.map.Count == tiles.Length && report.map.All(point => point.activeFromStart && point.activeAtEnd && point.seamPass)
-            && report.walks.Count == 8 && report.walks.All(walk => walk.pass)
+            && report.walks.Count == 8 + breakageSites.Length && report.walks.All(walk => walk.pass)
+            && report.breakage.Count == breakageSites.Length && report.breakage.All(row => row.pass)
             && report.views.Count == 3 && report.views.All(view => view.pass)
             && report.lanternsPass && report.wardPass && report.breakthroughPass && report.cauldronPass
             && report.transportPass && (!cryingSoul || report.cryingSoul is { pass: true })
@@ -268,6 +274,9 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             yield return instruction;
         if (cryingSoul)
             foreach (var instruction in CheckCryingSoul(report, output))
+                yield return instruction;
+        foreach (var site in breakageSites)
+            foreach (var instruction in CheckBreakage(site, report, output, draws))
                 yield return instruction;
         foreach (var instruction in CheckView(report, output, "tiannan-dense", new Vector3(149, 44, 77),
             new Vector3(162, 0, -23), new[] { yue.id, market.id, yan.id }, draws))

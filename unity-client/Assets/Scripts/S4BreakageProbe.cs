@@ -11,15 +11,6 @@ using UnityEngine.SceneManagement;
 public sealed class S4BreakageProbe : MonoBehaviour
 {
     [Serializable]
-    public sealed class TestLane
-    {
-        public string asset = string.Empty;
-        public S4Breakable intact;
-        public S4Breakable source;
-        public S4Breakable neighbor;
-    }
-
-    [Serializable]
     sealed class PieceLods
     {
         public string node;
@@ -95,7 +86,7 @@ public sealed class S4BreakageProbe : MonoBehaviour
         public string error;
     }
 
-    public TestLane[] tests;
+    public S4BreakageLane[] tests;
     public Camera cameraRig;
     public Material diagnosticMaterial;
     public Collider floor;
@@ -198,7 +189,7 @@ public sealed class S4BreakageProbe : MonoBehaviour
         Application.Quit(report.status == "PASS" ? 0 : 1);
     }
 
-    IEnumerator RunLane(TestLane lane, Report report, string output)
+    IEnumerator RunLane(S4BreakageLane lane, Report report, string output)
     {
         var result = new Result { asset = lane.asset };
         report.assets.Add(result);
@@ -355,7 +346,7 @@ public sealed class S4BreakageProbe : MonoBehaviour
         return lowest + body.position.y;
     }
 
-    static void StartIndividualDrops(TestLane lane, S4GroundContactProbe[] probes, Vector3[][] supportPoints, float floorY)
+    static void StartIndividualDrops(S4BreakageLane lane, S4GroundContactProbe[] probes, Vector3[][] supportPoints, float floorY)
     {
         lane.source.enabled = false;
         var dropLaneZ = lane.asset switch { "pine" => -34f, "shed" => -10f, "pillar" => -45f, _ => -18f };
@@ -374,7 +365,7 @@ public sealed class S4BreakageProbe : MonoBehaviour
         Physics.SyncTransforms();
     }
 
-    void FrameSpread(TestLane lane)
+    void FrameSpread(S4BreakageLane lane)
     {
         var bounds = CombinedBounds(lane.source.Pieces);
         foreach (var renderer in lane.neighbor.BurningLod.GetLODs()[0].renderers)
@@ -416,7 +407,7 @@ public sealed class S4BreakageProbe : MonoBehaviour
         return bounds;
     }
 
-    void FrameTest(TestLane lane)
+    void FrameTest(S4BreakageLane lane)
     {
         var (height, size) = lane.asset switch
         {

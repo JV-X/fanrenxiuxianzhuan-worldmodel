@@ -18,6 +18,7 @@ public static partial class S4LandmarkLab
     {
         public bool baseline;
         public bool combined;
+        public bool breakage;
         public bool xutianPalace;
         public bool luoyunBreakthrough;
         public bool huanglongDefense;
