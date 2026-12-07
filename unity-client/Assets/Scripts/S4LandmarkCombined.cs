@@ -1,0 +1,434 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Unity.Profiling;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+
+public sealed class S4LandmarkCombined : MonoBehaviour
+{
+    [Serializable]
+    public sealed class Tile
+    {
+        public string id, title, kind;
+        public GameObject root;
+        public Vector3 center, junction, boundary, entrance;
+        public int solids, renderers;
+    }
+
+    [Serializable]
+    sealed class MapPoint
+    {
+        public string id, title, kind;
+        public Vector3 center, junction, seam, routeEntrance;
+        public int solidMeshes, renderers;
+        public bool activeFromStart, activeAtEnd;
+        public bool roadGround, tileGround, seamPass;
+        public float largestSeamGroundStep;
+    }
+
+    [Serializable]
+    sealed class Timing
+    {
+        public int frames;
+        public float averageFps, p95Milliseconds, p99Milliseconds;
+        public long peakDrawCalls;
+    }
+
+    [Serializable]
+    sealed class Walk
+    {
+        public string name;
+        public Vector3[] route;
+        public string[] enteredTiles;
+        public bool completed;
+        public int waypointsReached, supportedSteps, unsupportedSteps, cameraOverlaps;
+        public float traveledMeters, largestGroundGap;
+        public Timing timing;
+        public bool pass;
+    }
+
+    [Serializable]
+    sealed class View
+    {
+        public string name, screenshot, coverageMask;
+        public Vector3 eye, target;
+        public Timing timing;
+        public int visibleOpaqueRenderers, visibleOpaqueTiles;
+        public string[] visibleTileIds;
+        public bool pass;
+    }
+
+    [Serializable]
+    sealed class Report
+    {
+        public string mode = "combined";
+        public string status = "FAIL";
+        public string arrangement = "八群系与十三处地标共用场景，排列、道路、支路和接缝为自由补全。";
+        public string coverageMethod = "同一主相机的投影和剔除范围，独立绘制不透明网格的编号。仅统计深度测试后实际留下像素的渲染器。";
+        public string unityVersion, graphicsDevice, inputsSha256, error;
+        public bool standalonePlayer, oneLoadedScene, continuousActivation, cameraAvoidancePass, actorWallPass;
+        public int width, height, activeBiomeCount, activeLandmarkCount, cameraCorrections;
+        public float cameraRequestedDistance, cameraResolvedDistance, actorWallStopDistance;
+        public List<MapPoint> map = new();
+        public List<Walk> walks = new();
+        public List<View> views = new();
+    }
+
+    public Camera cameraView;
+    public S4LandmarkCamera followCamera;
+    public CharacterController actor;
+    public Transform structuralRoot;
+    public Collider testWall;
+    public Tile[] tiles;
+    public Shader coverageShader;
+    public TextAsset inputsSha;
+    public float westRoad;
+
+    const float WalkSpeed = 7f;
+    const float TestSpeed = 15f;
+    const float WaypointTolerance = .16f;
+    Vector3 look = Vector3.back;
+    bool testing;
+    bool overview;
+
+    void Start()
+    {
+        QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = -1;
+        Application.runInBackground = true;
+        Place(tiles[1].entrance);
+        Follow(look);
+        var args = Environment.GetCommandLineArgs();
+        var index = Array.IndexOf(args, "-s4LandmarkOutput");
+        testing = index >= 0 && index + 1 < args.Length;
+        if (testing)
+            StartCoroutine(Run(args[index + 1]));
+    }
+
+    void Update()
+    {
+        if (testing || Keyboard.current == null)
+            return;
+
+        var keyboard = Keyboard.current;
+        if (keyboard.rKey.wasPressedThisFrame)
+        {
+            overview = false;
+            Place(tiles[1].entrance);
+        }
+        if (keyboard.gKey.wasPressedThisFrame)
+            overview = !overview;
+        if (overview)
+        {
+            Show(new Vector3(228f, 266f, 228f), new Vector3(228f, 0, -64f));
+            return;
+        }
+
+        var direction = new Vector3((keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0), 0,
+            (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0)).normalized;
+        if (direction.sqrMagnitude > .01f)
+            look = direction;
+        var speed = keyboard.leftShiftKey.isPressed ? TestSpeed : WalkSpeed;
+        actor.Move(direction * (speed * Mathf.Min(Time.unscaledDeltaTime, .05f)) + Vector3.down * .12f);
+        Follow(look);
+    }
+
+    IEnumerator Run(string output)
+    {
+        Directory.CreateDirectory(output);
+        var report = new Report
+        {
+            standalonePlayer = !Application.isEditor,
+            unityVersion = Application.unityVersion,
+            graphicsDevice = SystemInfo.graphicsDeviceType.ToString(),
+            width = Screen.width,
+            height = Screen.height,
+            inputsSha256 = inputsSha.text.Trim(),
+            oneLoadedScene = UnityEngine.SceneManagement.SceneManager.loadedSceneCount == 1,
+            continuousActivation = true
+        };
+        var check = CheckWorld(output, report);
+        for (;;)
+        {
+            object wait;
+            try
+            {
+                if (!check.MoveNext())
+                    break;
+                wait = check.Current;
+            }
+            catch (Exception error)
+            {
+                report.error = error.ToString();
+                break;
+            }
+            yield return wait;
+        }
+        check.Dispose();
+
+        var active = tiles.Where(tile => tile.root.activeInHierarchy).ToArray();
+        report.activeBiomeCount = active.Count(tile => tile.kind == "biome");
+        report.activeLandmarkCount = active.Count(tile => tile.kind == "landmark");
+        foreach (var point in report.map)
+            point.activeAtEnd = active.Any(tile => tile.id == point.id);
+        if (report.standalonePlayer && report.graphicsDevice == "Metal" && report.oneLoadedScene
+            && report.continuousActivation && report.activeBiomeCount == 8 && report.activeLandmarkCount == 13
+            && report.map.Count == 21 && report.map.All(point => point.activeFromStart && point.activeAtEnd && point.seamPass)
+            && report.walks.Count == 2 && report.walks.All(walk => walk.pass)
+            && report.views.Count == 3 && report.views.All(view => view.pass)
+            && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
+            report.status = "PASS";
+
+        File.WriteAllText(Path.Combine(output, "unity-report.json"), JsonUtility.ToJson(report, true));
+        Debug.Log($"S4 21 地块合体验收 {report.status}。");
+        Application.Quit(report.status == "PASS" ? 0 : 1);
+    }
+
+    IEnumerator<YieldInstruction> CheckWorld(string output, Report report)
+    {
+        Physics.SyncTransforms();
+        foreach (var tile in tiles)
+            report.map.Add(CheckSeam(tile));
+
+        using var draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count", 1);
+        var yue = Find("yue-town");
+        var market = Find("tainan-market");
+        var fortress = Find("yan-clan-fortress");
+        var swamp = Find("forbidden-swamp");
+        var sea = Find("star-sea");
+        var port = Find("coastal-mountain-port");
+        var westFirst = new Vector3(westRoad, 0, swamp.junction.z);
+        var westSecond = new Vector3(westRoad, 0, sea.junction.z);
+        var densePath = new[] { yue.entrance, yue.junction, market.junction, market.entrance,
+            market.junction, fortress.junction, fortress.entrance };
+        var distantPath = new[] { swamp.entrance, swamp.junction, westFirst, westSecond, sea.junction,
+            sea.entrance, sea.junction, port.junction, port.entrance };
+        foreach (var instruction in CheckWalk(report, "天南密集区三地块", densePath, new[] { yue, market, fortress }, draws))
+            yield return instruction;
+        foreach (var instruction in CheckWalk(report, "禁地至星海港口", distantPath, new[] { swamp, sea, port }, draws))
+            yield return instruction;
+
+        CheckWall(report, market);
+        foreach (var instruction in CheckView(report, output, "tiannan-dense", new Vector3(149, 44, 77),
+            new Vector3(162, 0, -23), new[] { yue.id, market.id, fortress.id }, draws))
+            yield return instruction;
+        foreach (var instruction in CheckView(report, output, "xinghai-port-and-mountain", new Vector3(190, 95, -67),
+            new Vector3(190, 9, -188), new[] { port.id, "celestial-city-watergate", "celestial-sacred-mountain" }, draws))
+            yield return instruction;
+        foreach (var instruction in CheckView(report, output, "combined-overview", new Vector3(228, 266, 228),
+            new Vector3(228, 0, -64), tiles.Select(tile => tile.id).ToArray(), draws))
+            yield return instruction;
+    }
+
+    Tile Find(string id) => tiles.Single(tile => tile.id == id);
+
+    MapPoint CheckSeam(Tile tile)
+    {
+        var result = new MapPoint
+        {
+            id = tile.id, title = tile.title, kind = tile.kind, center = tile.center, junction = tile.junction,
+            seam = tile.boundary, routeEntrance = tile.entrance, solidMeshes = tile.solids, renderers = tile.renderers,
+            activeFromStart = tile.root.activeInHierarchy
+        };
+        var count = 0;
+        var previous = 0f;
+        for (var index = 0; index <= 16; index++)
+        {
+            var at = tile.boundary + Vector3.forward * (2f - index * .25f);
+            if (!Ground(at, out var ground))
+                continue;
+            if (index == 0)
+                result.roadGround = ground.collider.transform.IsChildOf(structuralRoot);
+            if (index == 16)
+                result.tileGround = ground.collider.transform.IsChildOf(tile.root.transform);
+            if (count > 0)
+                result.largestSeamGroundStep = Mathf.Max(result.largestSeamGroundStep,
+                    Mathf.Abs(ground.point.y - previous));
+            previous = ground.point.y;
+            count++;
+        }
+        result.seamPass = count == 17 && result.roadGround && result.tileGround && result.largestSeamGroundStep <= .19f;
+        return result;
+    }
+
+    IEnumerable<YieldInstruction> CheckWalk(Report report, string name, Vector3[] route, Tile[] visits, ProfilerRecorder draws)
+    {
+        var row = new Walk { name = name, route = route };
+        report.walks.Add(row);
+        Place(route[0]);
+        Follow(Flat(route[1] - route[0]).normalized);
+        for (var frame = 0; frame < 24; frame++)
+            yield return null;
+
+        var reached = new HashSet<Tile>();
+        var timings = new List<float>();
+        var leg = 1;
+        var started = Time.realtimeSinceStartupAsDouble;
+        var previousTime = started;
+        var elapsed = 0f;
+        var drawPeak = 0L;
+        const float step = .02f;
+        while (leg < route.Length && Time.realtimeSinceStartupAsDouble - started < 33)
+        {
+            yield return null;
+            RecordFrame(timings, draws, ref previousTime, ref drawPeak);
+            elapsed += Mathf.Clamp(Time.unscaledDeltaTime, .0001f, .05f);
+            while (elapsed >= step && leg < route.Length)
+            {
+                elapsed -= step;
+                var at = actor.transform.position;
+                var direction = Flat(route[leg] - at);
+                if (direction.magnitude <= WaypointTolerance)
+                {
+                    leg++;
+                    continue;
+                }
+
+                look = direction.normalized;
+                actor.Move(look * Mathf.Min(TestSpeed * step, direction.magnitude) + Vector3.down * .19f);
+                var next = actor.transform.position;
+                row.traveledMeters += Vector3.Distance(Flat(at), Flat(next));
+                if (Ground(next, out var ground))
+                {
+                    row.supportedSteps++;
+                    row.largestGroundGap = Mathf.Max(row.largestGroundGap, next.y - ground.point.y);
+                    foreach (var tile in visits)
+                        if (!reached.Contains(tile) && Flat(tile.entrance - next).sqrMagnitude < 1f
+                            && ground.collider.transform.IsChildOf(tile.root.transform))
+                            reached.Add(tile);
+                }
+                else
+                    row.unsupportedSteps++;
+            }
+            Follow(look);
+            if (Physics.CheckSphere(cameraView.transform.position, S4LandmarkCamera.Radius * .97f,
+                    followCamera.blockingLayers, QueryTriggerInteraction.Ignore))
+                row.cameraOverlaps++;
+            report.continuousActivation &= tiles.All(tile => tile.root.activeInHierarchy);
+        }
+        row.enteredTiles = visits.Where(reached.Contains).Select(tile => tile.id).ToArray();
+        row.waypointsReached = leg;
+        row.completed = leg == route.Length;
+        row.timing = Summary(timings, drawPeak);
+        row.pass = row.completed && row.enteredTiles.Length == visits.Length && row.unsupportedSteps == 0
+            && row.cameraOverlaps == 0 && row.largestGroundGap <= .38f && row.timing.averageFps >= 60f;
+    }
+
+    void CheckWall(Report report, Tile market)
+    {
+        var start = market.junction + Vector3.forward * .4f;
+        Place(start);
+        var blocked = false;
+        for (var index = 0; index < 50; index++)
+            blocked |= (actor.Move(new Vector3(0, -.05f, .2f)) & CollisionFlags.Sides) != 0;
+        report.actorWallStopDistance = testWall.bounds.min.z - actor.transform.position.z;
+        report.actorWallPass = blocked && report.actorWallStopDistance > .14f && report.actorWallStopDistance <= .42f;
+
+        var pivot = start + Vector3.up * 1.35f;
+        var desired = pivot + Vector3.forward * 10f;
+        var before = followCamera.ObstructionCorrections;
+        var safe = followCamera.Resolve(pivot, desired);
+        report.cameraCorrections = followCamera.ObstructionCorrections - before;
+        report.cameraRequestedDistance = Vector3.Distance(pivot, desired);
+        report.cameraResolvedDistance = Vector3.Distance(pivot, safe);
+        report.cameraAvoidancePass = Physics.SphereCast(pivot, S4LandmarkCamera.Radius, Vector3.forward, out var hit,
+            report.cameraRequestedDistance, followCamera.blockingLayers, QueryTriggerInteraction.Ignore)
+            && hit.collider == testWall && report.cameraCorrections == 1
+            && report.cameraResolvedDistance < report.cameraRequestedDistance
+            && !Physics.CheckSphere(safe, S4LandmarkCamera.Radius, followCamera.blockingLayers, QueryTriggerInteraction.Ignore);
+    }
+
+    IEnumerable<YieldInstruction> CheckView(Report report, string output, string name, Vector3 eye, Vector3 target,
+        string[] requiredTiles, ProfilerRecorder draws)
+    {
+        Show(eye, target);
+        var row = new View
+        {
+            name = name, eye = eye, target = target, screenshot = name + ".png", coverageMask = name + "-coverage.png"
+        };
+        report.views.Add(row);
+        for (var frame = 0; frame < 30; frame++)
+            yield return null;
+        var timings = new List<float>();
+        var previous = Time.realtimeSinceStartupAsDouble;
+        var drawPeak = 0L;
+        var end = previous + 1.45;
+        while (Time.realtimeSinceStartupAsDouble < end)
+        {
+            yield return null;
+            RecordFrame(timings, draws, ref previous, ref drawPeak);
+            report.continuousActivation &= tiles.All(tile => tile.root.activeInHierarchy);
+        }
+        row.timing = Summary(timings, drawPeak);
+        yield return new WaitForEndOfFrame();
+        var screenshot = ScreenCapture.CaptureScreenshotAsTexture();
+        try
+        {
+            File.WriteAllBytes(Path.Combine(output, row.screenshot), screenshot.EncodeToPNG());
+        }
+        finally
+        {
+            Destroy(screenshot);
+        }
+        var visible = S4LandmarkCoverage.Read(cameraView, coverageShader, tiles.Select(tile => tile.root).ToArray(),
+            structuralRoot, actor.transform, Path.Combine(output, row.coverageMask));
+        row.visibleOpaqueRenderers = visible.renderers;
+        row.visibleTileIds = visible.tiles.Select(index => tiles[index].id).ToArray();
+        row.visibleOpaqueTiles = row.visibleTileIds.Length;
+        row.pass = requiredTiles.All(row.visibleTileIds.Contains) && row.visibleOpaqueRenderers >= row.visibleOpaqueTiles
+            && row.timing.frames >= 60 && row.timing.averageFps >= 60f && row.timing.peakDrawCalls > 0;
+    }
+
+    static void RecordFrame(List<float> timings, ProfilerRecorder draws, ref double previous, ref long drawPeak)
+    {
+        var now = Time.realtimeSinceStartupAsDouble;
+        timings.Add((float)(now - previous) * 1000f);
+        previous = now;
+        if (draws.Valid)
+            drawPeak = Math.Max(drawPeak, draws.LastValue);
+    }
+
+    static Timing Summary(List<float> timings, long drawPeak)
+    {
+        timings.Sort();
+        if (timings.Count == 0)
+            return new Timing();
+        return new Timing
+        {
+            frames = timings.Count,
+            averageFps = 1000f / timings.Average(),
+            p95Milliseconds = timings[Mathf.CeilToInt(timings.Count * .95f) - 1],
+            p99Milliseconds = timings[Mathf.CeilToInt(timings.Count * .99f) - 1],
+            peakDrawCalls = drawPeak
+        };
+    }
+
+    bool Ground(Vector3 at, out RaycastHit hit) =>
+        Physics.Raycast(at + Vector3.up * .82f, Vector3.down, out hit, 1.4f, followCamera.blockingLayers,
+            QueryTriggerInteraction.Ignore);
+
+    void Place(Vector3 position)
+    {
+        if (Ground(position, out var ground))
+            position.y = ground.point.y + .06f;
+        actor.enabled = false;
+        actor.transform.position = position;
+        actor.enabled = true;
+        Physics.SyncTransforms();
+    }
+
+    void Follow(Vector3 direction)
+    {
+        var pivot = actor.transform.position + Vector3.up * 1.4f;
+        followCamera.Follow(pivot, pivot - 4.65f * direction + Vector3.up * 1.55f);
+    }
+
+    void Show(Vector3 eye, Vector3 target) =>
+        cameraView.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye, Vector3.up));
+
+    static Vector3 Flat(Vector3 vector) => new Vector3(vector.x, 0, vector.z);
+}

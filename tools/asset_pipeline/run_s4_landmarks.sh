@@ -11,8 +11,9 @@ extended=0
 ports=0
 core=0
 sacred_mountain=0
+combined=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain] [--build-only|--play-only]'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined] [--build-only|--play-only]'
 }
 while (( $# )); do
     case "$1" in
@@ -21,6 +22,7 @@ while (( $# )); do
         --ports) extended=1; ports=1; shift ;;
         --core) extended=1; ports=1; core=1; shift ;;
         --sacred-mountain) extended=1; ports=1; core=1; sacred_mountain=1; shift ;;
+        --combined) extended=1; ports=1; core=1; sacred_mountain=1; combined=1; shift ;;
         --build-only) mode=build; shift ;;
         --play-only) mode=play; shift ;;
         --input|--landmarks|--output)
@@ -42,6 +44,7 @@ if [[ -z "$output" ]]; then
     if (( ports )); then output="$output-ports"; fi
     if (( core )); then output="$output-core"; fi
     if (( sacred_mountain )); then output="$output-sacred-mountain"; fi
+    if (( combined )); then output="$area/unity-landmarks-combined"; fi
 fi
 output="$(python3 - "$area" "$output" <<'PY'
 import sys
@@ -75,7 +78,7 @@ if [[ "$mode" != play ]]; then
             [[ -f "$file" ]] && install -m 0644 "$file" "$project/Assets/$directory/"
         done
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" <<'PY'
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" <<'PY'
 import hashlib
 import json
 import math
@@ -89,6 +92,7 @@ extended = sys.argv[6] == "1"
 ports = sys.argv[7] == "1"
 core = sys.argv[8] == "1"
 sacred_mountain = sys.argv[9] == "1"
+combined = sys.argv[10] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -179,8 +183,10 @@ if human.is_file():
 else:
     (imports / "human.glb").unlink(missing_ok=True)
 
-payload = json.dumps({"baseline": baseline, "landmarkCount": landmark_count, "biomes": biomes,
-                      "auxiliary": auxiliary}, ensure_ascii=False,
+manifest = {"baseline": baseline, "landmarkCount": landmark_count, "biomes": biomes, "auxiliary": auxiliary}
+if combined:
+    manifest["combined"] = True
+payload = json.dumps(manifest, ensure_ascii=False,
                      sort_keys=True, indent=2).encode() + b"\n"
 (output / "inputs.json").write_bytes(payload)
 (imports / "manifest.json").write_bytes(payload)
@@ -193,16 +199,19 @@ if [[ "$mode" == build ]]; then
     printf '已构建群系巡游程序：%s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Landmarks" "$output" <<'PY'
+python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" <<'PY'
 import hashlib
 import json
 import subprocess
 import sys
 from pathlib import Path
 
-app, output = map(Path, sys.argv[1:])
+app, output = map(Path, sys.argv[1:3])
 inputs = (output / "inputs.json").read_bytes()
-scene_count = len(json.loads(inputs)["biomes"])
+manifest = json.loads(inputs)
+if sys.argv[3] == "1" and not manifest.get("combined"):
+    raise SystemExit("当前输出目录没有合体场构建结果。")
+scene_count = len(manifest["biomes"])
 report = output / "unity-report.json"
 report.unlink(missing_ok=True)
 log = output / "unity-player.log"
@@ -218,6 +227,9 @@ verdict = json.loads(report.read_text(encoding="utf-8"))
 expected = hashlib.sha256(inputs).hexdigest()
 if verdict["inputsSha256"] != expected:
     raise SystemExit("Unity 程序与当前输入清单指纹不一致，请重新构建。")
-print(f"Unity 八群系巡游 {verdict['status']}。报告 {report}")
+if manifest.get("combined") and verdict.get("mode") != "combined":
+    raise SystemExit("Unity 程序未运行合体场验收。")
+name = "Unity 21 地块合体" if manifest.get("combined") else "Unity 八群系巡游"
+print(f"{name} {verdict['status']}。报告 {report}")
 sys.exit(0 if completed.returncode == 0 and verdict["status"] == "PASS" else 1)
 PY

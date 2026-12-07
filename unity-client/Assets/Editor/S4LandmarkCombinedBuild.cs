@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+
+public static partial class S4LandmarkLab
+{
+    const int CombinedColumns = 7;
+    const float CombinedTileX = 76f;
+    const float CombinedTileZ = 92f;
+    const float CombinedRoadZ = 43f;
+
+    static readonly string[] CombinedOrder =
+    {
+        "pine-valley", "yue-town", "tainan-market", "yan-clan-fortress", "hundred-herb-garden",
+        "yellow-maple-terrace", "shenshou-valley",
+        "forbidden-swamp", "bloody-forbidden-ring", "ancient-battlefield", "luoyun-seclusion-cave",
+        "huanglong-formation", "ice-fire-palace", "nether-wastes",
+        "star-sea", "coastal-mountain-port", "celestial-city-watergate", "holy-mountain",
+        "celestial-sacred-mountain", "ice-fire-trial", "spirit-abyss"
+    };
+
+    static void CreateCombined(Inputs inputs, Camera camera, S4LandmarkCamera avoid,
+        CharacterController actor, TextAsset fingerprint)
+    {
+        var entries = inputs.biomes.ToDictionary(entry => entry.id);
+        if (entries.Count != CombinedOrder.Length || CombinedOrder.Any(id => !entries.ContainsKey(id)))
+            throw new InvalidOperationException("合体场需要八群系和十三处地标的完整输入。");
+
+        var combined = new GameObject("S4 Connected World").AddComponent<S4LandmarkCombined>();
+        combined.cameraView = camera;
+        combined.followCamera = avoid;
+        combined.actor = actor;
+        combined.inputsSha = fingerprint;
+        combined.coverageShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Scripts/S4LandmarkCoverage.shader");
+        if (!combined.coverageShader)
+            throw new InvalidOperationException("缺少合体场屏幕覆盖验收着色器。");
+
+        var links = new GameObject("Inter-tile terrain and roads").transform;
+        links.SetParent(combined.transform, false);
+        var soil = Surface("Inter-tile soil", new Color(.22f, .25f, .22f));
+        var road = Surface("Inter-tile road", new Color(.34f, .31f, .24f));
+        var stone = Surface("Inter-tile low wall", new Color(.32f, .34f, .34f));
+        var lastX = (CombinedColumns - 1) * CombinedTileX;
+        const float west = -42f;
+        const float outer = 54f;
+        const float halfTile = 32f;
+        var lastZ = -2f * CombinedTileZ;
+        void GroundStrip(string name, float xMin, float xMax, float zMin, float zMax)
+        {
+            Box(name, links, new Vector3((xMin + xMax) / 2f, -.45f, (zMin + zMax) / 2f),
+                new Vector3(xMax - xMin, .6f, zMax - zMin), soil).layer = SolidLayer;
+        }
+
+        // 只填模块外的间隙，保留模块里的海湾、沼泽和原生低地。
+        GroundStrip("North ground margin", -outer, lastX + outer, halfTile, outer);
+        GroundStrip("South ground margin", -outer, lastX + outer, lastZ - outer, lastZ - halfTile);
+        for (var row = 0; row < 3; row++)
+        {
+            var centerZ = -row * CombinedTileZ;
+            if (row < 2)
+                GroundStrip($"Between rows {row + 1} and {row + 2}", -outer, lastX + outer,
+                    centerZ - CombinedTileZ + halfTile, centerZ - halfTile);
+            GroundStrip($"West ground margin {row + 1}", -outer, -halfTile, centerZ - halfTile, centerZ + halfTile);
+            GroundStrip($"East ground margin {row + 1}", lastX + halfTile, lastX + outer,
+                centerZ - halfTile, centerZ + halfTile);
+            for (var column = 0; column < CombinedColumns - 1; column++)
+                GroundStrip($"Lateral ground link {row + 1}-{column + 1}", column * CombinedTileX + halfTile,
+                    (column + 1) * CombinedTileX - halfTile, centerZ - halfTile, centerZ + halfTile);
+        }
+        // 每排道路在主地块边缘外。短支路从已经核过的北向路线进入每块地形。
+        for (var row = 0; row < 3; row++)
+        {
+            var z = CombinedRoadZ - row * CombinedTileZ;
+            Box($"Row {row + 1} road", links, new Vector3((west + lastX) / 2f, -.31f, z),
+                new Vector3(lastX - west + 6f, .6f, 6f), road).layer = SolidLayer;
+        }
+        Box("West connector", links, new Vector3(west, -.32f, CombinedRoadZ + lastZ / 2f),
+            new Vector3(6f, .6f, -lastZ + 5.95f), road).layer = SolidLayer;
+        var tiles = new List<S4LandmarkCombined.Tile>();
+        for (var index = 0; index < CombinedOrder.Length; index++)
+        {
+            var entry = entries[CombinedOrder[index]];
+            var row = index / CombinedColumns;
+            var column = index % CombinedColumns;
+            var center = new Vector3(column * CombinedTileX, 0, -row * CombinedTileZ);
+            var tileRoot = new GameObject(entry.id);
+            tileRoot.transform.SetParent(combined.transform, false);
+            tileRoot.transform.position = center;
+            var model = Fixture(Load(entry.id), tileRoot.transform, Vector3.zero);
+            var solid = ImportSolidMeshes(model);
+            var renderers = model.GetComponentsInChildren<MeshRenderer>().Count(renderer => renderer.enabled);
+            if (solid == 0 || renderers == 0)
+                throw new InvalidOperationException($"{entry.id} 缺少可见模型或实体网格。");
+            var boundary = center + Vector3.forward * 32f;
+            var junction = center + Vector3.forward * CombinedRoadZ;
+            var spur = Box($"Entrance {entry.id}", links, (boundary + junction) / 2f + Vector3.down * .32f,
+                new Vector3(4.4f, .6f, CombinedRoadZ - 32f + .08f), road);
+            spur.layer = SolidLayer;
+            tiles.Add(new S4LandmarkCombined.Tile
+            {
+                id = entry.id, title = entry.title, kind = entry.kind, root = tileRoot,
+                center = center, junction = junction, boundary = boundary,
+                entrance = center + entry.routeUnity[1], solids = solid, renderers = renderers
+            });
+        }
+        combined.tiles = tiles.ToArray();
+        combined.structuralRoot = links;
+        combined.westRoad = west;
+        var market = tiles.Single(tile => tile.id == "tainan-market");
+        var wall = Box("Market road low wall", links, market.junction + new Vector3(0, 1.5f, 6f),
+            new Vector3(6f, 3f, .7f), stone);
+        wall.layer = SolidLayer;
+        combined.testWall = wall.GetComponent<Collider>();
+        camera.farClipPlane = 920f;
+    }
+}

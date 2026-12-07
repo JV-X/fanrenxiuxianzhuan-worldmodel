@@ -7,7 +7,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-public static class S4LandmarkLab
+public static partial class S4LandmarkLab
 {
     const string Root = "Assets/S4LandmarksGenerated";
     const string ScenePath = Root + "/LandmarkLab.unity";
@@ -17,6 +17,7 @@ public static class S4LandmarkLab
     sealed class Inputs
     {
         public bool baseline;
+        public bool combined;
         public int landmarkCount;
         public Entry[] biomes;
     }
@@ -62,9 +63,6 @@ public static class S4LandmarkLab
         camera.fieldOfView = 57f;
         var avoid = camera.gameObject.AddComponent<S4LandmarkCamera>();
         avoid.blockingLayers = 1 << SolidLayer;
-        var climate = new GameObject("Clouds");
-        PutCloud(climate.transform, 59f);
-        PutCloud(climate.transform, 72f);
         var light = new GameObject("Main sunlight").AddComponent<Light>();
         light.type = LightType.Directional;
         light.color = new Color(1, .90f, .75f);
@@ -83,19 +81,28 @@ public static class S4LandmarkLab
         collision.slopeLimit = 50f;
         collision.skinWidth = .045f;
         collision.minMoveDistance = 0f;
-        var probe = new GameObject("Landmark tour").AddComponent<S4LandmarkTour>();
-        probe.airCamera = camera;
-        probe.followCamera = avoid;
-        probe.actor = collision;
-        probe.contact = rig.AddComponent<S4LandmarkContact>();
-        probe.cloudDeck = climate;
-        probe.baseline = inputs.baseline;
-        probe.expectedLandmarkCount = inputs.landmarkCount;
-        probe.inputsSha = AssetDatabase.LoadAssetAtPath<TextAsset>(Root + "/Imports/manifest-sha.txt");
-        probe.biomes = inputs.biomes.Select((entry, order) => CreateBiome(entry, order, inputs.baseline, rock, pine, human,
-            inputs.biomes[(order + 1) % 8])).ToArray();
-        foreach (var biome in probe.biomes)
-            biome.root.SetActive(false);
+        var inputFingerprint = AssetDatabase.LoadAssetAtPath<TextAsset>(Root + "/Imports/manifest-sha.txt");
+        if (inputs.combined)
+            CreateCombined(inputs, camera, avoid, collision, inputFingerprint);
+        else
+        {
+            var climate = new GameObject("Clouds");
+            PutCloud(climate.transform, 59f);
+            PutCloud(climate.transform, 72f);
+            var probe = new GameObject("Landmark tour").AddComponent<S4LandmarkTour>();
+            probe.airCamera = camera;
+            probe.followCamera = avoid;
+            probe.actor = collision;
+            probe.contact = rig.AddComponent<S4LandmarkContact>();
+            probe.cloudDeck = climate;
+            probe.baseline = inputs.baseline;
+            probe.expectedLandmarkCount = inputs.landmarkCount;
+            probe.inputsSha = inputFingerprint;
+            probe.biomes = inputs.biomes.Select((entry, order) => CreateBiome(entry, order, inputs.baseline, rock, pine, human,
+                inputs.biomes[(order + 1) % 8])).ToArray();
+            foreach (var biome in probe.biomes)
+                biome.root.SetActive(false);
+        }
 
         if (!EditorSceneManager.SaveScene(scene, ScenePath))
             throw new InvalidOperationException("未能保存八群系巡游场。");
