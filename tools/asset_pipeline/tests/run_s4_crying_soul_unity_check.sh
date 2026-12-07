@@ -47,7 +47,9 @@ else
     cp "$root"/unity-client/Packages/{manifest.json,packages-lock.json} "$project/Packages/"
     cp "$root/unity-client/ProjectSettings/ProjectVersion.txt" "$project/ProjectSettings/"
     rm -f "$project/Assets/Editor/CryingSoulCheck.cs" "$project/Assets/Editor/CryingSoulCheck.cs.meta"
+    rm -f "$project/Assets/CryingSoulHammer.cs" "$project/Assets/CryingSoulHammer.cs.meta"
     cp "$root"/tools/asset_pipeline/tests/s4_crying_soul/*.cs "$project/Assets/"
+    cp "$root"/unity-client/Assets/Scripts/S4LandmarkCryingSoulHammer.cs "$project/Assets/"
 fi
 if (( build_player )); then
     unity run "$project" --timeout 600 --log-file "$output/player-build.log" --no-tail -- -nographics \

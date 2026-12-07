@@ -14,12 +14,13 @@ sacred_mountain=0
 combined=0
 crying_soul=0
 breakage=0
+soul_hammer=0
 xutian=0
 luoyun=0
 huanglong=0
 yan=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--breakage] [--build-only|--play-only]。啼魂和四态件均需配合 --combined。'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--breakage] [--crying-soul-hammer] [--build-only|--play-only]。啼魂和四态件均需配合 --combined。锤柄验收需同时启用啼魂和四态件。'
 }
 while (( $# )); do
     case "$1" in
@@ -31,6 +32,7 @@ while (( $# )); do
         --combined) extended=1; ports=1; core=1; sacred_mountain=1; combined=1; shift ;;
         --crying-soul) crying_soul=1; shift ;;
         --breakage) breakage=1; shift ;;
+        --crying-soul-hammer) soul_hammer=1; shift ;;
         --xutian-palace) xutian=1; shift ;;
         --luoyun-breakthrough) luoyun=1; shift ;;
         --huanglong-defense) huanglong=1; shift ;;
@@ -51,7 +53,7 @@ while (( $# )); do
 done
 single_modes=$((xutian + luoyun + huanglong + yan))
 if (( (baseline && extended) || (single_modes && (baseline || extended)) || single_modes > 1 ||
-      ((crying_soul || breakage) && !combined) )); then
+      ((crying_soul || breakage) && !combined) || (soul_hammer && !(crying_soul && breakage)) )); then
     usage >&2; exit 2
 fi
 if [[ -z "$output" ]]; then
@@ -63,6 +65,7 @@ if [[ -z "$output" ]]; then
     if (( combined )); then output="$area/unity-landmarks-combined-transport"; fi
     if (( crying_soul )); then output="$area/unity-landmarks-combined-crying-soul"; fi
     if (( breakage )); then output="$output-breakage"; fi
+    if (( soul_hammer )); then output="$output-hammer"; fi
     if (( xutian )); then output="$area/unity-landmarks-xutian-palace"; fi
     if (( luoyun )); then output="$area/unity-landmarks-luoyun-breakthrough"; fi
     if (( huanglong )); then output="$area/unity-landmarks-huanglong-defense"; fi
@@ -108,7 +111,7 @@ if [[ "$mode" != play ]]; then
         install -m 0644 "$src/Assets/$path" "$project/Assets/$path"
         install -m 0644 "$src/Assets/$path.meta" "$project/Assets/$path.meta"
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" <<'PY'
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" <<'PY'
 import hashlib
 import json
 import math
@@ -133,6 +136,7 @@ huanglong = sys.argv[13] == "1"
 yan = sys.argv[14] == "1"
 crying_soul = sys.argv[15] == "1"
 breakage = sys.argv[16] == "1"
+soul_hammer = sys.argv[17] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -282,6 +286,8 @@ if crying_soul:
                        "triangles": expected["triangles"], "bones": len(expected["bones_blender_xyz_m"])})
     manifest["cryingSoul"] = levels
     manifest["cryingSoulAutoLod"] = True
+    if soul_hammer:
+        manifest["cryingSoulHammer"] = True
 if yan:
     manifest["yanFortress"] = True
 if luoyun or combined:
@@ -345,7 +351,7 @@ if [[ "$mode" == build ]]; then
     printf '已构建群系巡游程序：%s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" <<'PY'
+python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" <<'PY'
 import hashlib
 import json
 import subprocess
@@ -372,6 +378,8 @@ if sys.argv[8] == "1" and (len(manifest.get("cryingSoul", [])) != 3 or not manif
     raise SystemExit("当前输出目录没有啼魂三档参战及自动切档验收版本，请重新构建。")
 if sys.argv[9] == "1" and (not manifest.get("breakage") or len(manifest.get("breakageInputs", [])) != 52):
     raise SystemExit("当前输出目录没有四类四态件的完整输入，请重新构建。")
+if sys.argv[10] == "1" and not manifest.get("cryingSoulHammer"):
+    raise SystemExit("当前输出目录缺少啼魂锤柄合体场，请重新构建。")
 scene_count = len(manifest["biomes"])
 report = output / "unity-report.json"
 report.unlink(missing_ok=True)
@@ -407,6 +415,10 @@ if manifest.get("cryingSoul"):
     if manifest.get("cryingSoulAutoLod") and (not automatic.get("pass")
             or len(automatic.get("boundaries", [])) != 3 or not automatic.get("motion", {}).get("pass")):
         raise SystemExit(f"合体场的啼魂自动切档、显示边界或随动碰撞未通过：{report}")
+    hammer = soul.get("hammer") or {}
+    if manifest.get("cryingSoulHammer") and (not hammer.get("pass")
+            or hammer.get("hit", {}).get("hitCount") != 1 or hammer.get("earlyRelease", {}).get("hitCount") != 0):
+        raise SystemExit(f"合体场的啼魂锤柄抓握、唯一命中或脱手反例未通过：{report}")
 if manifest.get("xutianPalace") and verdict.get("mode") != "xutian-palace":
     raise SystemExit("Unity 程序未运行虚天殿取鼎台验收。")
 if manifest.get("luoyunBreakthrough") and verdict.get("mode") != "luoyun-breakthrough":

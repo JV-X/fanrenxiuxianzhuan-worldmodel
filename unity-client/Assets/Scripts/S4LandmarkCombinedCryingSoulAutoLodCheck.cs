@@ -173,7 +173,7 @@ public sealed partial class S4LandmarkCombined
     IEnumerable<YieldInstruction> CheckCryingSoulMotionWithAutoLod(CryingSoulAutoLodAudit audit, float[] distances,
         float floor, string output)
     {
-        var motion = new CryingSoulAutoMotion { started = TryCryingSoul() };
+        var motion = new CryingSoulAutoMotion { started = TryCryingSoul(withHammer: false) };
         audit.motion = motion;
         if (!motion.started)
             yield break;

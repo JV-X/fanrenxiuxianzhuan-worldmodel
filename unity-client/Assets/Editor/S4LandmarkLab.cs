@@ -26,6 +26,7 @@ public static partial class S4LandmarkLab
         public int landmarkCount;
         public Entry[] biomes;
         public CryingSoulInput[] cryingSoul;
+        public bool cryingSoulHammer;
     }
 
     [Serializable]

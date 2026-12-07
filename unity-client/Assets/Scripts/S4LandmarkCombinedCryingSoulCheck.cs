@@ -14,6 +14,7 @@ public sealed partial class S4LandmarkCombined
         public string encounterGround;
         public List<CryingSoulLodAudit> levels = new();
         public CryingSoulAutoLodAudit autoLod;
+        public CryingSoulHammerAudit hammer;
     }
 
     [Serializable]
@@ -44,9 +45,13 @@ public sealed partial class S4LandmarkCombined
         for (var lod = 0; lod < cryingSoul.levels.Length; lod++)
             foreach (var instruction in CheckCryingSoulLod(result, lod, floor.point.y, output))
                 yield return instruction;
+        if (cryingSoul.hammerEnabled)
+            foreach (var instruction in CheckCryingSoulHammer(result, output))
+                yield return instruction;
         result.pass = result.rejectedBeforeArrival && result.rejectedAtDistance && result.reachedAfterTransport
             && result.encounterGround.StartsWith("Solid_Arrival", StringComparison.Ordinal)
             && result.autoLod is { pass: true }
+            && (!cryingSoul.hammerEnabled || result.hammer is { pass: true })
             && result.levels.Count == 3 && result.levels.All(level => level.pass);
     }
 
@@ -60,7 +65,7 @@ public sealed partial class S4LandmarkCombined
         };
         result.levels.Add(row);
         cryingSoul.SelectAuditLod(lod);
-        row.started = TryCryingSoul();
+        row.started = TryCryingSoul(withHammer: false);
         if (!row.started)
             yield break;
         var expectedStart = PalmPoint(level.hand);

@@ -140,7 +140,7 @@ public static partial class S4LandmarkLab
         combined.transport = S4OuterSeaTransportBuild.CreateSite(transportRoot.transform, true);
         combined.transport.actor = actor;
         if (inputs.cryingSoul is { Length: > 0 })
-            combined.cryingSoul = CreateCryingSoul(inputs.cryingSoul, combined.transport);
+            combined.cryingSoul = CreateCryingSoul(inputs.cryingSoul, combined.transport, inputs.cryingSoulHammer);
         var transportJunction = new Vector3(transportCenter.x, 0, CombinedRoadZ);
         var transportSeam = transportCenter + Vector3.back * 18.15f;
         const float branchEndZ = 54.13f;
@@ -196,7 +196,7 @@ public static partial class S4LandmarkLab
         }).ToArray();
     }
 
-    static S4LandmarkCryingSoul CreateCryingSoul(CryingSoulInput[] inputs, S4OuterSeaTransportRoute transport)
+    static S4LandmarkCryingSoul CreateCryingSoul(CryingSoulInput[] inputs, S4OuterSeaTransportRoute transport, bool withHammer)
     {
         if (inputs.Length != 3 || !inputs.Select(level => level.lod).SequenceEqual(new[] { 0, 1, 2 }))
             throw new InvalidOperationException("啼魂合体场需要按序的三档参战模型。");
@@ -211,6 +211,8 @@ public static partial class S4LandmarkLab
         node.transform.SetPositionAndRotation(ground.point, Quaternion.Euler(0f, -48f, 0f));
 
         var soul = node.AddComponent<S4LandmarkCryingSoul>();
+        soul.hammerEnabled = withHammer;
+        soul.hammerVisitor = transport.actor;
         soul.lodGroup = node.AddComponent<LODGroup>();
         soul.lodEvidenceShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Scripts/S4LandmarkCryingSoulLodProof.shader");
         if (!soul.lodEvidenceShader)
@@ -246,7 +248,7 @@ public static partial class S4LandmarkLab
             palm.enabled = input.lod == 0;
             soul.levels[input.lod] = new S4LandmarkCryingSoul.Level
             {
-                sha256 = sha, triangles = triangles, skin = skin, animator = animator,
+                sha256 = sha, triangles = triangles, model = model, skin = skin, animator = animator,
                 clip = clip, hips = hips, hand = hand, palm = palm
             };
             lods[input.lod] = new LOD(thresholds[input.lod], new Renderer[] { skin });

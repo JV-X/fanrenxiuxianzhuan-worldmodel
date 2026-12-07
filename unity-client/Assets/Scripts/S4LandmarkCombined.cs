@@ -161,6 +161,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         if (keyboard.eKey.wasPressedThisFrame && !transport.TryBegin() && !TryCryingSoul()
             && !palace.BeginSequence() && !cave.BeginDisplay())
             defense.ToggleNearby();
+        if (cryingSoul && keyboard.qKey.wasPressedThisFrame)
+            cryingSoul.ReleaseHammer();
         if (transport.InTransit || palace.ShowSequence() || cave.ShowDisplay())
             return;
 
@@ -179,7 +181,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         Follow(look);
     }
 
-    bool TryCryingSoul() => cryingSoul && cryingSoul.TryBegin(actor.transform.position, transport.HasArrived);
+    bool TryCryingSoul(bool withHammer = true) => cryingSoul && cryingSoul.TryBegin(actor.transform.position, transport.HasArrived, withHammer);
 
     IEnumerator Run(string output)
     {

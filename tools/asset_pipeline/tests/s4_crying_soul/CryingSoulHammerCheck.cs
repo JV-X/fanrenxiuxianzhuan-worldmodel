@@ -29,18 +29,9 @@ public sealed partial class CryingSoulCheck
     static HammerTrialReport PlayHammerTrial(GameObject model, SkinnedMeshRenderer skin, Animator animator,
         AnimationClip clip, SphereCollider palm, Mesh cooked, string directory, List<Capture> captures)
     {
-        const float step = 1f / 24;
-        const float headOffset = .27f;
         var previousSimulation = Physics.simulationMode;
-        var axis = Quaternion.Euler(78, 0, 21);
-        clip.SampleAnimation(model, 12 * step);
-        var hand = palm.transform;
-        var handleStart = PalmPoint(hand);
-        var hammerStart = hand.rotation * axis;
-        clip.SampleAnimation(model, 35 * step);
-        var hitCenter = PalmPoint(hand) + hand.rotation * axis * (Vector3.up * headOffset);
-        clip.SampleAnimation(model, 20 * step);
-        var dropCenter = PalmPoint(hand) + hand.rotation * axis * (Vector3.up * headOffset) - Vector3.up * .24f;
+        var (handleStart, hammerStart, hitCenter, dropCenter) =
+            S4LandmarkCryingSoulHammer.Calibrate(model, clip, palm.transform, ExpectedPalmOffset);
         var result = new HammerTrialReport();
         var cases = new[] {
             (Name: "contact-hit-release", Handle: handleStart, Target: hitCenter, Request: true, Release: 48),
@@ -51,14 +42,14 @@ public sealed partial class CryingSoulCheck
             (Name: "unheld-head-contact", Handle: handleStart, Target: dropCenter, Request: true, Release: 20),
         };
 
-        var mats = captures == null ? null : HammerMaterials(skin.sharedMaterials[0].shader);
+        var mats = captures == null ? null : S4LandmarkCryingSoulHammer.CreateMaterials(skin.sharedMaterials[0].shader);
         Physics.simulationMode = SimulationMode.Script;
         try
         {
             foreach (var trial in cases)
             {
                 var row = RunHammerCase(model, skin, animator, clip, palm, cooked, trial.Name, trial.Handle,
-                    hammerStart, trial.Target, headOffset, trial.Request, trial.Release, mats, directory,
+                    hammerStart, trial.Target, trial.Request, trial.Release, mats, directory,
                     trial.Name == "contact-hit-release" || trial.Name == "release-before-hit" ? captures : null);
                 result.cases.Add(row);
                 var held = row.grabFrame is >= 1 and <= 16 && row.grabFrame == row.gripContactFrame
@@ -97,26 +88,22 @@ public sealed partial class CryingSoulCheck
 
     static HammerCase RunHammerCase(GameObject model, SkinnedMeshRenderer skin, Animator animator,
         AnimationClip clip, SphereCollider palm, Mesh cooked, string name, Vector3 handleStart, Quaternion hammerStart,
-        Vector3 targetStart, float headOffset, bool requestGrip, int releaseAt, Material[] mats,
+        Vector3 targetStart, bool requestGrip, int releaseAt, Material[] mats,
         string directory, List<Capture> captures)
     {
         const float step = 1f / 24;
         var row = new HammerCase { name = name };
         clip.SampleAnimation(model, 0);
-        var hammer = NewHammer(palm, handleStart, hammerStart, headOffset, mats);
-        var target = NewHammerTarget(targetStart, mats);
+        var hammer = S4LandmarkCryingSoulHammer.Create(palm, handleStart, hammerStart, mats);
+        var target = S4LandmarkCryingSoulHammer.CreateTarget(targetStart, mats);
         var deck = new GameObject("Trial floor");
         deck.transform.position = new Vector3(0, -.031f, .30f);
         deck.AddComponent<BoxCollider>().size = new Vector3(3f, .06f, 2.9f);
         if (mats != null)
-            HammerPart(deck.transform, PrimitiveType.Cube, "Stone trial surface", Vector3.zero, new Vector3(3f, .06f, 2.9f), mats[3]);
-        Physics.IgnoreCollision(hammer.Head, target.Collider);
-        Physics.IgnoreCollision(hammer.Handle, target.Collider);
+            S4LandmarkCryingSoulHammer.Part(deck.transform, PrimitiveType.Cube, "Stone trial surface", Vector3.zero, new Vector3(3f, .06f, 2.9f), mats[3]);
+        hammer.IgnorePhysicalContacts(target.Collider);
         foreach (var bodyPart in model.GetComponentsInChildren<Collider>())
-        {
-            Physics.IgnoreCollision(hammer.Head, bodyPart);
-            Physics.IgnoreCollision(hammer.Handle, bodyPart);
-        }
+            hammer.IgnorePhysicalContacts(bodyPart);
         var graph = PlayableGraph.Create(name);
         var hand = palm.transform;
         try
@@ -212,80 +199,6 @@ public sealed partial class CryingSoulCheck
             Object.DestroyImmediate(target.Body.gameObject);
             Object.DestroyImmediate(deck);
         }
-    }
-
-    static HammerInteraction NewHammer(SphereCollider palm, Vector3 position, Quaternion rotation, float headOffset, Material[] mats)
-    {
-        var root = new GameObject("Gold patterned hammer");
-        root.transform.SetPositionAndRotation(position, rotation);
-        var body = root.AddComponent<Rigidbody>();
-        body.isKinematic = true;
-        body.useGravity = false;
-        body.mass = .18f;
-        var handle = root.AddComponent<CapsuleCollider>();
-        handle.radius = .016f;
-        handle.height = .105f;
-        var strike = new GameObject("Hammer head volume");
-        strike.transform.SetParent(root.transform, false);
-        strike.transform.localPosition = Vector3.up * headOffset;
-        var head = strike.AddComponent<SphereCollider>();
-        head.radius = .115f;
-        if (mats != null)
-        {
-            HammerPart(root.transform, PrimitiveType.Cylinder, "Dark shaft", Vector3.up * .081f, new Vector3(.030f, .191f, .030f), mats[1]);
-            for (var index = 0; index < 9; index++)
-                HammerPart(root.transform, PrimitiveType.Cylinder, "Gold shaft wrap", Vector3.up * (-.08f + index * .034f), new Vector3(.033f, .003f, .033f), mats[0])
-                    .transform.localRotation = Quaternion.Euler(0, 0, index % 2 == 0 ? 24 : -24);
-            var centerpiece = HammerPart(strike.transform, PrimitiveType.Cylinder, "Gold hammer crown", Vector3.zero, new Vector3(.19f, .105f, .19f), mats[0]);
-            centerpiece.transform.localRotation = Quaternion.Euler(0, 0, 90);
-            for (var side = -1; side <= 1; side += 2)
-            {
-                HammerPart(strike.transform, PrimitiveType.Sphere, "Indigo inset", Vector3.right * (.105f * side), new Vector3(.020f, .13f, .13f), mats[1]);
-                HammerPart(strike.transform, PrimitiveType.Sphere, "Gold rim center", Vector3.right * (.114f * side), new Vector3(.013f, .06f, .06f), mats[0]);
-            }
-        }
-        return new HammerInteraction(palm, head, handle, body);
-    }
-
-    static HammerReceiver NewHammerTarget(Vector3 position, Material[] mats)
-    {
-        var node = new GameObject("Hammer target volume");
-        node.transform.position = position;
-        var body = node.AddComponent<Rigidbody>();
-        body.useGravity = false;
-        body.mass = .45f;
-        body.linearDamping = 1.6f;
-        var radius = node.AddComponent<SphereCollider>();
-        radius.radius = .10f;
-        var face = mats == null ? null : HammerPart(node.transform, PrimitiveType.Sphere, "Target stone body",
-            Vector3.zero, Vector3.one * .20f, mats[2]).GetComponent<MeshRenderer>();
-        return new HammerReceiver(body, radius, face, mats?[4]);
-    }
-
-    static GameObject HammerPart(Transform parent, PrimitiveType shape, string name, Vector3 position, Vector3 scale, Material mat)
-    {
-        var mesh = GameObject.CreatePrimitive(shape);
-        mesh.name = name;
-        mesh.transform.SetParent(parent, false);
-        mesh.transform.localPosition = position;
-        mesh.transform.localScale = scale;
-        mesh.GetComponent<MeshRenderer>().sharedMaterial = mat;
-        Object.DestroyImmediate(mesh.GetComponent<Collider>());
-        return mesh;
-    }
-
-    static Material[] HammerMaterials(Shader includedShader)
-    {
-        var colors = new[] { new Color(.79f, .48f, .10f), new Color(.11f, .095f, .20f),
-            new Color(.33f, .41f, .54f), new Color(.20f, .24f, .30f), new Color(.94f, .24f, .09f) };
-        return colors.Select(color =>
-        {
-            // 沿用模型已经收入 Player 的 glTF 着色器和默认纹理。
-            var material = new Material(includedShader) { color = color };
-            material.SetFloat("metallicFactor", .15f);
-            material.SetFloat("roughnessFactor", .65f);
-            return material;
-        }).ToArray();
     }
 
     static Vector3 PalmPoint(Transform hand) => hand.TransformPoint(ExpectedPalmOffset);

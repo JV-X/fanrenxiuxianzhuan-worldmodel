@@ -3,13 +3,14 @@ using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
 
-public sealed class S4LandmarkCryingSoul : MonoBehaviour
+public sealed partial class S4LandmarkCryingSoul : MonoBehaviour
 {
     [Serializable]
     public sealed class Level
     {
         public string sha256;
         public int triangles;
+        public GameObject model;
         public SkinnedMeshRenderer skin;
         public Animator animator;
         public AnimationClip clip;
@@ -28,12 +29,14 @@ public sealed class S4LandmarkCryingSoul : MonoBehaviour
     AnimationClipPlayable[] motions;
     float elapsed;
 
-    public bool TryBegin(Vector3 visitor, bool hasArrived)
+    public bool TryBegin(Vector3 visitor, bool hasArrived, bool withHammer = false)
     {
         var offset = visitor - transform.position;
         if (!hasArrived || Playing || Mathf.Abs(offset.y) > .7f || Vector3.ProjectOnPlane(offset, Vector3.up).sqrMagnitude > 2.25f)
             return false;
         ResetPose();
+        if (hammerEnabled && withHammer)
+            PrepareHammer();
         Playing = true;
         return true;
     }
@@ -45,13 +48,18 @@ public sealed class S4LandmarkCryingSoul : MonoBehaviour
         // 暂停在末姿，避免按循环导入的片段在最后一步跳回起点。
         const float end = Duration - .0001f;
         float step = Mathf.Min(delta, end - elapsed);
+        if (step <= 0)
+            return;
         graph.Evaluate(step);
         elapsed += step;
+        if (hammer != null)
+            AdvanceHammer(step);
         Playing = elapsed < end;
     }
 
     public void ResetPose()
     {
+        ClearHammer();
         if (!graph.IsValid())
             CreateGraph();
         foreach (var motion in motions)
@@ -92,6 +100,10 @@ public sealed class S4LandmarkCryingSoul : MonoBehaviour
 
     void OnDestroy()
     {
+        ClearHammer();
+        if (hammerMaterials != null)
+            foreach (var material in hammerMaterials)
+                Destroy(material);
         if (graph.IsValid())
             graph.Destroy();
     }
