@@ -24,6 +24,8 @@ LANDMARK_PATH = ROOT / "assets/production/s4_batch1_tiannan/landmarks"
 TIANNAN_CORE_PATH = LANDMARK_PATH / "core-region"
 TIANNAN_CORE_EVIDENCE = TIANNAN_CORE_PATH / "evidence.json"
 STAR_SEA_PATH = ROOT / "assets/production/s4_batch2_xinghai/landmarks"
+SACRED_MOUNTAIN_PATH = STAR_SEA_PATH / "ports/sacred-mountain"
+SACRED_MOUNTAIN_EVIDENCE = SACRED_MOUNTAIN_PATH / "evidence.json"
 MULAN_PATH = ROOT / "assets/production/s4_batch3_mulan/landmarks"
 BENCHMARKS = ROOT / "assets/production/s0_benchmarks/qc/scene"
 CATALOG = ROOT / "assets/catalog/ep001_202/whitelist_reviewed.json"
@@ -43,6 +45,7 @@ class Layout:
     procedural_scope: str = ""
     route: tuple[tuple[float, float, float], ...] = ()
     required_route_support: tuple[str, ...] = ()
+    flight: tuple[tuple[float, float, float], ...] = ()
 
     @property
     def scope(self):
@@ -103,6 +106,17 @@ STAR_SEA_PORTS = (
            "湾中浅色巨门、蓝色光幕、深檐门塔、岩壁侧瀑、高桥和高处光柱",
            "64 米局部按近景尺度重排港湾和上层山城。第 074 集说明城内可飞、居住随修为分层，完整圣山与门后街道尚待搭建"),
 )
+SACRED_MOUNTAIN = (
+    Layout("celestial-sacred-mountain", "天星城圣山三层巡游段", "granite",
+           ("ep074-celestial-sacred-mountain",),
+           "第 074 集的山脚港市、半山居住区和悬崖水瀑、崖边蓝光塔与跨峰石桥",
+           "原片称天星城共八十一层且城内不限飞。此地块把低、中、高三段压缩为可走场景，坡道朝向、桥路连接和标高属自由补景，高台不标为双圣住所",
+           ((0, -28, 0), (0, -19, .12), (0, -12, .28), (4, -5, .78), (10, -1, 1.62),
+            (15, 4, 2.64), (15, 12, 4.02), (11, 19, 5.50), (2, 19, 5.50), (-8, 19, 5.50),
+            (-14, 19, 5.50), (-18, 15, 6.16), (-21, 12, 6.16)),
+           ("Solid_SacredQuayWalk", "Solid_SacredResidentialWalk", "Solid_SacredBridgeWalk", "Solid_SacredHighWalk"),
+           ((0, -24, 3), (0, -12, 6), (1, 2, 8.5), (0, 13, 12.0), (-7, 20, 15.6), (-14, 13, 16.3))),
+)
 MULAN_LANDMARKS = (
     Layout("luoyun-seclusion-cave", "落云宗药园闭关洞府", "granite", ("luoyun-nascent-soul-ep156",),
            "蓝灰水池、刻纹圆台、两旁水瀑、池沿石灯与岩后青色植物",
@@ -117,6 +131,7 @@ GROUPS = (
     ("tiannan-core", TIANNAN_CORE_LANDMARKS, TIANNAN_CORE_PATH, "landmarks"),
     ("star-sea", STAR_SEA_LANDMARKS, STAR_SEA_PATH, "landmarks"),
     ("star-sea-ports", STAR_SEA_PORTS, STAR_SEA_PATH / "ports", "landmarks"),
+    ("sacred-mountain", SACRED_MOUNTAIN, SACRED_MOUNTAIN_PATH, "landmarks"),
     ("mulan", MULAN_LANDMARKS, MULAN_PATH, "landmarks"),
 )
 PALETTE = {
@@ -158,7 +173,8 @@ PALETTE = {
     "violet-herbs": ((.48, .17, .68), .66, "plain"),
 }
 SEEDS = {layout.id: 903 + index * 791 for index, layout in enumerate(
-    (*BIOMES, *LANDMARKS, *STAR_SEA_LANDMARKS, *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS))}
+    (*BIOMES, *LANDMARKS, *STAR_SEA_LANDMARKS, *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS,
+     *SACRED_MOUNTAIN))}
 EMISSION = {"lantern": .85, "lava": 1.5, "glow": .30, "coldlight": 1.75,
             "lightstream": 1.8, "formation": .98, "ember": 2.5, "paper-window": .67, "violet-herbs": .28}
 
@@ -189,10 +205,11 @@ def terrain_height(tile, x, y):
     if tile == "luoyun-seclusion-cave":
         basin = math.hypot(x, y - 10.4)
         elevation -= 1.04 * max(0, min(1, (12 - basin) / 2.7))
-    if tile in ("coastal-mountain-port", "celestial-city-watergate"):
+    if tile in ("coastal-mountain-port", "celestial-city-watergate", "celestial-sacred-mountain"):
         coast = max(0, min(1, (9.5 - y) / 4.3))
         elevation -= coast * min(1, max(0, (abs(x) - 2.8) / 2.3)) * 1.43
-        elevation += (1 - coast) * lane_width * .77
+        if tile != "celestial-sacred-mountain":
+            elevation += (1 - coast) * lane_width * .77
     if tile == "tainan-market":
         center_ramp = .42 * max(0, min(1, (y + 22) / 14.0))
         elevation += center_ramp
@@ -1585,12 +1602,137 @@ def bloody_forbidden_ring(scene):
     viewing.box((1.49, 14.11, .18), (.91, .72, .56), .18)
 
 
+def sacred_walkway(scene):
+    route = [Vector(point) for point in scene.layout.route]
+    half_width = (1.56, 1.56, 1.61, 1.47, 1.51, 1.63, 1.58, 1.51, 1.56, 1.56, 1.51, 1.64, 1.67)
+    sections = []
+    # 相邻坡段共用转角截面，避免脚下留缝或产生重复碰撞面。
+    for i, point in enumerate(route):
+        incoming = route[i] - route[max(0, i - 1)]
+        outgoing = route[min(len(route) - 1, i + 1)] - route[i]
+        first, second = Vector((incoming.x, incoming.y)), Vector((outgoing.x, outgoing.y))
+        if not first.length:
+            first = second
+        if not second.length:
+            second = first
+        centerline = (first.normalized() + second.normalized()).normalized()
+        turn = Vector((-centerline.y, centerline.x)) * half_width[i]
+        end_clearance = .62 if i == len(route) - 1 else 0
+        sections.append([(point.x + scale * turn.x + centerline.x * end_clearance,
+                          point.y + scale * turn.y + centerline.y * end_clearance, point.z + rise)
+                         for scale, rise in ((-1, -.39), (-1, 0), (1, 0), (1, -.39))])
+    for label, material, start, end in (("Quay", "wood", 0, 3), ("Residential", "pavers", 3, 7),
+                                        ("Bridge", "limestone", 7, 10), ("High", "pavers", 10, 12)):
+        walk = scene.batch(f"Sacred{label}Walk", material)
+        walk.loft(sections[start:end + 1])
+    grip = scene.batch("StoneWalkSeams", "wall", solid=False)
+    rails = scene.batch("CliffsAndBridgeRails", "limestone")
+    trim = scene.batch("CliffRailCap", "wall", solid=False)
+    wood_posts = scene.batch("SacredQuayPiles", "wood")
+    for index, (a, b) in enumerate(zip(sections[:-1], sections[1:], strict=True)):
+        for side in (1, 2):
+            first, last = Vector(a[side]), Vector(b[side])
+            length = (last - first).length
+            if index < 3:
+                if index < 2:
+                    for fraction in (.12, .42, .76):
+                        p = first.lerp(last, fraction)
+                        wood_posts.cylinder(tuple(p - Vector((0, 0, 1.46))), .12, 1.62, 8, .13)
+            elif index < 11:
+                upper = Vector((0, 0, .84))
+                lower = Vector((0, 0, .20))
+                rails.beam(first + upper, last + upper, .15, .12)
+                trim.beam(first + lower, last + lower, .16, .12)
+                for step in range(math.floor(length / 1.55)):
+                    p = first.lerp(last, (step + .49) / math.floor(length / 1.55))
+                    rails.box(tuple(p + Vector((0, 0, .35))), (.19, .23, .92))
+        if index in (0, 1, 4, 5, 6, 10):
+            for step in range(2, 18):
+                ratio = step / 19
+                first = Vector(a[1]).lerp(b[1], ratio) + Vector((0, 0, .004))
+                last = Vector(a[2]).lerp(b[2], ratio) + Vector((0, 0, .004))
+                grip.beam(first, last, .034, .023)
+
+
+def sacred_port(scene):
+    # 沿用水门模块的石码头、木栈与帆船做法，重新布置在圣山游路的前段。
+    water = scene.batch("SacredPortWater", "water", solid=False)
+    quay = scene.batch("SacredQuayStone", "limestone")
+    wood = scene.batch("SacredOuterPiers", "wood")
+    crates = scene.batch("SacredHarborCargo", "wood", solid=False)
+    for flank in (-1, 1):
+        water.box((flank * 16.41, -17.5, -.62), (26.31, 23.50, .076))
+        quay.box((flank * 13.7, -8.31, -.20), (20.4, 2.71, .73))
+        for index in range(3):
+            x = flank * (7.3 + 6.26 * index)
+            wood.box((x, -14.1, -.015), (1.90, 9.49, .33))
+            for y in (-18.45, -15.32, -11.11):
+                wood.cylinder((x + .72, y, -1.36), .16, 1.72, 9, .18)
+                wood.cylinder((x - .80, y + .16, -1.36), .16, 1.82, 9)
+            crates.box((x + .41, -11.52, .40), (.76, .79, .49), .25 * index)
+            packed_jar(scene, x - .22, -11.52, .12, .19)
+    for x, y, scale in ((-10.76, -17.0, 1.1), (-17.06, -23.6, .88), (11.3, -21.03, 1.06),
+                        (15.8, -16.28, .91), (24.52, -22.73, 1.19)):
+        sailing_boat(scene, x, y, scale)
+    for x, y, width, levels in ((-11.2, -5.1, 4.8, 2), (-6.34, -2.42, 4.33, 2), (-2.4, 3.4, 4.1, 2),
+                                (-10.6, 2.75, 5.85, 2), (14.54, -9.36, 4.9, 2), (20.33, -6.26, 5.2, 2),
+                                (21.4, -1.6, 3.84, 2), (25.1, -10.91, 3.73, 1)):
+        hall(scene, x, y, .05, width, 3.7, levels)
+
+
+def celestial_sacred_mountain(scene):
+    sacred_walkway(scene)
+    sacred_port(scene)
+    stone = scene.batch("SacredMountainTerraces", "limestone")
+    rock = scene.batch("SacredMountainEscarpment", "ring-shale")
+    plants = scene.batch("CliffsideBrush", "wet-moss", solid=False)
+    for x, y, width, height in ((-26, 6.91, 3.89, 17.6), (-24.8, 13.9, 3.3, 21),
+                                  (-21.8, 21.6, 4.77, 25.3), (-16.7, 26.7, 3.1, 19.3),
+                                  (-8.93, 27.2, 3.15, 13.8), (8, 26.43, 3.76, 18.5),
+                                  (15.63, 26.71, 4.17, 21.4), (23.83, 18.32, 4.3, 18.7),
+                                  (24.03, 10.25, 3.46, 16.1), (28.32, 3.6, 2.8, 11.1)):
+        jagged_pillar(scene, rock, x, y, width, height, lean=scene.random.uniform(-1.13, 1.05))
+        for tier in range(4):
+            base = scene.level(x, y) + (.07 + tier * .16) * height
+            shift = width * (1.41 - tier * .20)
+            for count in range(5):
+                angle = count * math.tau / 5 + tier * .48
+                px, py = x + shift * math.cos(angle), y + shift * math.sin(angle)
+                jagged_pillar(scene, plants, px, py, scene.random.uniform(.46, .72),
+                              scene.random.uniform(.58, 1.04), ground=base, lean=.16)
+    for x, y, width, elevation in ((19.64, 5.4, 5.36, 3.16), (20.0, 12.75, 5.3, 4.02),
+                                   (15.7, 18.9, 4.5, 5.17), (-19.3, 22.25, 5.09, 5.35),
+                                   (-23.15, 8.08, 4.0, 6.05)):
+        stone.box((x, y, elevation / 2 - .16), (width, 4.57, elevation + .31))
+        hall(scene, x, y, elevation, width * .98, 3.8, 2, enclosure=(y != 12.75))
+    # 现有水门同样由浅色石拱、红木重檐及召示蓝光组成。
+    arch = scene.batch("SacredBridgeVault", "limestone")
+    arched_wall(arch, -1.2, 19.07, .85, 18.23, 4.02, 2.47, .56)
+    for x in (-11.6, 9.55):
+        stone.box((x, 19.05, 2.42), (2.03, 3.16, 5.21))
+    standard = scene.batch("HangingBridgeStandards", "wine-cloth", solid=False)
+    for x in (-7.1, -4.81, -2.47, .15, 2.7, 5.06, 7.3):
+        standard.box((x, 17.27, 4.48), (.64, .065, 1.12 + .28 * math.cos(x)))
+    stairs = scene.batch("SacredTowerTerrace", "limestone")
+    stairs.box((-21, 7.29, 2.75), (7.1, 5.43, 6.02))
+    hall(scene, -21, 7.16, 5.83, 5.73, 4.59, 2, enclosure=False)
+    beam = scene.batch("SacredUpperBeacon", "lightstream", solid=False)
+    beam.beam((-20.94, 7.25, 11.86), (-20.94, 7.25, 25.29), .28, .32)
+    fall = scene.batch("SacredFalls", "cascade", solid=False)
+    for x, y, height, wid in ((-24.05, -1.96, 13.6, 2.74), (24.2, 17.6, 15.4, 2.17)):
+        for i in range(13):
+            split = x + wid * (i / 12 - .5)
+            fall.beam((split, y - 2.35, -.20), (split + .14 * math.sin(i), y + 1.06, height + .23 * math.cos(i)),
+                      .118 + .032 * (i % 3), .081)
+
+
 ASSEMBLERS = dict(zip((layout.id for layout in (*BIOMES, *LANDMARKS, *STAR_SEA_LANDMARKS,
-                                               *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS)),
+                                               *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS,
+                                               *SACRED_MOUNTAIN)),
                       (pine_valley, fortress, swamp, battlefield, sea, holy_mountain, ice_fire, nether,
                        fortress, herb_garden, yellow_maple, ice_fire_trial, spirit_abyss, luoyun_cave,
                        huanglong_formation, coastal_mountain_port, celestial_watergate, tainan_market,
-                       shenshou_valley, bloody_forbidden_ring), strict=True))
+                       shenshou_valley, bloody_forbidden_ring, celestial_sacred_mountain), strict=True))
 
 
 def gltf_coordinates(point):
@@ -1625,7 +1767,7 @@ def export_tile(layout, directory, catalog):
     output = directory / f"{layout.id}.glb"
     bpy.ops.export_scene.gltf(filepath=str(output), export_format="GLB",
                               export_yup=True, export_apply=False, export_cameras=False, export_lights=False)
-    checked = verify_export(output, layout.route, layout.required_route_support)
+    checked = verify_export(output, layout.route, layout.required_route_support, layout.flight)
     route = layout.route or tuple((0, y, 0) for y in ROUTE_Y)
     anchor = route[len(route) // 2] if layout.route else (0, -15, 0)
     return {"id": layout.id, "title": layout.title, "scope": layout.scope,
@@ -1636,10 +1778,11 @@ def export_tile(layout, directory, catalog):
             "evidence": evidence, "reference_features": layout.reference_features,
             "procedural_scope": layout.procedural_scope or "原型地貌、道路与布景全部为程序化试制",
             "reused_lod2": {key: str((BENCHMARKS / key / "lods/LOD2.glb").relative_to(ROOT)) for key in scene.sources},
+            **({"flight_gltf": [gltf_coordinates(point) for point in layout.flight]} if layout.flight else {}),
             "verification": checked}
 
 
-def verify_export(path, route=(), required_route_support=()):
+def verify_export(path, route=(), required_route_support=(), flight=()):
     load_glb(path)
     doc = glb_document(path)
     pbr = pbr_check(path, doc, "production")
@@ -1667,6 +1810,8 @@ def verify_export(path, route=(), required_route_support=()):
         missing = set(required_route_support) - set(walk["core_route_support"])
         if missing:
             raise ValueError(f"{path.name} 核心路线未经过必验实体：{', '.join(sorted(missing))}")
+    if flight:
+        walk.update(verify_flight(solids, flight))
     return {"status": "PASS", "mesh_data": len(shapes), "solid_nodes": len(solids),
             "pbr_primitives": len(pbr["primitives"]), "triangles": sum(
                 len(face.vertices) - 2 for obj in objects if obj.type == "MESH" for face in obj.data.polygons),
@@ -1758,6 +1903,46 @@ def verify_core_route(solids, route):
             "core_route_max_step_m": round(max_step, 3), "core_route_support": sorted(support)}
 
 
+def verify_flight(solids, flight):
+    lowest = min(point[2] for point in flight)
+    height_change = max(point[2] for point in flight) - lowest
+    if len(flight) < 4 or lowest <= 2 or height_change < 10:
+        raise ValueError("城内航线必须至少含四点、最低点高于 2 米且升降至少 10 米")
+    height, radius = 1.84, .34
+    candidates = [obj for obj in solids if obj.type == "MESH"]
+    vertices, faces = [], []
+    for obj in candidates:
+        start = len(vertices)
+        vertices.extend(obj.matrix_world @ vertex.co for vertex in obj.data.vertices)
+        faces.extend(tuple(start + index for index in face.vertices) for face in obj.data.polygons)
+    geometry = BVHTree.FromPolygons(vertices, faces)
+    clearance = math.inf
+    distance = samples = 0
+    stride = .17
+    for a, b in zip(flight[:-1], flight[1:], strict=True):
+        start, end = Vector(a), Vector(b)
+        reach = (end - start).length
+        distance += reach
+        segments = math.ceil(reach / stride)
+        for s in range(segments + 1):
+            foot = start.lerp(end, s / segments)
+            for i in range(12):
+                height_along = radius + (height - 2 * radius) * i / 11
+                center = foot + Vector((0, 0, height_along))
+                position, normal, _, nearest = geometry.find_nearest(center)
+                if nearest <= radius and (center - position).dot(normal) < -1e-5:
+                    raise ValueError(f"城内航线进入实体内：{tuple(center)}")
+                clearance = min(clearance, nearest - radius)
+            samples += 1
+    # 点间误差按沿程半步长及胶囊轴半步长扣除。
+    margin = math.hypot(stride / 2, (height - 2 * radius) / 22)
+    if clearance <= margin:
+        raise ValueError(f"城内航线胶囊净空不足：保守余量 {clearance - margin:.2f} 米")
+    return {"flight_m": round(distance, 3), "flight_samples": samples,
+            "flight_height_change_m": round(height_change, 3),
+            "flight_min_capsule_clearance_m": round(clearance - margin, 3)}
+
+
 def write_manifest(layouts, directory, name, catalog):
     directory.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".build-", dir=directory) as temp_dir:
@@ -1793,7 +1978,9 @@ def verify_manifest(directory, name, layouts, catalog):
         route = layout.route or tuple((0, y, 0) for y in ROUTE_Y)
         if entry["route_gltf"] != [gltf_coordinates(point) for point in route]:
             raise ValueError(f"图块清单巡游路线与 Blender 验收路线不一致：{entry['id']}")
-        result = verify_export(path, layout.route, layout.required_route_support)
+        if entry.get("flight_gltf", []) != [gltf_coordinates(point) for point in layout.flight]:
+            raise ValueError(f"图块清单航线与 Blender 验收航线不一致：{entry['id']}")
+        result = verify_export(path, layout.route, layout.required_route_support, layout.flight)
         print(f"{entry['id']} {json.dumps(result, ensure_ascii=False)}", flush=True)
 
 
@@ -1842,6 +2029,7 @@ def render_previews(layout, directory):
         "tainan-market": ((.45, -15, 2.95), (.28, 16.39, 5.51)),
         "shenshou-valley": ((1.59, -10.48, 6.25), (0, 10.5, 3.41)),
         "bloody-forbidden-ring": ((1.04, -22.4, 2.36), (3.1, -2.8, 2.5)),
+        "celestial-sacred-mountain": ((-3.57, -25.4, 3.22), (4.61, 11.13, 6.07)),
     }
     views = [("overview", (34, -42, 49), (0, 4, 1), 37)]
     if layout.id in approach:
@@ -1876,6 +2064,11 @@ def render_previews(layout, directory):
         views.extend((("ravine", (1.21, -4.05, 2.49), (6.63, -.08, .40), 30),
                       ("lookout", (-.16, 12.39, 2.48), (1.8, -.43, 2.36), 34)))
         preview_lamp(scene, (5.5, .4, 7.6), (.34, .68, .95), 1340, 2.7)
+    if layout.id == "celestial-sacred-mountain":
+        views.extend((("residential", (16.39, 2.11, 5.82), (18.94, 13.35, 6.50), 32),
+                      ("bridge", (1.09, 5.40, 3.11), (-1.54, 19.69, 6.31), 30),
+                      ("terrace", (-13.21, 13.78, 12.5), (-20.25, 9.13, 9.40), 34)))
+        preview_lamp(scene, (-21.31, 7.43, 11.59), (.42, .71, .99), 1035, 1.98)
     if layout.route:
         views.append(("plan", (0, 0, 61.8), (0, 0, 0), 40))
     cavern_lights = {
@@ -1969,8 +2162,9 @@ def main():
     if args.verify and args.only:
         parser.error("--verify 按 --set 核验整套清单")
     catalogs = [PILOT_CATALOG, CATALOG]
-    if TIANNAN_CORE_EVIDENCE.is_file():
-        catalogs.insert(0, TIANNAN_CORE_EVIDENCE)
+    for local_catalog in (TIANNAN_CORE_EVIDENCE, SACRED_MOUNTAIN_EVIDENCE):
+        if local_catalog.is_file():
+            catalogs.insert(0, local_catalog)
     catalog = {asset["asset_id"]: asset for path in catalogs
                for asset in json.loads(path.read_text(encoding="utf-8"))["assets"]}
     for kind, layouts, directory, name in GROUPS:

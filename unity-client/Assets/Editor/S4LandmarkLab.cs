@@ -32,6 +32,7 @@ public static class S4LandmarkLab
         public string procedural_scope;
         public Vector3 anchorUnity;
         public Vector3[] routeUnity;
+        public Vector3[] flightUnity;
     }
 
     public static void Build()
@@ -120,7 +121,7 @@ public static class S4LandmarkLab
         {
             id = entry.id, title = entry.title, scope = entry.scope, kind = entry.kind, root = place,
             referenceFeatures = entry.reference_features, proceduralScope = entry.procedural_scope,
-            route = entry.routeUnity, anchor = entry.anchorUnity,
+            route = entry.routeUnity, flightRoute = entry.flightUnity, anchor = entry.anchorUnity,
             skyColor = Color.Lerp(new Color(.38f, .54f, .69f), new Color(.42f, .46f, .55f), order / 8f)
         };
         if (baseline)

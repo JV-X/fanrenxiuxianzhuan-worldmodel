@@ -6,8 +6,9 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from blender_qc import object_mesh_report
-from blender_s4_landmarks import BIOMES, TIANNAN_CORE_LANDMARKS, MeshBatch, TileScene, boundary_heights
-from blender_s4_landmarks import pbr_material, ravine_crossing, terrain, terrain_height, verify_core_route, verify_walkability
+from blender_s4_landmarks import BIOMES, SACRED_MOUNTAIN, TIANNAN_CORE_LANDMARKS, MeshBatch, TileScene, boundary_heights
+from blender_s4_landmarks import pbr_material, ravine_crossing, sacred_walkway, terrain, terrain_height
+from blender_s4_landmarks import verify_core_route, verify_flight, verify_walkability
 
 
 assert len(BIOMES) == 8
@@ -77,4 +78,35 @@ except ValueError as error:
 else:
     raise AssertionError("移除巨木后仍判定可步行越过裂谷")
 
-print(f"{bpy.app.version_string}：拼图边界、核心路线、弯屋顶和环山过木检查通过")
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sacred, = SACRED_MOUNTAIN
+scene = TileScene(sacred)
+terrain(scene)
+sacred_walkway(scene)
+scene.finish()
+ground = bpy.context.scene.objects["Solid_Terrain"]
+solids = [obj for obj in bpy.context.scene.objects if obj.name.startswith("Solid_")]
+assert boundary_heights(sacred.id) == heights[0]
+assert terrain_height(sacred.id, 10, -15) < -.95
+walk = verify_walkability(ground, solids, sacred.route)
+assert set(sacred.required_route_support) <= set(walk["core_route_support"])
+assert walk["core_route_max_step_m"] <= .12
+try:
+    verify_core_route([obj for obj in solids if obj.name != "Solid_SacredBridgeWalk"], sacred.route)
+except ValueError as error:
+    assert "可走地面" in str(error)
+else:
+    raise AssertionError("移除高架桥梁后仍判定能从居住层走到高台")
+flight = verify_flight(solids, sacred.flight)
+assert flight["flight_height_change_m"] >= 10
+assert flight["flight_min_capsule_clearance_m"] >= .6
+block = MeshBatch("Solid_FlightTest")
+block.box((0, -12, 6.7), (.8, .73, 1.52))
+try:
+    verify_flight([*solids, block.finish(ground.data.materials[0])], sacred.flight)
+except ValueError as error:
+    assert "航线" in str(error)
+else:
+    raise AssertionError("圣山航线未识别穿过小型高空实体")
+
+print(f"{bpy.app.version_string}：拼图边界、核心路线、弯屋顶、环山过木和圣山分层架空步道通过")

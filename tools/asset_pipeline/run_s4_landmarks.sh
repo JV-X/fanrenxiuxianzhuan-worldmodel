@@ -10,8 +10,9 @@ baseline=0
 extended=0
 ports=0
 core=0
+sacred_mountain=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core] [--build-only|--play-only]'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain] [--build-only|--play-only]'
 }
 while (( $# )); do
     case "$1" in
@@ -19,6 +20,7 @@ while (( $# )); do
         --extended) extended=1; shift ;;
         --ports) extended=1; ports=1; shift ;;
         --core) extended=1; ports=1; core=1; shift ;;
+        --sacred-mountain) extended=1; ports=1; core=1; sacred_mountain=1; shift ;;
         --build-only) mode=build; shift ;;
         --play-only) mode=play; shift ;;
         --input|--landmarks|--output)
@@ -39,6 +41,7 @@ if [[ -z "$output" ]]; then
     if (( extended )); then output="$output-extended"; fi
     if (( ports )); then output="$output-ports"; fi
     if (( core )); then output="$output-core"; fi
+    if (( sacred_mountain )); then output="$output-sacred-mountain"; fi
 fi
 output="$(python3 - "$area" "$output" <<'PY'
 import sys
@@ -72,9 +75,10 @@ if [[ "$mode" != play ]]; then
             [[ -f "$file" ]] && install -m 0644 "$file" "$project/Assets/$directory/"
         done
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" <<'PY'
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" <<'PY'
 import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -84,6 +88,7 @@ baseline = sys.argv[4] == "1"
 extended = sys.argv[6] == "1"
 ports = sys.argv[7] == "1"
 core = sys.argv[8] == "1"
+sacred_mountain = sys.argv[9] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -107,6 +112,14 @@ def append_models(folder, group, expected):
         if not route or len(route) < 2 or any(len(point) != 3 for point in route):
             raise SystemExit(f"{key} 缺少足够的巡游地面航点")
         entry["routeUnity"] = [{"x": -x, "y": y, "z": z} for x, y, z in route]
+        flight = entry.get("flight_gltf")
+        if flight is not None or key == "celestial-sacred-mountain":
+            if not flight or len(flight) < 4 or any(
+                len(point) != 3 or not all(isinstance(value, (int, float)) and math.isfinite(value)
+                                          for value in point) for point in flight
+            ):
+                raise SystemExit(f"{key} 缺少有效的飞行航点")
+            entry["flightUnity"] = [{"x": -x, "y": y, "z": z} for x, y, z in flight]
         anchor = entry.get("anchor_gltf") or route[len(route) // 2]
         x, y, z = anchor
         entry["anchorUnity"] = {"x": -x, "y": y, "z": z}
@@ -141,6 +154,9 @@ else:
     if core:
         biomes += append_models(Path(sys.argv[5]).resolve() / "core-region", "landmarks",
                                 ("tainan-market", "shenshou-valley", "bloody-forbidden-ring"))
+    if sacred_mountain:
+        biomes += append_models(root / "assets/production/s4_batch2_xinghai/landmarks/ports/sacred-mountain",
+                                "landmarks", ("celestial-sacred-mountain",))
     landmark_count = len(biomes) - len(names)
 
 sources = root / "assets/production/s4_common_kit"

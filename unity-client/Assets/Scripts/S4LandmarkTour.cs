@@ -28,6 +28,7 @@ public sealed class S4LandmarkTour : MonoBehaviour
         public GameObject root;
         public GameObject probeRoot;
         public Vector3[] route;
+        public Vector3[] flightRoute;
         public Vector3 anchor;
         public Vector3 seam;
         public Color skyColor;
@@ -90,6 +91,7 @@ public sealed class S4LandmarkTour : MonoBehaviour
         public FrameStats frames;
         public string screenshot;
         public int shaderErrorPixels;
+        public UrbanFlightResult urbanFlight;
         public bool pass;
     }
 
@@ -107,6 +109,20 @@ public sealed class S4LandmarkTour : MonoBehaviour
         public int shaderErrorPixels;
         public FrameStats frames;
         public string[] screenshots = Array.Empty<string>();
+        public bool pass;
+    }
+
+    [Serializable]
+    sealed class UrbanFlightResult
+    {
+        public Vector3[] waypoints;
+        public int completedWaypoints;
+        public int bodyOverlapSamples;
+        public int cameraOverlapSamples;
+        public float distance;
+        public float heightRange;
+        public FrameStats frames;
+        public string screenshot;
         public bool pass;
     }
 
@@ -358,7 +374,57 @@ public sealed class S4LandmarkTour : MonoBehaviour
             && row.seamGroundComplete && row.maximumSeamHeightDelta <= .08f && row.cameraSeamClear
             && row.obstacles.All(obstacle => obstacle.bodyStopped && obstacle.cameraRetracted && obstacle.cameraClear)
             && row.frames.meanFps >= 60f && (baseline || (row.importedSolidColliders > 0 && row.importedRenderers > 0));
+        if (biome.flightRoute is { Length: > 0 })
+        {
+            row.urbanFlight = new UrbanFlightResult { waypoints = biome.flightRoute };
+            yield return MeasureUrbanFlight(biome, row.urbanFlight, output);
+            row.pass &= row.urbanFlight.pass;
+        }
         Debug.Log($"S4 {row.id} 走完 {row.routeDone}，帧率 {row.frames.meanFps:F1}，结果 {row.pass}");
+    }
+
+    IEnumerator MeasureUrbanFlight(Biome biome, UrbanFlightResult result, string output)
+    {
+        actor.enabled = false;
+        var route = biome.flightRoute;
+        var samples = new List<float>();
+        actor.transform.position = route[0];
+        FollowFlight(Direction(route[0], route[1]));
+        for (var index = 0; index < 12; index++)
+            yield return null;
+        result.completedWaypoints = 1;
+        result.heightRange = route.Max(point => point.y) - route.Min(point => point.y);
+        var previous = Time.realtimeSinceStartupAsDouble;
+        var started = previous;
+        while (result.completedWaypoints < route.Length && Time.realtimeSinceStartupAsDouble - started < 30f)
+        {
+            yield return null;
+            var now = Time.realtimeSinceStartupAsDouble;
+            var elapsed = (float)(now - previous);
+            previous = now;
+            samples.Add(elapsed);
+            var from = actor.transform.position;
+            var target = route[result.completedWaypoints];
+            var to = Vector3.MoveTowards(from, target, 16f * Mathf.Min(elapsed, .035f));
+            actor.transform.position = to;
+            var heading = Direction(from, target);
+            FollowFlight(heading);
+            result.distance += Vector3.Distance(from, to);
+            if (Physics.CheckCapsule(to + Vector3.up * .40f, to + Vector3.up * 1.43f, .28f,
+                    followCamera.blockingLayers, QueryTriggerInteraction.Ignore))
+                result.bodyOverlapSamples++;
+            if (!CameraClear())
+                result.cameraOverlapSamples++;
+            if (to == target)
+                result.completedWaypoints++;
+        }
+        result.frames = Stats(samples);
+        result.screenshot = biome.id + "-flight.png";
+        var shaderErrors = CountShaderErrors(SaveFrame(output, result.screenshot, 1280, 720));
+        result.pass = result.completedWaypoints == route.Length && result.heightRange >= 10f
+            && result.distance >= 20f && result.bodyOverlapSamples == 0 && result.cameraOverlapSamples == 0
+            && result.frames.meanFps >= 60f && shaderErrors < 15;
+        Place(biome.anchor);
     }
 
     void TestSeam(Biome biome, BiomeResult row)
