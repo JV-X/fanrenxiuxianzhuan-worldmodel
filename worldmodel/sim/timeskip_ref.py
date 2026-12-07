@@ -1,5 +1,5 @@
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from copy import deepcopy
 from dataclasses import replace
 
@@ -151,7 +151,7 @@ def unload(world: WorldState, records: WorldRecords, coord: ChunkCoord, *, disca
     world.environment_cache.clear()
 
 
-def _action_applies(action: Action, replayed: set[ChunkCoord], entities: dict[str, Entity]) -> bool:
+def _action_applies(action: Action, replayed: set[ChunkCoord], entities: Collection[str]) -> bool:
     if action.kind in {'weather', 'wind'}:
         return action.region is None or action.region in replayed
     if action.region is not None and action.region not in replayed:
@@ -159,6 +159,18 @@ def _action_applies(action: Action, replayed: set[ChunkCoord], entities: dict[st
     if action.position is not None and action.kind != 'waypoint':
         return _region(action.position) in replayed
     return action.target in entities or action.source in entities
+
+
+def _heat_boundaries(boundaries, crossings, actions, replayed, entities):
+    known_entities = set(entities)
+    for tick in boundaries:
+        incoming = crossings.get(tick, ())
+        enters_heat = any(event.kind == 'heat' for event, _ in incoming)
+        heat_action = any(action.kind in {'fire', 'lightning'} and _action_applies(action, replayed, known_entities)
+                          for action in actions.get(tick, ()))
+        if enters_heat or heat_action:
+            yield tick
+        known_entities.update(event.entity.id for event, _ in incoming if event.entity is not None)
 
 
 def _add_crossing(world: WorldState, context: StepContext, event: Crossing) -> None:
@@ -241,7 +253,10 @@ def restore(
     run_tick: Callable[[WorldState, StepContext], None],
     *,
     advance_gap: Callable[[WorldState, WorldRecords, int], bool] | None = None,
+    settle_before_heat: int = 0,
 ) -> ChunkState:
+    if type(settle_before_heat) is not int or settle_before_heat < 0:
+        raise ValueError("time skip settling window must be a non-negative number of ticks")
     saved = records.offscreen.get(coord)
     if saved is None:
         return world.chunk(coord)
@@ -275,22 +290,32 @@ def restore(
         for tick in range(saved.tick + 1, world.tick + 1):
             replay_tick(tick)
     else:
-        boundaries = set(crossings)
+        boundaries = {*crossings, world.tick + 1}
         boundaries.update(tick for tick in records.actions_by_tick if saved.tick < tick <= world.tick)
+        ordered = sorted(boundaries)
+        heat_ticks = (iter(_heat_boundaries(ordered[:-1], crossings, records.actions_by_tick, replayed, replay.entities))
+                      if settle_before_heat else iter(()))
+        next_heat = next(heat_ticks, None)
         # 仅合并连续的空档。作用和越界的前后顺序由同一流水保留。
-        for boundary in sorted(boundaries | {world.tick + 1}):
+        for boundary in ordered:
             end = boundary - 1
-            while replay.tick < end:
+            learned_end = min(end, next_heat - settle_before_heat - 1) if next_heat is not None else end
+            while replay.tick < learned_end:
                 start = replay.tick
-                if advance_gap(replay, replay_records, end):
-                    if not start < replay.tick <= end:
+                if advance_gap(replay, replay_records, learned_end):
+                    if not start < replay.tick <= learned_end:
                         raise ValueError('time skip advanced outside an event-free interval')
                 else:
                     if replay.tick != start:
                         raise ValueError('time skip rejected an interval after advancing its clock')
                     replay_tick(start + 1)
+            # 外部热量进入前，让已配置的实时阶段收敛近似状态，不移动越界事件时间戳。
+            while replay.tick < end:
+                replay_tick(replay.tick + 1)
             if boundary <= world.tick:
                 replay_tick(boundary)
+            if boundary == next_heat:
+                next_heat = next(heat_ticks, None)
 
     returning = {entity_id: entity for entity_id, entity in replay.entities.items() if _region(entity.pos) == coord}
     duplicates = returning.keys() & world.entities.keys()

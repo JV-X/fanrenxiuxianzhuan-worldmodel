@@ -203,3 +203,23 @@ class ContactModelTests(unittest.TestCase):
             zero_contact = candidate.with_contact(Mock())
             self.assertIs(zero_contact.transfer, candidate.transfer)
             self.assertIs(zero_contact.wet_heat, candidate.wet_heat)
+
+    def test_route_balance_moves_probability_toward_idle_experts_and_ignores_other_rows(self):
+        import mlx.core as mx
+
+        from worldmodel.ml.train import _world_route_penalty
+
+        logits = mx.array([[3., 2., 1., 0.], [0., 1., 2., 3.]])
+        selected = mx.array([[0, 1], [3, 2]])
+        one_world_row = mx.array([True, False])
+        all_rows = mx.array([True, True])
+        penalty = _world_route_penalty(logits, selected, one_world_row)
+        self.assertAlmostEqual(penalty.item(), 1.)
+        self.assertAlmostEqual(_world_route_penalty(logits, selected, all_rows).item(), 0.)
+        self.assertAlmostEqual(_world_route_penalty(logits, selected, ~all_rows).item(), 0.)
+        gradient = np.array(mx.grad(
+            lambda values: _world_route_penalty(values, selected, one_world_row)
+        )(logits))
+        self.assertTrue(np.all(gradient[0, :2] > 0.))
+        self.assertTrue(np.all(gradient[0, 2:] < 0.))
+        np.testing.assert_array_equal(gradient[1], np.zeros(4))

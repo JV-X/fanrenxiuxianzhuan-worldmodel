@@ -145,15 +145,129 @@ def evaluate(model, seconds):
     return {"audit": audit, "seconds_per_route": seconds, "cases": result}
 
 
-def main():
+def late_heat_scene(seed, scenario, mode, model, *, stages=None):
+    """在不同布局的独立开发区把相同的延迟越界热量送达三条路线。"""
+    from worldmodel.schema.ledger import Crossing
+    from worldmodel.sim.engine import DEFAULT_STAGES
+
+    world = WorldState(WorldKey(seed), flat_ground=0.)
+    region = (-3, 5) if scenario == 1 else (4 + scenario, -6)
+    origin = (region[0] - 1, region[1])
+    x, z = region[0] * 128., region[1] * 128.
+    chunk = world.chunk(region)
+    chunk.base_temp = (8., 23., 29.)[scenario]
+    chunk.base_humidity = (.25, .65, .42)[scenario]
+    material = ("cloth", "live_wood", "dry_wood")[scenario]
+    subject = Entity("receiver", material, (x + 7., .65, z + 36. + 8. * scenario), static=True,
+                     temp=(65., 30., -4.)[scenario], wetness=(.25, 0., .12)[scenario])
+    world.add(subject)
+    initial_entity_ids = sorted(world.entities)
+    first_heat = TICK_RATE * (158 + 35 * scenario)
+    heat_duration = 250
+    horizon = first_heat + heat_duration
+    dose = (3.4, 4.8, 3.2)[scenario]
+    track = []
+
+    if stages is None:
+        stages = DEFAULT_STAGES
+    ambient, physics, matter, ledger = stages
+    def physics_with_active_flow(state, ctx):
+        physics(state, ctx)
+        if not ctx.replaying and mode == "present" and first_heat <= state.tick < first_heat + heat_duration:
+            ctx.heat[subject.id] = dose
+
+    def traced_matter(state, ctx):
+        recipient = state.entities.get(subject.id)
+        if recipient is not None and first_heat - 3 <= state.tick < first_heat + heat_duration:
+            point = (state.tick, recipient.temp, recipient.wetness, recipient.burning,
+                     ctx.heat.get(subject.id, 0.), state.ambient(recipient.pos).temp)
+            track.append(point)
+        matter(state, ctx)
+
+    sim = Simulator(world, stages=(ambient, physics_with_active_flow, traced_matter, ledger), time_skip=model)
+    sim.step()
+    if mode != "present":
+        sim.unload(region)
+    before = dict(model.statistics) if model is not None else {}
+    for tick in range(2, horizon + 1):
+        if first_heat <= tick < first_heat + heat_duration:
+            sim.records.record_crossing(Crossing(tick, "heat", origin, region, subject.pos, dose,
+                                                 "distant-source", subject.id))
+        sim.step()
+        if mode == "split" and tick == first_heat * 2 // 3:
+            sim.restore(region)
+            sim.unload(region)
+    if mode != "present":
+        sim.restore(region)
+    events = sorted((event.tick, event.kind) for event in sim.records.events.values()
+                    if event.target == subject.id and event.kind in ("ignition", "extinguish", "burnout"))
+    return {"events": events, "initial_entity_ids": initial_entity_ids, "entity_ids": sorted(world.entities),
+            "first_heat": first_heat, "trace": track[:12],
+            "ticks": horizon, "statistics": {key: value - before[key] for key, value in model.statistics.items()}
+            if model is not None else {}}
+
+
+def evaluate_late_heat(model, stages):
+    marker = {"seed": seed_for(SeedPool.TRAINING, 4_370_000), "split": "training",
+              "layout_family": "timeskip-thermal-canopy-training-0"}
+    seeds = [seed_for(SeedPool.DEVELOPMENT, 4_412_200 + index) for index in range(3)]
+    audit = audit_against_frozen([marker, *(
+        {"seed": seed, "split": "development", "layout_family": f"timeskip-development-late-heat-{index}"}
+        for index, seed in enumerate(seeds)
+    )])
+    cases, checks = {}, {}
+    for index, seed in enumerate(seeds):
+        cases[index] = {}
+        for mode in ("present", "away", "split"):
+            result = late_heat_scene(seed, index, mode, model, stages=stages)
+            cases[index][mode] = result
+            print(json.dumps({"case": index, "route": mode, **result}, ensure_ascii=False), flush=True)
+        present, away, split = (cases[index][mode] for mode in ("present", "away", "split"))
+        expected_ids = present["initial_entity_ids"]
+        checks[index] = {
+            "active_route_ignites": any(kind == "ignition" for _, kind in present["events"]),
+            "event_ticks_equal": present["events"] == away["events"] == split["events"],
+            "entity_counts_equal": all(len(route["entity_ids"]) == len(expected_ids)
+                                       for route in (present, away, split)),
+            "entity_ids_equal": all(route["entity_ids"] == expected_ids for route in (present, away, split)),
+        }
+    passed = all(all(case.values()) for case in checks.values())
+    return {"audit": audit, "heat_tail_ticks": model.heat_tail, "cases": cases, "checks": checks, "passed": passed}
+
+
+def main() -> int:
     parser = argparse.ArgumentParser(description="验证 TimeSkip-T 的独立回访开发题")
     parser.add_argument("weight", type=Path)
     parser.add_argument("--seconds", type=int, default=600)
+    parser.add_argument("--late-heat", action="store_true")
+    parser.add_argument("--stage-a", type=Path)
+    parser.add_argument("--stage-b", type=Path)
+    parser.add_argument("--stage-c", type=Path)
+    parser.add_argument("--environment-device", choices=("cpu", "gpu"))
+    parser.add_argument("--heat-tail-seconds", type=int)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    result = evaluate(TimeSkipModel.load(args.weight), args.seconds)
+    model = TimeSkipModel.load(args.weight)
+    if args.heat_tail_seconds is not None:
+        if args.heat_tail_seconds < 0:
+            parser.error("入热前稳定时长不可小于零")
+        model.heat_tail = args.heat_tail_seconds * TICK_RATE
+    if args.late_heat:
+        from worldmodel.ml.backends import register_checkpoints
+        from worldmodel.runtime.service import REFERENCE_BACKENDS
+
+        specifications = [f"{stage}:development={filename}" for stage, filename in (
+            ("A", args.stage_a), ("B", args.stage_b), ("C", args.stage_c),
+        ) if filename is not None]
+        registered = register_checkpoints(specifications, environment_device=args.environment_device)
+        stages = tuple(registered[stage]["development"] if stage in registered else REFERENCE_BACKENDS[stage]
+                       for stage in "ABCD")
+        result = evaluate_late_heat(model, stages)
+    else:
+        result = evaluate(model, args.seconds)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return int(args.late_heat and not result["passed"])
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

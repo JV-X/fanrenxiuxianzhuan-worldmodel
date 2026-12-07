@@ -108,6 +108,47 @@ class StageAModelTests(unittest.TestCase):
         observed = reduced[:, 8][restore].reshape(1, *FIELD_SHAPE)
         np.testing.assert_array_equal(observed, rows[..., 8])
 
+    def test_fused_metal_fields_publish_wet_and_dry_temperature(self):
+        try:
+            import mlx.core as mx
+        except ImportError:
+            self.skipTest("本机没有 MLX")
+        if not mx.metal.is_available():
+            self.skipTest("本机没有 Metal")
+        from worldmodel.ml.model_stage_a import INPUTS, LEARNED_FIELDS
+        from worldmodel.ml.stage_a_gpu import MetalFieldNetwork
+        from worldmodel.ml.stage_a_temperature import AirTemperature
+
+        outputs = len(LEARNED_FIELDS) - 1
+        parameters = {
+            "mean": np.zeros(INPUTS), "scale": np.ones(INPUTS), "router.weight": np.zeros((6, INPUTS)),
+            "router.bias": np.zeros(6), "encode.weight": np.zeros((6, INPUTS, 4)),
+            "encode.bias": np.zeros((6, 4)), "hidden.weight": np.zeros((6, 4, 4)),
+            "hidden.bias": np.zeros((6, 4)), "decode.weight": np.zeros((6, 4, outputs)),
+            "decode.bias": np.tile([1., 2., 3., 4., 5.], (6, 1)),
+            "linear_rain": [0., 1., 0., -1.], "linear_storm": [0., 1., 0., 0.],
+            "linear_light": [0., 1., 0., 0., 0., -1., 0., 0., 0., 0.], "light_floor": [.05],
+        }
+        parameters = {name: np.asarray(value, dtype=np.float32) for name, value in parameters.items()}
+        wet = np.zeros((4, 42), dtype=np.float32)
+        wet[1, 14 + 5] = -.5
+        temperature = AirTemperature(np.array([5., 1., 0., 0., 0., 0., 0., 0.], dtype=np.float32),
+                                     wet, np.array([.1, .2, .3, .4, .5], dtype=np.float32))
+        rows = np.zeros((2, INPUTS), dtype=np.float32)
+        rows[:, [0, 3, 5, 6, 7, 8]] = [15., .8, 1., .4, .25, .5]
+        rows[1, [9, 10]] = [.6, .6]
+        metal = MetalFieldNetwork(parameters, active_fields=LEARNED_FIELDS[1:], temperature=temperature)
+        expected = [[20., .2, .25, .4, .01, .024, 75., 4., 15.],
+                    [16., .2, .25, .4, .01, .024, 75., 4., 15.]]
+        np.testing.assert_allclose(metal.with_weather(rows), expected, rtol=1e-6)
+
+        # 单精度加法可把刚低于冰点的气温舍到零度，改变地表冻融的方向。
+        freezing = AirTemperature(np.array([-2. ** -25, 1., -1., 0., 0., 0., 0., 0.], dtype=np.float32),
+                                   np.zeros_like(wet), temperature.knots)
+        rows[0, [0, 2]] = 1.
+        metal = MetalFieldNetwork(parameters, active_fields=LEARNED_FIELDS[1:], temperature=freezing)
+        self.assertLess(metal.with_weather(rows)[0, 0], 0.)
+
     def test_light_respects_the_exact_public_floor(self):
         from worldmodel.ml.model_stage_a import StageAModel
 

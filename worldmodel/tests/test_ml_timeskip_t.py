@@ -247,3 +247,31 @@ class TimeSkipTimelineTests(unittest.TestCase):
         self.assertEqual(sim.records.events[25, "burnout", "wood", "wood"].tick, 25)
         self.assertEqual(world.entities["wood"].temp, 219.)
         self.assertEqual(model.statistics["scheduler_ticks"], 1)
+
+    def test_heat_boundary_replays_the_settling_window_with_selected_stages(self):
+        world = WorldState(WorldKey(85), flat_ground=0.)
+        world.tick = 10
+        world.add(Entity("wood", "dry_wood", (10., .5, 10.), static=True))
+        exact, learned, weather_ticks = [], [], []
+
+        def observe(replay, context):
+            exact.append((replay.tick, context.heat.get("wood")))
+            if any(action.kind == "weather" for action in context.actions):
+                weather_ticks.append(replay.tick)
+
+        def advance(replay, _records, end):
+            learned.append((replay.tick, end))
+            replay.tick = end
+            return True
+
+        sim = Simulator(world, stages=(observe, lambda *_: None, lambda *_: None, lambda *_: None))
+        sim.unload((0, 0))
+        sim.records.actions_by_tick[28] = (Action("weather", vector=(.3, 0., 0.)),)
+        for tick in (30, 31):
+            sim.records.record_crossing(Crossing(tick, "heat", (0, 1), (0, 0), (10., .5, 10.),
+                                                 4., "remote-fire", "wood"))
+        world.tick = 38
+        restore(world, sim.records, (0, 0), sim.run_tick, advance_gap=advance, settle_before_heat=4)
+        self.assertEqual(learned, [(10, 25), (31, 38)])
+        self.assertEqual(exact, [(26, None), (27, None), (28, None), (29, None), (30, 4.), (31, 4.)])
+        self.assertEqual(weather_ticks, [28])

@@ -210,11 +210,13 @@ def _load_fields(path, *, device=None):
     smoke = SmokeModel(*(params.pop(name) for name in required[2:]))
     transition = WeatherTransition(params.pop("weather_transition")) if "weather_transition" in params else None
     temperature = None
-    if "temperature_dry" in params:
+    temperature_fields = ("temperature_dry", "temperature_wet", "temperature_knots")
+    if any(name in params for name in temperature_fields):
         from worldmodel.ml.stage_a_temperature import AirTemperature
 
-        temperature = AirTemperature(*(params.pop(name) for name in
-                                       ("temperature_dry", "temperature_wet", "temperature_knots")))
+        if any(name not in params for name in temperature_fields):
+            raise ValueError("环境候选权重缺少气温分量")
+        temperature = AirTemperature(*(params.pop(name) for name in temperature_fields))
     fields = FieldNetwork(params, temperature=temperature)
     if device is not None:
         import mlx.core as mx
@@ -222,7 +224,10 @@ def _load_fields(path, *, device=None):
         if device == mx.gpu:
             from worldmodel.ml.stage_a_gpu import MetalFieldNetwork
 
-            fields.experts = MetalFieldNetwork(params, active_fields=fields.active_fields)
+            metal = MetalFieldNetwork(params, active_fields=fields.active_fields, temperature=temperature)
+            fields.experts = metal
+            if temperature is not None:
+                fields.fused = metal.with_weather
     pool = meta.get("spatial_pool") == "2"
     return StageAModel(fields, terrain=terrain, smoke=smoke, transition=transition, pool=pool)
 
@@ -251,6 +256,7 @@ class FieldNetwork:
             raise ValueError("环境权重值域错误")
 
         self.experts = self._cpu
+        self.fused = None
 
     def _cpu(self, rows):
         from worldmodel.ml.moe_layers import SparseMoE
@@ -260,6 +266,8 @@ class FieldNetwork:
         return val * SCALES[list(self.active_fields)]
 
     def __call__(self, rows):
+        if self.fused is not None:
+            return self.fused(rows)
         return self._add_weather(rows, self.experts(rows))
 
     def pooled(self, original, rows, restore):

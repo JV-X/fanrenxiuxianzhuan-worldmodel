@@ -4,10 +4,10 @@ import argparse
 import json
 from collections import defaultdict
 from contextlib import ExitStack
-from unittest.mock import patch
 from math import hypot
 from pathlib import Path
 from time import perf_counter_ns
+from unittest.mock import patch
 
 import numpy as np
 
@@ -154,12 +154,14 @@ def speed(operator, *, profile=False):
         return measure
 
     if hasattr(operator, "refresh"):
-        timed.refresh = measured("streaming_refresh", operator.refresh)
+        timed.refresh = measured("streaming_refresh", operator.refresh) if profile else operator.refresh
     service = SimulationService(backends={"A": {"measured": timed}})
     with ExitStack() as session:
         if profile:
             from worldmodel.ml import model_stage_a
+            from worldmodel.sim.environment_geometry import AirGeometry
 
+            session.enter_context(patch.object(AirGeometry, "sync", measured("geometry_sync", AirGeometry.sync)))
             session.enter_context(patch.object(
                 model_stage_a, "_fill_fields", measured("inputs_including_geometry", model_stage_a._fill_fields),
             ))
@@ -175,6 +177,10 @@ def speed(operator, *, profile=False):
             session.enter_context(patch.object(
                 operator.fields, "_add_weather", measured("learned_auxiliary_outputs", operator.fields._add_weather),
             ))
+            if operator.fields.fused is not None:
+                session.enter_context(patch.object(
+                    operator.fields, "fused", measured("fused_network_with_synchronization", operator.fields.fused),
+                ))
             transport = operator.smoke
 
             def traced_transport(world, field, *args, **kwargs):
@@ -190,14 +196,20 @@ def speed(operator, *, profile=False):
                 service.step({"actions": _actions(tick)})
                 ticks.append(perf_counter_ns() - started)
                 if profile:
-                    for part in ("inputs_including_geometry", "geometry_fetch", "output_projection_and_copy",
-                                 "network_with_synchronization", "learned_auxiliary_outputs", "transport_fog",
+                    for part in ("inputs_including_geometry", "geometry_fetch", "geometry_sync",
+                                 "output_projection_and_copy",
+                                 "network_with_synchronization", "learned_auxiliary_outputs",
+                                 "fused_network_with_synchronization", "transport_fog",
                                  "transport_smoke", "streaming_refresh"):
                         profiles[part].append(subtotals[part])
         finally:
             service.close()
     measurements = {"stage_a": latency_ms(phase), "service_step": latency_ms(ticks)}
     if profile:
+        measurements["measurement_notes"] = (
+            "输入包含相同一帧的几何材质取样，刷新包含新加载块的输入和发布；这些列彼此有重叠。"
+            "整步只含服务内推进，不含快照或网络传输。"
+        )
         measurements["parts_per_step"] = {
             part: {**latency_ms(elapsed), "nonzero_steps": sum(value > 0 for value in elapsed)}
             for part, elapsed in profiles.items()
