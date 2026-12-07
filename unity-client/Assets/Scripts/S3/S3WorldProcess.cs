@@ -44,6 +44,7 @@ namespace S3
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardInputEncoding = new UTF8Encoding(false),
                 StandardOutputEncoding = new UTF8Encoding(false),
                 StandardErrorEncoding = new UTF8Encoding(false),
                 CreateNoWindow = true,
@@ -130,14 +131,16 @@ namespace S3
                 if (process == null) StartProcess();
                 lock (gate)
                     if (disposed) return null;
-                using var deadline = new Timer(_ => Abort(job, timeout: true), null, 20000, Timeout.Infinite);
                 var command = job.Command;
+                // 跨入旧区块的步进可能需要补算离线因果，普通查询仍使用短期限。
+                int timeoutSeconds = command.Value<string>("op") is "step" or "load" or "start" ? 60 : 20;
+                using var deadline = new Timer(_ => Abort(job, timeout: true), null, timeoutSeconds * 1000, Timeout.Infinite);
                 process.StandardInput.WriteLine(command.ToString(Formatting.None));
                 process.StandardInput.Flush();
                 var line = process.StandardOutput.ReadLine();
                 if (line == null)
                 {
-                    if (job.TimedOut) throw new TimeoutException("世界服务 20 秒内未回复");
+                    if (job.TimedOut) throw new TimeoutException($"世界服务 {timeoutSeconds} 秒内未回复");
                     process.WaitForExit(200);
                     throw new EndOfStreamException("世界服务提前退出");
                 }

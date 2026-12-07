@@ -75,7 +75,7 @@ namespace S3
             views?.Dispose();
             effects?.Dispose();
             effects = new S3Effects(transform, mistShader, boltShader);
-            views = new S3WorldViews(transform, objectShader);
+            views = new S3WorldViews(transform, objectShader, ground);
             stream = new S3ChunkStream(transform, ground, water, grass);
             loop = new S3WorldLoop(stream, seed, referenceOnly);
             loop.SnapshotReceived += UpdateViews;
@@ -234,8 +234,14 @@ namespace S3
             var air = state["ambient"];
             var light = air.Value<float>("light");
             var daylight = Mathf.Clamp01(light);
-            sun.intensity = Mathf.Lerp(.35f, 1.4f, daylight);
-            var horizon = Color.Lerp(new Color(.24f, .34f, .43f), new Color(.66f, .77f, .79f), daylight);
+            var overcast = Mathf.Clamp01(air.Value<float>("rain") * .75f + air.Value<float>("fog") * .3f);
+            sun.intensity = Mathf.Lerp(.78f, 1.55f, daylight) * Mathf.Lerp(1, .55f, overcast);
+            sun.color = Color.Lerp(new Color(1f, .82f, .63f), new Color(1f, .96f, .84f), daylight);
+            RenderSettings.ambientSkyColor = Color.Lerp(new Color(.51f, .61f, .72f), new Color(.65f, .76f, .84f), daylight);
+            RenderSettings.ambientEquatorColor = new Color(.44f, .51f, .48f);
+            RenderSettings.ambientGroundColor = new Color(.32f, .30f, .23f);
+            var horizon = Color.Lerp(new Color(.45f, .57f, .68f), new Color(.72f, .82f, .85f), daylight);
+            horizon = Color.Lerp(horizon, new Color(.38f, .46f, .52f), overcast);
             RenderSettings.fogColor = horizon;
             RenderSettings.fogDensity = .0095f + (air.Value<float>("fog") + air.Value<float>("rain")) * .010f;
             Shader.SetGlobalVector("_S3Horizon", QualitySettings.activeColorSpace == ColorSpace.Linear
@@ -243,8 +249,8 @@ namespace S3
             if (sky)
             {
                 sky.SetColor("_Horizon", horizon);
-                sky.SetColor("_Zenith", Color.Lerp(new Color(.07f,.15f,.28f),new Color(.16f,.39f,.63f),daylight));
-                sky.SetColor("_CloudTint", Color.Lerp(new Color(.32f,.38f,.47f),new Color(.88f,.92f,.95f),daylight));
+                sky.SetColor("_Zenith", Color.Lerp(new Color(.16f,.33f,.51f),new Color(.13f,.39f,.68f),daylight));
+                sky.SetColor("_CloudTint", Color.Lerp(new Color(.68f,.72f,.77f),new Color(.91f,.92f,.93f),daylight));
                 sky.SetVector("_SunDir", -sun.transform.forward);
                 sky.SetFloat("_Day", daylight);
             }

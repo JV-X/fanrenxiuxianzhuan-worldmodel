@@ -9,7 +9,8 @@ namespace S3
     public sealed class S3Effects : IDisposable
     {
         readonly Transform root;
-        readonly Material mist, bolt;
+        readonly Material mist, smokeMaterial, fireMaterial, bolt;
+        readonly Texture2D particleTexture;
         readonly ParticleSystem rain;
         readonly Dictionary<string, ParticleSystem> plumes = new();
         readonly Dictionary<(long, string, string, string), GameObject> transients = new();
@@ -23,6 +24,13 @@ namespace S3
             root = new GameObject("World effects").transform;
             root.SetParent(parent, false);
             mist = new Material(mistShader);
+            particleTexture = ParticleTexture();
+            smokeMaterial = new Material(mistShader);
+            smokeMaterial.SetTexture("_NoiseTex", particleTexture);
+            smokeMaterial.SetFloat("_Profile", 1);
+            fireMaterial = new Material(mistShader);
+            fireMaterial.SetTexture("_NoiseTex", particleTexture);
+            fireMaterial.SetFloat("_Profile", 2);
             bolt = new Material(boltShader);
             rain = Particles("Rain", new Color(.65f, .78f, .86f, .55f), 1.4f, .07f, 1900);
             var shape = rain.shape;
@@ -57,11 +65,11 @@ namespace S3
                 var origin = position + Vector3.up * .55f * entity["half"][1].Value<float>();
                 var flame = render.Value<float>("flame");
                 var smoke = Mathf.Max(render.Value<float>("black_smoke"), render.Value<float>("white_smoke"));
-                if (flame > .02f) Emit(id + ":fire", origin, wind * .095f + Vector3.up * 1.55f, flame * 34,
-                    new Color(1f, .43f, .105f, .82f), .75f, .55f);
+                if (flame > .02f) Emit(id + ":fire", origin, wind * .095f + Vector3.up * 1.55f, flame * 42,
+                    new Color(1f, .43f, .105f, .9f), .75f, .63f);
                 if (smoke > .02f) Emit(id + ":smoke", origin + Vector3.up * .5f, wind * .32f + Vector3.up * 2.2f,
-                    smoke * 28, flame > .02f ? new Color(.10f, .105f, .10f, .65f) : new Color(.77f, .79f, .75f, .39f),
-                    1.6f, .9f);
+                    smoke * 35, flame > .02f ? new Color(.16f, .17f, .17f, .56f) : new Color(.73f, .76f, .75f, .45f),
+                    1.6f, 1.02f);
                 var drips = render.Value<float>("drips");
                 if (drips > .035f) Emit(id + ":drips", position, wind * .04f + Vector3.down * 2, drips * 8,
                     new Color(.66f, .83f, .87f, .55f), .45f, .07f);
@@ -120,6 +128,69 @@ namespace S3
             return value;
         }
 
+        static Texture2D ParticleTexture()
+        {
+            const int size = 128;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, true, true)
+            {
+                name = "S3 smoke and flame density", wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear,
+            };
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)size, v = y / (float)size;
+                float density = 0, weight = .53f;
+                for (int octave = 0; octave < 4; octave++)
+                {
+                    float frequency = 3 * (1 << octave);
+                    float a = Mathf.PerlinNoise(u * frequency + 11, v * frequency + 7);
+                    float b = Mathf.PerlinNoise((u - 1) * frequency + 11, v * frequency + 7);
+                    float c = Mathf.PerlinNoise(u * frequency + 11, (v - 1) * frequency + 7);
+                    float d = Mathf.PerlinNoise((u - 1) * frequency + 11, (v - 1) * frequency + 7);
+                    density += Mathf.Lerp(Mathf.Lerp(a, b, u), Mathf.Lerp(c, d, u), v) * weight;
+                    weight *= .5f;
+                }
+                var value = (byte)Mathf.RoundToInt(Mathf.Clamp01((density - .25f) * 1.9f) * 255);
+                pixels[y * size + x] = new Color32(value, value, value, 255);
+            }
+            texture.SetPixels32(pixels);
+            texture.Apply(true, true);
+            return texture;
+        }
+
+        void StylePlume(ParticleSystem particles, bool flame)
+        {
+            var renderer = particles.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = flame ? fireMaterial : smokeMaterial;
+            var main = particles.main;
+            if (flame)
+            {
+                main.startSize3D = true;
+                main.startSizeX = new ParticleSystem.MinMaxCurve(.35f, .65f);
+                main.startSizeY = new ParticleSystem.MinMaxCurve(.85f, 1.35f);
+                main.startSizeZ = .6f;
+                main.startRotation = new ParticleSystem.MinMaxCurve(-.15f, .15f);
+            }
+            else
+                main.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
+            var shape = particles.shape;
+            shape.radius = flame ? .25f : .38f;
+            var size = particles.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1, new AnimationCurve(
+                new Keyframe(0, flame ? .65f : .45f), new Keyframe(.25f, 1),
+                new Keyframe(.75f, flame ? .78f : 1.55f), new Keyframe(1, flame ? .15f : 1.8f)));
+            var color = particles.colorOverLifetime;
+            color.enabled = true;
+            var fade = new Gradient();
+            fade.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                new[] { new GradientAlphaKey(.12f, 0), new GradientAlphaKey(1, .16f),
+                    new GradientAlphaKey(.75f, .6f), new GradientAlphaKey(0, 1) });
+            color.color = new ParticleSystem.MinMaxGradient(fade);
+        }
+
         static void SetRate(ParticleSystem particles, float rate, Vector3 velocity)
         {
             var emission = particles.emission;
@@ -138,6 +209,8 @@ namespace S3
             if (!plumes.TryGetValue(id, out var particles))
             {
                 particles = Particles(id, color, lifetime, size, 80);
+                if (id.EndsWith(":fire", StringComparison.Ordinal)) StylePlume(particles, true);
+                if (id.EndsWith(":smoke", StringComparison.Ordinal)) StylePlume(particles, false);
                 plumes.Add(id, particles);
             }
             emitting.Add(id);
@@ -151,6 +224,7 @@ namespace S3
         {
             var tint = kind == "dust" ? new Color(.49f, .42f, .33f, .55f) : new Color(.75f, .86f, .89f, .55f);
             var particles = Particles(kind, tint, kind == "steam" ? 2.4f : .6f, kind == "steam" ? 1.05f : .32f, 75);
+            if (kind == "steam" || kind == "dust") StylePlume(particles, false);
             particles.transform.position = pos;
             var main = particles.main;
             main.loop = false;
@@ -188,6 +262,9 @@ namespace S3
         {
             S3ChunkStream.Release(root.gameObject);
             S3ChunkStream.Release(mist);
+            S3ChunkStream.Release(smokeMaterial);
+            S3ChunkStream.Release(fireMaterial);
+            S3ChunkStream.Release(particleTexture);
             S3ChunkStream.Release(bolt);
         }
     }

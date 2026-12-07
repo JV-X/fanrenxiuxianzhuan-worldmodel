@@ -29,6 +29,11 @@ namespace S3
         Vector2Int initialChunk;
         int chunksSeen;
         bool saved, loaded;
+        const string FlightCrate = "0:0:crate:trial:16:14";
+        JObject flightState;
+        JToken crateInitial, crateDeparted, crateReturned;
+        int crateStage, crateTicks;
+        bool cratePicked, crateUnloaded, crateViewMatches;
         public Func<string, JObject> ViewProbe { get; set; }
         public Action<JObject> Control { get; set; }
         readonly System.Collections.Generic.HashSet<Vector2Int> visited = new();
@@ -135,6 +140,24 @@ namespace S3
                 destination = new Vector3(p.x, p.y + 95, p.z);
                 Record(new JObject { ["type"] = "start", ["seed"] = state["seed"], ["modules"] = state["modules"] });
             }
+            if (flight)
+            {
+                flightState = state;
+                var crate = state["entities"].FirstOrDefault(e => e.Value<string>("id") == FlightCrate);
+                if (tick == 0) crateInitial = crate?["pos"].DeepClone();
+                if (crateStage < 5)
+                {
+                    ObserveCrate(crate, p);
+                    return;
+                }
+                if (leg <= 2 && crate == null) crateUnloaded = true;
+                if (leg == 3 && crateUnloaded && crate != null && chunk == initialChunk)
+                {
+                    crateReturned = crate["pos"].DeepClone();
+                    var visible = ViewProbe(FlightCrate);
+                    crateViewMatches = visible != null && Vector3.Distance(S3Wire.ToUnity(visible["position"]), S3Wire.ToUnity(crateReturned)) < .01f;
+                }
+            }
             if (leg <= 0 || leg >= 4) return;
             visited.Add(chunk);
             chunksSeen = Mathf.Max(chunksSeen, visited.Count);
@@ -152,14 +175,57 @@ namespace S3
             {
                 returnError = Vector3.Distance(p, destination);
                 leg = 4;
+                Record(new JObject { ["type"] = "crate_returned", ["tick"] = tick, ["crate"] = crateReturned,
+                    ["view"] = ViewProbe(FlightCrate), ["unloaded"] = crateUnloaded });
                 finishAt = Time.realtimeSinceStartupAsDouble + 1;
             }
+        }
+
+        void ObserveCrate(JToken crate, Vector3 player)
+        {
+            if (crate == null) return;
+            var point = S3Wire.ToUnity(crate["pos"]);
+            crateTicks++;
+            bool advanced = false;
+            if (crateStage == 0 && Vector3.ProjectOnPlane(point + Vector3.back * 2 - player, Vector3.up).magnitude < .7f)
+                advanced = true;
+            else if (crateStage == 1 && crate.Value<string>("attached_to") == "player")
+            { cratePicked = true; advanced = true; }
+            else if (crateStage == 2 && crateTicks >= 40) advanced = true;
+            else if (crateStage == 3 && crate.Value<string>("attached_to") == null) advanced = true;
+            else if (crateStage == 4 && crateTicks >= 120 && S3Wire.ToUnity(crate["vel"]).magnitude < .03f)
+            {
+                crateDeparted = crate["pos"].DeepClone();
+                advanced = true;
+            }
+            if (!advanced) return;
+            crateStage++;
+            crateTicks = 0;
+            Record(new JObject { ["type"] = "crate_milestone", ["tick"] = tick, ["stage"] = crateStage,
+                ["crate"] = crate, ["view"] = ViewProbe(FlightCrate) });
+        }
+
+        JArray CrateInputs()
+        {
+            if (flightState == null) return new JArray();
+            var crate = flightState["entities"].FirstOrDefault(e => e.Value<string>("id") == FlightCrate);
+            if (crate == null) return new JArray();
+            var player = S3Wire.ToUnity(flightState["player"]["pos"]);
+            var direction = Vector3.ProjectOnPlane(S3Wire.ToUnity(crate["pos"]) + Vector3.back * 2 - player, Vector3.up).normalized;
+            if (crateStage is 0 or 2)
+                return new JArray(new JObject { ["kind"] = "move", ["target"] = "player",
+                    ["vector"] = S3Wire.ToWorld(crateStage == 0 ? direction : Vector3.back) });
+            if (crateStage is 1 or 3)
+                return new JArray(new JObject { ["kind"] = crateStage == 1 ? "pickup" : "drop",
+                    ["source"] = "player", ["target"] = FlightCrate });
+            return new JArray();
         }
 
         public JArray Inputs()
         {
             if (exam != null) return exam.Inputs();
             if (!flight || leg >= 4) return new JArray();
+            if (crateStage < 5) return CrateInputs();
             if (leg == 0) leg = 1;
             return new JArray(new JObject
             {
@@ -231,8 +297,12 @@ namespace S3
                 pass &= exam.Complete && exam.Checks.Properties().All(property => property.Value.Value<bool>())
                     && transientCount == 0 && invalidCollisions == 0 && outOfOrder == 0;
             if (destruction != 0) pass &= saved && loaded;
+            if (flight) pass &= CrateMemoryPassed;
             Finish(pass, lastError, transientCount);
         }
+
+        bool CrateMemoryPassed => cratePicked && crateUnloaded && crateViewMatches && crateInitial != null && crateDeparted != null && crateReturned != null &&
+            Vector3.Distance(S3Wire.ToUnity(crateInitial), S3Wire.ToUnity(crateDeparted)) >= 2 && JToken.DeepEquals(crateDeparted, crateReturned);
 
         void Finish(bool pass, string message, int transientCount)
         {
@@ -261,6 +331,16 @@ namespace S3
                 summary["last_action"] = exam.Label;
             }
             if (destruction != 0) { summary["saved"] = saved; summary["loaded"] = loaded; }
+            if (flight)
+            {
+                summary["crate_initial"] = crateInitial;
+                summary["crate_departed"] = crateDeparted;
+                summary["crate_returned"] = crateReturned;
+                summary["crate_memory_passed"] = CrateMemoryPassed;
+                summary["crate_moved_m"] = crateInitial != null && crateDeparted != null ? Vector3.Distance(S3Wire.ToUnity(crateInitial), S3Wire.ToUnity(crateDeparted)) : 0;
+                summary["crate_unloaded"] = crateUnloaded;
+                summary["crate_view_matches"] = crateViewMatches;
+            }
             File.WriteAllText(Path.Combine(output, "summary.json"), summary.ToString(Formatting.Indented));
             Debug.Log(pass ? "S3_QA_PASS" : "S3_QA_FAIL");
 #if UNITY_EDITOR

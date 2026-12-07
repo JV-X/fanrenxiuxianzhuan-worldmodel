@@ -52,20 +52,44 @@ Shader "S3/Water"
                 return output;
             }
 
+            float Hash(float2 p)
+            {
+                p = frac(p * float2(.1031, .11369));
+                p += dot(p, p.yx + 19.19);
+                return frac((p.x + p.y) * p.x);
+            }
+
+            float Noise(float2 p)
+            {
+                float2 cell = floor(p), f = frac(p);
+                f = f * f * (3 - 2 * f);
+                return lerp(lerp(Hash(cell), Hash(cell + float2(1,0)), f.x),
+                            lerp(Hash(cell + float2(0,1)), Hash(cell + 1), f.x), f.y);
+            }
+
             half4 Frag(Varyings input) : SV_Target
             {
                 float2 p = input.world.xz - input.flow * _Time.y;
-                float phase = dot(p, float2(1.8,.6)) + _Time.y;
-                half waves = sin(phase + sin(p.y * 1.9)) * .45 + sin(dot(p, float2(-.9, 2.4))) * .55;
-                half edge = pow(1 - abs(normalize(GetWorldSpaceViewDir(input.world)).y), 3);
+                float2 drift = float2(_Time.y * .11, -_Time.y * .07);
+                float2 warp = float2(Noise(p*.36 + drift), Noise(p*.36 + 17 - drift)) - .5;
+                float2 q = p * 2.7 + warp * 1.8 + drift;
+                half coarse = Noise(q);
+                half fine = Noise(q * 2.9 - drift * 2.0);
+                half detailFade = 1 - smoothstep(.14,.6,length(fwidth(q)));
+                half waves = (coarse - .5) * .65 + (fine - .5) * detailFade * .35;
+                half3 view = normalize(GetWorldSpaceViewDir(input.world));
+                half edge = pow(1 - abs(view.y), 3);
                 float ago = _Time.y - _Ripple.z;
                 float ringDistance = abs(distance(input.world.xz, _Ripple.xy) - ago * 2.8);
                 half ring = saturate(1 - ringDistance * 4) * saturate(1 - ago / 2) * _Ripple.w;
-                half3 color = lerp(half3(.13,.33,.32), half3(.35,.58,.57), edge);
-                color += waves * .035 + ring * .18;
+                half3 color = lerp(half3(.07,.24,.24), _S3Horizon.rgb * .8, edge);
+                half glint = smoothstep(.72,.94,coarse*.6+fine*.4) * detailFade;
+                color += waves * .08 + glint * .055 + ring * .18;
                 half frozen = smoothstep(.20, .72, input.frost);
-                half crystal = pow(abs(sin(p.x * 4 + sin(p.y * 11))), 12) * .13;
-                color = lerp(color, half3(.55, .73, .76) + crystal, frozen);
+                float2 iceUV = input.world.xz * 3.8;
+                half grain = Noise(iceUV + Noise(iceUV*.43)*2.5);
+                half crystal = smoothstep(.56,.78,grain) * (1-smoothstep(.2,.8,length(fwidth(iceUV))));
+                color = lerp(color, half3(.31, .48, .51) + grain*.12 + crystal*.075, frozen);
                 half shore = smoothstep(.015,.22,input.depth);
                 clip(shore - .006);
                 return half4(S3DistanceFog(MixFog(color, input.fog),input.world), lerp(.72 + edge * .2, .95, frozen) * shore);
