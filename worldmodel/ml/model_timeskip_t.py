@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from safetensors import SafetensorError, safe_open
 
+from worldmodel.ml.timeskip_passive import PassiveAir, contact_delta, safe_air
 from worldmodel.schema.materials import MATERIALS
 from worldmodel.schema.protocol import Event, PriorEntity
 from worldmodel.schema.units import AIR_CELLS, AIR_CELL_M, SURFACE_CELLS, TICK_RATE, chunk_at
@@ -133,11 +134,14 @@ def climate_features(chunk):
 class TimeSkipModel:
     components = ("offline_entity_thermal", "offline_fire_and_char", "offline_surface_phase")
 
-    def __init__(self, entities, surfaces, climate=None, *, heat_tail=_HEAT_SETTLING_TICKS):
+    def __init__(self, entities, surfaces, climate=None, *, heat_tail=_HEAT_SETTLING_TICKS, passive=None):
         self.entities, self.surfaces = entities, surfaces
         self.climate = climate
         self.heat_tail = heat_tail
+        self.passive = passive
         self.parameters = entities.parameters + surfaces.parameters + (0 if climate is None else climate.size)
+        if passive is not None:
+            self.parameters += passive.parameters
         self.statistics = dict(learned_ticks=0, scheduler_ticks=0, segments=0, learned_entities=0)
 
     @classmethod
@@ -172,11 +176,12 @@ class TimeSkipModel:
             entities = network(tensors, "entity", ENTITY_CONDITION, len(ENTITY_FIELDS))
             surfaces = network(tensors, "surface", SURFACE_CONDITION, len(SURFACE_FIELDS))
             climate = tensors.pop("climate")
+            passive = PassiveAir.load_tensors(tensors) if "passive.mean" in tensors else None
             if tensors or climate.shape != (85,) or climate.dtype != np.float16 or not np.isfinite(climate).all():
                 raise ValueError("TimeSkip-T 权重包含无效的环境系数")
         except (KeyError, SafetensorError) as error:
             raise ValueError("TimeSkip-T 权重不完整") from error
-        return cls(entities, surfaces, climate.astype(np.float32))
+        return cls(entities, surfaces, climate.astype(np.float32), passive=passive)
 
     def __call__(self, world, records, coord, run_tick):
         def exact(replay, context):
@@ -195,7 +200,7 @@ class TimeSkipModel:
         prior, entities, conditions = self._entity_inputs(world, end, thermal)
         if entities:
             raw = TimeInput(prior, conditions, np.full(len(entities), elapsed))
-            next_state = self._predict(self.entities, raw, "entity")
+            next_state = self._predict_entity(raw)
             transitions = self._transition_ticks(raw, next_state)
             if transitions:
                 # 先停在预测到的第一个燃烧边沿，再用相同的状态推进后续。
@@ -207,7 +212,7 @@ class TimeSkipModel:
                 thermal = self._climate_change(world, end)
                 _, _, conditions = self._entity_inputs(world, end, thermal)
                 raw = TimeInput(prior, conditions, np.full(len(entities), elapsed))
-                next_state = self._predict(self.entities, raw, "entity")
+                next_state = self._predict_entity(raw)
                 transitions = self._transition_ticks(raw, next_state)
         surface = []
         for coord, chunk in world.chunks.items():
@@ -231,9 +236,26 @@ class TimeSkipModel:
     @staticmethod
     def _predict(network, raw, kind):
         delta = network.predict(raw)
+        TimeSkipModel._validate_delta(raw, delta, kind)
+        return project(raw.state, raw.condition, delta, raw.ticks, kind, np)
+
+    @staticmethod
+    def _validate_delta(raw, delta, kind):
         if delta.shape != raw.state.shape or not np.isfinite(delta).all():
             raise ValueError(f"无效的离屏 {kind} 输出")
-        return project(raw.state, raw.condition, delta, raw.ticks, kind, np)
+
+    def _predict_entity(self, raw):
+        delta = self.entities.predict(raw)
+        self._validate_delta(raw, delta, "entity")
+        if self.passive is not None:
+            eligible = safe_air(raw.state, raw.condition)
+            if eligible.any():
+                contact = TimeInput(raw.state[eligible], raw.condition[eligible], raw.ticks[eligible])
+                prediction = self.passive.predict(contact)
+                if prediction.shape != (len(contact.state), 3) or not np.isfinite(prediction).all():
+                    raise ValueError("无效的离屏被动接触输出")
+                delta[eligible, :2] = contact_delta(contact.state, contact.condition, prediction, np)
+        return project(raw.state, raw.condition, delta, raw.ticks, "entity", np)
 
     @staticmethod
     def _eligible_duration(world, records, requested_end):
@@ -354,14 +376,14 @@ class TimeSkipModel:
             while start < end:
                 middle = (start + end) // 2
                 sample = inputs_at(middle)
-                estimate = self._predict(self.entities, sample, "entity")[0]
+                estimate = self._predict_entity(sample)[0]
                 changed_here = estimate[4] <= 0. if burned_out[index] else estimate[7] != original[0, 7]
                 if changed_here:
                     end = middle
                 else:
                     start = middle + 1
             sample = inputs_at(start)
-            transitions[index] = (start, self._predict(self.entities, sample, "entity")[0, 2])
+            transitions[index] = (start, self._predict_entity(sample)[0, 2])
         return transitions
 
     @staticmethod

@@ -14,9 +14,13 @@ import numpy as np
 from mlx.utils import tree_flatten
 from safetensors.numpy import save_file
 
-from worldmodel.ml.contact_data import ContactTraces, contact_traces, supplemental_contacts
+from worldmodel.ml.contact_data import (
+    DRY_HORIZON, DRY_TARGET, ContactTraces, contact_traces, drying_cases, supplemental_contacts,
+)
 from worldmodel.ml.datasets import AuditedDataset, fit_normalizer
-from worldmodel.ml.model_stage_c import CHANNEL_SCALE, MODEL_FORMAT, STATE_FIELDS, ContactModel, _features
+from worldmodel.ml.model_stage_c import (
+    CHANNEL_SCALE, DRYING_FORMAT, DRYING_SCALE, MODEL_FORMAT, STATE_FIELDS, ContactModel, DryingHead, _features,
+)
 
 WINDOW_BATCH = 48
 STEP_BATCH = 256
@@ -170,11 +174,13 @@ def save_checkpoint(model, path):
     }
     weights["input_mean"] = np.array(model.mean)
     weights["input_scale"] = np.array(model.scale)
+    if model.drying is not None:
+        weights.update(model.drying.snapshot())
     with NamedTemporaryFile(dir=path.parent, suffix=".safetensors", delete=False) as temporary:
         staging = Path(temporary.name)
     try:
         save_file(weights, staging, metadata={
-            "format": MODEL_FORMAT,
+            "format": DRYING_FORMAT if model.drying is not None else MODEL_FORMAT,
             "width": str(model.width),
         })
         staging.replace(path)
@@ -206,6 +212,8 @@ def train(manifests, output, *, epochs, rollout_epochs, width, device, seed, ben
     if not isfinite(world_balance) or world_balance < 0.:
         raise ValueError("路由均衡强度必须是非负有限值")
     source = ContactModel.load(initialize_from, device=mx.cpu) if initialize_from is not None else None
+    if source is not None and source.drying is not None:
+        raise ValueError("初始权重已含晾干模型。请用基础接触权重训练，之后再做晾干补训")
     if source is not None and source.width != width:
         raise ValueError("初始权重与指定专家宽度不一致")
     dataset = AuditedDataset(manifests)
@@ -309,6 +317,140 @@ def train(manifests, output, *, epochs, rollout_epochs, width, device, seed, ben
         (output / "training.json").write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
 
 
+
+def _drying_examples(cases):
+    features, targets = [], []
+    for case in cases:
+        # 同时观察刚入场、持续晾干及临近干透的状态，无需把所有长轨迹放入反向传播。
+        end = case.first_dry if case.first_dry is not None else len(case.states) - 1
+        steps = np.unique(np.linspace(0, end - 1, 48, dtype=int))
+        prior = case.states[steps]
+        environment = np.broadcast_to(case.environment, (len(steps), len(case.environment)))
+        features.append(_features(environment, prior, np))
+        targets.append(prior[:, 0] - case.states[steps + 1, 0])
+    return np.concatenate(features), np.concatenate(targets)
+
+
+def evaluate_drying(model, cases):
+    """逐步使用部署模型推进接触，读取首次接近干透的世界步。"""
+    environment = np.stack([case.environment for case in cases])
+    state = np.stack([case.initial for case in cases])
+    initial = state[:, 0].copy()
+    first_dry = np.full(len(state), -1)
+    watch = np.ones(len(state), dtype=bool)
+    if model is not None:
+        for tick in range(1, DRY_HORIZON + 1):
+            if not watch.any():
+                break
+            state[watch], _ = model.predict(environment[watch], state[watch])
+            crossed = watch & (state[:, 0] <= DRY_TARGET)
+            first_dry[crossed] = tick
+            watch[crossed] = False
+    refs = [case.first_dry for case in cases]
+    paired = [(reference, observed) for reference, observed in zip(refs, first_dry, strict=True)
+              if reference is not None and observed >= 0]
+    return {
+        "cases": len(cases), "reference_dried": sum(step is not None for step in refs),
+        "candidate_dried": int((first_dry >= 0).sum()), "threshold": DRY_TARGET, "horizon": DRY_HORIZON,
+        "paired_cases": len(paired),
+        "median_absolute_steps": float(np.median([abs(a - b) for a, b in paired])) if paired else None,
+        "median_relative_time_error": float(np.median([abs(a-b) / a for a, b in paired])) if paired else None,
+        "trajectories": [
+            {"seed": case.seed, "material": case.material, "reference_first_dry": case.first_dry,
+             "candidate_first_dry": int(tick) if tick >= 0 else None,
+             "initial_wetness": float(initial[i]), "last_wetness": float(state[i, 0])}
+            for i, (case, tick) in enumerate(zip(cases, first_dry, strict=True))
+        ],
+    }
+
+
+def _fit_drying(training, development, *, epochs, seed):
+    fit, expected = _drying_examples(training)
+    held, target = _drying_examples(development)
+    head = DryingHead(*fit_normalizer(fit))
+    optimizer = optim.Adam(learning_rate=.002)
+    rng = np.random.default_rng(seed)
+
+    def loss(inputs, truth):
+        estimate = head.forward(inputs)
+        difference = (estimate - truth) / mx.maximum(truth, .15 * DRYING_SCALE)
+        return difference.square().mean()
+
+    grad = nn.value_and_grad(head.network, loss)
+    dev_array, target_array = mx.array(held), mx.array(target)
+    best = float("inf")
+    history = []
+    for epoch in range(epochs):
+        order = rng.permutation(len(fit))
+        for start in range(0, len(order), STEP_BATCH):
+            selection = order[start:start + STEP_BATCH]
+            _, gradient = grad(mx.array(fit[selection]), mx.array(expected[selection]))
+            optimizer.update(head.network, gradient)
+            mx.eval(head.network.parameters(), optimizer.state)
+        score = loss(dev_array, target_array).item()
+        history.append(score)
+        if score < best:
+            best = score
+            best_parameters = head.network.parameters()
+            mx.eval(best_parameters)
+        print(json.dumps({"drying_epoch": epoch + 1, "development_relative_mse": score}), flush=True)
+    head.network.update(best_parameters)
+    return head, history
+
+
+def train_drying(manifests, output, *, initialize_from, case_count, bench_count, epochs, device, seed):
+    if output.exists():
+        raise FileExistsError(f"训练输出目录已存在：{output}")
+    if initialize_from is None or epochs < 1 or bench_count < 1:
+        raise ValueError("晾干补训需要原接触权重、正数训练轮数和补充样本数")
+    dataset = AuditedDataset(manifests)
+    cases, audit = drying_cases(training_count=case_count, development_count=max(48, case_count // 4),
+                                primary=dataset)
+    output.mkdir(parents=True)
+    print(json.dumps({"audit": audit, "training_trajectories": len(cases["training"]),
+                      "development_trajectories": len(cases["development"])}), flush=True)
+    with mx.stream(device):
+        mx.random.seed(seed)
+        model = ContactModel.load(initialize_from, device=device)
+        model.drying, history = _fit_drying(cases["training"], cases["development"], epochs=epochs, seed=seed)
+        checkpoint = output / "contact-c.safetensors"
+        save_checkpoint(model, checkpoint)
+
+    # 独立计时开发采用与实时服务默认配置相同的 CPU 预测。
+    previous = ContactModel.load(initialize_from, device=mx.cpu)
+    deployed = ContactModel.load(checkpoint, device=mx.cpu)
+    development = contact_traces(dataset, "development")
+    bench, bench_audit = supplemental_contacts(training_count=16, development_count=bench_count, primary=dataset)
+    report = {
+        "format": DRYING_FORMAT, "initialize_from": str(initialize_from), "seed": seed,
+        "drying_audit": audit, "formal_audit": dataset.audit, "bench_audit": bench_audit, "history": history,
+        "drying": {
+            "candidate": evaluate_drying(deployed, cases["development"]),
+            "previous": evaluate_drying(previous, cases["development"]),
+            "zero": evaluate_drying(None, cases["development"]),
+        },
+        "channels": {},
+    }
+    with mx.stream(mx.cpu):
+        for scope, traces in (("formal", development), ("bench", bench["development"])):
+            report["channels"][scope] = {
+                mode: {
+                    "candidate": assess(deployed, traces, rolled=rolled),
+                    "previous": assess(previous, traces, rolled=rolled),
+                    "zero": assess(deployed, traces, baseline="identity", rolled=rolled),
+                }
+                for mode, rolled in (("one_step", False), ("rollout", True))
+            }
+    report["learned_channels"] = {
+        name: all(
+            evidence["candidate"]["active_mae"][name] < evidence["zero"]["active_mae"][name]
+            for scope in report["channels"].values() for evidence in scope.values()
+        )
+        for name in (*STATE_FIELDS, "steam")
+    }
+    (output / "training.json").write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description="训练阶段 C 实体湿热接触候选")
     parser.add_argument("manifests", nargs="+", type=Path)
@@ -321,8 +463,15 @@ def main():
     parser.add_argument("--initialize-from", type=Path, help="从已有同结构接触模型继续训练")
     parser.add_argument("--world-balance", type=float, default=0.,
                         help="真实世界训练轨迹的附加路由均衡强度")
+    parser.add_argument("--drying-trajectories", type=int, metavar="COUNT",
+                        help="保留既有接触模型并单独学习无来水长轨迹")
     parser.add_argument("--device", choices=("cpu", "gpu"), default="gpu")
     args = parser.parse_args()
+    if args.drying_trajectories is not None:
+        train_drying(args.manifests, args.output, initialize_from=args.initialize_from,
+                     case_count=args.drying_trajectories, bench_count=args.bench_count, epochs=args.epochs,
+                     device=getattr(mx, args.device), seed=args.seed)
+        return
     train(args.manifests, args.output, epochs=args.epochs, rollout_epochs=args.rollout_epochs,
           width=args.width, device=getattr(mx, args.device), seed=args.seed, bench_count=args.bench_count,
           initialize_from=args.initialize_from, world_balance=args.world_balance)

@@ -7,6 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import numpy as np
+
 from worldmodel.ml import model_timeskip_t_eval as evaluation
 
 
@@ -42,3 +44,34 @@ class LateHeatEvaluationTests(unittest.TestCase):
                 self.assertEqual(evaluation.main(), 1)
             register.assert_called_once_with(["A:development=environment.safetensors"], environment_device="gpu")
             self.assertEqual(json.loads(output.read_text()), {"passed": False})
+
+
+class PassiveContactTests(unittest.TestCase):
+    def test_passive_contact_uses_learned_deltas_only_in_safe_air(self):
+        from worldmodel.ml.model_timeskip_t import TimeInput, TimeSkipModel
+
+        state = np.broadcast_to([90., .3, .1, 0., 1., 0., 1., 0.], (6, 8)).copy()
+        condition = np.broadcast_to([20., .4, .8, 3., 0., 0., 20., .2, .3, 250., 5., 0., 0.], (6, 13)).copy()
+        condition[1, 4] = .2
+        condition[2, 5] = 1.
+        state[3, 7] = 1.
+        state[4, 0] = 260.
+        condition[5, 0] = 270.
+        raw = TimeInput(state, condition, np.full(6, 10))
+        motion = SimpleNamespace(parameters=0, predict=lambda values: np.zeros_like(values.state))
+        passive = SimpleNamespace(parameters=11, predict=lambda values: np.tile([.5, .4, .2], (len(values.state), 1)))
+        model = TimeSkipModel(motion, motion, passive=passive)
+        old = TimeSkipModel(motion, motion)
+        candidate = model._predict_entity(raw)
+        baseline = old._predict_entity(raw)
+
+        np.testing.assert_allclose(candidate[0, :2], [57., .1])
+        np.testing.assert_array_equal(candidate[0, 2:], baseline[0, 2:])
+        np.testing.assert_array_equal(candidate[1:], baseline[1:])
+        self.assertEqual(model.parameters, 11)
+
+        invalid = motion.predict(raw)
+        invalid[0, 0] = np.nan
+        broken = SimpleNamespace(parameters=0, predict=lambda _values: invalid)
+        with self.assertRaisesRegex(ValueError, "离屏 entity 输出"):
+            TimeSkipModel(broken, motion, passive=passive)._predict_entity(raw)

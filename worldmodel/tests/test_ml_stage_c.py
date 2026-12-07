@@ -223,3 +223,56 @@ class ContactModelTests(unittest.TestCase):
         self.assertTrue(np.all(gradient[0, :2] > 0.))
         self.assertTrue(np.all(gradient[0, 2:] < 0.))
         np.testing.assert_array_equal(gradient[1], np.zeros(4))
+
+    def test_drying_teacher_cases_cover_multiple_materials_and_measure_first_dry_step(self):
+        from worldmodel.ml.contact_data import drying_cases
+
+        data, audit = drying_cases(training_count=8, development_count=8)
+        self.assertEqual(audit["seed_overlaps"], 0)
+        self.assertEqual(audit["layout_family_overlaps"], 0)
+        dev = data["development"]
+        self.assertGreaterEqual(len({case.material for case in dev}), 4)
+        self.assertTrue(any(case.first_dry > 240 for case in dev if case.first_dry is not None))
+        for case in dev:
+            with self.subTest(material=case.material):
+                self.assertGreater(case.first_dry, 0)
+                self.assertTrue(np.all(case.environment[4:7] == 0))
+                self.assertGreater(case.initial[0], .005)
+                self.assertLessEqual(case.target_wetness[case.first_dry], .005)
+                self.assertGreater(case.target_wetness[case.first_dry - 1], .005)
+
+    def test_drying_checkpoint_changes_only_water_loss_without_new_water(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        import mlx.core as mx
+        from worldmodel.ml.model_stage_c import ContactModel, DryingHead, ENV_DIM, STATE_DIM
+        from worldmodel.ml.train import save_checkpoint, train
+
+        width = ENV_DIM + STATE_DIM + 2
+        environment = np.array([[15., .4, .3, 2., 0., 0., 0., 15., .09, .12, 0., 0., 1.]] * 2,
+                               dtype=np.float32)
+        environment[1, 4] = .5
+        states = np.array([[.12, 15., 0., 0.], [.12, 15., 0., 0.]], dtype=np.float32)
+        with TemporaryDirectory() as directory, mx.stream(mx.cpu):
+            old_path = Path(directory) / "old.safetensors"
+            new_path = Path(directory) / "new.safetensors"
+            candidate = ContactModel(np.zeros(width), np.ones(width), width=8, device=mx.cpu)
+            save_checkpoint(candidate, old_path)
+            candidate.drying = DryingHead(np.zeros(width), np.ones(width))
+            candidate.drying.network.update({
+                "hidden": {"weight": mx.zeros((32, width)), "bias": mx.zeros(32)},
+                "output": {"weight": mx.zeros((1, 32)), "bias": mx.array([2.])},
+            })
+            save_checkpoint(candidate, new_path)
+            with self.assertRaisesRegex(ValueError, "已含晾干"):
+                train((), Path(directory) / "retrained", epochs=1, rollout_epochs=1, width=8,
+                      device=mx.cpu, seed=0, bench_count=16, initialize_from=new_path)
+            old = ContactModel.load(old_path, device=mx.cpu)
+            new = ContactModel.load(new_path, device=mx.cpu)
+            before, before_steam = old.predict(environment, states)
+            after, after_steam = new.predict(environment, states)
+            self.assertLess(after[0, 0], states[0, 0])
+            np.testing.assert_array_equal(after[:, 1:], before[:, 1:])
+            np.testing.assert_array_equal(after[1], before[1])
+            np.testing.assert_array_equal(after_steam, before_steam)

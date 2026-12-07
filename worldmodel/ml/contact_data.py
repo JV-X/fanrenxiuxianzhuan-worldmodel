@@ -173,3 +173,70 @@ def _bench_trace(rng, index):
         matter.settle_contacts((entity,), {entity.id: contact})
         rows.append((tick, features, prior, contact_state(entity), contact.steam, air_delta))
     return rows, 3. if near_fire else 1., scenario
+
+
+DRY_TARGET = .005
+DRY_HORIZON = 4800
+_DRY_MATERIALS = ("dry_wood", "live_wood", "cloth", "metal", "rock", "soil")
+
+
+@dataclass(frozen=True)
+class DryingCase:
+    seed: int
+    material: str
+    environment: np.ndarray
+    initial: np.ndarray
+    states: np.ndarray
+    first_dry: int | None
+
+    @property
+    def target_wetness(self):
+        return self.states[:, 0]
+
+
+def drying_cases(*, training_count, development_count, primary=None):
+    """由参考接触算子生成整段无来水轨迹，两个用途使用不同种子和布局族。"""
+    results = {}
+    provenance = []
+    for pool, split, count in ((SeedPool.TRAINING, "training", training_count),
+                               (SeedPool.DEVELOPMENT, "development", development_count)):
+        if count < len(_DRY_MATERIALS):
+            raise ValueError("晾干数据须覆盖所有材质")
+        sources = [
+            {"seed": seed_for(pool, 2_380_000 + index), "split": split,
+             "layout_family": f"physical-dry-air-{split}"}
+            for index in range(count)
+        ]
+        provenance.extend(sources)
+        results[split] = [_drying_trace(source["seed"], index) for index, source in enumerate(sources)]
+    if primary is not None and any(
+        row["seed"] in primary.seed_ids or row["layout_family"] in primary.layout_families for row in provenance
+    ):
+        raise ValueError("晾干补充数据与正式样本使用了相同的种子或布局族")
+    return results, audit_against_frozen(provenance)
+
+
+def _drying_trace(seed, index):
+    rng = np.random.default_rng(seed)
+    material = _DRY_MATERIALS[index % len(_DRY_MATERIALS)]
+    air = float(rng.uniform(-12., 38.))
+    humidity = float(rng.uniform(.15, .94))
+    light = float(rng.uniform(.05, 1.))
+    speed = float(rng.uniform(0., 8.) if index % 3 else rng.uniform(0., 21.))
+    temperature = float(air + rng.uniform(-1., 1.) if index % 4 else rng.uniform(-15., 60.))
+    wetness = float(rng.uniform(.055, .26))
+    entity = Entity("drying_probe", material, (0., 1., 0.), wetness=wetness, temp=temperature)
+    ambient = Ambient(temp=air, humidity=humidity, light=light, wind=(speed, 0., 0.))
+    contact = matter.Contact(ambient, MATERIALS[material], 0., 0., 0., air)
+    environment = np.asarray(contact_features(entity, contact), dtype=np.float32)
+    states = [contact_state(entity)]
+    first = None
+    for tick in range(1, DRY_HORIZON + 1):
+        matter.settle_contacts((entity,), {entity.id: contact})
+        states.append(contact_state(entity))
+        if first is None and entity.wetness <= DRY_TARGET:
+            first = tick
+        if entity.wetness == 0.:
+            break
+    states = np.asarray(states, dtype=np.float32)
+    return DryingCase(seed, material, environment, states[0], states, first)
