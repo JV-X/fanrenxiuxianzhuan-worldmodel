@@ -34,6 +34,20 @@ public sealed class S4BeastTrial : MonoBehaviour
         public float motionDistinction;
         public Slope slope;
         public Fall fall;
+        public AuraResult aura;
+        public bool pass;
+    }
+
+    [Serializable]
+    sealed class AuraResult
+    {
+        public int emitters;
+        public int samples;
+        public int maximumLiveParticles;
+        public float maximumAnchorErrorM;
+        public float maximumAnchorMovementM;
+        public int changedPixels;
+        public string screenshot;
         public bool pass;
     }
 
@@ -92,6 +106,7 @@ public sealed class S4BeastTrial : MonoBehaviour
     public Camera cameraView;
     public BoxCollider floor;
     public TextAsset inputsSha;
+    public Material auraMaterial;
     Mesh scratch;
 
     IEnumerator Start()
@@ -151,16 +166,25 @@ public sealed class S4BeastTrial : MonoBehaviour
     {
         beast.gameObject.SetActive(true);
         beast.Initialize();
+        S4BeastAura aura = null;
+        if (beast.aura is { Length: > 0 })
+        {
+            aura = beast.gameObject.AddComponent<S4BeastAura>();
+            aura.Bind(beast, beast.aura, auraMaterial);
+        }
         var row = new Row
         {
             id = beast.id, title = beast.displayName, modelSha256 = beast.modelSha256,
             deformBones = beast.Bones.Length, skinnedMeshes = beast.Skins.Length, motions = new Motion[2]
         };
         report.beasts.Add(row);
+        if (aura)
+            row.aura = new AuraResult { emitters = aura.Emitters.Length };
         SetFloor(0f);
         var bounds = BoundsOf(beast);
         beast.transform.position += Vector3.up * ((beast.feet.Length > 0 ? .02f : .75f) - bounds.min.y);
         Focus(BoundsOf(beast));
+        var initialAura = aura ? aura.Emitters.Select(item => item.transform.position).ToArray() : null;
         var firstMotionSamples = new Vector3[12][];
         for (var index = 0; index < row.motions.Length; index++)
         {
@@ -193,6 +217,8 @@ public sealed class S4BeastTrial : MonoBehaviour
                     motion.maxJointAngle = Mathf.Max(motion.maxJointAngle, Quaternion.Angle(restRotations[i], beast.Bones[i].rotation));
                 }
                 motion.samples++;
+                if (aura)
+                    MeasureAura(row.aura, aura, initialAura);
                 // 两段 GLB 动作的中间帧回到静姿，选已采样的姿态变化峰值出图。
                 if (sample is 3 or 6 or 9 && displacement > previewTravel)
                 {
@@ -202,6 +228,21 @@ public sealed class S4BeastTrial : MonoBehaviour
             }
             motion.pass = motion.samples == 12 && motion.maxMeshTravel > .05f && motion.maxJointAngle > 7f
                 && motion.magentaPixels < 15 && (motion.blenderEndpointError < 0 || motion.blenderEndpointError <= .002f);
+        }
+        if (aura)
+        {
+            row.aura.screenshot = $"{beast.id}-aura.png";
+            var visible = Frame(output, row.aura.screenshot);
+            var renderers = aura.Emitters.Select(item => item.GetComponent<ParticleSystemRenderer>()).ToArray();
+            foreach (var renderer in renderers)
+                renderer.enabled = false;
+            var hidden = Frame(null, null);
+            foreach (var renderer in renderers)
+                renderer.enabled = true;
+            row.aura.changedPixels = visible.Where((color, index) => color.r > hidden[index].r + 8).Count();
+            row.aura.pass = row.aura.emitters == 9 && row.aura.samples == 24 && row.aura.maximumLiveParticles >= 9
+                && row.aura.maximumAnchorErrorM <= .001f && row.aura.maximumAnchorMovementM >= .035f
+                && row.aura.changedPixels >= 400;
         }
 
         var slope = new Slope { status = "不适用", feet = beast.feet.Length };
@@ -325,9 +366,22 @@ public sealed class S4BeastTrial : MonoBehaviour
         else
             beast.Freeze();
         row.pass = row.motions.All(motion => motion.pass) && row.motionDistinction > .05f
-            && row.slope.status != "FAIL" && row.fall.pass;
+            && row.slope.status != "FAIL" && row.fall.pass && (row.aura == null || row.aura.pass);
         Debug.Log($"S4 兽类 {beast.id} 动作 {row.motions.All(motion => motion.pass)}，斜坡 {row.slope.status}，落地 {row.fall.pass}");
         beast.gameObject.SetActive(false);
+    }
+
+    static void MeasureAura(AuraResult result, S4BeastAura aura, Vector3[] initial)
+    {
+        result.samples++;
+        for (var index = 0; index < aura.Emitters.Length; index++)
+        {
+            var position = aura.Emitters[index].transform.position;
+            var expected = aura.Bones[index].TransformPoint(aura.LocalAnchors[index]);
+            result.maximumAnchorErrorM = Mathf.Max(result.maximumAnchorErrorM, Vector3.Distance(position, expected));
+            result.maximumAnchorMovementM = Mathf.Max(result.maximumAnchorMovementM, Vector3.Distance(initial[index], position));
+        }
+        result.maximumLiveParticles = Mathf.Max(result.maximumLiveParticles, aura.Emitters.Sum(item => item.particleCount));
     }
 
     void SetFloor(float degrees)
@@ -369,7 +423,10 @@ public sealed class S4BeastTrial : MonoBehaviour
         cameraView.transform.LookAt(bounds.center);
     }
 
-    int Save(string output, string filename)
+    int Save(string output, string filename) => Frame(output, filename)
+        .Count(pixel => pixel.r >= 245 && pixel.b >= 245 && pixel.g <= 9);
+
+    Color32[] Frame(string output, string filename)
     {
         var texture = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32);
         var image = new Texture2D(1280, 720, TextureFormat.RGB24, false);
@@ -379,8 +436,9 @@ public sealed class S4BeastTrial : MonoBehaviour
             RenderPipeline.SubmitRenderRequest(cameraView, new RenderPipeline.StandardRequest { destination = texture });
             RenderTexture.active = texture;
             image.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
-            File.WriteAllBytes(Path.Combine(output, filename), image.EncodeToPNG());
-            return image.GetPixels32().Count(pixel => pixel.r >= 245 && pixel.b >= 245 && pixel.g <= 9);
+            if (filename != null)
+                File.WriteAllBytes(Path.Combine(output, filename), image.EncodeToPNG());
+            return image.GetPixels32();
         }
         finally
         {

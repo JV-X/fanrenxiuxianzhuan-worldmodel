@@ -25,6 +25,7 @@ public static class S4BeastLab
         public string[] moves;
         public string[] moveNames;
         public S4BeastActor.Foot[] feet;
+        public S4BeastAura.Anchor[] aura;
     }
 
     public static void Build()
@@ -70,6 +71,15 @@ public static class S4BeastLab
         trial.floor = floor.GetComponent<BoxCollider>();
         trial.inputsSha = AssetDatabase.LoadAssetAtPath<TextAsset>(Root + "/Imports/inputs-sha.txt");
         var input = JsonUtility.FromJson<Manifest>(File.ReadAllText(Root + "/Imports/inputs.json"));
+        if (input.beasts.Any(entry => entry.aura is { Length: > 0 }))
+        {
+            var shader = Shader.Find("S4/Beast Aura");
+            if (!shader)
+                throw new InvalidOperationException("赤蛛雾焰着色器缺失。");
+            var material = new Material(shader);
+            AssetDatabase.CreateAsset(material, Root + "/Aura.mat");
+            trial.auraMaterial = material;
+        }
         trial.beasts = input.beasts.Select(CreateActor).ToArray();
         if (!EditorSceneManager.SaveScene(scene, ScenePath))
             throw new InvalidOperationException("无法保存非人形验收场景。");
@@ -103,6 +113,7 @@ public static class S4BeastLab
         actor.motionIds = entry.moves;
         actor.motionLabels = entry.moveNames;
         actor.feet = entry.feet;
+        actor.aura = entry.aura;
         if (entry.id == "mo-jiao")
             actor.dragonContract = AssetDatabase.LoadAssetAtPath<TextAsset>(Root + "/Imports/mo-jiao.motion.json");
         else

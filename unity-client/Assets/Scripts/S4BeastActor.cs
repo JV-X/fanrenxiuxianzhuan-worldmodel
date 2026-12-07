@@ -26,6 +26,7 @@ public sealed class S4BeastActor : MonoBehaviour
     public AnimationClip[] clips;
     public TextAsset dragonContract;
     public Foot[] feet;
+    public S4BeastAura.Anchor[] aura;
 
     public SkinnedMeshRenderer[] Skins { get; private set; }
     public Transform[] Bones { get; private set; }

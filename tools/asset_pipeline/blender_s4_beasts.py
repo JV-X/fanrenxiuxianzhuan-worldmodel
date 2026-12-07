@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_qc import file_sha256, glb_document, inspect_loaded_asset, load_glb, object_mesh_report, profile_values
 from blender_rig import add_chains, add_deformer, measure_deformation, mesh_bounds, mesh_snapshot, new_armature, rotate_bone, select_active
 from blender_s4_fracture import image_texture
+from blender_s4_spider_shape import add_spider_aura, carapace, fang, ground_shape, spider_leg, unity_aura_contract
 from blender_s4_tiger_armor import tiger_back_armor, tiger_face_armor
 
 
@@ -393,13 +394,21 @@ def crow(resolution):
     return q
 
 
-def spider(resolution):
+def spider(resolution, *, reshaped=False):
     q = Beast(resolution)
     q.bones.extend([
         ("Trunk", None, (0, .36, .93), (0, -.21, .95)),
         ("Abdomen", "Trunk", (0, .19, .99), (0, .85, 1.07)),
         ("Face", "Trunk", (0, -.21, .95), (0, -.67, .88)),
     ])
+    if reshaped:
+        carapace(q)
+        for label, side in SIDES:
+            fang(q, label, side)
+            for index in range(1, 5):
+                spider_leg(q, label, side, index)
+        q.ground_offset_m = ground_shape(q)
+        return q
     q.shell("Abdomen", (0, .51, 1.10), 1.48, .53, .56, "spider")
     q.shell("Abdomen", (0, .56, 1.32), 1.25, .41, .48, "dark-red")
     q.shell("Trunk", (0, -.177, .965), .92, .395, .43, "spider")
@@ -432,8 +441,14 @@ def spider(resolution):
 BUILDERS = {"tiger-puppet": tiger, "mountain-crow": crow, "cave-spider": spider}
 
 
-def build_beast(kind, lod, *, textured=False, tiger_armor=False):
-    design = tiger(SEGMENTS[lod], armored=True) if tiger_armor else BUILDERS[kind](SEGMENTS[lod])
+def build_beast(kind, lod, *, textured=False, tiger_armor=False, spider_shape=False):
+    resolution = SEGMENTS[lod]
+    if tiger_armor:
+        design = tiger(resolution, armored=True)
+    elif spider_shape:
+        design = spider(resolution, reshaped=True)
+    else:
+        design = BUILDERS[kind](resolution)
     mesh = bpy.data.meshes.new(f"{kind}-mesh")
     mesh.from_pydata(design.points, [], design.faces)
     topology = bmesh.new()
@@ -458,8 +473,10 @@ def build_beast(kind, lod, *, textured=False, tiger_armor=False):
         polygon.material_index = indices[material]
         polygon.use_smooth = len(polygon.vertices) == 4
     obj = bpy.data.objects.new(kind, mesh)
-    if tiger_armor:
+    if tiger_armor or spider_shape:
         obj["armor_spans"] = design.armor_spans
+    if spider_shape:
+        obj["ground_offset_m"] = design.ground_offset_m
     bpy.context.collection.objects.link(obj)
     rig = new_armature(f"{kind}-rig")
     add_chains(rig, design.bones)
@@ -468,6 +485,8 @@ def build_beast(kind, lod, *, textured=False, tiger_armor=False):
         groups[bone].add(list(span), 1, "REPLACE")
     add_deformer(obj, rig)
     rig["beast_kind"] = kind
+    if spider_shape:
+        rig["spider_shape"] = True
     return rig, obj
 
 def pose_rotations(kind, pose):
@@ -522,7 +541,10 @@ def load_pose(rig, pose=None, amplitude=1.0):
     kind = rig["beast_kind"]
     if pose not in ARCHETYPES[kind]["moves"]:
         raise ValueError(f"{kind} 不支持姿态 {pose}")
-    for name, axis, degrees in pose_rotations(kind, pose):
+    rotations = pose_rotations(kind, pose)
+    if rig.get("spider_shape"):
+        rotations = [*rotations, ("Face", X, 7 if pose == "伏地抬足" else -4)]
+    for name, axis, degrees in rotations:
         rotate_bone(rig, name, axis, degrees * amplitude)
     bpy.context.view_layer.update()
 
@@ -597,7 +619,7 @@ def camera_look(obj, target):
     obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()
 
 
-def render_poses(rig, mesh, kind, output, *, neutral=False, tiger_armor=False):
+def render_poses(rig, mesh, kind, output, *, neutral=False, tiger_armor=False, spider_shape=False):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
@@ -623,7 +645,8 @@ def render_poses(rig, mesh, kind, output, *, neutral=False, tiger_armor=False):
     center = (high + low) * .5
     bpy.ops.mesh.primitive_plane_add(size=24, location=(0, 0, low.z - .028))
     floor = build_materials(("wing-dark",))["wing-dark"]
-    bpy.context.object.data.materials.append(floor)
+    stage_floor = bpy.context.object
+    stage_floor.data.materials.append(floor)
     for label, position, energy, size, color in (
         ("Key", (-3.6, -4.2, 6.3), 970, 4.1, (1, .84, .70)),
         ("Fill", (4.8, -1.2, 3.5), 750, 4.6, (.63, .8, 1)),
@@ -665,7 +688,51 @@ def render_poses(rig, mesh, kind, output, *, neutral=False, tiger_armor=False):
             scene.render.filepath = str((output / f"{label}.png").resolve())
             bpy.ops.render.render(write_still=True)
             views.append({"file": f"{label}.png", "pose": "休止"})
+    if spider_shape:
+        scene.camera.location = (0.10, -8.6, 1.02)
+        camera_look(scene.camera, (0, -.38, .92))
+        scene.camera.data.ortho_scale = 4.2
+        load_pose(rig, "伏地抬足", .74)
+        scene.render.filepath = str((output / "face-front.png").resolve())
+        bpy.ops.render.render(write_still=True)
+        views.append({"file": "face-front.png", "pose": "伏地抬足"})
+        aura = render_spider_effect(rig, mesh, scene, stage_floor, output)
+        views.append({"file": "red-aura.png", "pose": "伏地抬足", "aura_preview": aura})
     return views
+
+
+def render_spider_effect(rig, mesh, scene, floor, output):
+    scene.render.fps = 24
+    scene.world.node_tree.nodes["Background"].inputs["Color"].default_value = (.064, .093, .13, 1)
+    floor.location.z = mesh_bounds([mesh])[0].z - .009
+    surface = floor.data.materials[0].node_tree.nodes["Principled BSDF"]
+    surface.inputs["Base Color"].default_value = (.021, .023, .025, 1)
+    surface.inputs["Roughness"].default_value = .31
+    for name, energy, color in (("Key", 72, (.60, .70, 1)), ("Rim", 160, (.38, .58, 1)),
+                                ("Fill", 82, (1, .065, .021))):
+        bpy.data.lights[name].energy = energy
+        bpy.data.lights[name].color = color
+    light = bpy.data.lights.new("AuraBounce", "POINT")
+    light.color, light.energy, light.shadow_soft_size = (1, .027, .007), 42, .54
+    lamp = bpy.data.objects.new(light.name, light)
+    bpy.context.collection.objects.link(lamp)
+    lamp.location = (0, -.48, .44)
+    plumes = add_spider_aura(rig)
+    scene.frame_set(12)
+    scene.cycles.samples = 24
+    scene.cycles.volume_step_rate = .55
+    scene.camera.location = (.25, -8.6, 1.47)
+    camera_look(scene.camera, (0, -.48, .96))
+    scene.camera.data.ortho_scale = 4.12
+    scene.render.filepath = str((output / "red-aura.png").resolve())
+    scene.render.image_settings.file_format = "PNG"
+    bpy.ops.render.render(write_still=True)
+    scene.render.filepath = "//red-aura.png"
+    bpy.ops.wm.save_as_mainfile(filepath=str((output / "spider-aura.blend").resolve()))
+    return {"file": "spider-aura.blend", "sha256": file_sha256(output / "spider-aura.blend"),
+            "export": "单独的 Blender 可编辑体积效果，GLB 为网格、蒙皮、PBR 及网纹自发光",
+            "anchors": [{"name": item.name, "bone": item["effect_anchor"],
+                         "rest_blender_xyz_m": list(item["rest_xyz_m"])} for item in plumes]}
 
 
 def rig_data(path):
@@ -738,7 +805,20 @@ def verify_material_upgrade(source, candidate, *, armor_replacement=False):
             raise ValueError(f"{candidate.name} 纹理版更改 {key}")
 
 
-def produce(kind, output, record, render, *, baseline=None, tiger_armor=False):
+def verify_spider_revision(source, candidate):
+    previous, previous_data = rig_data(source)
+    updated, updated_data = rig_data(candidate)
+    if {key: node["children"] for key, node in previous.items()} != {key: node["children"] for key, node in updated.items()}:
+        raise ValueError("赤蛛的 29 节骨链名称或层级发生改变")
+    previous_times = {key: values for key, values in previous_data.items() if key.startswith("motion/") and key.endswith("/time")}
+    for key, values in previous_times.items():
+        # 静止脸骨变为转动后会多采样，原动作的首末时间仍应一致。
+        samples = slice(None) if "/Face/rotation/" not in key else [0, -1]
+        if key not in updated_data or not np.array_equal(values[samples], updated_data[key][samples]):
+            raise ValueError(f"赤蛛的既有动画时间轴发生改变：{key}")
+
+
+def produce(kind, output, record, render, *, baseline=None, tiger_armor=False, spider_shape=False):
     archetype = ARCHETYPES[kind]
     textured = baseline is not None
     result = {"kind": kind, "display_name": archetype["name"], "quality_scope": "关节活动开发件，未经正式盲测和 Unity 验收",
@@ -756,6 +836,9 @@ def produce(kind, output, record, render, *, baseline=None, tiger_armor=False):
         if tiger_armor:
             result["quality_scope"] = "虎形傀儡外形复核候选，已重做头甲和背板，待独立留验与 Unity 实机复核"
             result["limits"] = "仅使用第 017 集制作用参考帧。腿腹与尾部沿用游戏原型，背板安装和不可见剖面为游戏补全。"
+        if spider_shape:
+            result["quality_scope"] = "赤蛛外形复核候选，重做头胸、弯钩前足与独立红色雾焰，待独立留验与实机复核"
+            result["limits"] = "中性底色、不可见腹背、可动比例与雾焰密度按游戏需求补全。GLB 自发光与 Blender 雾焰分别交付。"
         result["texture_resolution_px"] = TEXTURE_RESOLUTION
         result["holdout_reference"] = record["holdout"]["frames"]
         repo = Path(__file__).resolve().parents[2]
@@ -765,10 +848,13 @@ def produce(kind, output, record, render, *, baseline=None, tiger_armor=False):
     previous = None
     for lod in range(len(SEGMENTS)):
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        rig, mesh = build_beast(kind, lod, textured=textured, tiger_armor=tiger_armor)
+        rig, mesh = build_beast(kind, lod, textured=textured, tiger_armor=tiger_armor, spider_shape=spider_shape)
         check = validate_rig(kind, rig, mesh)
         if tiger_armor:
             result["armor_attachment_bones"] = {key: entry["bone"] for key, entry in mesh["armor_spans"].items()}
+        if spider_shape:
+            result.setdefault("surface_attachment_bones", {key: entry["bone"] for key, entry in mesh["armor_spans"].items()})
+            check["common_ground_offset_m"] = mesh["ground_offset_m"]
         names = {bone.name for bone in rig.data.bones}
         bones = {bone.name: {"head": list(bone.head_local), "tail": list(bone.tail_local),
                              "parent": bone.parent.name if bone.parent else None} for bone in rig.data.bones}
@@ -785,15 +871,24 @@ def produce(kind, output, record, render, *, baseline=None, tiger_armor=False):
             source = baseline / source_level["file"]
             if file_sha256(source) != source_level["sha256"]:
                 raise ValueError(f"原型模型指纹与档案不符：{source}")
-            if not tiger_armor and row["triangles"] != source_level["triangles"]:
+            if not (tiger_armor or spider_shape) and row["triangles"] != source_level["triangles"]:
                 raise ValueError(f"原型模型指纹或纹理版面数与档案不符：{source}")
-            verify_material_upgrade(source, path, armor_replacement=tiger_armor)
+            if spider_shape:
+                verify_spider_revision(source, path)
+            else:
+                verify_material_upgrade(source, path, armor_replacement=tiger_armor)
             measure = {"input_sha256": source_level["sha256"]}
             if tiger_armor:
                 measure["same_rig_and_animation"] = True
                 profile = profile_values({
                     "max_components": check["topology"]["face_components"],
                     "dimensions_min_m": [1.35, 3.15, 2.60], "dimensions_max_m": [1.65, 3.45, 3.10],
+                })
+            elif spider_shape:
+                measure["same_bone_names_and_parents"] = True
+                profile = profile_values({
+                    "max_components": check["topology"]["face_components"],
+                    "dimensions_min_m": [3.0, 2.5, 1.60], "dimensions_max_m": [3.8, 3.4, 1.94],
                 })
             else:
                 measure["same_triangles_skin_and_animation"] = True
@@ -813,6 +908,8 @@ def produce(kind, output, record, render, *, baseline=None, tiger_armor=False):
             skeleton = next(obj for obj in bpy.context.scene.objects if obj.type == "ARMATURE")
             skeleton.animation_data_clear()
             skeleton["beast_kind"] = kind
+            if spider_shape:
+                skeleton["spider_shape"] = True
             row["roundtrip_deformation"] = validate_rig(kind, skeleton, model)["poses"]
         if previous is not None and row["triangles"] >= previous:
             raise ValueError(f"{kind} 面数未逐档下降")
@@ -823,8 +920,14 @@ def produce(kind, output, record, render, *, baseline=None, tiger_armor=False):
             result["animations"] = dict(zip(sorted(names_in_export), archetype["moves"], strict=True))
     if render:
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        rig, mesh = build_beast(kind, 0, textured=textured, tiger_armor=tiger_armor)
-        result["previews"] = render_poses(rig, mesh, kind, output, neutral=textured, tiger_armor=tiger_armor)
+        rig, mesh = build_beast(kind, 0, textured=textured, tiger_armor=tiger_armor, spider_shape=spider_shape)
+        result["previews"] = render_poses(rig, mesh, kind, output, neutral=textured,
+                                         tiger_armor=tiger_armor, spider_shape=spider_shape)
+    if spider_shape:
+        contract = output / "spider-aura.unity.json"
+        data = unity_aura_contract(result["bones_blender_xyz_m"], result["levels"]["LOD0"]["sha256"])
+        contract.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        result["unity_aura_contract"] = {"file": contract.name, "sha256": file_sha256(contract)}
     return result
 
 
@@ -837,22 +940,30 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--textured", action="store_true", help="为已制虎形傀儡和赤蛛导出 PBR 候选，保留原型")
     mode.add_argument("--tiger-armor", action="store_true", help="导出红金虎形傀儡外形复核候选，保留原型与材质候选")
+    mode.add_argument("--spider-shape", action="store_true", help="导出洞穴赤蛛外形候选及独立雾焰预览")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     records = {row["asset_id"]: row for path in args.catalog
                for row in json.loads(path.read_text(encoding="utf-8"))["assets"]}
     if args.tiger_armor and args.kind and args.kind != ["tiger-puppet"]:
         parser.error("--tiger-armor 仅支持 tiger-puppet")
+    if args.spider_shape and args.kind and args.kind != ["cave-spider"]:
+        parser.error("--spider-shape 仅支持 cave-spider")
     kinds = ("tiger-puppet",) if args.tiger_armor else (
         args.kind or [kind for kind in ARCHETYPES if not args.textured or kind in PBR_BEASTS]
     )
+    if args.spider_shape:
+        kinds = ("cave-spider",)
     for kind in kinds:
-        baseline = args.output / kind if args.textured or args.tiger_armor else None
+        use_baseline = args.textured or args.tiger_armor or args.spider_shape
+        baseline = args.output / kind if use_baseline else None
         output = args.output / kind
         if args.textured or args.tiger_armor:
             output = args.output / ("armor-candidates" if args.tiger_armor else "material-candidates") / kind
+        if args.spider_shape:
+            output = args.output / "shape-candidates" / kind
         output.mkdir(parents=True, exist_ok=True)
         report = produce(kind, output, records.get(ARCHETYPES[kind]["record"]), args.render,
-                         baseline=baseline, tiger_armor=args.tiger_armor)
+                         baseline=baseline, tiger_armor=args.tiger_armor, spider_shape=args.spider_shape)
         (output / "rig_prototype_report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"{kind}: {len(report['bones_blender_xyz_m'])} 节骨骼 / "
               f"{[level['triangles'] for level in report['levels'].values()]} 三角面数", flush=True)
