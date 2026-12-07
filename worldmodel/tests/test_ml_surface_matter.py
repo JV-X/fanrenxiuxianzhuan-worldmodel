@@ -102,6 +102,30 @@ class LearnedSurfaceMatterTests(unittest.TestCase):
         self.assertAlmostEqual(np.interp(1., *first), .05, places=8)
         self.assertAlmostEqual(np.interp(1., *changed), .15, places=8)
 
+    def test_compact_rain_over_dry_ground_only_reads_soil_curves(self):
+        from worldmodel.ml.surface_matter import CompactSurfaceModel, _CURVES
+
+        knots = np.array([-1., 1.])
+        curves = {name: (knots, np.full(2, .02)) for name in _CURVES}
+        curves["dry_soil"] = (knots, np.full(2, -.03))
+        model = CompactSurfaceModel(curves, 1., .5)
+        world = WorldState(WorldKey(122), flat_ground=0.)
+        chunk = world.chunk((0, 0))
+        chunk.rain[1].fill(.5)
+        chunk.roof[1, 0, 0] = 1.
+        chunk.soil_wetness.fill(.5)
+        chunk.ice.fill(.01)
+        chunk.water_flow.fill(.2)
+        with patch.object(model, "_curve", wraps=model._curve) as calls:
+            model.move_water(world, StepContext())
+        self.assertEqual({call.args[0] for call in calls.call_args_list}, {"rain_soil", "puddle_soil", "dry_soil"})
+        self.assertAlmostEqual(chunk.soil_wetness[0, 0], .47)
+        self.assertAlmostEqual(chunk.soil_wetness[3, 3], .515)
+        np.testing.assert_array_equal(chunk.water_temp, 20.)
+        np.testing.assert_array_equal(chunk.water_depth, 0.)
+        np.testing.assert_array_equal(chunk.ice, 0.)
+        np.testing.assert_array_equal(chunk.water_flow, 0.)
+
     def test_streamed_soil_uses_learned_wetting_and_preserves_roofs_and_memory(self):
         from worldmodel.ml.surface_matter import CompactSurfaceModel, SurfaceMatterModel, _CURVES
         from worldmodel.schema.units import SURFACE_CELLS

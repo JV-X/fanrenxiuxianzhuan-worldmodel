@@ -72,6 +72,33 @@ class StageAModelTests(unittest.TestCase):
         self.assertNotEqual(chunks[0].temp.max(), 35.)
         self.assertEqual(chunks[1].temp.max(), 35.)
 
+    def test_multiple_chunks_keep_their_own_weather_and_fog_boundaries(self):
+        from worldmodel.ml.model_stage_a import StageAModel
+        from worldmodel.schema.world_state import Weather
+
+        world = WorldState(WorldKey(61), flat_ground=0.)
+        west = world.chunk((0, 0))
+        east = world.chunk((1, 0))
+        world.weather = Weather(rain=.6, storm=.5, wind=(4., 0., 0.))
+        world.local_weather[(1, 0)] = Weather()
+        west.humidity.fill(.75)
+        east.humidity.fill(np.nextafter(.75, 1.))
+        prediction = np.array([150., .8, .7, .04, 0., .03, 60., 0., 0.], dtype=np.float32)
+        model = StageAModel(lambda rows: np.broadcast_to(prediction, (len(rows), len(prediction))))
+        model.refresh(world, [(0, 0), (1, 0)])
+
+        center = (1, 8, 8)
+        self.assertEqual(west.rain[center], .6)
+        self.assertEqual(west.storm[center], .5)
+        self.assertEqual(east.rain[center], 0.)
+        self.assertEqual(east.storm[center], 0.)
+        self.assertEqual(west.temp[center], 100.)
+        self.assertEqual(east.light[center], .05)
+        self.assertEqual(west.fog[center], 0.)
+        self.assertEqual(east.fog[center], prediction[5])
+        np.testing.assert_array_equal(west.wind[center], [45., 0., 0.])
+        np.testing.assert_array_equal(east.wind[center], 0.)
+
     def test_metal_and_cpu_predict_the_same_six_learned_fields(self):
         try:
             import mlx.core as mx
