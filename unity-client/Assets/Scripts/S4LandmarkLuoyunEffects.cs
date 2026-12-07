@@ -27,7 +27,11 @@ public sealed class S4LandmarkLuoyunEffects : MonoBehaviour
     {
         Color water = new Color(.41f, .70f, .81f, .45f);
         for (var index = 0; index < 36; index++)
-            curtain.Add(CreateLine("Water curtain", water, .025f + .076f * (.5f + .5f * Mathf.Sin(index * 4.4f))));
+        {
+            var line = CreateLine("Water curtain", water, .025f + .076f * (.5f + .5f * Mathf.Sin(index * 4.4f)));
+            line.useWorldSpace = false;
+            curtain.Add(line);
+        }
         for (var index = 0; index < 17; index++)
             core.Add(CreateLine("Sky pillar", index % 5 == 0 ? new Color(.72f, .93f, 1f, .87f)
                 : new Color(.25f, .75f, .99f, .60f), index == 2 ? .9f : .15f + .039f * index));

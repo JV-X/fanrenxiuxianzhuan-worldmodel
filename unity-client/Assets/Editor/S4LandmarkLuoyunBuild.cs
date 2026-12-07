@@ -5,11 +5,12 @@ using UnityEngine;
 
 public static partial class S4LandmarkLab
 {
-    static void CreateLuoyunBreakthrough(Entry entry, Camera camera, S4LandmarkCamera avoid,
-        CharacterController actor, Light daylight, TextAsset fingerprint)
+    static S4LandmarkLuoyun CreateLuoyunBreakthrough(Entry entry, Camera camera, S4LandmarkCamera avoid,
+        CharacterController actor, Light daylight, TextAsset fingerprint, Transform tile = null)
     {
         var root = new GameObject("Luoyun cave ground");
         var trial = root.AddComponent<S4LandmarkLuoyun>();
+        trial.embedded = tile != null;
         var model = Fixture(Load(entry.id), root.transform, Vector3.zero);
         trial.model = model.transform;
         trial.importedSolids = ImportSolidMeshes(model);
@@ -63,22 +64,28 @@ public static partial class S4LandmarkLab
 
         Box("Connection to medicinal garden", root.transform, new Vector3(0, -.31f, 36.4f),
             new Vector3(7, .6f, 8.8f), Surface("Medicinal trail verge", new Color(.28f, .32f, .22f))).layer = SolidLayer;
-        RenderSettings.fog = true;
-        RenderSettings.fogMode = FogMode.ExponentialSquared;
-        RenderSettings.fogColor = new Color(.28f, .38f, .39f);
-        RenderSettings.fogDensity = .016f;
-        RenderSettings.ambientLight = new Color(.29f, .34f, .36f);
-        camera.backgroundColor = RenderSettings.fogColor;
-        camera.farClipPlane = 170f;
-        daylight.color = new Color(.94f, .91f, .76f);
-        daylight.intensity = 1.18f;
-        daylight.transform.rotation = Quaternion.Euler(36f, -29f, 0);
+        if (!tile)
+        {
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = new Color(.28f, .38f, .39f);
+            RenderSettings.fogDensity = .016f;
+            RenderSettings.ambientLight = new Color(.29f, .34f, .36f);
+            camera.backgroundColor = RenderSettings.fogColor;
+            camera.farClipPlane = 170f;
+            daylight.color = new Color(.94f, .91f, .76f);
+            daylight.intensity = 1.18f;
+            daylight.transform.rotation = Quaternion.Euler(36f, -29f, 0);
+        }
         LuoyunPointLight(root.transform, new Vector3(-4.5f, 4.75f, -8.9f), new Color(.26f, .59f, 1f), 12.5f, 12.8f);
         LuoyunPointLight(root.transform, new Vector3(4.8f, 3.5f, -13.6f), new Color(.30f, .65f, .8f), 12f, 9.1f);
         LuoyunPointLight(root.transform, new Vector3(5.8f, 1.31f, -17.4f), new Color(1f, .61f, .29f), 5f, 5.2f);
         LuoyunPointLight(root.transform, new Vector3(-8.7f, 1.35f, -5.9f), new Color(1f, .62f, .24f), 5.5f, 4.5f);
         LuoyunPointLight(root.transform, new Vector3(.4f, 2.45f, -7.5f), new Color(.69f, .86f, 1f), 6.4f, 4.8f);
         trial.omenLight = LuoyunPointLight(root.transform, trial.dais.position + Vector3.up * 3, new Color(.3f, 1, .68f), 10f, 0);
+        if (tile)
+            root.transform.SetParent(tile, false);
+        return trial;
     }
 
     static Light LuoyunPointLight(Transform parent, Vector3 point, Color color, float radius, float intensity)

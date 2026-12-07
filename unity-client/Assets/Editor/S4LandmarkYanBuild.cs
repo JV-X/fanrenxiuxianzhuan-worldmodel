@@ -6,11 +6,12 @@ using UnityEngine.Rendering;
 
 public static partial class S4LandmarkLab
 {
-    static void CreateYanFortress(Entry entry, Camera camera, S4LandmarkCamera avoid,
-        CharacterController actor, Light daylight, TextAsset fingerprint)
+    static S4LandmarkYan CreateYanFortress(Entry entry, Camera camera, S4LandmarkCamera avoid,
+        CharacterController actor, Light daylight, TextAsset fingerprint, Transform tile = null)
     {
         var root = new GameObject("Yan fortress riverside");
         var stage = root.AddComponent<S4LandmarkYan>();
+        stage.embedded = tile != null;
         var map = Fixture(Load(entry.id), root.transform, Vector3.zero);
         stage.map = map.transform;
         stage.solidNodes = ImportSolidMeshes(map);
@@ -58,6 +59,12 @@ public static partial class S4LandmarkLab
             })).ToArray();
         Box("Country lane seam", root.transform, new Vector3(0, -.31f, 36.4f),
             new Vector3(7f, .6f, 8.8f), Surface("Yan approach ground", new Color(.28f, .26f, .22f))).layer = SolidLayer;
-        camera.farClipPlane = 145f;
+        if (!tile)
+        {
+            camera.farClipPlane = 145f;
+        }
+        if (tile)
+            root.transform.SetParent(tile, false);
+        return stage;
     }
 }

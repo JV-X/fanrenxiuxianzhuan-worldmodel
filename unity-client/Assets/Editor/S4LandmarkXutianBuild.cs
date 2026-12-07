@@ -4,11 +4,12 @@ using UnityEngine;
 
 public static partial class S4LandmarkLab
 {
-    static void CreateXutianPalace(Entry entry, Camera camera, S4LandmarkCamera avoid,
-        CharacterController actor, Light daylight, TextAsset fingerprint)
+    static S4LandmarkXutian CreateXutianPalace(Entry entry, Camera camera, S4LandmarkCamera avoid,
+        CharacterController actor, Light daylight, TextAsset fingerprint, Transform tile = null)
     {
         var root = new GameObject("Xutian Palace");
         var scene = root.AddComponent<S4LandmarkXutian>();
+        scene.embedded = tile != null;
         var model = Fixture(Load(entry.id), root.transform, Vector3.zero);
         var solids = ImportSolidMeshes(model);
         if (solids < 5)
@@ -55,16 +56,19 @@ public static partial class S4LandmarkLab
         Box("Connection to ice terrace", root.transform, new Vector3(0, -.31f, 36.4f),
             new Vector3(7f, .6f, 8.8f),
             Surface("Entrance frozen paving", new Color(.26f, .37f, .44f))).layer = SolidLayer;
-        RenderSettings.fog = true;
-        RenderSettings.fogMode = FogMode.ExponentialSquared;
-        RenderSettings.fogDensity = .022f;
-        RenderSettings.fogColor = new Color(.28f, .41f, .55f);
-        RenderSettings.ambientLight = new Color(.31f, .41f, .52f);
-        camera.backgroundColor = RenderSettings.fogColor;
-        camera.farClipPlane = 120f;
-        daylight.color = new Color(.65f, .78f, 1f);
-        daylight.intensity = 1.04f;
-        daylight.transform.rotation = Quaternion.Euler(29f, 154f, 0);
+        if (!tile)
+        {
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = .022f;
+            RenderSettings.fogColor = new Color(.28f, .41f, .55f);
+            RenderSettings.ambientLight = new Color(.31f, .41f, .52f);
+            camera.backgroundColor = RenderSettings.fogColor;
+            camera.farClipPlane = 120f;
+            daylight.color = new Color(.65f, .78f, 1f);
+            daylight.intensity = 1.04f;
+            daylight.transform.rotation = Quaternion.Euler(29f, 154f, 0);
+        }
 
         var glow = new GameObject("Cold light").AddComponent<Light>();
         glow.transform.SetParent(root.transform, false);
@@ -82,6 +86,9 @@ public static partial class S4LandmarkLab
         glints.range = 9f;
         glints.intensity = 5.4f;
         scene.tripodLight = glints;
+        if (tile)
+            root.transform.SetParent(tile, false);
+        return scene;
     }
 
     static Transform Anchor(GameObject root, string name)

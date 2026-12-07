@@ -6,11 +6,12 @@ using UnityEngine.Rendering;
 
 public static partial class S4LandmarkLab
 {
-    static void CreateHuanglongDefense(Entry entry, Camera camera, S4LandmarkCamera avoid,
-        CharacterController actor, Light daylight, TextAsset fingerprint)
+    static S4LandmarkHuanglong CreateHuanglongDefense(Entry entry, Camera camera, S4LandmarkCamera avoid,
+        CharacterController actor, Light daylight, TextAsset fingerprint, Transform tile = null)
     {
         var root = new GameObject("Huanglong defense");
         var stage = root.AddComponent<S4LandmarkHuanglong>();
+        stage.embedded = tile != null;
         var ground = Fixture(Load(entry.id), root.transform, Vector3.zero);
         stage.map = ground.transform;
         stage.solidNodes = ImportSolidMeshes(ground);
@@ -67,19 +68,25 @@ public static partial class S4LandmarkLab
 
         Box("Mountain trail join", root.transform, new Vector3(0, -.31f, 36.4f),
             new Vector3(7.0f, .6f, 8.8f), Surface("Defense entry ground", new Color(.18f, .26f, .22f))).layer = SolidLayer;
-        RenderSettings.fog = true;
-        RenderSettings.fogMode = FogMode.ExponentialSquared;
-        RenderSettings.fogColor = new Color(.15f, .26f, .24f);
-        RenderSettings.fogDensity = .025f;
-        RenderSettings.ambientLight = new Color(.28f, .36f, .36f);
-        camera.backgroundColor = RenderSettings.fogColor;
-        camera.farClipPlane = 145f;
-        daylight.color = new Color(.65f, .77f, .89f);
-        daylight.intensity = .83f;
-        daylight.transform.rotation = Quaternion.Euler(33f, -34f, 0);
+        if (!tile)
+        {
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = new Color(.15f, .26f, .24f);
+            RenderSettings.fogDensity = .025f;
+            RenderSettings.ambientLight = new Color(.28f, .36f, .36f);
+            camera.backgroundColor = RenderSettings.fogColor;
+            camera.farClipPlane = 145f;
+            daylight.color = new Color(.65f, .77f, .89f);
+            daylight.intensity = .83f;
+            daylight.transform.rotation = Quaternion.Euler(33f, -34f, 0);
+        }
         stage.shieldLight = LuoyunPointLight(root.transform, seal.position + new Vector3(0, 1.9f, 1.67f),
             new Color(.18f, .63f, 1f), 9f, 7.6f);
         stage.discLight = LuoyunPointLight(root.transform, stage.discFocus.position + new Vector3(.2f, .48f, .46f),
             new Color(1f, .66f, .25f), 3.8f, 5.4f);
+        if (tile)
+            root.transform.SetParent(tile, false);
+        return stage;
     }
 }

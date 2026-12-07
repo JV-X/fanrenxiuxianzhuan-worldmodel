@@ -92,7 +92,7 @@ public static partial class S4LandmarkLab
         else if (inputs.xutianPalace)
             CreateXutianPalace(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint);
         else if (inputs.combined)
-            CreateCombined(inputs, camera, avoid, collision, inputFingerprint);
+            CreateCombined(inputs, camera, avoid, collision, light, inputFingerprint);
         else
         {
             var rock = Load("rock");

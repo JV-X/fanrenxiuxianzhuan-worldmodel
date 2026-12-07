@@ -20,6 +20,7 @@ public sealed class S4LandmarkYan : MonoBehaviour
     public Vector3[] route;
     public TextAsset inputsSha;
     public int solidNodes;
+    public bool embedded;
 
     [Serializable]
     sealed class Walk
@@ -58,6 +59,8 @@ public sealed class S4LandmarkYan : MonoBehaviour
         Application.runInBackground = true;
         QualitySettings.vSyncCount = 0;
         SetNight(false);
+        if (embedded)
+            return;
         Physics.SyncTransforms();
         Place(route[0]);
         Follow();
@@ -70,7 +73,7 @@ public sealed class S4LandmarkYan : MonoBehaviour
 
     void Update()
     {
-        if (testing || Keyboard.current == null)
+        if (embedded || testing || Keyboard.current == null)
             return;
         var input = Keyboard.current;
         if (input.nKey.wasPressedThisFrame)
@@ -92,22 +95,34 @@ public sealed class S4LandmarkYan : MonoBehaviour
 
     void OnGUI()
     {
-        if (!testing)
+        if (!embedded && !testing)
             GUI.Box(new Rect(14, 14, 250, 32), "W A S D    N    R");
+    }
+
+    internal bool ToggleLanternsNearby()
+    {
+        var local = transform.InverseTransformPoint(actor.transform.position);
+        if (Mathf.Abs(local.x) > 22f || Mathf.Abs(local.z) > 32f)
+            return false;
+        SetNight(!night);
+        return true;
     }
 
     void SetNight(bool enabled)
     {
         night = enabled;
-        sun.color = night ? new Color(.36f, .53f, .92f) : new Color(1, .92f, .74f);
-        sun.intensity = night ? .23f : 1.55f;
-        sun.transform.rotation = night ? Quaternion.Euler(41f, 147f, 0) : Quaternion.Euler(47f, 215f, 0);
-        RenderSettings.ambientLight = night ? new Color(.095f, .13f, .20f) : new Color(.53f, .56f, .58f);
-        RenderSettings.fog = true;
-        RenderSettings.fogMode = FogMode.ExponentialSquared;
-        RenderSettings.fogDensity = night ? .018f : .011f;
-        RenderSettings.fogColor = night ? new Color(.075f, .113f, .189f) : new Color(.58f, .67f, .77f);
-        cameraView.backgroundColor = RenderSettings.fogColor;
+        if (!embedded)
+        {
+            sun.color = night ? new Color(.36f, .53f, .92f) : new Color(1, .92f, .74f);
+            sun.intensity = night ? .23f : 1.55f;
+            sun.transform.rotation = night ? Quaternion.Euler(41f, 147f, 0) : Quaternion.Euler(47f, 215f, 0);
+            RenderSettings.ambientLight = night ? new Color(.095f, .13f, .20f) : new Color(.53f, .56f, .58f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = night ? .018f : .011f;
+            RenderSettings.fogColor = night ? new Color(.075f, .113f, .189f) : new Color(.58f, .67f, .77f);
+            cameraView.backgroundColor = RenderSettings.fogColor;
+        }
         river.SetFloat("_Night", night ? 1f : 0f);
         foreach (var lamp in lanterns)
             lamp.enabled = night;

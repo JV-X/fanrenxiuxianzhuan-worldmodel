@@ -7,26 +7,27 @@ using UnityEngine;
 public static partial class S4LandmarkLab
 {
     const int CombinedColumns = 7;
+    const int CombinedRows = 3;
     const float CombinedTileX = 76f;
     const float CombinedTileZ = 92f;
     const float CombinedRoadZ = 43f;
 
     static readonly string[] CombinedOrder =
     {
-        "pine-valley", "yue-town", "tainan-market", "yan-clan-fortress", "hundred-herb-garden",
+        "pine-valley", "yue-town", "tainan-market", "yan-fortress-route", "hundred-herb-garden",
         "yellow-maple-terrace", "shenshou-valley",
-        "forbidden-swamp", "bloody-forbidden-ring", "ancient-battlefield", "luoyun-seclusion-cave",
-        "huanglong-formation", "ice-fire-palace", "nether-wastes",
+        "forbidden-swamp", "bloody-forbidden-ring", "ancient-battlefield", "luoyun-breakthrough",
+        "huanglong-defense", "ice-fire-palace", "nether-wastes",
         "star-sea", "coastal-mountain-port", "celestial-city-watergate", "holy-mountain",
-        "celestial-sacred-mountain", "ice-fire-trial", "spirit-abyss"
+        "celestial-sacred-mountain", "ice-fire-trial", "xutian-inner-hall", "spirit-abyss"
     };
 
     static void CreateCombined(Inputs inputs, Camera camera, S4LandmarkCamera avoid,
-        CharacterController actor, TextAsset fingerprint)
+        CharacterController actor, Light daylight, TextAsset fingerprint)
     {
         var entries = inputs.biomes.ToDictionary(entry => entry.id);
         if (entries.Count != CombinedOrder.Length || CombinedOrder.Any(id => !entries.ContainsKey(id)))
-            throw new InvalidOperationException("合体场需要八群系和十三处地标的完整输入。");
+            throw new InvalidOperationException("合体场需要八群系和十四处地标的完整输入。");
 
         var combined = new GameObject("S4 Connected World").AddComponent<S4LandmarkCombined>();
         combined.cameraView = camera;
@@ -42,11 +43,11 @@ public static partial class S4LandmarkLab
         var soil = Surface("Inter-tile soil", new Color(.22f, .25f, .22f));
         var road = Surface("Inter-tile road", new Color(.34f, .31f, .24f));
         var stone = Surface("Inter-tile low wall", new Color(.32f, .34f, .34f));
-        var lastX = (CombinedColumns - 1) * CombinedTileX;
+        var lastX = CombinedColumns * CombinedTileX;
         const float west = -42f;
         const float outer = 54f;
         const float halfTile = 32f;
-        var lastZ = -2f * CombinedTileZ;
+        var lastZ = -(CombinedRows - 1) * CombinedTileZ;
         void GroundStrip(string name, float xMin, float xMax, float zMin, float zMax)
         {
             Box(name, links, new Vector3((xMin + xMax) / 2f, -.45f, (zMin + zMax) / 2f),
@@ -56,21 +57,22 @@ public static partial class S4LandmarkLab
         // 只填模块外的间隙，保留模块里的海湾、沼泽和原生低地。
         GroundStrip("North ground margin", -outer, lastX + outer, halfTile, outer);
         GroundStrip("South ground margin", -outer, lastX + outer, lastZ - outer, lastZ - halfTile);
-        for (var row = 0; row < 3; row++)
+        for (var row = 0; row < CombinedRows; row++)
         {
             var centerZ = -row * CombinedTileZ;
-            if (row < 2)
+            var columns = row == CombinedRows - 1 ? CombinedColumns + 1 : CombinedColumns;
+            if (row < CombinedRows - 1)
                 GroundStrip($"Between rows {row + 1} and {row + 2}", -outer, lastX + outer,
                     centerZ - CombinedTileZ + halfTile, centerZ - halfTile);
             GroundStrip($"West ground margin {row + 1}", -outer, -halfTile, centerZ - halfTile, centerZ + halfTile);
-            GroundStrip($"East ground margin {row + 1}", lastX + halfTile, lastX + outer,
+            GroundStrip($"East ground margin {row + 1}", (columns - 1) * CombinedTileX + halfTile, lastX + outer,
                 centerZ - halfTile, centerZ + halfTile);
-            for (var column = 0; column < CombinedColumns - 1; column++)
+            for (var column = 0; column < columns - 1; column++)
                 GroundStrip($"Lateral ground link {row + 1}-{column + 1}", column * CombinedTileX + halfTile,
                     (column + 1) * CombinedTileX - halfTile, centerZ - halfTile, centerZ + halfTile);
         }
         // 每排道路在主地块边缘外。短支路从已经核过的北向路线进入每块地形。
-        for (var row = 0; row < 3; row++)
+        for (var row = 0; row < CombinedRows; row++)
         {
             var z = CombinedRoadZ - row * CombinedTileZ;
             Box($"Row {row + 1} road", links, new Vector3((west + lastX) / 2f, -.31f, z),
@@ -82,32 +84,55 @@ public static partial class S4LandmarkLab
         for (var index = 0; index < CombinedOrder.Length; index++)
         {
             var entry = entries[CombinedOrder[index]];
-            var row = index / CombinedColumns;
-            var column = index % CombinedColumns;
+            var row = Mathf.Min(index / CombinedColumns, CombinedRows - 1);
+            var column = index - row * CombinedColumns;
             var center = new Vector3(column * CombinedTileX, 0, -row * CombinedTileZ);
             var tileRoot = new GameObject(entry.id);
             tileRoot.transform.SetParent(combined.transform, false);
             tileRoot.transform.position = center;
-            var model = Fixture(Load(entry.id), tileRoot.transform, Vector3.zero);
-            var solid = ImportSolidMeshes(model);
-            var renderers = model.GetComponentsInChildren<MeshRenderer>().Count(renderer => renderer.enabled);
+            var detailed = true;
+            switch (entry.id)
+            {
+                case "yan-fortress-route":
+                    combined.fortress = CreateYanFortress(entry, camera, avoid, actor, daylight, fingerprint, tileRoot.transform);
+                    break;
+                case "luoyun-breakthrough":
+                    combined.cave = CreateLuoyunBreakthrough(entry, camera, avoid, actor, daylight, fingerprint, tileRoot.transform);
+                    break;
+                case "huanglong-defense":
+                    combined.defense = CreateHuanglongDefense(entry, camera, avoid, actor, daylight, fingerprint, tileRoot.transform);
+                    break;
+                case "xutian-inner-hall":
+                    combined.palace = CreateXutianPalace(entry, camera, avoid, actor, daylight, fingerprint, tileRoot.transform);
+                    break;
+                default:
+                    detailed = false;
+                    ImportSolidMeshes(Fixture(Load(entry.id), tileRoot.transform, Vector3.zero));
+                    break;
+            }
+            var solid = tileRoot.GetComponentsInChildren<Collider>().Count(collider => collider.gameObject.layer == SolidLayer);
+            var renderers = tileRoot.GetComponentsInChildren<MeshRenderer>().Count(renderer => renderer.enabled);
             if (solid == 0 || renderers == 0)
                 throw new InvalidOperationException($"{entry.id} 缺少可见模型或实体网格。");
-            var boundary = center + Vector3.forward * 32f;
+            var tileEdge = detailed ? 40f : halfTile;
+            var boundary = center + Vector3.forward * tileEdge;
             var junction = center + Vector3.forward * CombinedRoadZ;
             var spur = Box($"Entrance {entry.id}", links, (boundary + junction) / 2f + Vector3.down * .32f,
-                new Vector3(4.4f, .6f, CombinedRoadZ - 32f + .08f), road);
+                new Vector3(4.4f, .6f, CombinedRoadZ - tileEdge + .08f), road);
             spur.layer = SolidLayer;
             tiles.Add(new S4LandmarkCombined.Tile
             {
                 id = entry.id, title = entry.title, kind = entry.kind, root = tileRoot,
                 center = center, junction = junction, boundary = boundary,
-                entrance = center + entry.routeUnity[1], solids = solid, renderers = renderers
+                entrance = center + entry.routeUnity[1], solids = solid, renderers = renderers,
+                detailedRoute = detailed ? entry.routeUnity.Select(point => center + point).ToArray() : null
             });
         }
         combined.tiles = tiles.ToArray();
         combined.structuralRoot = links;
         combined.westRoad = west;
+        combined.overviewTarget = new Vector3(lastX / 2f, 0, -64f);
+        combined.overviewEye = new Vector3(lastX / 2f, 313f, 259f);
         var market = tiles.Single(tile => tile.id == "tainan-market");
         var wall = Box("Market road low wall", links, market.junction + new Vector3(0, 1.5f, 6f),
             new Vector3(6f, 3f, .7f), stone);

@@ -22,6 +22,7 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
     public Vector3[] route;
     public TextAsset inputsSha;
     public int solidNodes;
+    public bool embedded;
 
     [Serializable]
     sealed class Report
@@ -59,6 +60,8 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
             AddBeam(emitter, 17.6f, .16f, new Color(.76f, .96f, 1f, .98f));
         }
         SetWard(true);
+        if (embedded)
+            return;
         Physics.SyncTransforms();
         Place(route[0]);
         Follow();
@@ -71,7 +74,7 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
 
     void Update()
     {
-        if (testing || Keyboard.current == null)
+        if (embedded || testing || Keyboard.current == null)
             return;
         var keyboard = Keyboard.current;
         if (keyboard.rKey.wasPressedThisFrame)
@@ -94,7 +97,7 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
 
     void OnGUI()
     {
-        if (!testing)
+        if (!embedded && !testing)
             GUI.Box(new Rect(14, 14, 237, 32), InReach() ? "W A S D    E    R" : "W A S D    R");
     }
 
@@ -104,7 +107,7 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
         return Flat(spacing).sqrMagnitude <= InteractionRadius * InteractionRadius && Mathf.Abs(spacing.y) < 1.52f;
     }
 
-    bool ToggleNearby()
+    internal bool ToggleNearby()
     {
         if (!InReach())
             return false;
@@ -112,6 +115,11 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
         Physics.SyncTransforms();
         return true;
     }
+
+    internal bool WardInSync => shieldVisual.enabled == shield.enabled && towerBeams.Count == 6
+        && towerBeams.All(beam => beam.enabled == shield.enabled) && shieldLight.enabled == shield.enabled;
+
+    internal void ResetWard() => SetWard(true);
 
     void SetWard(bool closed)
     {

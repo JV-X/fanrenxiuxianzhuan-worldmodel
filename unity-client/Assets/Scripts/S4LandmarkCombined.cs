@@ -16,6 +16,7 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         public string id, title, kind;
         public GameObject root;
         public Vector3 center, junction, boundary, entrance;
+        public Vector3[] detailedRoute;
         public int solids, renderers;
     }
 
@@ -47,6 +48,7 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         public bool completed;
         public int waypointsReached, supportedSteps, unsupportedSteps, cameraOverlaps;
         public float traveledMeters, largestGroundGap;
+        public Vector3 stoppedAt;
         public Timing timing;
         public bool pass;
     }
@@ -67,12 +69,14 @@ public sealed class S4LandmarkCombined : MonoBehaviour
     {
         public string mode = "combined";
         public string status = "FAIL";
-        public string arrangement = "八群系与十三处地标共用场景，排列、道路、支路和接缝为自由补全。";
+        public string arrangement = "八群系与十四处地标共用场景，排列、道路、支路和接缝为自由补全。";
         public string coverageMethod = "同一主相机的投影和剔除范围，独立绘制不透明网格的编号。仅统计深度测试后实际留下像素的渲染器。";
         public string unityVersion, graphicsDevice, inputsSha256, error;
         public bool standalonePlayer, oneLoadedScene, continuousActivation, cameraAvoidancePass, actorWallPass;
         public int width, height, activeBiomeCount, activeLandmarkCount, cameraCorrections;
         public float cameraRequestedDistance, cameraResolvedDistance, actorWallStopDistance;
+        public bool lanternsPass, wardPass, breakthroughPass, cauldronPass;
+        public float tripodRiseMeters, heldPalmGapMeters, omenHeightMeters;
         public List<MapPoint> map = new();
         public List<Walk> walks = new();
         public List<View> views = new();
@@ -87,6 +91,11 @@ public sealed class S4LandmarkCombined : MonoBehaviour
     public Shader coverageShader;
     public TextAsset inputsSha;
     public float westRoad;
+    public Vector3 overviewEye, overviewTarget;
+    public S4LandmarkYan fortress;
+    public S4LandmarkHuanglong defense;
+    public S4LandmarkLuoyun cave;
+    public S4LandmarkXutian palace;
 
     const float WalkSpeed = 7f;
     const float TestSpeed = 15f;
@@ -118,15 +127,24 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         if (keyboard.rKey.wasPressedThisFrame)
         {
             overview = false;
+            palace.ResetSequence();
+            cave.ResetDisplay();
+            defense.ResetWard();
             Place(tiles[1].entrance);
         }
         if (keyboard.gKey.wasPressedThisFrame)
             overview = !overview;
         if (overview)
         {
-            Show(new Vector3(228f, 266f, 228f), new Vector3(228f, 0, -64f));
+            Show(overviewEye, overviewTarget);
             return;
         }
+        if (keyboard.nKey.wasPressedThisFrame)
+            fortress.ToggleLanternsNearby();
+        if (keyboard.eKey.wasPressedThisFrame && !palace.BeginSequence() && !cave.BeginDisplay())
+            defense.ToggleNearby();
+        if (palace.ShowSequence() || cave.ShowDisplay())
+            return;
 
         var direction = new Vector3((keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0), 0,
             (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0)).normalized;
@@ -176,15 +194,16 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         foreach (var point in report.map)
             point.activeAtEnd = active.Any(tile => tile.id == point.id);
         if (report.standalonePlayer && report.graphicsDevice == "Metal" && report.oneLoadedScene
-            && report.continuousActivation && report.activeBiomeCount == 8 && report.activeLandmarkCount == 13
-            && report.map.Count == 21 && report.map.All(point => point.activeFromStart && point.activeAtEnd && point.seamPass)
-            && report.walks.Count == 2 && report.walks.All(walk => walk.pass)
+            && report.continuousActivation && report.activeBiomeCount == 8 && report.activeLandmarkCount == 14
+            && report.map.Count == tiles.Length && report.map.All(point => point.activeFromStart && point.activeAtEnd && point.seamPass)
+            && report.walks.Count == 6 && report.walks.All(walk => walk.pass)
             && report.views.Count == 3 && report.views.All(view => view.pass)
+            && report.lanternsPass && report.wardPass && report.breakthroughPass && report.cauldronPass
             && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
 
         File.WriteAllText(Path.Combine(output, "unity-report.json"), JsonUtility.ToJson(report, true));
-        Debug.Log($"S4 21 地块合体验收 {report.status}。");
+        Debug.Log($"S4 {tiles.Length} 地块合体验收 {report.status}。");
         Application.Quit(report.status == "PASS" ? 0 : 1);
     }
 
@@ -197,31 +216,125 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         using var draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count", 1);
         var yue = Find("yue-town");
         var market = Find("tainan-market");
-        var fortress = Find("yan-clan-fortress");
+        var yan = Find("yan-fortress-route");
+        var luoyun = Find("luoyun-breakthrough");
+        var huanglong = Find("huanglong-defense");
+        var xutian = Find("xutian-inner-hall");
         var swamp = Find("forbidden-swamp");
         var sea = Find("star-sea");
         var port = Find("coastal-mountain-port");
         var westFirst = new Vector3(westRoad, 0, swamp.junction.z);
         var westSecond = new Vector3(westRoad, 0, sea.junction.z);
         var densePath = new[] { yue.entrance, yue.junction, market.junction, market.entrance,
-            market.junction, fortress.junction, fortress.entrance };
+            market.junction, yan.junction, yan.entrance };
         var distantPath = new[] { swamp.entrance, swamp.junction, westFirst, westSecond, sea.junction,
             sea.entrance, sea.junction, port.junction, port.entrance };
-        foreach (var instruction in CheckWalk(report, "天南密集区三地块", densePath, new[] { yue, market, fortress }, draws))
+        foreach (var instruction in CheckWalk(report, "天南密集区三地块", densePath, new[] { yue, market, yan }, draws))
             yield return instruction;
         foreach (var instruction in CheckWalk(report, "禁地至星海港口", distantPath, new[] { swamp, sea, port }, draws))
             yield return instruction;
 
         CheckWall(report, market);
+        foreach (var instruction in CheckDetailedLandmarks(report, output, draws, yan, huanglong, luoyun, xutian))
+            yield return instruction;
         foreach (var instruction in CheckView(report, output, "tiannan-dense", new Vector3(149, 44, 77),
-            new Vector3(162, 0, -23), new[] { yue.id, market.id, fortress.id }, draws))
+            new Vector3(162, 0, -23), new[] { yue.id, market.id, yan.id }, draws))
             yield return instruction;
         foreach (var instruction in CheckView(report, output, "xinghai-port-and-mountain", new Vector3(190, 95, -67),
             new Vector3(190, 9, -188), new[] { port.id, "celestial-city-watergate", "celestial-sacred-mountain" }, draws))
             yield return instruction;
-        foreach (var instruction in CheckView(report, output, "combined-overview", new Vector3(228, 266, 228),
-            new Vector3(228, 0, -64), tiles.Select(tile => tile.id).ToArray(), draws))
+        foreach (var instruction in CheckView(report, output, "combined-overview", overviewEye,
+            overviewTarget, tiles.Select(tile => tile.id).ToArray(), draws))
             yield return instruction;
+    }
+
+    IEnumerable<YieldInstruction> CheckDetailedLandmarks(Report report, string output, ProfilerRecorder draws,
+        Tile yan, Tile huanglong, Tile luoyun, Tile xutian)
+    {
+        var unlit = fortress.lanterns.All(lantern => !lantern.enabled);
+        var rejectedFar = !fortress.ToggleLanternsNearby() && !defense.ToggleNearby()
+            && !cave.BeginDisplay() && !palace.BeginSequence();
+
+        foreach (var instruction in CheckWalk(report, yan.title, LocalRoute(yan), new[] { yan }, draws, 7.6f))
+            yield return instruction;
+        var lit = fortress.ToggleLanternsNearby() && fortress.lanterns.Count(lantern => lantern.enabled) == 18
+            && fortress.paper.All(renderer => renderer.sharedMaterial == fortress.nightPaper);
+        yield return new WaitForEndOfFrame();
+        SaveScreenshot(output, "yan-market-lanterns");
+        report.lanternsPass = rejectedFar && unlit && lit && fortress.ToggleLanternsNearby()
+            && fortress.lanterns.All(lantern => !lantern.enabled);
+
+        var wardOpened = false;
+        bool TryWard()
+        {
+            if (!defense.shield.enabled || !defense.ToggleNearby())
+                return false;
+            var opened = !defense.shield.enabled && defense.WardInSync;
+            var closed = defense.ToggleNearby() && defense.shield.enabled && defense.WardInSync;
+            wardOpened = opened && closed && defense.ToggleNearby() && !defense.shield.enabled && defense.WardInSync;
+            return wardOpened;
+        }
+
+        foreach (var instruction in CheckWalk(report, huanglong.title, LocalRoute(huanglong), new[] { huanglong }, draws,
+            6.3f, TryWard))
+            yield return instruction;
+        report.wardPass = rejectedFar && wardOpened && actor.transform.position.z < defense.shield.transform.position.z - .8f;
+        defense.ResetWard();
+
+        foreach (var instruction in CheckWalk(report, luoyun.title, LocalRoute(luoyun), new[] { luoyun }, draws, 7.6f))
+            yield return instruction;
+        foreach (var instruction in CheckBreakthrough(report, output))
+            yield return instruction;
+
+        foreach (var instruction in CheckWalk(report, xutian.title, LocalRoute(xutian), new[] { xutian }, draws,
+            7.6f, palace.BeginSequence, () => CheckCauldron(report, output)))
+            yield return instruction;
+        report.breakthroughPass &= rejectedFar;
+        report.cauldronPass &= rejectedFar;
+    }
+
+    static Vector3[] LocalRoute(Tile tile) => new[] { tile.junction }.Concat(tile.detailedRoute).ToArray();
+
+    IEnumerable<YieldInstruction> CheckBreakthrough(Report report, string output)
+    {
+        if (!cave.BeginDisplay())
+            yield break;
+        var start = Time.unscaledTime;
+        var sawSoul = false;
+        while (cave.ShowDisplay() && Time.unscaledTime - start < 10f)
+        {
+            report.omenHeightMeters = Mathf.Max(report.omenHeightMeters, cave.effects.ActiveHeight);
+            if (cave.soul.activeSelf && !sawSoul)
+            {
+                yield return new WaitForEndOfFrame();
+                SaveScreenshot(output, "luoyun-soul");
+                sawSoul = true;
+            }
+            yield return null;
+        }
+        cave.ResetDisplay();
+        report.breakthroughPass = sawSoul && report.omenHeightMeters > 35f && !cave.soul.activeSelf;
+    }
+
+    IEnumerable<YieldInstruction> CheckCauldron(Report report, string output)
+    {
+        var start = Time.unscaledTime;
+        while (palace.ShowSequence() && Time.unscaledTime - start < 9f)
+        {
+            var rise = palace.tripod.position.y - palace.dingRest.position.y;
+            if (rise > 8f && report.tripodRiseMeters <= 8f)
+            {
+                yield return new WaitForEndOfFrame();
+                SaveScreenshot(output, "xutian-cauldron");
+            }
+            report.tripodRiseMeters = Mathf.Max(report.tripodRiseMeters, rise);
+            yield return null;
+        }
+        report.heldPalmGapMeters = Vector3.Distance(palace.tripod.position, palace.receivingPalm.position + Vector3.up * .08f);
+        report.cauldronPass = report.tripodRiseMeters > 8f && report.heldPalmGapMeters < .04f
+            && palace.tripod.gameObject.activeSelf && palace.receivingPalm.gameObject.activeSelf;
+        palace.ResetSequence();
+        report.cauldronPass &= !palace.tripod.gameObject.activeSelf && !palace.receivingPalm.gameObject.activeSelf;
     }
 
     Tile Find(string id) => tiles.Single(tile => tile.id == id);
@@ -255,7 +368,9 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         return result;
     }
 
-    IEnumerable<YieldInstruction> CheckWalk(Report report, string name, Vector3[] route, Tile[] visits, ProfilerRecorder draws)
+    IEnumerable<YieldInstruction> CheckWalk(Report report, string name, Vector3[] route, Tile[] visits, ProfilerRecorder draws,
+        float speed = TestSpeed, Func<bool> moveInteraction = null,
+        Func<IEnumerable<YieldInstruction>> afterInteraction = null)
     {
         var row = new Walk { name = name, route = route };
         report.walks.Add(row);
@@ -289,7 +404,7 @@ public sealed class S4LandmarkCombined : MonoBehaviour
                 }
 
                 look = direction.normalized;
-                actor.Move(look * Mathf.Min(TestSpeed * step, direction.magnitude) + Vector3.down * .19f);
+                actor.Move(look * Mathf.Min(speed * step, direction.magnitude) + Vector3.down * .19f);
                 var next = actor.transform.position;
                 row.traveledMeters += Vector3.Distance(Flat(at), Flat(next));
                 if (Ground(next, out var ground))
@@ -304,6 +419,18 @@ public sealed class S4LandmarkCombined : MonoBehaviour
                 else
                     row.unsupportedSteps++;
             }
+            if (moveInteraction != null && moveInteraction())
+            {
+                moveInteraction = null;
+                if (afterInteraction != null)
+                {
+                    var pauseStarted = Time.realtimeSinceStartupAsDouble;
+                    foreach (var instruction in afterInteraction())
+                        yield return instruction;
+                    previousTime = Time.realtimeSinceStartupAsDouble;
+                    started += previousTime - pauseStarted;
+                }
+            }
             Follow(look);
             if (Physics.CheckSphere(cameraView.transform.position, S4LandmarkCamera.Radius * .97f,
                     followCamera.blockingLayers, QueryTriggerInteraction.Ignore))
@@ -312,6 +439,7 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         }
         row.enteredTiles = visits.Where(reached.Contains).Select(tile => tile.id).ToArray();
         row.waypointsReached = leg;
+        row.stoppedAt = actor.transform.position;
         row.completed = leg == route.Length;
         row.timing = Summary(timings, drawPeak);
         row.pass = row.completed && row.enteredTiles.Length == visits.Length && row.unsupportedSteps == 0
@@ -365,15 +493,7 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         }
         row.timing = Summary(timings, drawPeak);
         yield return new WaitForEndOfFrame();
-        var screenshot = ScreenCapture.CaptureScreenshotAsTexture();
-        try
-        {
-            File.WriteAllBytes(Path.Combine(output, row.screenshot), screenshot.EncodeToPNG());
-        }
-        finally
-        {
-            Destroy(screenshot);
-        }
+        SaveScreenshot(output, name);
         var visible = S4LandmarkCoverage.Read(cameraView, coverageShader, tiles.Select(tile => tile.root).ToArray(),
             structuralRoot, actor.transform, Path.Combine(output, row.coverageMask));
         row.visibleOpaqueRenderers = visible.renderers;
@@ -381,6 +501,19 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         row.visibleOpaqueTiles = row.visibleTileIds.Length;
         row.pass = requiredTiles.All(row.visibleTileIds.Contains) && row.visibleOpaqueRenderers >= row.visibleOpaqueTiles
             && row.timing.frames >= 60 && row.timing.averageFps >= 60f && row.timing.peakDrawCalls > 0;
+    }
+
+    static void SaveScreenshot(string output, string name)
+    {
+        var screenshot = ScreenCapture.CaptureScreenshotAsTexture();
+        try
+        {
+            File.WriteAllBytes(Path.Combine(output, name + ".png"), screenshot.EncodeToPNG());
+        }
+        finally
+        {
+            Destroy(screenshot);
+        }
     }
 
     static void RecordFrame(List<float> timings, ProfilerRecorder draws, ref double previous, ref long drawPeak)

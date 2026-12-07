@@ -18,6 +18,7 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
     public TextAsset inputsSha;
     public S4LandmarkLuoyunEffects effects;
     public int importedSolids;
+    public bool embedded;
 
     [Serializable]
     sealed class Report
@@ -63,6 +64,8 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
         effects.Prepare();
         Physics.SyncTransforms();
         ResetDisplay();
+        if (embedded)
+            return;
         Place(route[0]);
         Follow();
         var args = Environment.GetCommandLineArgs();
@@ -74,6 +77,11 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
 
     void Update()
     {
+        if (embedded)
+        {
+            Draw(Age);
+            return;
+        }
         if (testing)
             return;
         var keyboard = Keyboard.current;
@@ -106,11 +114,11 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
 
     void OnGUI()
     {
-        if (!testing)
+        if (!embedded && !testing)
             GUI.Box(new Rect(14, 14, 245, 32), CanStart ? "W A S D   E   R" : "W A S D   R");
     }
 
-    bool BeginDisplay()
+    internal bool BeginDisplay()
     {
         if (!CanStart)
             return false;
@@ -120,7 +128,7 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
         return true;
     }
 
-    void ResetDisplay()
+    internal void ResetDisplay()
     {
         started = -1f;
         facing = Vector3.back;
@@ -154,14 +162,22 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
             SetActorVisible(true);
     }
 
+    internal bool ShowDisplay()
+    {
+        if (!Playing)
+            return false;
+        SetDisplayView(Age);
+        return true;
+    }
+
     void SetDisplayView(float age)
     {
         if (age < SkyStart)
-            Show(CourtEye, CourtAim);
+            Show(transform.TransformPoint(CourtEye), transform.TransformPoint(CourtAim));
         else if (age < SoulStart)
-            Show(SkyEye, SkyAim);
+            Show(transform.TransformPoint(SkyEye), transform.TransformPoint(SkyAim));
         else
-            Show(SoulEye, SoulAim);
+            Show(transform.TransformPoint(SoulEye), transform.TransformPoint(SoulAim));
     }
 
     IEnumerator Acceptance(string folder)

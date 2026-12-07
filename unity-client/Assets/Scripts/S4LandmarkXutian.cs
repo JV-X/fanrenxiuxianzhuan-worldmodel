@@ -19,6 +19,7 @@ public sealed class S4LandmarkXutian : MonoBehaviour
     public Vector3[] route;
     public TextAsset inputsSha;
     public int importedSolids;
+    public bool embedded;
 
     [Serializable]
     sealed class Stage
@@ -80,6 +81,8 @@ public sealed class S4LandmarkXutian : MonoBehaviour
             return band;
         }).ToArray();
         ResetSequence();
+        if (embedded)
+            return;
         Place(route[0]);
         Follow(facing);
         var args = Environment.GetCommandLineArgs();
@@ -101,7 +104,7 @@ public sealed class S4LandmarkXutian : MonoBehaviour
             tripod.position = receivingPalm.position + Vector3.up * .08f;
             tripodLight.transform.position = tripod.position + new Vector3(.17f, .48f, -.38f);
         }
-        if (automated || Keyboard.current == null)
+        if (embedded || automated || Keyboard.current == null)
             return;
 
         var keyboard = Keyboard.current;
@@ -113,12 +116,8 @@ public sealed class S4LandmarkXutian : MonoBehaviour
         }
         if (keyboard.eKey.wasPressedThisFrame)
             BeginSequence();
-        if (sequenceTime is >= 0 and < SequenceEnd)
-        {
-            Show(new Vector3(-4.1f, 4.3f, 12.15f), Vector3.Lerp(flamePoint.position + Vector3.up * 2.5f,
-                tripod.position + Vector3.up * .85f, .48f));
+        if (ShowSequence())
             return;
-        }
 
         var direction = new Vector3((keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0),
             0, (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0)).normalized;
@@ -132,7 +131,7 @@ public sealed class S4LandmarkXutian : MonoBehaviour
 
     void OnGUI()
     {
-        if (automated)
+        if (embedded || automated)
             return;
         const string controls = "W A S D  移动    R  复位";
         GUI.Box(new Rect(14, 14, 268, 32), CanStart() ? controls + "    E  取鼎" : controls);
@@ -140,7 +139,16 @@ public sealed class S4LandmarkXutian : MonoBehaviour
 
     bool CanStart() => sequenceTime < 0 && Flat(receivingPalm.position - dingHeld.position).sqrMagnitude < .45f;
 
-    bool BeginSequence()
+    internal bool ShowSequence()
+    {
+        if (sequenceTime is < 0 or >= SequenceEnd)
+            return false;
+        Show(transform.TransformPoint(new Vector3(-4.1f, 4.3f, 12.15f)),
+            Vector3.Lerp(flamePoint.position + Vector3.up * 2.5f, tripod.position + Vector3.up * .85f, .48f));
+        return true;
+    }
+
+    internal bool BeginSequence()
     {
         if (!CanStart())
             return false;
@@ -149,7 +157,7 @@ public sealed class S4LandmarkXutian : MonoBehaviour
         return true;
     }
 
-    void ResetSequence()
+    internal void ResetSequence()
     {
         sequenceTime = -1f;
         DrawSequence(sequenceTime);

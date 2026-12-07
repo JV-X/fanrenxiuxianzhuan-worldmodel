@@ -55,7 +55,7 @@ if [[ -z "$output" ]]; then
     if (( ports )); then output="$output-ports"; fi
     if (( core )); then output="$output-core"; fi
     if (( sacred_mountain )); then output="$output-sacred-mountain"; fi
-    if (( combined )); then output="$area/unity-landmarks-combined"; fi
+    if (( combined )); then output="$area/unity-landmarks-combined-expanded"; fi
     if (( xutian )); then output="$area/unity-landmarks-xutian-palace"; fi
     if (( luoyun )); then output="$area/unity-landmarks-luoyun-breakthrough"; fi
     if (( huanglong )); then output="$area/unity-landmarks-huanglong-defense"; fi
@@ -161,20 +161,28 @@ def append_models(folder, group, expected):
         raise SystemExit(f"{group} 编号与约定不符：{sorted(seen)}")
     return sorted(entries, key=lambda entry: list(expected).index(entry["id"]))
 
+tiannan = Path(sys.argv[5]).resolve()
+xinghai = root / "assets/production/s4_batch2_xinghai/landmarks"
+mulan = root / "assets/production/s4_batch3_mulan/landmarks"
+if yan or combined:
+    fortress = append_models(tiannan / "yan-fortress-route", "landmarks", ("yan-fortress-route",))
+if huanglong or combined:
+    defense = append_models(mulan / "huanglong-defense", "landmarks", ("huanglong-defense",))
+if luoyun or combined:
+    cave = append_models(mulan / "luoyun-breakthrough", "landmarks", ("luoyun-breakthrough",))
+if xutian or combined:
+    palace = append_models(xinghai / "xutian-palace", "landmarks", ("xutian-inner-hall",))
 if yan:
-    biomes = append_models(Path(sys.argv[5]).resolve() / "yan-fortress-route", "landmarks", ("yan-fortress-route",))
+    biomes = fortress
     landmark_count = 1
 elif huanglong:
-    defense = root / "assets/production/s4_batch3_mulan/landmarks/huanglong-defense"
-    biomes = append_models(defense, "landmarks", ("huanglong-defense",))
+    biomes = defense
     landmark_count = 1
 elif luoyun:
-    cave = root / "assets/production/s4_batch3_mulan/landmarks/luoyun-breakthrough"
-    biomes = append_models(cave, "landmarks", ("luoyun-breakthrough",))
+    biomes = cave
     landmark_count = 1
 elif xutian:
-    palace = root / "assets/production/s4_batch2_xinghai/landmarks/xutian-palace"
-    biomes = append_models(palace, "landmarks", ("xutian-inner-hall",))
+    biomes = palace
     landmark_count = 1
 elif baseline:
     biomes = [{"id": key, "title": title, "scope": "baseline", "kind": "biome", "evidence": []}
@@ -182,13 +190,14 @@ elif baseline:
     landmark_count = 0
 else:
     biomes = append_models(input_dir, "biomes", names)
-    biomes += append_models(Path(sys.argv[5]).resolve(), "landmarks",
-                            ("yan-clan-fortress", "hundred-herb-garden", "yellow-maple-terrace"))
+    towns = append_models(tiannan, "landmarks", ("yan-clan-fortress", "hundred-herb-garden", "yellow-maple-terrace"))
+    biomes += fortress + towns[1:] if combined else towns
     if extended:
-        biomes += append_models(root / "assets/production/s4_batch2_xinghai/landmarks", "landmarks",
-                                ("ice-fire-trial", "spirit-abyss"))
-        biomes += append_models(root / "assets/production/s4_batch3_mulan/landmarks", "landmarks",
-                                ("luoyun-seclusion-cave", "huanglong-formation"))
+        biomes += append_models(xinghai, "landmarks", ("ice-fire-trial", "spirit-abyss"))
+        if combined:
+            biomes += cave + defense + palace
+        else:
+            biomes += append_models(mulan, "landmarks", ("luoyun-seclusion-cave", "huanglong-formation"))
     if ports:
         biomes += append_models(root / "assets/production/s4_batch2_xinghai/landmarks/ports", "landmarks",
                                 ("coastal-mountain-port", "celestial-city-watergate"))
@@ -207,8 +216,9 @@ if combined:
     manifest["combined"] = True
 if yan:
     manifest["yanFortress"] = True
-elif luoyun:
-    manifest["luoyunBreakthrough"] = True
+if luoyun or combined:
+    if luoyun:
+        manifest["luoyunBreakthrough"] = True
     source = root / "assets/production/s4_batch1_tiannan/han-li/formal"
     report = json.loads((source / "A-report.json").read_text(encoding="utf-8"))
     expected = report["lods"]["LOD0"]["sha256"]
@@ -217,11 +227,15 @@ elif luoyun:
         raise SystemExit("落云宗韩立复用资产的指纹与清单不符。")
     (imports / "luoyun-hanli.glb").write_bytes(model)
     auxiliary["luoyun-hanli"] = expected
-elif xutian or huanglong:
-    manifest["xutianPalace" if xutian else "huanglongDefense"] = True
+if xutian or huanglong or combined:
+    if xutian or huanglong:
+        manifest["xutianPalace" if xutian else "huanglongDefense"] = True
     props = sources / "props"
-    ids = ("blue-flame-ice-lotus-ep116", "xutian-tripod-ep116") if xutian else (
-        "huanglong-beam-tower-ep193", "qianyin-array-disc-ep193")
+    ids = []
+    if xutian or combined:
+        ids.extend(("blue-flame-ice-lotus-ep116", "xutian-tripod-ep116"))
+    if huanglong or combined:
+        ids.extend(("huanglong-beam-tower-ep193", "qianyin-array-disc-ep193"))
     for asset_id in ids:
         source = props / asset_id
         report = json.loads((source / "asset_report.json").read_text(encoding="utf-8"))
@@ -231,7 +245,7 @@ elif xutian or huanglong:
             raise SystemExit(f"地标道具指纹与清单不符：{asset_id}")
         (imports / f"{asset_id}.glb").write_bytes(model)
         auxiliary[asset_id] = expected
-else:
+if not (yan or luoyun or xutian or huanglong or combined):
     for source, asset_id in (("rock-breakage", "rock"), ("tree-breakage", "pine")):
         item = sources / source
         report = json.loads((item / "breakage_report.json").read_text(encoding="utf-8"))
@@ -255,7 +269,7 @@ payload = json.dumps(manifest, ensure_ascii=False,
 (imports / "manifest-sha.txt").write_text(hashlib.sha256(payload).hexdigest(), encoding="ascii")
 PY
     build_timeout=420
-    if (( single_modes )); then build_timeout=600; fi
+    if (( single_modes || combined )); then build_timeout=600; fi
     unity run "$project" --timeout "$build_timeout" --log-file "$output/unity-editor.log" --no-tail \
         -- -executeMethod S4LandmarkLab.Build -s4LandmarkPlayer "$app"
 fi
@@ -273,8 +287,10 @@ from pathlib import Path
 app, output = map(Path, sys.argv[1:3])
 inputs = (output / "inputs.json").read_bytes()
 manifest = json.loads(inputs)
-if sys.argv[3] == "1" and not manifest.get("combined"):
-    raise SystemExit("当前输出目录没有合体场构建结果。")
+if sys.argv[3] == "1":
+    integrated = {"yan-fortress-route", "xutian-inner-hall", "luoyun-breakthrough", "huanglong-defense"}
+    if not manifest.get("combined") or not integrated.issubset(entry["id"] for entry in manifest["biomes"]):
+        raise SystemExit("当前输出目录缺少新版合体场或精建地标，请重新构建。")
 if sys.argv[4] == "1" and not manifest.get("xutianPalace"):
     raise SystemExit("当前输出目录没有虚天殿取鼎台构建结果。")
 if sys.argv[5] == "1" and not manifest.get("luoyunBreakthrough"):
@@ -311,7 +327,7 @@ if manifest.get("yanFortress") and verdict.get("mode") != "yan-fortress":
     raise SystemExit("Unity 程序未运行燕家堡城门临河坊市验收。")
 name = next((label for key, label in (("yanFortress", "Unity 燕家堡"),
              ("huanglongDefense", "Unity 黄龙山边关阵区"), ("luoyunBreakthrough", "Unity 落云宗结婴洞府"),
-             ("xutianPalace", "Unity 虚天殿取鼎台"), ("combined", "Unity 21 地块合体"))
+             ("xutianPalace", "Unity 虚天殿取鼎台"), ("combined", "Unity 22 地块合体"))
              if manifest.get(key)), "Unity 八群系巡游")
 print(f"{name} {verdict['status']}。报告 {report}")
 sys.exit(0 if completed.returncode == 0 and verdict["status"] == "PASS" else 1)
