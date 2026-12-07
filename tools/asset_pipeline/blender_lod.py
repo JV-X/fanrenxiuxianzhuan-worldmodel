@@ -72,8 +72,6 @@ def weld_for_reduction(obj, distance):
 
 
 def reduce_mesh(obj, ratio, weld_distance):
-    if obj.data.shape_keys:
-        raise LODExportError(f"{obj.name} 含形态键，需要保留形态键的专用 LOD")
     if obj.data.users > 1:
         obj.data = obj.data.copy()
     weld_for_reduction(obj, weld_distance)
@@ -109,7 +107,8 @@ def export_level(source, target, ratio, weld_distance, retain_meshes=()):
         if obj.type != "MESH":
             continue
         correct_normals(obj, weld_distance)
-        if ratio < 1 and obj.name not in retain_meshes:
+        # 形态键在低档沿用同一组顶点，保留已验收的姿态修正。
+        if ratio < 1 and obj.name not in retain_meshes and not obj.data.shape_keys:
             reduce_mesh(obj, ratio, weld_distance)
             # 薄壳减面后需按要导出的网格复核连通件朝向。
             correct_normals(obj, weld_distance)
@@ -138,6 +137,18 @@ def skin_joint_sets(document):
     )
 
 
+def shape_targets(document):
+    targets = {}
+    for node in document.get("nodes", []):
+        if "mesh" not in node:
+            continue
+        mesh = document["meshes"][node["mesh"]]
+        names = mesh.get("extras", {}).get("targetNames")
+        if names:
+            targets[node["name"]] = names
+    return targets
+
+
 def verify_level(source_doc, path, weld_distance, source_report):
     document = glb_document(path)
     load_glb(path)
@@ -151,6 +162,9 @@ def verify_level(source_doc, path, weld_distance, source_report):
     joints = skin_joint_sets(document)
     if joints != skin_joint_sets(source_doc):
         raise LODExportError(f"{path.name} 的骨骼与源文件不同")
+    shapes = shape_targets(document)
+    if shapes != shape_targets(source_doc):
+        raise LODExportError(f"{path.name} 的动作修正形态键与源文件不同")
 
     objects = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
     reports = []
@@ -185,6 +199,7 @@ def verify_level(source_doc, path, weld_distance, source_report):
         "triangles": sum(mesh["source_triangles"] for mesh in reports),
         "materials": sorted(materials),
         "skins": joints,
+        "shape_targets": shapes,
         "face_components": components,
         "dimensions_blender_xyz_m": placement["dimensions"]["measured_m"],
         "blender_min_z_m": placement["ground"]["blender_min_z_m"],

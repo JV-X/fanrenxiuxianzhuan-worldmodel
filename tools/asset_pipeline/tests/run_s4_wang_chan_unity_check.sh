@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+output="${1:-$root/assets/production/s4_batch1_tiannan/character-boards/wang-chan/rig}"
+output="$(cd "$output" && pwd)"
+project="$output/UnityCheck"
+mkdir -p "$project/Assets/Editor" "$project/Assets/Character" "$project/Assets/Motions" \
+    "$project/Packages" "$project/ProjectSettings"
+cp "$root"/unity-client/Packages/{manifest.json,packages-lock.json} "$project/Packages/"
+cp "$root/unity-client/ProjectSettings/ProjectVersion.txt" "$project/ProjectSettings/"
+cp "$root/tools/asset_pipeline/tests/s4_wang_chan/WangChanAvatarCheck.cs" "$project/Assets/Editor/"
+cp "$output/WangChan-rigged-whitebox.glb" "$project/Assets/Character/WangChan.glb"
+for motion in walk run jump sword-swing; do
+    cp "$root/assets/production/s0_benchmarks/unity-input/Motions/$motion.fbx" "$project/Assets/Motions/"
+done
+extra=()
+if [[ "${2:-}" == "--geometry" ]]; then
+    extra=(-s4WangChanGeometry "$output/unity-motion-geometry.bin")
+elif [[ $# -gt 1 ]]; then
+    printf '%s\n' '用法：run_s4_wang_chan_unity_check.sh [输出目录 [--geometry]]' >&2
+    exit 2
+fi
+unity run "$project" --timeout 360 --log-file "$output/unity-editor.log" --no-tail \
+    -- -nographics -executeMethod WangChanAvatarCheck.Run -s4WangChanReport "$output/unity-check.json" \
+    ${extra[@]+"${extra[@]}"}
