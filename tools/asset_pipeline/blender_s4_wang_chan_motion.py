@@ -156,7 +156,35 @@ def references(source):
     return objects["00"], reference
 
 
+def capture_fingerprints(source):
+    capture = json.loads((source / "unity-check.json").read_text(encoding="utf-8"))
+    if capture.get("robeClipSha256"):
+        raise ValueError("王蝉位移包需要使用未加衣袍位移的原始烘焙")
+    model = file_sha256(source / "WangChan-rigged-whitebox.glb")
+    geometry = file_sha256(source / "unity-motion-geometry.bin")
+    if model != capture.get("sourceSha256") or geometry != capture.get("geometrySha256"):
+        raise ValueError("王蝉 GLB 或原始烘焙几何与 Unity 回执的指纹不符，请重新烘焙")
+    motions = capture.get("motions", [])
+    expected_frames = dict(zip(ACTIONS, FRAME_COUNTS, strict=True))
+    if len(motions) != len(ACTIONS) or {row["action"]: row["frames"] for row in motions} != expected_frames:
+        raise ValueError("王蝉位移包需要包含四段动作的原始 179 帧烘焙")
+    fingerprints = {row["action"]: row.get("inputSha256", "") for row in motions}
+    if any(len(value) != 64 or len(bytes.fromhex(value)) != 32 for value in fingerprints.values()):
+        raise ValueError("Unity 回执缺少原动作 FBX 的指纹，请重新烘焙")
+    return {
+        "model_sha256": model,
+        "source_geometry_sha256": geometry,
+        "source_blend_sha256": file_sha256(source / "WangChan-rigged-whitebox.blend"),
+        "motion_sha256": fingerprints,
+    }
+
+
+def chunk_fingerprint(fingerprints, action):
+    return json.dumps({"action": action, **fingerprints}, sort_keys=True)
+
+
 def solve(source, output, action, first, stop):
+    fingerprints = capture_fingerprints(source)
     garment, reference = references(source)
     colliders = {name: reference[name] for name in PARTS[1:]}
     owners, _, _, _ = partition(garment)
@@ -177,11 +205,13 @@ def solve(source, output, action, first, stop):
             print(f"{action} 第 {index + 1} 帧，{time:.6f} 秒", flush=True)
     if len(results) != stop - first:
         raise ValueError(f"{action} 的 Unity 采样缺帧")
-    np.savez(output / f"{action}-{first}-{stop}.npz", first=first, result=results)
+    np.savez(output / f"{action}-{first}-{stop}.npz", first=first, result=results,
+             capture=chunk_fingerprint(fingerprints, action))
 
 
 def pack(source, output):
     """将原衣袍索引与 Unity 的 UV 拆点对齐，衣袍的位移可独立绑定原 GLB。"""
+    fingerprints = capture_fingerprints(source)
     _, reference = references(source)
     original = source / "unity-motion-geometry.bin"
     folds = RobePoseCorrection(reference["00"], reference["01"])
@@ -201,21 +231,25 @@ def pack(source, output):
 
     cache_path = output / "WangChanRobeClips.bytes"
     staged_path = cache_path.with_suffix(".tmp")
-    source_model = source / "WangChan-rigged-whitebox.glb"
     evidence = {
-        "model_sha256": file_sha256(source_model),
-        "source_geometry_sha256": file_sha256(original),
+        "format": "WCR2",
+        **fingerprints,
         "gate": {"edge_failure_fraction": MAX_DISTORTED_EDGE_FRACTION, "collision_pairs_allowed": 0},
         "actions": {},
     }
     with staged_path.open("wb") as stream:
-        stream.write(struct.pack("<4sii", b"WCR1", len(renderer_rest), len(ACTIONS)))
+        stream.write(struct.pack("<4sii", b"WCR2", len(renderer_rest), len(ACTIONS)))
+        stream.write(bytes.fromhex(fingerprints["model_sha256"]))
+        stream.write(bytes.fromhex(fingerprints["source_geometry_sha256"]))
         stream.write(unity_coordinates(renderer_rest))
         for action, expected_count in zip(ACTIONS, FRAME_COUNTS, strict=True):
             expected = frames[action]
             parts = []
+            fingerprint = chunk_fingerprint(fingerprints, action)
             for file in output.glob(f"{action}-[0-9]*-[0-9]*.npz"):
                 with np.load(file) as chunk:
+                    if "capture" not in chunk or chunk["capture"].item() != fingerprint:
+                        raise ValueError(f"王蝉解算分片的源几何或动作指纹不符：{file.name}")
                     parts.append((int(chunk["first"]), chunk["result"]))
             first = 0
             for start, solved in sorted(parts, key=lambda part: part[0]):
@@ -237,7 +271,9 @@ def pack(source, output):
             if not np.isfinite(offsets).all():
                 raise ValueError(f"{action} 的衣袍位移存在无效数值")
             key = action.encode("ascii")
-            stream.write(bytes((len(key),)) + key + struct.pack("<i", first))
+            stream.write(bytes((len(key),)) + key)
+            stream.write(bytes.fromhex(fingerprints["motion_sha256"][action]))
+            stream.write(struct.pack("<i", first))
             for (seconds, _), delta in zip(expected, offsets, strict=True):
                 stream.write(struct.pack("<f", seconds))
                 stream.write(unity_coordinates(delta[to_blender]))

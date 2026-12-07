@@ -11,13 +11,16 @@ using UnityEngine.Playables;
 public static class WangChanAvatarCheck
 {
     const string ModelPath = "Assets/Character/WangChan.glb";
+    static readonly string[] Actions = { "walk", "run", "jump", "sword-swing" };
 
     [Serializable]
     sealed class Report
     {
         public string unity;
         public string sourceSha256;
+        public string geometrySha256;
         public string robeClipSha256;
+        public string robeSourceGeometrySha256;
         public bool valid;
         public bool humanoid;
         public bool requiredBones;
@@ -77,6 +80,7 @@ public static class WangChanAvatarCheck
     {
         public string action;
         public string clip;
+        public string inputSha256;
         public int frames;
         public float duration;
         public float maxClothMotionM;
@@ -93,6 +97,14 @@ public static class WangChanAvatarCheck
         var reportArg = Array.IndexOf(args, "-s4WangChanReport");
         if (reportArg < 0 || reportArg + 1 >= args.Length)
             throw new InvalidOperationException("缺少 -s4WangChanReport");
+        var geometryArg = Array.IndexOf(args, "-s4WangChanGeometry");
+        var clipArg = Array.IndexOf(args, "-s4WangChanRobeClips");
+        var sourceGeometryArg = Array.IndexOf(args, "-s4WangChanRobeSourceGeometry");
+        if ((clipArg >= 0) != (sourceGeometryArg >= 0))
+            throw new InvalidOperationException("王蝉衣袍回放需要同时提供位移包和原始烘焙几何");
+        if (sourceGeometryArg >= 0 && geometryArg >= 0 &&
+            Path.GetFullPath(args[sourceGeometryArg + 1]) == Path.GetFullPath(args[geometryArg + 1]))
+            throw new InvalidOperationException("王蝉原始烘焙几何和回放输出路径相同");
         var rigReportPath = Path.Combine(Path.GetDirectoryName(args[reportArg + 1]), "rig-report.json");
         var evidence = JsonUtility.FromJson<RigReport>(File.ReadAllText(rigReportPath));
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
@@ -100,9 +112,10 @@ public static class WangChanAvatarCheck
         if (!source)
             throw new InvalidOperationException("王蝉 GLB 未导入为 Unity 对象");
         var model = (GameObject)PrefabUtility.InstantiatePrefab(source);
-        using var hash = SHA256.Create();
         var report = new Report { unity = Application.unityVersion,
-            sourceSha256 = string.Concat(hash.ComputeHash(File.ReadAllBytes(ModelPath)).Select(value => value.ToString("x2"))) };
+            sourceSha256 = Fingerprint(ModelPath) };
+        var motionFingerprints = Actions.ToDictionary(action => action,
+            action => Fingerprint(MotionPath(action)), StringComparer.Ordinal);
         Avatar avatar = null;
         try
         {
@@ -155,12 +168,16 @@ public static class WangChanAvatarCheck
                 var robe = parts.Single(part => part.name == "WangChan_00");
                 var neutral = Bake(robe);
                 var robeEdges = Edges(robe.sharedMesh);
-                using var geometry = MotionGeometry.Open(args, parts);
-                var clipArg = Array.IndexOf(args, "-s4WangChanRobeClips");
                 var clipData = clipArg < 0 ? null : File.ReadAllBytes(args[clipArg + 1]);
                 if (clipData != null)
-                    report.robeClipSha256 = string.Concat(hash.ComputeHash(clipData).Select(value => value.ToString("x2")));
-                using var playback = clipData == null ? null : new WangChanRobePlayback(robe, model.transform, clipData);
+                {
+                    using var hash = SHA256.Create();
+                    report.robeClipSha256 = Hex(hash.ComputeHash(clipData));
+                    report.robeSourceGeometrySha256 = Fingerprint(args[sourceGeometryArg + 1]);
+                }
+                using var playback = clipData == null ? null : new WangChanRobePlayback(robe, model.transform,
+                    clipData, report.sourceSha256, report.robeSourceGeometrySha256, motionFingerprints);
+                using var geometry = MotionGeometry.Open(args, parts);
                 var midpoints = args.Contains("-s4WangChanMidpoints");
 
                 foreach (var replay in evidence.unityReplays ?? Array.Empty<Replay>())
@@ -168,12 +185,16 @@ public static class WangChanAvatarCheck
                     Restore();
                     report.robeReplays.Add(MeasureReplay(robe, neutral, byName, replay));
                 }
-                foreach (var action in new[] { "walk", "run", "jump", "sword-swing" })
+                foreach (var action in Actions)
                 {
                     Restore();
-                    report.motions.Add(MeasureMotion(animator, robe, action, neutral, robeEdges, geometry, playback, midpoints));
+                    var motion = MeasureMotion(animator, robe, action, neutral, robeEdges, geometry, playback, midpoints);
+                    motion.inputSha256 = motionFingerprints[action];
+                    report.motions.Add(motion);
                 }
             }
+            if (geometryArg >= 0 && report.motions.Count == Actions.Length)
+                report.geometrySha256 = Fingerprint(args[geometryArg + 1]);
 
             void Restore()
             {
@@ -198,6 +219,17 @@ public static class WangChanAvatarCheck
             throw new InvalidOperationException("王蝉 Unity 冷验有未达标项目");
         if (evidence.unityReplays?.Length > 0 && (report.robeReplays.Count != 4 || report.robeReplays.Any(row => !row.passed)))
             throw new InvalidOperationException("王蝉衣袍修正关键姿态未通过边长门槛");
+    }
+
+    static string MotionPath(string action) => $"Assets/Motions/{action}.fbx";
+
+    static string Hex(byte[] hash) => string.Concat(hash.Select(value => value.ToString("x2")));
+
+    static string Fingerprint(string path)
+    {
+        using var hash = SHA256.Create();
+        using var stream = File.OpenRead(path);
+        return Hex(hash.ComputeHash(stream));
     }
 
     static float MaximumArmAlignmentError(Transform root, Dictionary<string, Transform> byHuman)
@@ -332,7 +364,7 @@ public static class WangChanAvatarCheck
     static Motion MeasureMotion(Animator animator, SkinnedMeshRenderer robe, string action,
         Vector3[] neutral, HashSet<(int first, int second)> edges, MotionGeometry geometry, WangChanRobePlayback playback, bool midpoints)
     {
-        var path = $"Assets/Motions/{action}.fbx";
+        var path = MotionPath(action);
         var importer = (ModelImporter)AssetImporter.GetAtPath(path);
         if (importer.animationType != ModelImporterAnimationType.Human || importer.optimizeGameObjects)
         {

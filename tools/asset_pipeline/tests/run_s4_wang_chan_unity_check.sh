@@ -17,6 +17,8 @@ for motion in walk run jump sword-swing; do
     cp "$root/assets/production/s0_benchmarks/unity-input/Motions/$motion.fbx" "$project/Assets/Motions/"
 done
 extra=()
+clip_file=""
+source_geometry=""
 shift "$(( $# > 0 ? 1 : 0 ))"
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -28,16 +30,25 @@ while [[ $# -gt 0 ]]; do
         extra+=(-s4WangChanRobeClips "$clip_file")
         shift
         ;;
+    --robe-source-geometry)
+        source_geometry="$(cd "$(dirname "${2:?缺少原始烘焙几何}")" && pwd)/$(basename "$2")"
+        extra+=(-s4WangChanRobeSourceGeometry "$source_geometry")
+        shift
+        ;;
     --midpoints)
         extra+=(-s4WangChanMidpoints)
         ;;
     *)
-        printf '%s\n' '用法：run_s4_wang_chan_unity_check.sh [输出目录] [--geometry] [--robe-clips 位移文件] [--midpoints]' >&2
+        printf '%s\n' '用法：run_s4_wang_chan_unity_check.sh [输出目录] [--geometry] [--robe-clips 位移文件 --robe-source-geometry 原始烘焙几何] [--midpoints]' >&2
         exit 2
         ;;
     esac
     shift
 done
+if [[ -n "$clip_file" && -z "$source_geometry" || -z "$clip_file" && -n "$source_geometry" ]]; then
+    printf '%s\n' '王蝉衣袍回放需要同时提供位移包和原始烘焙几何。' >&2
+    exit 2
+fi
 unity run "$project" --timeout 360 --log-file "$output/unity-editor.log" --no-tail \
     -- -nographics -executeMethod WangChanAvatarCheck.Run -s4WangChanReport "$output/unity-check.json" \
     ${extra[@]+"${extra[@]}"}

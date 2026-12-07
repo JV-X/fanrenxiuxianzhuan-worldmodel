@@ -25,37 +25,16 @@ trap 'rmdir "$lock"' EXIT
 manifest="$output/inputs.json"
 report="$output/$prefix.json"
 app="$output/CryingSoul.app"
-if (( ! play_player )); then
+prepare=(python3 "$root/tools/asset_pipeline/tests/crying_soul_unity_inputs.py" "$source_dir" "$project" "$manifest")
+if (( play_player )); then
+    "${prepare[@]}" --reuse-manifest
+else
+    "${prepare[@]}"
     mkdir -p "$project/Assets/Imports" "$project/Packages" "$project/ProjectSettings"
     cp "$root"/unity-client/Packages/{manifest.json,packages-lock.json} "$project/Packages/"
     cp "$root/unity-client/ProjectSettings/ProjectVersion.txt" "$project/ProjectSettings/"
     rm -f "$project/Assets/Editor/CryingSoulCheck.cs" "$project/Assets/Editor/CryingSoulCheck.cs.meta"
     cp "$root/tools/asset_pipeline/tests/s4_crying_soul/CryingSoulCheck.cs" "$project/Assets/"
-    python3 - "$source_dir" "$project" "$manifest" <<'PY'
-import hashlib
-import json
-from pathlib import Path
-import sys
-
-source, project, manifest = map(Path, sys.argv[1:])
-report = json.loads((source / 'beast-report.json').read_text(encoding='utf-8'))
-combat_clip = report.get('combat', {}).get('clip', '')
-rows = []
-for lod in range(3):
-    row = report['levels'][f'LOD{lod}']
-    model = source / f'LOD{lod}.glb'
-    data = model.read_bytes()
-    sha = hashlib.sha256(data).hexdigest()
-    if sha != row['sha256'] or len(row['bones_blender_xyz_m']) != 23:
-        raise SystemExit(f'模型与 Blender 交接指纹不一致：{model}')
-    relative = f'Assets/Imports/{model.name}'
-    destination = project / relative
-    if not destination.exists() or destination.read_bytes() != data:
-        destination.write_bytes(data)
-    rows.append({'lod': lod, 'path': relative, 'sha256': sha, 'triangles': row['triangles'],
-                 'boneCount': 23, 'combatClip': combat_clip})
-manifest.write_text(json.dumps({'levels': rows}, indent=2) + '\n', encoding='utf-8')
-PY
 fi
 if (( build_player )); then
     unity run "$project" --timeout 600 --log-file "$output/player-build.log" --no-tail -- -nographics \
@@ -106,8 +85,12 @@ for level in result['levels']:
         combat = level.get('combat')
         if not combat or combat['name'] != expected:
             raise SystemExit(f'LOD{level["lod"]} 缺少 {expected} 的实测回执')
+        if not combat.get('frozenColliderRejected') or len(combat.get('palmSamples', [])) != 10:
+            raise SystemExit(f'LOD{level["lod"]} 缺少独立掌心探针和冻结碰撞体反例，请重新构建验收程序')
         print(f'LOD{level["lod"]}：参战转身 {combat["turnDeg"]:.1f}°、俯冲 {combat["diveLeanDeg"]:.1f}°、'
-              f'前移 {combat["travelM"]:.3f} 米、手部碰撞采样 {combat["handProbeHits"]}/10')
+              f'前移 {combat["travelM"]:.3f} 米、掌心命中 {combat["handProbeHits"]}/10、'
+              f'中心最大误差 {combat["maxPalmCenterErrorM"] * 1000:.3f} 毫米、'
+              f'实际碰撞体位移 {combat["palmColliderTravelM"]:.3f} 米，冻结对照命中 {combat["frozenProbeHits"]}/10')
     for capture in level['captures']:
         if capture['file'].startswith('combat-'):
             print(f'{capture["file"]}：同机位参战画面')

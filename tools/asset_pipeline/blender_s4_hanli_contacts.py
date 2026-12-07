@@ -188,6 +188,16 @@ def main():
             for level, count in {"LOD0": 384, "LOD1": 126, "LOD2": 50}.items()
         },
     }
+    destinations = {
+        level: output / (Path(source.name) if level == "HanLi" else Path("lods") / source.name)
+        for level, (source, _, _) in jobs.items()
+    }
+    receipt = output / "repair-report.json"
+    sources = {source.resolve(strict=True) for source, _, _ in jobs.values()}
+    for destination in (*destinations.values(), receipt):
+        resolved = destination.resolve()
+        if not resolved.is_relative_to(output) or resolved in sources:
+            raise ValueError(f"输出路径可能覆盖正式模型：{destination}")
     output.mkdir(parents=True, exist_ok=True)
     results = {}
     with tempfile.TemporaryDirectory(prefix=".topknot-", dir=output) as tmp:
@@ -213,15 +223,16 @@ def main():
                 "candidate": source.name, "patch": patch, "baseline": before, "after": after,
             }
             print(f"{level} 静姿候选 {before['contact_candidates']} → {after['contact_candidates']}", flush=True)
-        for level, row in results.items():
-            relative = Path(row["candidate"]) if level == "HanLi" else Path("lods") / row["candidate"]
-            row["candidate"] = str(relative)
-            destination = output / relative
+        for level, destination in destinations.items():
+            results[level]["candidate"] = str(destination.relative_to(output))
             destination.parent.mkdir(parents=True, exist_ok=True)
-            (staging / relative.name).replace(destination)
-        (output / "repair-report.json").write_text(
+        staged_receipt = staging / receipt.name
+        staged_receipt.write_text(
             json.dumps(results, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
         )
+        for destination in destinations.values():
+            (staging / destination.name).replace(destination)
+        staged_receipt.replace(receipt)
 
 
 if __name__ == "__main__":

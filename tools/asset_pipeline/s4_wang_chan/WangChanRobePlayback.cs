@@ -21,14 +21,19 @@ public sealed class WangChanRobePlayback : IDisposable
     readonly bool sourceVisible;
     bool meshLayoutVerified;
 
-    public WangChanRobePlayback(SkinnedMeshRenderer source, Transform character, byte[] data)
+    public WangChanRobePlayback(SkinnedMeshRenderer source, Transform character, byte[] data,
+        string modelSha256, string geometrySha256, IReadOnlyDictionary<string, string> motionSha256)
     {
         this.source = source;
         this.character = character;
         var vertexCount = source.sharedMesh.vertexCount;
         using var input = new BinaryReader(new MemoryStream(data, false));
-        if (input.ReadUInt32() != 0x31524357 || input.ReadInt32() != vertexCount || input.ReadInt32() != 4)
-            throw new InvalidDataException("王蝉衣袍动作数据与模型不匹配");
+        if (input.ReadUInt32() != 0x32524357)
+            throw new InvalidDataException("王蝉衣袍位移包版本无效，需要从原始动作烘焙重新生成");
+        if (input.ReadInt32() != vertexCount || input.ReadInt32() != motionSha256.Count)
+            throw new InvalidDataException("王蝉衣袍动作数据与模型或动作清单不匹配");
+        VerifyFingerprint(input, modelSha256, "GLB");
+        VerifyFingerprint(input, geometrySha256, "原始烘焙几何");
 
         var neutral = new Mesh();
         try
@@ -44,9 +49,12 @@ public sealed class WangChanRobePlayback : IDisposable
             Release(neutral);
         }
 
-        for (var clipIndex = 0; clipIndex < 4; clipIndex++)
+        for (var clipIndex = 0; clipIndex < motionSha256.Count; clipIndex++)
         {
             var name = input.ReadString();
+            if (!motionSha256.TryGetValue(name, out var fingerprint))
+                throw new InvalidDataException("王蝉衣袍位移包包含未知动作 " + name);
+            VerifyFingerprint(input, fingerprint, name + ".fbx");
             var frameCount = input.ReadInt32();
             if (frameCount < 2 || frameCount > 300)
                 throw new InvalidDataException("王蝉衣袍动作帧数无效");
@@ -87,6 +95,13 @@ public sealed class WangChanRobePlayback : IDisposable
                 throw new InvalidDataException("王蝉衣袍位移存在无效坐标");
             return point;
         }
+    }
+
+    static void VerifyFingerprint(BinaryReader input, string expected, string label)
+    {
+        var value = BitConverter.ToString(input.ReadBytes(32)).Replace("-", "");
+        if (!string.Equals(value, expected, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("王蝉衣袍位移包指纹不符：" + label);
     }
 
     /// <summary>在更新人形 Animator 后，用匹配动作的原时刻更新显示网格。</summary>

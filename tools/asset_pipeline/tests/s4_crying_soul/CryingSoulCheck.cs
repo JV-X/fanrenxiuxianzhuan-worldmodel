@@ -15,6 +15,9 @@ using UnityEngine.Rendering;
 
 public sealed class CryingSoulCheck : MonoBehaviour
 {
+    const string CombatClipName = "air-dive-land";
+    static readonly Vector3 ExpectedPalmOffset = new Vector3(0, .015f, 0);
+
     [Serializable] sealed class Inputs { public Input[] levels; }
     [Serializable] sealed class Input
     {
@@ -59,9 +62,20 @@ public sealed class CryingSoulCheck : MonoBehaviour
     [Serializable] sealed class CombatResult
     {
         public string name;
-        public int steps, handProbeHits;
+        public int steps, handProbeHits, frozenProbeHits;
         public float peakFloorM, lowestFloorM, landingFloorM, finalFloorM;
         public float travelM, turnDeg, diveLeanDeg, settledDriftM;
+        public float maxPalmCenterErrorM, palmColliderTravelM, expectedPalmTravelM;
+        public float frozenMaxCenterErrorM, frozenColliderTravelM;
+        public bool frozenColliderRejected;
+        public List<PalmProbeSample> palmSamples = new();
+    }
+    [Serializable] sealed class PalmProbeSample
+    {
+        public int frame;
+        public string hitObject, frozenHitObject;
+        public Vector3 expectedCenter, colliderCenter, frozenCenter;
+        public float centerErrorM, colliderTravelM, expectedTravelM;
     }
 
     void Start()
@@ -164,6 +178,10 @@ public sealed class CryingSoulCheck : MonoBehaviour
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             skin.updateWhenOffscreen = true;
             var clips = input.clips.ToDictionary(clip => clip.name);
+            var actualCombat = clips.ContainsKey(CombatClipName);
+            Require((input.combatClip ?? "") == (actualCombat ? CombatClipName : "")
+                && clips.ContainsKey("look-and-guard") && clips.ContainsKey("tail-sweep")
+                && clips.Count == (actualCombat ? 3 : 2), "Unity 导入的动作表与三档 GLB 清单不一致");
             var level = new Level { lod = input.lod, boneCount = joints.Count, triangles = triangles, sha256 = input.sha256 };
             var chest = Collider(joints["Chest"], new Vector3(0, .055f, 0), .08f, collisionMaterial);
             var palm = Collider(joints["Hand.R"], new Vector3(0, .015f, 0), .022f, collisionMaterial);
@@ -186,12 +204,9 @@ public sealed class CryingSoulCheck : MonoBehaviour
                 level.captures.Add(PhotographPose(skin, cooked, animator, clips["tail-sweep"], joints["TailTuft"],
                     directory, "tail-metal.png", new Vector3(1.72f, .64f, -.37f), true));
             }
-            if (!string.IsNullOrEmpty(input.combatClip))
-            {
-                Require(clips.ContainsKey(input.combatClip), $"未能读取参战动作 {input.combatClip}");
-                level.combat = PlayCombat(model, skin, animator, clips[input.combatClip], joints["Hips"],
-                    joints["Chest"], palm, cooked, directory, capture && input.lod == 0 ? level.captures : null);
-            }
+            if (actualCombat)
+                level.combat = PlayCombat(model, skin, animator, clips[CombatClipName], joints["Hips"],
+                    joints["Chest"], joints["Hand.R"], palm, cooked, directory, capture && input.lod == 0 ? level.captures : null);
             return level;
         }
         finally
@@ -285,7 +300,7 @@ public sealed class CryingSoulCheck : MonoBehaviour
     }
 
     static CombatResult PlayCombat(GameObject model, SkinnedMeshRenderer skin, Animator animator, AnimationClip clip,
-                                   Transform hips, Transform chest, SphereCollider palm, Mesh cooked,
+                                   Transform hips, Transform chest, Transform hand, SphereCollider palm, Mesh cooked,
                                    string directory, List<Capture> captures)
     {
         Require(Mathf.Abs(clip.length - 2.5f) < .009f, $"参战动作时长错误：{clip.length:F3} 秒");
@@ -301,6 +316,7 @@ public sealed class CryingSoulCheck : MonoBehaviour
             clip.SampleAnimation(model, 0);
         }
         var graph = PlayableGraph.Create(clip.name);
+        var frozenObject = new GameObject("Frozen Palm Control");
         try
         {
             graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
@@ -310,6 +326,17 @@ public sealed class CryingSoulCheck : MonoBehaviour
             graph.Evaluate(0);
             var startMesh = WorldVertices(skin, cooked);
             var row = new CombatResult { name = clip.name, lowestFloorM = startMesh.Min(point => point.y) };
+            var initialExpectedPalm = hand.TransformPoint(ExpectedPalmOffset);
+            frozenObject.transform.position = initialExpectedPalm;
+            var frozenPalm = frozenObject.AddComponent<SphereCollider>();
+            frozenPalm.radius = .022f;
+            Physics.SyncTransforms();
+            var initialPalm = palm.bounds.center;
+            var initialFrozen = frozenPalm.bounds.center;
+            Require(Vector3.Distance(initialExpectedPalm, initialPalm) < .002f
+                && ProbePalm(initialExpectedPalm, palm) == hand.name, "起始帧的右掌碰撞体或探针未对齐");
+            Require(Vector3.Distance(initialExpectedPalm, initialFrozen) < .002f
+                && ProbePalm(initialExpectedPalm, frozenPalm) == frozenObject.name, "冻结对照组未在起始掌心激活");
             var settled = initialPosition;
             var camera = focus + new Vector3(2, .78f, 1.45f);
             Color32[] startPixels = null;
@@ -333,9 +360,24 @@ public sealed class CryingSoulCheck : MonoBehaviour
                 if (frame % 6 == 0)
                 {
                     Physics.SyncTransforms();
-                    var center = palm.transform.TransformPoint(palm.center);
-                    if (palm.Raycast(new Ray(center + Vector3.back * .48f, Vector3.forward), out _, 1))
-                        row.handProbeHits++;
+                    var expected = hand.TransformPoint(ExpectedPalmOffset);
+                    var physicsCenter = palm.bounds.center;
+                    var frozenCenter = frozenPalm.bounds.center;
+                    var sample = new PalmProbeSample {
+                        frame = frame, expectedCenter = expected, colliderCenter = physicsCenter, frozenCenter = frozenCenter,
+                        hitObject = ProbePalm(expected, palm), frozenHitObject = ProbePalm(expected, frozenPalm),
+                        centerErrorM = Vector3.Distance(expected, physicsCenter),
+                        expectedTravelM = Vector3.Distance(initialExpectedPalm, expected),
+                        colliderTravelM = Vector3.Distance(initialPalm, physicsCenter),
+                    };
+                    row.palmSamples.Add(sample);
+                    if (sample.hitObject == hand.name) row.handProbeHits++;
+                    if (sample.frozenHitObject == frozenObject.name) row.frozenProbeHits++;
+                    row.maxPalmCenterErrorM = Mathf.Max(row.maxPalmCenterErrorM, sample.centerErrorM);
+                    row.expectedPalmTravelM = Mathf.Max(row.expectedPalmTravelM, sample.expectedTravelM);
+                    row.palmColliderTravelM = Mathf.Max(row.palmColliderTravelM, sample.colliderTravelM);
+                    row.frozenMaxCenterErrorM = Mathf.Max(row.frozenMaxCenterErrorM, Vector3.Distance(expected, frozenCenter));
+                    row.frozenColliderTravelM = Mathf.Max(row.frozenColliderTravelM, Vector3.Distance(initialFrozen, frozenCenter));
                 }
                 if (captures == null || frame != 9 && frame != 27 && frame != 34 && frame != 47 && frame != 60)
                     continue;
@@ -346,7 +388,16 @@ public sealed class CryingSoulCheck : MonoBehaviour
             }
             row.travelM = Vector3.ProjectOnPlane(hips.position - initialPosition, Vector3.up).magnitude;
             row.settledDriftM = Vector3.Distance(hips.position, settled);
-            Require(row.steps == 60 && row.handProbeHits == 10 && row.peakFloorM > .4f && row.lowestFloorM > -.004f
+            Require(PalmFollowsBone(row.handProbeHits, row.maxPalmCenterErrorM, row.palmColliderTravelM, row.expectedPalmTravelM),
+                $"手部碰撞体未跟随：命中 {row.handProbeHits}/10，最大中心误差 {row.maxPalmCenterErrorM:F4} 米，"
+                + $"实测位移 {row.palmColliderTravelM:F4} 米，手骨预期 {row.expectedPalmTravelM:F4} 米");
+            row.frozenColliderRejected = !PalmFollowsBone(row.frozenProbeHits, row.frozenMaxCenterErrorM,
+                row.frozenColliderTravelM, row.expectedPalmTravelM);
+            Require(row.frozenColliderRejected && row.frozenProbeHits < 10
+                && row.frozenMaxCenterErrorM > .15f && row.frozenColliderTravelM < .002f,
+                $"冻结对照没有被正确排除：命中 {row.frozenProbeHits}/10，最大误差 {row.frozenMaxCenterErrorM:F4} 米，"
+                + $"位移 {row.frozenColliderTravelM:F4} 米");
+            Require(row.steps == 60 && row.peakFloorM > .4f && row.lowestFloorM > -.004f
                 && Mathf.Abs(row.landingFloorM) < .004f && Mathf.Abs(row.finalFloorM) < .004f
                 && row.travelM > .60f && row.turnDeg > 45 && row.diveLeanDeg > 35 && row.settledDriftM < .003f,
                 $"参战动作复验失败：最高 {row.peakFloorM:F3}、最低 {row.lowestFloorM:F3}、落地 {row.landingFloorM:F3}、"
@@ -354,7 +405,27 @@ public sealed class CryingSoulCheck : MonoBehaviour
                 + $"转身 {row.turnDeg:F1}°、俯冲 {row.diveLeanDeg:F1}°、手部碰撞 {row.handProbeHits}/10");
             return row;
         }
-        finally { graph.Destroy(); }
+        finally
+        {
+            graph.Destroy();
+            UnityEngine.Object.DestroyImmediate(frozenObject);
+        }
+    }
+
+    static string ProbePalm(Vector3 expected, SphereCollider target)
+    {
+        const float halfLength = .065f;
+        var ray = new Ray(expected + Vector3.down * halfLength, Vector3.up);
+        foreach (var hit in Physics.RaycastAll(ray, 2 * halfLength, Physics.AllLayers, QueryTriggerInteraction.Ignore))
+            if (hit.collider == target)
+                return hit.collider.gameObject.name;
+        return null;
+    }
+
+    static bool PalmFollowsBone(int hits, float centerErrorM, float colliderTravelM, float expectedTravelM)
+    {
+        return hits == 10 && centerErrorM < .002f && expectedTravelM > .15f
+            && Mathf.Abs(colliderTravelM - expectedTravelM) < .002f;
     }
 
     static float FireProbe(SphereCollider chest, PhysicsMaterial material)
