@@ -22,6 +22,7 @@ namespace S3
         public readonly S3SnapshotClock Clock = new();
         public event Action<JObject> SnapshotReceived;
         public event Action<JObject> StepSent;
+        public event Action<string, bool> ControlReceived;
         public string Error { get; private set; }
         public string Notice { get; private set; }
         public bool Ready => Clock.Latest != null && chunks.HasCenter && Error == null;
@@ -99,6 +100,7 @@ namespace S3
         void Accept(JObject reply, double now)
         {
             var op = reply.Value<string>("op");
+            if (op is "save" or "load") ControlReceived?.Invoke(op, reply.Value<bool>("ok"));
             if (!reply.Value<bool>("ok"))
             {
                 if (op is "start" or "step" or "chunk_data") throw new IOException(reply.Value<string>("error"));

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -116,6 +117,7 @@ namespace S3
                 }
                 JToken coating = null;
                 if (kind == "trial_rock") entityIndex.TryGetValue(id.Replace(":trial_rock:", ":rock_fuel:"), out coating);
+                if (kind == "trial_rock_fragment") entityIndex.TryGetValue(id + ":fuel", out coating);
                 view.Apply(entity, anchor, coating);
             }
             removed.Clear();
@@ -147,14 +149,16 @@ namespace S3
                 ? variants[(int)(StableHash(id) % variants.Length)].levels : null;
             var states = !assets ? null : pine ? assets.pineStates : rock ? assets.rockStates : null;
             var visualSize = pine ? new Vector3(3.7f, 4.7f, 3.7f) : 2 * half;
+            var render = new GameObject[4];
             GameObject intact;
             if (details != null && details.Length > 0)
                 intact = Detail(value.transform, details, visualSize);
             else if (fragment && assets)
             {
                 var parts = kind == "pine_fragment" ? assets.pineStates : assets.rockStates;
-                var model = parts[entity.Value<bool>("burning") || entity.Value<float>("char_level") > .02f ? 3 : 2];
-                intact = Fragment(value.transform, model, id, visualSize);
+                intact = Fragment(value.transform, parts[2], id, visualSize);
+                render[1] = Fragment(value.transform, parts[3], id, visualSize);
+                render[1].SetActive(false);
             }
             else
             {
@@ -166,7 +170,6 @@ namespace S3
                     intact.transform.localScale = visualSize;
             }
             if (pine) intact.transform.localPosition = Vector3.zero;
-            var render = new GameObject[4];
             render[0] = intact;
             if (states != null)
             {
@@ -179,6 +182,12 @@ namespace S3
                 }
             }
             return new View(value, collider, render);
+        }
+
+        public JObject Evidence(string id)
+        {
+            if (!objects.TryGetValue(id, out var view)) return null;
+            return view.Evidence();
         }
 
         GameObject StoneShelter(Transform parent, Vector3 size)
@@ -420,6 +429,14 @@ namespace S3
                     renderer.SetPropertyBlock(block);
                 }
             }
+
+            public JObject Evidence() => new()
+            {
+                ["state"] = current,
+                ["visible"] = states.Any(value => value && value.activeInHierarchy),
+                ["collider"] = Collider.enabled,
+                ["position"] = S3Wire.ToWorld(Root.transform.position),
+            };
         }
     }
 }
