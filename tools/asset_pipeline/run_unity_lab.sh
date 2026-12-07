@@ -5,7 +5,7 @@ usage() {
     printf '%s\n' '用法：' \
         '  bash tools/asset_pipeline/run_unity_lab.sh --baseline [--output 目录]' \
         '  bash tools/asset_pipeline/run_unity_lab.sh --environment [--input 素材目录] [--lod-input Blender验收目录] [--output 目录]' \
-        '  bash tools/asset_pipeline/run_unity_lab.sh [--input 素材目录] [--lod-input Blender验收目录] [--output 目录]' \
+        '  bash tools/asset_pipeline/run_unity_lab.sh [--input 素材目录] [--lod-input Blender验收目录] [--han-li S4模型.glb] [--output 目录]' \
         '默认正式交接目录为 assets/production/s0_benchmarks/unity-input。'
 }
 
@@ -14,13 +14,14 @@ benchmarks="$root/assets/production/s0_benchmarks"
 input="$benchmarks/unity-input"
 output=
 lod_input=
+han_li_override=
 mode=candidate
 
 while (( $# > 0 )); do
     case "$1" in
         --baseline) mode=baseline; shift ;;
         --environment) mode=environment; shift ;;
-        --input|--lod-input|--output)
+        --input|--lod-input|--output|--han-li)
             if (( $# < 2 )) || [[ "$2" == --* ]]; then
                 usage >&2
                 exit 2
@@ -28,6 +29,7 @@ while (( $# > 0 )); do
             case "$1" in
                 --input) input="$2" ;;
                 --lod-input) lod_input="$2" ;;
+                --han-li) han_li_override="$2" ;;
                 --output) output="$2" ;;
             esac
             shift 2 ;;
@@ -35,6 +37,11 @@ while (( $# > 0 )); do
         *) usage >&2; exit 2 ;;
     esac
 done
+
+if [[ -n "$han_li_override" && ("$mode" != candidate || ! -f "$han_li_override" || "$han_li_override" != *.glb) ]]; then
+    printf '%s\n' '--han-li 需要候选模式和带鞋尖的 GLB 模型。' >&2
+    exit 2
+fi
 
 if [[ -z "$output" ]]; then
     case "$mode" in
@@ -60,7 +67,7 @@ if ! command -v unity >/dev/null; then
     exit 2
 fi
 
-output="$(python3 - "$root" "$input" "$output" "$mode" "$lod_input" <<'PY'
+output="$(python3 - "$root" "$input" "$output" "$mode" "$lod_input" "$han_li_override" <<'PY'
 import hashlib
 import json
 import shutil
@@ -74,6 +81,7 @@ default_input = benchmarks / "unity-input"
 lod_input = Path(sys.argv[5]).resolve() if sys.argv[5] else (
     benchmarks / "qc/scene" if input_dir == default_input else input_dir / "LOD"
 )
+han_li_override = Path(sys.argv[6]).resolve(strict=True) if sys.argv[6] else None
 base_models = root / "assets/phase-one/models"
 han_li = root / "assets/han-li/tripo/hd"
 baseline = {
@@ -108,6 +116,8 @@ for slot in slots:
         continue
     if mode == "baseline":
         source = input_dir / "StoneSteps.glb" if slot == "StoneSteps" else baseline.get(slot)
+    elif slot == "HanLi" and han_li_override is not None:
+        source = han_li_override
     else:
         candidates = [input_dir / f"{slot}{extension}" for extension in (".glb", ".fbx")]
         candidates = [candidate for candidate in candidates if candidate.is_file()]
@@ -216,8 +226,12 @@ print(output)
 PY
 )"
 
+unity_args=(-executeMethod S0UnityLab.RunBatch -s0Mode "$mode" -s0Output "$output")
+if [[ -n "$han_li_override" ]]; then
+    unity_args+=(-s4RequireHanLiToes)
+fi
 if ! unity run "$project" --timeout 360 --log-file "$output/unity-editor.log" --no-tail \
-    -- -executeMethod S0UnityLab.RunBatch -s0Mode "$mode" -s0Output "$output"; then
+    -- "${unity_args[@]}"; then
     printf 'Unity 执行失败，日志 %s\n' "$output/unity-editor.log" >&2
     exit 1
 fi

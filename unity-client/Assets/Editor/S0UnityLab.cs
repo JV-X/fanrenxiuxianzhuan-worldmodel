@@ -72,6 +72,7 @@ public static class S0UnityLab
         public int bones;
         public int texturedMaterials;
         public bool humanoidAvatar;
+        public S4HanLiToeCheck.Result[] toeFlex;
         public string rigStatus;
         public Vector3 boundsMin;
         public Vector3 boundsSize;
@@ -271,6 +272,8 @@ public static class S0UnityLab
         var hanLi = assets[1];
         var hanLiAnimator = EnsureAvatar(hanLi.model);
         hanLi.report.humanoidAvatar = hanLiAnimator && hanLiAnimator.avatar && hanLiAnimator.avatar.isHuman && hanLiAnimator.avatar.isValid;
+        if (hanLi.report.humanoidAvatar)
+            hanLi.report.toeFlex = S4HanLiToeCheck.Measure(hanLi.model, hanLiAnimator);
         hanLi.report.rigStatus = RigStatus(hanLi, true);
         assets[0].report.rigStatus = RigStatus(assets[0], false);
         var moJiao = assets[0];
@@ -440,6 +443,10 @@ public static class S0UnityLab
                 .Select(slot => $"{slot.report.slot}: {slot.report.rigStatus}"));
             if (hanLi.model && hanLi.report.texturedMaterials == 0)
                 failures.Add("HanLi: TEXTURES_NOT_PRESENT");
+            var requireToes = Environment.GetCommandLineArgs().Contains("-s4RequireHanLiToes")
+                || hanLi.report.toeFlex is { Length: > 0 };
+            if (requireToes && (hanLi.report.toeFlex is not { Length: 2 } || hanLi.report.toeFlex.Any(toe => !toe.passed)))
+                failures.Add("韩立鞋尖未完成双侧 Humanoid 蒙皮弯曲测试");
             failures.AddRange(requiredMotions.Where(motion => motion.status != "PASS")
                 .Select(motion => $"{motion.action}: {motion.status}"));
             failures.AddRange(motions.Where(motion => !MotionPassed(motion))
