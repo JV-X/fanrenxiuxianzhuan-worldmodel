@@ -18,8 +18,8 @@ from worldmodel.chunks.generator_ref import generate_chunk
 from worldmodel.chunks.manager import ChunkManager
 from worldmodel.exams.seeds import SeedPool, seed_for
 from worldmodel.schema.ledger import EntityRender
-from worldmodel.schema.protocol import action_from_dict
-from worldmodel.schema.units import AIR_CELLS, Position, SURFACE_CELLS, TICK_RATE, chunk_at
+from worldmodel.schema.protocol import action_from_dict, coordinate
+from worldmodel.schema.units import AIR_CELLS, CHUNK_SIZE_M, Position, SURFACE_CELLS, TICK_RATE, chunk_at
 from worldmodel.schema.world_state import (
     GENERATOR_VERSION, SURFACE_SHAPE, Entity, TerrainChunk, WorldKey, WorldState, finite_number,
 )
@@ -38,6 +38,8 @@ REFERENCE_BACKENDS = dict(zip(STAGES, DEFAULT_STAGES, strict=True), G=generate_c
 ACTIVE_RADIUS = 2
 RETAINED_TERRAIN_CHUNKS = 96
 MAX_STEP_BATCH = 240
+MAX_AMBIENT_PROBES = 16
+QUERY_OPS = {"chunk_data", "local_ambient"}
 ENTITY_FIELDS = tuple(field.name for field in fields(Entity))
 RENDER_FIELDS = tuple(field.name for field in fields(EntityRender))
 
@@ -164,13 +166,19 @@ def _flat_chunk(_key, coord, *, height):
 
 
 class SimulationService:
-    def __init__(self, *, backends: Mapping | None = None, preload_p99_seconds: float = 0.):
+    def __init__(self, *, backends: Mapping | None = None, preload_p99_seconds: float = 0.,
+                 default_backends: Mapping[str, str] | None = None):
         self._backends = {
             stage: {**(backends or {}).get(stage, {}), REFERENCE: operator}
             for stage, operator in REFERENCE_BACKENDS.items()
         }
         self._selected = dict.fromkeys(REFERENCE_BACKENDS, REFERENCE)
-        self._next_generator = REFERENCE
+        for stage, name in (default_backends or {}).items():
+            if stage not in self._backends:
+                raise ValueError(f"未知模块 {stage!r}")
+            self._backend(stage, name)
+            self._selected[stage] = name
+        self._next_generator = self._selected["G"]
         self._simulator = None
         self._chunks = None
         self._active_radius = ACTIVE_RADIUS
@@ -376,6 +384,37 @@ class SimulationService:
             "next_generator": self._next_generator,
         }
 
+    def query(self, request):
+        if self._simulator is None:
+            raise ValueError("请先用 start 开局或用 load 读取存档")
+        world = self._simulator.world
+        if request["op"] == "chunk_data":
+            coord = coordinate(request.get("coord"))
+            if coord not in world.chunks:
+                raise ValueError("区块不在活动范围")
+            terrain = self._chunks.get_loaded(coord)
+            if terrain is None:
+                raise ValueError("区块的基础地形尚未就绪")
+            return {"chunk": {
+                "coord": coord,
+                "size_m": CHUNK_SIZE_M,
+                "height": terrain.height.tolist(),
+                "base_water_depth": terrain.water_depth.tolist(),
+                "water_flow": terrain.water_flow.tolist(),
+                "biome_weights": terrain.biome_weights.tolist(),
+                "river_centerline": terrain.river_centerline,
+                "road_centerline": terrain.road_centerline,
+                "objects": [asdict(obj) for obj in terrain.objects],
+            }}
+
+        raw = request.get("positions")
+        if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_AMBIENT_PROBES:
+            raise ValueError(f"positions 必须包含 1 至 {MAX_AMBIENT_PROBES} 个坐标")
+        positions = [_position(item) for item in raw]
+        if any(chunk_at(x, z) not in world.chunks for x, _, z in positions):
+            raise ValueError("局地采样点不在活动范围")
+        return {"tick": world.tick, "ambient": [asdict(world.ambient(pos)) for pos in positions]}
+
     def handle(self, request, *, step_timings=None):
         op = request.get("op")
         events = ()
@@ -423,11 +462,16 @@ def serve(service, source, target, *, measure_steps=False):
             for field in ("id", "op"):
                 if field in request:
                     reply[field] = request[field]
-            timings = [] if measure_steps and request.get("op") == "step" else None
-            snapshot = service.handle(request) if timings is None else service.handle(request, step_timings=timings)
-            successful = {**reply, "ok": True, "snapshot": snapshot}
-            if timings is not None:
-                successful["step_ns"] = timings
+            op = request.get("op")
+            if isinstance(op, str) and op in QUERY_OPS:
+                payload = service.query(request)
+            else:
+                timings = [] if measure_steps and op == "step" else None
+                snapshot = service.handle(request) if timings is None else service.handle(request, step_timings=timings)
+                payload = {"snapshot": snapshot}
+                if timings is not None:
+                    payload["step_ns"] = timings
+            successful = {**reply, "ok": True, **payload}
             encoded = json.dumps(successful, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
         except (ValueError, TypeError, OverflowError, OSError, RecursionError) as error:
             reply["error"] = str(error)
