@@ -6,8 +6,8 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from blender_qc import object_mesh_report
-from blender_s4_landmarks import BIOMES, MeshBatch, TileScene, boundary_heights, pbr_material
-from blender_s4_landmarks import terrain, terrain_height, verify_core_route, verify_walkability
+from blender_s4_landmarks import BIOMES, TIANNAN_CORE_LANDMARKS, MeshBatch, TileScene, boundary_heights
+from blender_s4_landmarks import pbr_material, ravine_crossing, terrain, terrain_height, verify_core_route, verify_walkability
 
 
 assert len(BIOMES) == 8
@@ -57,4 +57,24 @@ except ValueError as error:
 else:
     raise AssertionError("核心路线检查未识别过高台阶")
 
-print(f"{bpy.app.version_string}：八群系边界与游路碰撞检查通过，弯屋顶为正向封闭网格")
+bpy.ops.wm.read_factory_settings(use_empty=True)
+ring = next(layout for layout in TIANNAN_CORE_LANDMARKS if layout.id == "bloody-forbidden-ring")
+scene = TileScene(ring)
+terrain(scene)
+ravine_crossing(scene)
+scene.finish()
+ground = bpy.context.scene.objects["Solid_Terrain"]
+crossing = bpy.context.scene.objects["Solid_MossyLogCrossing"]
+route = ring.route[5:8]
+assert boundary_heights(ring.id) == heights[0]
+assert terrain_height(ring.id, 7, 0) < -2
+walk = verify_core_route([ground, crossing], route)
+assert crossing.name in walk["core_route_support"]
+try:
+    verify_core_route([ground], route)
+except ValueError as error:
+    assert "可走地面" in str(error) or "台阶过高" in str(error)
+else:
+    raise AssertionError("移除巨木后仍判定可步行越过裂谷")
+
+print(f"{bpy.app.version_string}：拼图边界、核心路线、弯屋顶和环山过木检查通过")

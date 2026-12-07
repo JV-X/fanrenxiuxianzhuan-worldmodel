@@ -140,7 +140,7 @@ else:
                                 ("coastal-mountain-port", "celestial-city-watergate"))
     if core:
         biomes += append_models(Path(sys.argv[5]).resolve() / "core-region", "landmarks",
-                                ("tainan-market", "shenshou-valley"))
+                                ("tainan-market", "shenshou-valley", "bloody-forbidden-ring"))
     landmark_count = len(biomes) - len(names)
 
 sources = root / "assets/production/s4_common_kit"

@@ -42,6 +42,7 @@ class Layout:
     reference_features: str = ""
     procedural_scope: str = ""
     route: tuple[tuple[float, float, float], ...] = ()
+    required_route_support: tuple[str, ...] = ()
 
     @property
     def scope(self):
@@ -78,6 +79,13 @@ TIANNAN_CORE_LANDMARKS = (
            "峭壁夹谷、林间飞瀑、药圃、木庐前棚和台案",
            "以可见的场景次序串接峡谷、棚园和药庐。路径尺度、院门、棚园背面和室内动线属自由补景",
            ((0, -28, 0), (0, -18, 0), (-1.25, -7, 0), (-1.25, 5, 0), (0, 11, 0), (0, 19, .32))),
+    Layout("bloody-forbidden-ring", "血色禁地中心环形山", "ring-earth",
+           ("ep011-bloody-forbidden-ring-map", "ep013-bloody-forbidden-mist", "ep014-bloody-forbidden-log-ravine"),
+           "剧情地图中的环山、中心区的冷色岩隘与迷雾、裂谷上的紫花巨木",
+           "地图给出环山轮廓，实景只给局部。山环缺口位置、地面入谷路线、跨木后的内环岩台与榫接尺度为自由补全",
+           ((0, -29, 0), (0, -23, 0), (.24, -17, 0), (.3, -11, 0), (2.4, -7, 0),
+            (4.8, -3.5, .08), (8.4, 2, .13), (10, 5, .12), (9, 9.5, .1), (5.2, 12, .1), (0, 12, .15)),
+           ("Solid_MossyLogCrossing",)),
 )
 STAR_SEA_LANDMARKS = (
     Layout("ice-fire-trial", "虚天殿冰火道入口石庭", "scoria", ("ice-fire-trial-ep103",),
@@ -143,16 +151,32 @@ PALETTE = {
     "pottery": ((.43, .29, .19), .62, "stone"),
     "paper-window": ((.92, .61, .27), .76, "plain"),
     "riverstone": ((.30, .27, .23), .92, "stone"),
+    "ring-earth": ((.145, .181, .157), .91, "earth"),
+    "ring-shale": ((.235, .265, .29), .86, "shale"),
+    "wet-moss": ((.12, .22, .135), .84, "earth"),
+    "fallen-bark": ((.23, .18, .115), .86, "wood"),
+    "violet-herbs": ((.48, .17, .68), .66, "plain"),
 }
 SEEDS = {layout.id: 903 + index * 791 for index, layout in enumerate(
     (*BIOMES, *LANDMARKS, *STAR_SEA_LANDMARKS, *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS))}
 EMISSION = {"lantern": .85, "lava": 1.5, "glow": .30, "coldlight": 1.75,
-            "lightstream": 1.8, "formation": .98, "ember": 2.5, "paper-window": .67}
+            "lightstream": 1.8, "formation": .98, "ember": 2.5, "paper-window": .67, "violet-herbs": .28}
+
+
+def ring_basin_height(x, y):
+    # 裂谷在过木处留出可读高差，南北地块边缘仍由原来的渐退规则精确压平。
+    trough_y = -.55 + .34 * math.sin(x * .42)
+    trough = 2.68 * math.exp(-((y - trough_y) / 1.55) ** 4)
+    fade = max(0, min(1, (13.5 - abs(x)) / 4))
+    terrain = .075 * math.sin(.45 * x + .24 * y) + .06 * math.cos(.50 * y)
+    return terrain - fade * trough
 
 
 def terrain_height(tile, x, y):
     fade_x = max(0, min(1, (TILE_RADIUS - abs(x)) / 7))
     fade_y = max(0, min(1, (TILE_RADIUS - abs(y)) / 7))
+    if tile == "bloody-forbidden-ring":
+        return ring_basin_height(x, y) * fade_x * fade_y
     lane_width = max(0, min(1, (abs(x) - 2.7) / 4.5))
     rolling = .27 * math.sin(x * .28 + y * .15) + .23 * math.cos(y * .29 - x * .12)
     if tile in ("pine-valley", "hundred-herb-garden", "holy-mountain", "yellow-maple-terrace"):
@@ -209,6 +233,10 @@ def pbr_material(name, color, roughness, pattern):
         row = np.floor(y / math.tau * row_count)
         mortar = (np.cos(row_count * y) > .969) | (np.cos(x * 3 + np.pi * (row % 2)) > .983)
         height -= mortar * .26
+    elif pattern == "shale":
+        bedding = np.cos(10 * y + .52 * np.sin(4 * x) + low * .66)
+        flake = np.cos(21 * x + 2 * y + low * .73)
+        height += .096 * bedding - .078 * (bedding > .89) + .034 * flake
     elif pattern == "wood":
         height += .065 * np.cos(28 * x + 1.3 * low) + .055 * np.cos(9 * x + low)
     elif pattern == "roof":
@@ -1428,11 +1456,141 @@ def shenshou_valley(scene):
     herb_house(scene)
 
 
+def ring_ridge(scene):
+    ridge = scene.batch("RingMountainRidge", "ring-shale")
+    # 内趾、错层岩脊、外趾和底面构成封闭截面。南面留一段岩隘。
+    section = ((-6.1, -.04), (-4.6, .12), (-3.85, .33), (-2.35, .54), (-2.75, .76),
+               (-1.4, .91), (.17, 1), (.95, .86), (2.4, .61), (3.8, .45),
+               (4.6, .16), (5.9, -.02), (4.4, -.064), (-4.8, -.064))
+    cross_sections = []
+    for i in range(113):
+        phase = i / 112
+        angle = -math.pi / 2 + .163 + (math.tau - .326) * phase
+        radius = 19.52 + 1.32 * math.sin(angle * 3 + .45) + .92 * math.sin(angle * 6 - .37)
+        peak = 6.1 + 2.9 * math.sin(angle * 2.7) ** 2 + 2.4 * math.sin(angle * 6.1 + .22) ** 4
+        peak += .56 * math.sin(angle * 19.3) + .31 * math.cos(angle * 37.9)
+        peak *= .63 + .37 * min(1, min(i, 112 - i) / 8)
+        ring = []
+        for col, (offset, level) in enumerate(section):
+            fractures = .37 * math.sin(angle * 25.0 + col * .94) + .18 * math.cos(angle * 33.0 - col)
+            radial = radius + offset + fractures
+            x, y = radial * math.cos(angle), 1.1 + radial * math.sin(angle)
+            land = scene.level(x, y) - .23
+            altitude = land + peak * level + (max(level, 0) * .37 * math.sin(angle * 52 + col))
+            ring.append((x, y, altitude))
+        cross_sections.append(ring)
+    ridge.loft(cross_sections)
+
+
+def stone_strata(scene, parts):
+    stone = scene.batch("SpalledRockOutcrops", "ring-shale")
+    for index, (x, y, width, height) in enumerate(parts):
+        ground = scene.level(x, y) - .16
+        jagged_pillar(scene, stone, x, y, width, height, ground=ground, lean=.32 * math.cos(index))
+        border = width * .63
+        for band in range(2):
+            band_height = ground + height * (.23 + band * .21)
+            stone.box((x + .13 * band, y - width * .31, band_height),
+                      (border * (1.88 - .35 * band), width * .72, .17 + .08 * height),
+                      .20 * (index % 3), .09 * (band + 1))
+
+
+def violet_flowers(scene, center, radius, count, *, ground=None):
+    blossoms = scene.batch("VioletFlowerClusters", "violet-herbs", solid=False)
+    leaves = scene.batch("FlowerFoliage", "wet-moss", solid=False)
+    for i in range(count):
+        ang = scene.random.uniform(0, math.tau)
+        distance = math.sqrt(scene.random.random()) * radius
+        x, y = center[0] + distance * math.cos(ang), center[1] + distance * math.sin(ang)
+        z = scene.level(x, y) if ground is None else ground
+        stem_h = scene.random.uniform(.095, .32)
+        leaves.beam((x, y, z - .018), (x + .015, y - .065, z + stem_h), .024, .026)
+        for a in (ang, ang + math.tau / 3, ang + math.tau * 2 / 3):
+            dx, dy = math.cos(a), math.sin(a)
+            blooms = .037 + .027 * (i % 2)
+            blossoms.beam((x + .014, y - .055, z + stem_h), (x + blooms * dx, y - .06 + blooms * dy, z + stem_h + .04),
+                          .038, .021 + .0022 * (i % 3))
+
+
+def ravine_crossing(scene):
+    bark = scene.batch("MossyLogCrossing", "fallen-bark")
+    moss = scene.batch("TrunkMoss", "wet-moss", solid=False)
+    start = Vector((4.48, -3.99))
+    finish = Vector((8.71, 2.47))
+    axis = finish - start
+    perp = Vector((-axis.y, axis.x)).normalized()
+    rings = []
+    for i in range(25):
+        t = i / 24
+        middle = start.lerp(finish, t)
+        half = 1.44 + .15 * math.cos(math.pi * t) + .06 * math.sin(i * .81)
+        step = (t * .06 + .07) * min(1, min(i, 24 - i) / 3)
+        side_profile = ((-1.0, -.23), (-.85, -.045), (-.52, 0), (-.15, .022),
+                        (.31, .018), (.78, -.054), (1.0, -.18), (.69, -.51),
+                        (-.13, -.66), (-.76, -.49))
+        rings.append([(*tuple(middle + perp * (along * half)), level + step) for along, level in side_profile])
+        if i % 2 and i < 24:
+            for side in (-1, 1):
+                edge = middle + perp * (side * half * .75)
+                edge += axis.normalized() * scene.random.uniform(-.115, .115)
+                diameter = scene.random.uniform(.18, .29)
+                moss.cylinder((edge.x, edge.y, step -.11), diameter, .107, 7, i * .19)
+                violet_flowers(scene, tuple(edge), .28, 10, ground=step -.04)
+    bark.loft(rings)
+    for t, side in ((.14, -1), (.41, 1), (.73, -1)):
+        middle = start.lerp(finish, t)
+        first = middle + perp * side * 1.05
+        fork = middle + perp * side * 2.73 + axis.normalized() * .69
+        tip = fork + perp * side * .83 + axis.normalized() * .98
+        bark.beam((*tuple(first), -.22), (*tuple(fork), .032), .45, .46)
+        bark.beam((*tuple(fork), .03), (*tuple(tip), -.48), .26, .25)
+
+
+def bloody_forbidden_ring(scene):
+    ring_ridge(scene)
+    stone_strata(scene, ((-3.03, -22.63, .72, 1.64), (3.22, -21.57, .64, 1.51),
+                  (-6.9, -11.1, 1.36, 2.28), (7.34, -10.12, .85, 1.42), (10.7, -5.8, 1.1, 1.95),
+                  (-6.47, -4.2, 2.02, 3.81), (-7.22, 3.34, 2.19, 3.37), (-2.65, 1.70, .85, 2.31),
+                  (4.0, 4.75, 1.16, 2.11), (-1.8, 6.25, 2.18, 3.93), (-5.87, 12.98, 1.26, 1.50),
+                  (6.22, 14.5, .93, 1.46), (14.4, 8.2, 1.29, 1.97)))
+    gravel = scene.batch("WornRavineFlagstones", "riverstone", solid=False)
+    for a, b in zip(scene.layout.route[:-1], scene.layout.route[1:], strict=True):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        distance = math.hypot(dx, dy)
+        count = math.ceil(distance / .82)
+        for i in range(count):
+            t = (i + .5) / count
+            x, y = a[0] + dx * t, a[1] + dy * t
+            if -4.1 < y < 2.5:
+                continue
+            for side in (-1, 1):
+                shift = side * scene.random.uniform(.29, .57)
+                px, py = x - dy / distance * shift, y + dx / distance * shift
+                base = scene.level(px, py)
+                gravel.box((px, py, base - .034), (scene.random.uniform(.48, .77), .63, .104),
+                           math.atan2(dy, dx) + scene.random.uniform(-.14, .14))
+    ravine_crossing(scene)
+    water = scene.batch("RavineSeep", "bog", solid=False)
+    water.box((-2.9, -.32, -2.0), (15.6, 1.3, .09))
+    for x, y, count in ((-4.6, -16.2, 28), (3.9, -12.3, 30), (-4.8, -5.4, 30), (.8, -6.0, 25),
+                        (7.85, -4.11, 36), (3.3, 1.97, 36), (9.65, 1.59, 31),
+                        (7.1, 8.67, 25), (2.79, 9.31, 28), (-4.33, 8.67, 24)):
+        violet_flowers(scene, (x, y), 1.2, count)
+    pines(scene, [(-9.15, -15.0, .41, .62), (10.82, -14.9, .56, .68), (-9.79, -8.5, .49, .65),
+                  (-8.26, 5.3, .57, .79), (13.87, 1.95, .49, .61), (-6.46, 8.11, .42, .58),
+                  (-6.6, 14.9, .52, .61), (11.92, 13.2, .51, .68)])
+    viewing = scene.batch("InnerRingLookout", "ring-shale")
+    viewing.box((0, 12.28, -.11), (3.43, 2.96, .48), .026)
+    viewing.box((-1.43, 13.91, .17), (1.08, .69, .46), -.1)
+    viewing.box((1.49, 14.11, .18), (.91, .72, .56), .18)
+
+
 ASSEMBLERS = dict(zip((layout.id for layout in (*BIOMES, *LANDMARKS, *STAR_SEA_LANDMARKS,
                                                *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS)),
                       (pine_valley, fortress, swamp, battlefield, sea, holy_mountain, ice_fire, nether,
                        fortress, herb_garden, yellow_maple, ice_fire_trial, spirit_abyss, luoyun_cave,
-                       huanglong_formation, coastal_mountain_port, celestial_watergate, tainan_market, shenshou_valley), strict=True))
+                       huanglong_formation, coastal_mountain_port, celestial_watergate, tainan_market,
+                       shenshou_valley, bloody_forbidden_ring), strict=True))
 
 
 def gltf_coordinates(point):
@@ -1467,7 +1625,7 @@ def export_tile(layout, directory, catalog):
     output = directory / f"{layout.id}.glb"
     bpy.ops.export_scene.gltf(filepath=str(output), export_format="GLB",
                               export_yup=True, export_apply=False, export_cameras=False, export_lights=False)
-    checked = verify_export(output, layout.route)
+    checked = verify_export(output, layout.route, layout.required_route_support)
     route = layout.route or tuple((0, y, 0) for y in ROUTE_Y)
     anchor = route[len(route) // 2] if layout.route else (0, -15, 0)
     return {"id": layout.id, "title": layout.title, "scope": layout.scope,
@@ -1481,7 +1639,7 @@ def export_tile(layout, directory, catalog):
             "verification": checked}
 
 
-def verify_export(path, route=()):
+def verify_export(path, route=(), required_route_support=()):
     load_glb(path)
     doc = glb_document(path)
     pbr = pbr_check(path, doc, "production")
@@ -1505,6 +1663,10 @@ def verify_export(path, route=()):
     if ground is None:
         raise ValueError(f"{path.name} 缺少实体地形")
     walk = verify_walkability(ground, solids, route)
+    if required_route_support:
+        missing = set(required_route_support) - set(walk["core_route_support"])
+        if missing:
+            raise ValueError(f"{path.name} 核心路线未经过必验实体：{', '.join(sorted(missing))}")
     return {"status": "PASS", "mesh_data": len(shapes), "solid_nodes": len(solids),
             "pbr_primitives": len(pbr["primitives"]), "triangles": sum(
                 len(face.vertices) - 2 for obj in objects if obj.type == "MESH" for face in obj.data.polygons),
@@ -1631,7 +1793,8 @@ def verify_manifest(directory, name, layouts, catalog):
         route = layout.route or tuple((0, y, 0) for y in ROUTE_Y)
         if entry["route_gltf"] != [gltf_coordinates(point) for point in route]:
             raise ValueError(f"图块清单巡游路线与 Blender 验收路线不一致：{entry['id']}")
-        print(f"{entry['id']} {json.dumps(verify_export(path, layout.route), ensure_ascii=False)}", flush=True)
+        result = verify_export(path, layout.route, layout.required_route_support)
+        print(f"{entry['id']} {json.dumps(result, ensure_ascii=False)}", flush=True)
 
 
 def render_previews(layout, directory):
@@ -1678,6 +1841,7 @@ def render_previews(layout, directory):
         "celestial-city-watergate": ((-9.8, -18.3, 4.36), (0, 16.1, 8.12)),
         "tainan-market": ((.45, -15, 2.95), (.28, 16.39, 5.51)),
         "shenshou-valley": ((1.59, -10.48, 6.25), (0, 10.5, 3.41)),
+        "bloody-forbidden-ring": ((1.04, -22.4, 2.36), (3.1, -2.8, 2.5)),
     }
     views = [("overview", (34, -42, 49), (0, 4, 1), 37)]
     if layout.id in approach:
@@ -1708,6 +1872,10 @@ def render_previews(layout, directory):
         views.extend((("ravine", (-2.5, -15.8, 2.42), (6.2, -4.7, 4.19), 32),
                       ("apothecary", (0, 16.39, 2.05), (-.8, 21.64, 1.43), 27)))
         preview_lamp(scene, (0, 18.3, 2.78), (1, .69, .36), 85, .52)
+    if layout.id == "bloody-forbidden-ring":
+        views.extend((("ravine", (1.21, -4.05, 2.49), (6.63, -.08, .40), 30),
+                      ("lookout", (-.16, 12.39, 2.48), (1.8, -.43, 2.36), 34)))
+        preview_lamp(scene, (5.5, .4, 7.6), (.34, .68, .95), 1340, 2.7)
     if layout.route:
         views.append(("plan", (0, 0, 61.8), (0, 0, 0), 40))
     cavern_lights = {
@@ -1716,6 +1884,7 @@ def render_previews(layout, directory):
         "luoyun-seclusion-cave": ((.18, .31, .52), .46, .37),
         "huanglong-formation": ((.16, .34, .28), .47, .38),
         "tainan-market": ((.16, .23, .43), .40, .38),
+        "bloody-forbidden-ring": ((.27, .43, .57), .65, .66),
     }
     if layout.id in cavern_lights:
         sky, ambient, sun_strength = cavern_lights[layout.id]
@@ -1735,6 +1904,8 @@ def render_previews(layout, directory):
         preview_fog((0, 10, 4.0), (58, 41, 14.5), (.60, .68, .77), .035)
     if layout.id == "huanglong-formation":
         preview_fog((0, 11.7, 2.31), (52, 30, 5.49), (.33, .68, .49), .026)
+    if layout.id == "bloody-forbidden-ring":
+        preview_fog((0, -2.8, 1.9), (44, 32, 4.62), (.41, .59, .67), .021)
     for label, position, look, millimeters in views:
         if label == "approach" and layout.id == "yan-clan-fortress":
             sunlight.energy = .17
