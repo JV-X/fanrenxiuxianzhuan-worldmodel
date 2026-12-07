@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Diagnostics;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering.Universal;
 
 namespace S3
 {
@@ -13,16 +15,17 @@ namespace S3
         const long InitialSeed = 4611686020453509204L;
         [SerializeField] Camera sceneCamera;
         [SerializeField] Light sun;
-        [SerializeField] Shader groundShader, waterShader, objectShader, mistShader, boltShader;
+        [SerializeField] Shader groundShader, waterShader, objectShader, mistShader, boltShader, skyShader, grassShader;
 
         readonly Queue<JObject> inputs = new();
-        Material ground, water;
+        Material ground, water, sky, previousSky, grass;
         S3ChunkStream stream;
         S3WorldLoop loop;
         S3FlightCamera cameraRig;
         S3WorldViews views;
         S3Effects effects;
         S3Qa qa;
+        S3VideoCapture video;
         bool flying, boost, crouch, run, panel, reposition = true, referenceOnly;
         Vector3 movement;
         string seedText = InitialSeed.ToString(CultureInfo.InvariantCulture);
@@ -31,6 +34,7 @@ namespace S3
         bool previousBackground;
         Font font;
         GUIStyle title, body, button, field;
+        double pumpMs, syncMs, playerMs;
 
         void Awake()
         {
@@ -38,14 +42,30 @@ namespace S3
             previousBackground = Application.runInBackground;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 120;
+            var cameraData = sceneCamera.GetUniversalAdditionalCameraData();
+            cameraData.requiresDepthTexture = false;
+            cameraData.requiresColorTexture = false;
             savePath = Path.Combine(Application.persistentDataPath, "山海存档.json");
             ground = new Material(groundShader);
             water = new Material(waterShader);
+            if (grassShader) grass = new Material(grassShader);
+            previousSky = RenderSettings.skybox;
+            if (skyShader)
+            {
+                sky = new Material(skyShader);
+                RenderSettings.skybox = sky;
+                sceneCamera.clearFlags = CameraClearFlags.Skybox;
+            }
             cameraRig = new S3FlightCamera(sceneCamera);
             referenceOnly = Array.IndexOf(Environment.GetCommandLineArgs(), "-s3Reference") >= 0;
             qa = S3Qa.FromArguments();
             if (qa != null) Application.runInBackground = true;
             Begin(InitialSeed);
+            var args = Environment.GetCommandLineArgs();
+            var record = Array.IndexOf(args, "-s3QaVideo");
+            var output = Array.IndexOf(args, "-s3Qa");
+            if (qa != null && record >= 0 && record + 1 < args.Length && output >= 0 && output + 1 < args.Length)
+                video = new S3VideoCapture(this, args[output + 1], args[record + 1]);
         }
 
         void Begin(long seed)
@@ -56,7 +76,7 @@ namespace S3
             effects?.Dispose();
             effects = new S3Effects(transform, mistShader, boltShader);
             views = new S3WorldViews(transform, objectShader);
-            stream = new S3ChunkStream(transform, ground, water);
+            stream = new S3ChunkStream(transform, ground, water, grass);
             loop = new S3WorldLoop(stream, seed, referenceOnly);
             loop.SnapshotReceived += UpdateViews;
             if (qa != null)
@@ -71,23 +91,32 @@ namespace S3
 
         void Update()
         {
+            var started = Stopwatch.GetTimestamp();
+            syncMs = 0;
             if (qa == null) ReadInput();
             loop.Pump(Time.realtimeSinceStartupAsDouble, qa == null ? Actions : qa.Inputs);
-            qa?.Frame(loop, effects.TransientCount);
+            pumpMs = Milliseconds(started);
+            qa?.Frame(loop, effects.TransientCount, pumpMs, syncMs, playerMs);
             if (loop.Error != null && !panel) SetPanel(true);
         }
 
         void LateUpdate()
         {
             if (!loop.Ready) return;
+            var started = Stopwatch.GetTimestamp();
             var now = Time.realtimeSinceStartupAsDouble;
             var state = loop.Clock.Latest;
             var position = loop.Clock.SamplePosition(now);
+            Shader.SetGlobalVector("_S3WorldCenter", position);
             var velocity = S3Wire.ToUnity(state["player"]["vel"]);
             views.RenderPlayer(position, state["player"], velocity, loop.Clock.SampleWind(now), now);
+            qa?.FrameCamera(cameraRig, state, Time.unscaledDeltaTime);
             cameraRig.Follow(position, Time.unscaledDeltaTime, reposition);
             reposition = false;
+            playerMs = Milliseconds(started);
         }
+
+        static double Milliseconds(long started) => (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
 
         void ReadInput()
         {
@@ -100,8 +129,8 @@ namespace S3
 
             if (Mouse.current != null)
             {
-                if (Mouse.current.rightButton.isPressed)
-                    cameraRig.Rotate(Mouse.current.delta.ReadValue(), Mouse.current.scroll.ReadValue().y);
+                var rotation = Mouse.current.rightButton.isPressed ? Mouse.current.delta.ReadValue() : Vector2.zero;
+                cameraRig.Rotate(rotation, Mouse.current.scroll.ReadValue().y);
                 var targeted = Aim(out var aim);
                 if (targeted && Mouse.current.leftButton.isPressed)
                     Queue("fire", position: sceneCamera.transform.position,
@@ -194,24 +223,36 @@ namespace S3
 
         void UpdateViews(JObject state)
         {
+            var started = Stopwatch.GetTimestamp();
             views.Sync(state);
             effects.Sync(state);
             var speed = S3Wire.ToUnity(state["player"]["vel"]).magnitude;
             status = $"{speed:F1} m/s";
             var air = state["ambient"];
             var light = air.Value<float>("light");
-            sun.intensity = Mathf.Lerp(.20f, 1.2f, light);
-            RenderSettings.fogColor = Color.Lerp(new Color(.13f, .19f, .28f), new Color(.62f, .73f, .75f), light);
-            RenderSettings.fogDensity = .0026f + (air.Value<float>("fog") + air.Value<float>("rain")) * .010f;
+            var daylight = Mathf.Clamp01(light);
+            sun.intensity = Mathf.Lerp(.35f, 1.4f, daylight);
+            var horizon = Color.Lerp(new Color(.24f, .34f, .43f), new Color(.66f, .77f, .79f), daylight);
+            RenderSettings.fogColor = horizon;
+            RenderSettings.fogDensity = .0095f + (air.Value<float>("fog") + air.Value<float>("rain")) * .010f;
+            Shader.SetGlobalVector("_S3Horizon", QualitySettings.activeColorSpace == ColorSpace.Linear
+                ? (Vector4)horizon.linear : (Vector4)horizon);
+            if (sky)
+            {
+                sky.SetColor("_Horizon", horizon);
+                sky.SetColor("_Zenith", Color.Lerp(new Color(.07f,.15f,.28f),new Color(.16f,.39f,.63f),daylight));
+                sky.SetColor("_CloudTint", Color.Lerp(new Color(.32f,.38f,.47f),new Color(.88f,.92f,.95f),daylight));
+                sky.SetVector("_SunDir", -sun.transform.forward);
+                sky.SetFloat("_Day", daylight);
+            }
             sceneCamera.backgroundColor = RenderSettings.fogColor;
-            var surface = state["surface"];
-            if (state["player"].Value<string>("stance") == "flying" && surface.Value<float>("water_depth") > .05f)
+            var wake = state["render"]["player"].Value<float>("wake");
+            if (wake > .01f && state.Value<long>("tick") % 8 == 0)
             {
                 var p = S3Wire.ToUnity(state["player"]["pos"]);
-                var waterline = surface.Value<float>("height") + surface.Value<float>("water_depth");
-                if (p.y - waterline < 3 && state.Value<long>("tick") % 8 == 0)
-                    water.SetVector("_Ripple", new Vector4(p.x, p.z, Time.time, 1));
+                water.SetVector("_Ripple", new Vector4(p.x, p.z, Time.time, wake));
             }
+            syncMs = Milliseconds(started);
         }
 
         void Save()
@@ -293,7 +334,11 @@ namespace S3
             stream?.Dispose();
             views?.Dispose();
             effects?.Dispose();
+            video?.Dispose();
             qa?.Dispose();
+            RenderSettings.skybox = previousSky;
+            if (sky) Destroy(sky);
+            if (grass) Destroy(grass);
             if (ground) Destroy(ground);
             if (water) Destroy(water);
             if (font) Destroy(font);

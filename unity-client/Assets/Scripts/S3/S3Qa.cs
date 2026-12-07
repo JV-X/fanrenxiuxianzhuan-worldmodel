@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -11,6 +12,7 @@ namespace S3
     {
         readonly string output;
         readonly bool flight;
+        readonly S3ExamRoute exam;
         readonly StreamWriter frames, events;
         readonly double start = Time.realtimeSinceStartupAsDouble;
         Vector3 origin, far, destination;
@@ -31,18 +33,30 @@ namespace S3
             var args = Environment.GetCommandLineArgs();
             var flag = Array.IndexOf(args, "-s3Qa");
             if (flag < 0 || flag + 1 >= args.Length) return null;
-            return new S3Qa(Path.GetFullPath(args[flag + 1]), Array.IndexOf(args, "-s3QaFlight") >= 0);
+            return new S3Qa(Path.GetFullPath(args[flag + 1]), Array.IndexOf(args, "-s3QaFlight") >= 0,
+                Array.IndexOf(args, "-s3QaExam") >= 0);
         }
 
-        S3Qa(string output, bool flight)
+        S3Qa(string output, bool flight, bool group8)
         {
             this.output = output;
             this.flight = flight;
             Directory.CreateDirectory(output);
             frames = new StreamWriter(Path.Combine(output, "frames.csv"));
             events = new StreamWriter(Path.Combine(output, "events.ndjson"));
-            frames.WriteLine("seconds,frame_ms,tick,loaded_chunks");
+            frames.WriteLine("seconds,frame_ms,tick,loaded_chunks,pump_ms,view_sync_ms,player_render_ms");
             Application.logMessageReceived += Log;
+            if (group8)
+            {
+                exam = new S3ExamRoute();
+                int milestone = 0;
+                exam.Milestone += (group, name) =>
+                {
+                    Record(new JObject { ["type"] = "milestone", ["group"] = group, ["name"] = name, ["tick"] = tick });
+                    ScreenCapture.CaptureScreenshot(Path.Combine(output, $"step-{group}-{++milestone:00}.png"));
+                    events.Flush();
+                };
+            }
         }
 
         void Log(string condition, string trace, LogType type)
@@ -61,10 +75,27 @@ namespace S3
         public void Observe(JObject state)
         {
             var next = state.Value<long>("tick");
-            if (next != tick + 1 && tick != 0 && leg > 0 && next != tick) outOfOrder++;
+            if (next != tick + 1 && tick != 0 && (leg > 0 || exam != null) && next != tick) outOfOrder++;
             tick = next;
             foreach (var ev in state["events"])
                 Record(new JObject { ["type"] = "world", ["data"] = ev });
+            if (exam != null)
+            {
+                var examChunk = state["current_chunk"];
+                visited.Add(new Vector2Int(examChunk[0].Value<int>(), examChunk[1].Value<int>()));
+                chunksSeen = visited.Count;
+                if (!state.Value<bool>("collision_ready") || !state.Value<bool>("collision_prefetched")) invalidCollisions++;
+                exam.Observe(state);
+                Record(new JObject
+                {
+                    ["type"] = "sample", ["tick"] = tick, ["group"] = exam.Group, ["action"] = exam.Label,
+                    ["player"] = state["player"], ["ambient"] = state["ambient"], ["surface"] = state["surface"],
+                    ["player_render"] = state["render"]["player"], ["pine_render"] = state["render"][S3ExamRoute.Pine],
+                    ["pine"] = state["entities"].FirstOrDefault(e => e.Value<string>("id") == S3ExamRoute.Pine),
+                    ["transients"] = state["transients"].Count(),
+                });
+                return;
+            }
             var p = S3Wire.ToUnity(state["player"]["pos"]);
             var coord = state["current_chunk"];
             var chunk = new Vector2Int(coord[0].Value<int>(), coord[1].Value<int>());
@@ -99,6 +130,7 @@ namespace S3
 
         public JArray Inputs()
         {
+            if (exam != null) return exam.Inputs();
             if (!flight || leg >= 4) return new JArray();
             if (leg == 0) leg = 1;
             return new JArray(new JObject
@@ -108,11 +140,29 @@ namespace S3
             });
         }
 
-        public void Frame(S3WorldLoop world, int transientCount)
+        public void FrameCamera(S3FlightCamera camera, JObject state, float dt)
+        {
+            if (exam == null || exam.Complete) return;
+            var label = exam.Label;
+            if (exam.Group == 4 || label.Contains("松木") || label.Contains("烟柱") || label.Contains("焦痕"))
+            {
+                var pine = state["entities"].FirstOrDefault(e => e.Value<string>("id") == S3ExamRoute.Pine);
+                if (pine == null) return;
+                var offset = S3Wire.ToUnity(pine["pos"]) - S3Wire.ToUnity(state["player"]["pos"]);
+                var yaw = Mathf.Atan2(offset.x, offset.z) * Mathf.Rad2Deg;
+                camera.FrameExam(yaw, 9, 3.7f, dt);
+            }
+            else if (label == "墙后风场" || label == "迎风衣摆")
+                camera.FrameExam((float)tick * 6, 12, 2.7f, dt);
+            else if (state["player"].Value<string>("stance") == "flying")
+                camera.FrameExam(67, 28, 5.5f, dt);
+        }
+
+        public void Frame(S3WorldLoop world, int transientCount, double pumpMs, double syncMs, double playerMs)
         {
             if (finished) return;
             var now = Time.realtimeSinceStartupAsDouble;
-            if (world.Error != null || now - start > (flight ? 480 : 45))
+            if (world.Error != null || now - start > (exam != null ? 900 : flight ? 480 : 45))
             {
                 Finish(false, world.Error ?? "实机测试超时", transientCount);
                 return;
@@ -121,17 +171,21 @@ namespace S3
             if (!world.Ready) return;
             if (measuredAt == 0) measuredAt = now;
             frameCount++;
-            frames.WriteLine(FormattableString.Invariant($"{now - measuredAt:F6},{Time.unscaledDeltaTime * 1000:F4},{tick},{world.LoadedChunks}"));
+            frames.WriteLine(FormattableString.Invariant($"{now - measuredAt:F6},{Time.unscaledDeltaTime * 1000:F4},{tick},{world.LoadedChunks},{pumpMs:F3},{syncMs:F3},{playerMs:F3}"));
             if (!screenshot && world.LoadedChunks >= 9 && now - measuredAt > 4)
             {
                 ScreenCapture.CaptureScreenshot(Path.Combine(output, "view.png"));
                 screenshot = true;
-                if (!flight) finishAt = now + 4;
+                if (!flight && exam == null) finishAt = now + 4;
             }
+            if (exam != null && exam.Complete && finishAt == 0) finishAt = now + 2;
             if (finishAt == 0 || now < finishAt) return;
             var pass = errors == 0 && screenshot && (!flight ||
                 (distance >= 5000 && maximumSpeed >= 54.95f && returnError < .16f &&
                  minimumClearance >= -.02f && invalidCollisions == 0 && outOfOrder == 0));
+            if (exam != null)
+                pass &= exam.Complete && exam.Checks.Properties().All(property => property.Value.Value<bool>())
+                    && transientCount == 0 && invalidCollisions == 0 && outOfOrder == 0;
             Finish(pass, lastError, transientCount);
         }
 
@@ -142,7 +196,8 @@ namespace S3
             events.Flush();
             var summary = new JObject
             {
-                ["passed"] = pass, ["mode"] = flight ? "flight" : "smoke", ["engine"] = Application.unityVersion,
+                ["passed"] = pass, ["mode"] = exam != null ? "group8" : flight ? "flight" : "smoke",
+                ["engine"] = Application.unityVersion,
                 ["environment"] = Application.isEditor ? "editor" : "player",
                 ["graphics"] = SystemInfo.graphicsDeviceName,
                 ["pipeline"] = GraphicsSettings.currentRenderPipeline ? GraphicsSettings.currentRenderPipeline.name : "built-in",
@@ -154,6 +209,12 @@ namespace S3
                 ["out_of_order_ticks"] = outOfOrder, ["errors"] = errors, ["error"] = message,
                 ["transients_remaining"] = transientCount,
             };
+            if (exam != null)
+            {
+                summary["checks"] = exam.Checks;
+                summary["route_complete"] = exam.Complete;
+                summary["last_action"] = exam.Label;
+            }
             File.WriteAllText(Path.Combine(output, "summary.json"), summary.ToString(Formatting.Indented));
             Debug.Log(pass ? "S3_QA_PASS" : "S3_QA_FAIL");
 #if UNITY_EDITOR

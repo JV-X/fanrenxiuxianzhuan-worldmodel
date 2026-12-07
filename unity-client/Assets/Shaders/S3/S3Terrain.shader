@@ -13,6 +13,7 @@ Shader "S3/Terrain"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "S3Atmosphere.hlsl"
 
             struct Input
             {
@@ -58,14 +59,19 @@ Shader "S3/Terrain"
             half4 Frag(Varyings input) : SV_Target
             {
                 half3 normal = normalize(input.normal);
-                half grain = Grain(input.world.xz * .38) * .7 + Grain(input.world.xz * 5) * .3;
-                half cliff = smoothstep(.42, .73, 1 - normal.y + grain * .16);
-                half3 ground = lerp(input.color, half3(.32, .32, .29), cliff);
-                ground *= .71 + grain * .47;
+                half broad = Grain(input.world.xz * .084);
+                half detail = Grain(input.world.xz * 1.7);
+                half grain = Grain(input.world.xz * 6.2);
+                half cliff = smoothstep(.24, .57, 1 - normal.y + broad * .21);
+                half3 meadow = lerp(input.color * half3(.75,1.10,.78),
+                    half3(.36,.34,.20), smoothstep(.60,.88,broad));
+                half3 stone = lerp(half3(.22,.25,.23), half3(.48,.45,.38), detail);
+                half3 ground = lerp(meadow,stone,cliff);
+                ground *= .75 + detail * .28 + grain * .17;
                 Light sun = GetMainLight(TransformWorldToShadowCoord(input.world));
                 half diffuse = saturate(dot(normal, sun.direction)) * lerp(.53, 1, sun.shadowAttenuation);
-                half3 result = ground * (half3(.42, .48, .50) + sun.color * diffuse * .57);
-                return half4(MixFog(result, input.fog), 1);
+                half3 result = ground * (half3(.52, .58, .58) + sun.color * diffuse * .68);
+                return half4(S3DistanceFog(MixFog(result, input.fog),input.world), 1);
             }
             ENDHLSL
         }

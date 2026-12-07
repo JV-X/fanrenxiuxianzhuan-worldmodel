@@ -17,6 +17,7 @@ Shader "S3/Water"
             #pragma fragment Frag
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "S3Atmosphere.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
             float4 _Ripple;
@@ -36,6 +37,7 @@ Shader "S3/Water"
                 float2 flow : TEXCOORD1;
                 half fog : TEXCOORD2;
                 half frost : TEXCOORD3;
+                half depth : TEXCOORD4;
             };
 
             Varyings Vert(Input input)
@@ -45,6 +47,7 @@ Shader "S3/Water"
                 output.positionCS = TransformWorldToHClip(output.world);
                 output.flow = input.flow;
                 output.frost = input.frost.x;
+                output.depth = input.frost.y;
                 output.fog = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
@@ -63,7 +66,9 @@ Shader "S3/Water"
                 half frozen = smoothstep(.20, .72, input.frost);
                 half crystal = pow(abs(sin(p.x * 4 + sin(p.y * 11))), 12) * .13;
                 color = lerp(color, half3(.55, .73, .76) + crystal, frozen);
-                return half4(MixFog(color, input.fog), lerp(.72 + edge * .2, .95, frozen));
+                half shore = smoothstep(.015,.22,input.depth);
+                clip(shore - .006);
+                return half4(S3DistanceFog(MixFog(color, input.fog),input.world), lerp(.72 + edge * .2, .95, frozen) * shore);
             }
             ENDHLSL
         }
