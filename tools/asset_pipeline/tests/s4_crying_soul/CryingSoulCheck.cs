@@ -2,19 +2,33 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+#if UNITY_EDITOR
+using System.Security.Cryptography;
 using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+#endif
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
 using UnityEngine.Rendering;
 
-public static class CryingSoulCheck
+public sealed class CryingSoulCheck : MonoBehaviour
 {
     [Serializable] sealed class Inputs { public Input[] levels; }
-    [Serializable] sealed class Input { public int lod, boneCount, triangles; public string path, sha256; }
+    [Serializable] sealed class Input
+    {
+        public int lod, boneCount, triangles;
+        public string path, sha256;
+        public GameObject prefab;
+        public AnimationClip[] clips;
+    }
+
+    [SerializeField] Input[] playerLevels;
     [Serializable] sealed class Report
     {
         public bool passed;
+        public bool standalone;
         public string unity = Application.unityVersion;
         public string graphics = SystemInfo.graphicsDeviceType.ToString();
         public List<Level> levels = new();
@@ -42,24 +56,81 @@ public static class CryingSoulCheck
         public float maxVertexTravelM;
     }
 
+    void Start()
+    {
+        var args = Environment.GetCommandLineArgs();
+        var option = Array.IndexOf(args, "-soulReport");
+        if (option < 0 || option + 1 >= args.Length)
+            return;
+        Application.runInBackground = true;
+        var report = Measure(playerLevels, args[option + 1], capture: true);
+        Application.Quit(report.passed ? 0 : 1);
+    }
+
+#if UNITY_EDITOR
     public static void Run()
     {
         var args = Environment.GetCommandLineArgs();
-        string Arg(string key) => args[Array.IndexOf(args, key) + 1];
-        var output = Arg("-soulReport");
-        var inputs = JsonUtility.FromJson<Inputs>(File.ReadAllText(Arg("-soulInputs")));
-        var capture = args.Contains("-soulCapture");
-        var report = new Report();
-        if (capture && SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
-            report.failures.Add("请求截图时 Unity 未提供图形设备。");
-        foreach (var input in inputs.levels)
+        var inputs = LoadInputs(Argument(args, "-soulInputs"));
+        var report = Measure(inputs.levels, Argument(args, "-soulReport"), args.Contains("-soulCapture"));
+        if (!report.passed)
+            throw new InvalidOperationException(string.Join("\n", report.failures));
+    }
+
+    public static void Build()
+    {
+        var args = Environment.GetCommandLineArgs();
+        var inputs = LoadInputs(Argument(args, "-soulInputs"));
+        PlayerSettings.runInBackground = true;
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        new GameObject("Crying Soul Trial").AddComponent<CryingSoulCheck>().playerLevels = inputs.levels;
+        const string scenePath = "Assets/CryingSoulPlayback.unity";
+        Require(EditorSceneManager.SaveScene(scene, scenePath), "啼魂独立验收场保存失败");
+        var build = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+            scenes = new[] { scenePath }, target = BuildTarget.StandaloneOSX,
+            locationPathName = Argument(args, "-soulBuild")
+        });
+        Require(build.summary.result == BuildResult.Succeeded, $"啼魂独立程序构建失败：{build.summary.result}");
+    }
+
+    static Inputs LoadInputs(string path)
+    {
+        var input = JsonUtility.FromJson<Inputs>(File.ReadAllText(path));
+        foreach (var level in input.levels)
         {
-            try { report.levels.Add(Check(input, Path.GetDirectoryName(output), capture)); }
+            using var sha = SHA256.Create();
+            var actual = string.Concat(sha.ComputeHash(File.ReadAllBytes(level.path)).Select(value => value.ToString("x2")));
+            Require(actual == level.sha256, $"LOD{level.lod} 的导入文件指纹不符");
+            level.prefab = AssetDatabase.LoadAssetAtPath<GameObject>(level.path);
+            Require(level.prefab, $"LOD{level.lod} 未能通过 glTFast 导入模型");
+            level.clips = AssetDatabase.LoadAllAssetsAtPath(level.path).OfType<AnimationClip>().ToArray();
+        }
+        return input;
+    }
+
+    static string Argument(string[] args, string name)
+    {
+        var index = Array.IndexOf(args, name);
+        Require(index >= 0 && index + 1 < args.Length, $"缺少 {name} 参数");
+        return args[index + 1];
+    }
+#endif
+
+    static Report Measure(Input[] levels, string output, bool capture)
+    {
+        var report = new Report { standalone = !Application.isEditor };
+        var directory = Path.GetDirectoryName(output);
+        Directory.CreateDirectory(directory);
+        if (capture && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Metal)
+            report.failures.Add("啼魂截图需要 Metal 图形设备。");
+        foreach (var input in levels)
+        {
+            try { report.levels.Add(Check(input, directory, capture)); }
             catch (Exception error) { report.failures.Add($"LOD{input.lod}：{error.Message}"); }
         }
         report.passed = report.failures.Count == 0 && report.levels.Count == 3;
         File.WriteAllText(output, JsonUtility.ToJson(report, true) + "\n");
-        if (!report.passed) throw new InvalidOperationException(string.Join("\n", report.failures));
+        return report;
     }
 
     static void Require(bool ok, string message)
@@ -69,9 +140,7 @@ public static class CryingSoulCheck
 
     static Level Check(Input input, string directory, bool capture)
     {
-        var asset = AssetDatabase.LoadAssetAtPath<GameObject>(input.path);
-        Require(asset != null, "未能通过 glTFast 导入模型");
-        var model = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+        var model = Instantiate(input.prefab);
         var cooked = new Mesh();
         var collisionMaterial = new PhysicsMaterial("Crying Soul Contact") { bounciness = .85f, bounceCombine = PhysicsMaterialCombine.Maximum };
         try
@@ -86,7 +155,7 @@ public static class CryingSoulCheck
             animator.runtimeAnimatorController = null;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             skin.updateWhenOffscreen = true;
-            var clips = AssetDatabase.LoadAllAssetsAtPath(input.path).OfType<AnimationClip>().ToDictionary(clip => clip.name);
+            var clips = input.clips.ToDictionary(clip => clip.name);
             var level = new Level { lod = input.lod, boneCount = joints.Count, triangles = triangles, sha256 = input.sha256 };
             var chest = Collider(joints["Chest"], new Vector3(0, .055f, 0), .08f, collisionMaterial);
             var palm = Collider(joints["Hand.R"], new Vector3(0, .015f, 0), .022f, collisionMaterial);
