@@ -11,6 +11,7 @@ public static partial class S4LandmarkLab
     const float CombinedTileX = 76f;
     const float CombinedTileZ = 92f;
     const float CombinedRoadZ = 43f;
+    const string TransportId = "outer-sea-transport-hall-ep121";
 
     static readonly string[] CombinedOrder =
     {
@@ -26,8 +27,9 @@ public static partial class S4LandmarkLab
         CharacterController actor, Light daylight, TextAsset fingerprint)
     {
         var entries = inputs.biomes.ToDictionary(entry => entry.id);
-        if (entries.Count != CombinedOrder.Length || CombinedOrder.Any(id => !entries.ContainsKey(id)))
-            throw new InvalidOperationException("合体场需要八群系和十四处地标的完整输入。");
+        if (entries.Count != CombinedOrder.Length + 1 || CombinedOrder.Any(id => !entries.ContainsKey(id))
+            || !entries.ContainsKey(TransportId))
+            throw new InvalidOperationException("合体场需要八群系和十五处地标的完整输入。");
 
         var combined = new GameObject("S4 Connected World").AddComponent<S4LandmarkCombined>();
         combined.cameraView = camera;
@@ -128,11 +130,32 @@ public static partial class S4LandmarkLab
                 detailedRoute = detailed ? entry.routeUnity.Select(point => center + point).ToArray() : null
             });
         }
+        var transportEntry = entries[TransportId];
+        var transportRoot = new GameObject(TransportId);
+        transportRoot.transform.SetParent(combined.transform, false);
+        var transportCenter = new Vector3(6 * CombinedTileX, 0, 72f);
+        transportRoot.transform.position = transportCenter;
+        combined.transport = S4OuterSeaTransportBuild.CreateSite(transportRoot.transform, true);
+        combined.transport.actor = actor;
+        var transportJunction = new Vector3(transportCenter.x, 0, CombinedRoadZ);
+        var transportSeam = transportCenter + Vector3.back * 18.15f;
+        const float branchEndZ = 54.13f;
+        Box("Road to outer sea transport hall", links,
+            new Vector3(transportCenter.x, -.32f, (CombinedRoadZ + branchEndZ) / 2f),
+            new Vector3(5.8f, .6f, branchEndZ - CombinedRoadZ), road).layer = SolidLayer;
+        tiles.Add(new S4LandmarkCombined.Tile
+        {
+            id = TransportId, title = transportEntry.title, kind = transportEntry.kind, root = transportRoot,
+            center = transportCenter, junction = transportJunction, boundary = transportSeam,
+            entrance = combined.transport.hallStart.position, roadFacesSouth = true,
+            solids = transportRoot.GetComponentsInChildren<Collider>().Count(collider => collider.gameObject.layer == SolidLayer),
+            renderers = transportRoot.GetComponentsInChildren<MeshRenderer>().Count(renderer => renderer.enabled),
+        });
         combined.tiles = tiles.ToArray();
         combined.structuralRoot = links;
         combined.westRoad = west;
-        combined.overviewTarget = new Vector3(lastX / 2f, 0, -64f);
-        combined.overviewEye = new Vector3(lastX / 2f, 313f, 259f);
+        combined.overviewTarget = new Vector3(lastX / 2f, 0, -45f);
+        combined.overviewEye = new Vector3(lastX / 2f, 330f, 278f);
         var market = tiles.Single(tile => tile.id == "tainan-market");
         var wall = Box("Market road low wall", links, market.junction + new Vector3(0, 1.5f, 6f),
             new Vector3(6f, 3f, .7f), stone);

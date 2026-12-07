@@ -55,7 +55,7 @@ if [[ -z "$output" ]]; then
     if (( ports )); then output="$output-ports"; fi
     if (( core )); then output="$output-core"; fi
     if (( sacred_mountain )); then output="$output-sacred-mountain"; fi
-    if (( combined )); then output="$area/unity-landmarks-combined-expanded"; fi
+    if (( combined )); then output="$area/unity-landmarks-combined-transport"; fi
     if (( xutian )); then output="$area/unity-landmarks-xutian-palace"; fi
     if (( luoyun )); then output="$area/unity-landmarks-luoyun-breakthrough"; fi
     if (( huanglong )); then output="$area/unity-landmarks-huanglong-defense"; fi
@@ -89,7 +89,7 @@ if [[ "$mode" != play ]]; then
     done
     install -m 0644 "$src/Assets/Settings.meta" "$project/Assets/Settings.meta"
     for directory in Scripts Editor; do
-        for file in "$src/Assets/$directory"/S4Landmark*; do
+        for file in "$src/Assets/$directory"/S4Landmark* "$src/Assets/$directory"/S4OuterSeaTransport*; do
             [[ -f "$file" ]] && install -m 0644 "$file" "$project/Assets/$directory/"
         done
     done
@@ -214,6 +214,28 @@ auxiliary = {}
 manifest = {"baseline": baseline, "landmarkCount": landmark_count, "biomes": biomes, "auxiliary": auxiliary}
 if combined:
     manifest["combined"] = True
+    transport = xinghai / "outer-sea-transport"
+    transport_manifest = json.loads((transport / "manifest.json").read_text(encoding="utf-8"))
+    asset_id = "outer-sea-transport-hall-ep121"
+    if transport_manifest["asset_id"] != asset_id or transport_manifest["file"] != f"{asset_id}.glb":
+        raise SystemExit("外海传送厅素材编号与清单不符。")
+    dais = sources / "props/outer-sea-transport-dais-ep121"
+    lods = transport_manifest["dais_lods"]
+    if [entry["file"] for entry in lods] != [f"LOD{i}.glb" for i in range(3)]:
+        raise SystemExit("外海传送阵台缺少三档模型。")
+    transport_imports = output / "project/Assets/OuterSeaTransportGenerated/Imports"
+    transport_imports.mkdir(parents=True, exist_ok=True)
+    models = [(transport / transport_manifest["file"], transport_manifest["file"], transport_manifest["sha256"])]
+    models += [(dais / entry["file"], "Dais" + entry["file"], entry["sha256"]) for entry in lods]
+    for path, filename, expected in models:
+        model = path.read_bytes()
+        if hashlib.sha256(model).hexdigest() != expected:
+            raise SystemExit(f"外海传送厅素材指纹与清单不符：{path}")
+        (transport_imports / filename).write_bytes(model)
+        auxiliary[filename] = expected
+    biomes.append({"id": asset_id, "title": "外海传送厅", "kind": "landmark",
+                   "procedural_scope": transport_manifest["procedural_scope"]})
+    manifest["landmarkCount"] += 1
 if yan:
     manifest["yanFortress"] = True
 if luoyun or combined:
@@ -288,7 +310,8 @@ app, output = map(Path, sys.argv[1:3])
 inputs = (output / "inputs.json").read_bytes()
 manifest = json.loads(inputs)
 if sys.argv[3] == "1":
-    integrated = {"yan-fortress-route", "xutian-inner-hall", "luoyun-breakthrough", "huanglong-defense"}
+    integrated = {"yan-fortress-route", "xutian-inner-hall", "luoyun-breakthrough", "huanglong-defense",
+                  "outer-sea-transport-hall-ep121"}
     if not manifest.get("combined") or not integrated.issubset(entry["id"] for entry in manifest["biomes"]):
         raise SystemExit("当前输出目录缺少新版合体场或精建地标，请重新构建。")
 if sys.argv[4] == "1" and not manifest.get("xutianPalace"):
@@ -317,6 +340,8 @@ if verdict["inputsSha256"] != expected:
     raise SystemExit("Unity 程序与当前输入清单指纹不一致，请重新构建。")
 if manifest.get("combined") and verdict.get("mode") != "combined":
     raise SystemExit("Unity 程序未运行合体场验收。")
+if manifest.get("combined") and (not verdict.get("transportPass") or verdict.get("transportCount") != 1):
+    raise SystemExit(f"合体场缺少步行登阵、一次传送和落脚后续走的通过记录：{report}")
 if manifest.get("xutianPalace") and verdict.get("mode") != "xutian-palace":
     raise SystemExit("Unity 程序未运行虚天殿取鼎台验收。")
 if manifest.get("luoyunBreakthrough") and verdict.get("mode") != "luoyun-breakthrough":
@@ -327,7 +352,7 @@ if manifest.get("yanFortress") and verdict.get("mode") != "yan-fortress":
     raise SystemExit("Unity 程序未运行燕家堡城门临河坊市验收。")
 name = next((label for key, label in (("yanFortress", "Unity 燕家堡"),
              ("huanglongDefense", "Unity 黄龙山边关阵区"), ("luoyunBreakthrough", "Unity 落云宗结婴洞府"),
-             ("xutianPalace", "Unity 虚天殿取鼎台"), ("combined", "Unity 22 地块合体"))
+             ("xutianPalace", "Unity 虚天殿取鼎台"), ("combined", "Unity 23 地块合体"))
              if manifest.get(key)), "Unity 八群系巡游")
 print(f"{name} {verdict['status']}。报告 {report}")
 sys.exit(0 if completed.returncode == 0 and verdict["status"] == "PASS" else 1)

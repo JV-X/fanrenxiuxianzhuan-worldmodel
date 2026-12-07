@@ -16,6 +16,7 @@ public sealed class S4OuterSeaTransportRoute : MonoBehaviour
     public Transform arrivalExit;
     public LayerMask solidLayers;
     public TextAsset inputsFingerprint;
+    public bool sharedWorld;
 
     static readonly int BeamPower = Shader.PropertyToID("_Power");
     MaterialPropertyBlock columnProperties;
@@ -47,15 +48,18 @@ public sealed class S4OuterSeaTransportRoute : MonoBehaviour
     {
         foreach (var effect in daisEffects)
             effect.Bind();
-        SetFootPose(hallStart.position);
         columnProperties = new MaterialPropertyBlock();
         SetColumn(0f);
-        ApplyLighting();
+        if (!sharedWorld)
+        {
+            SetFootPose(hallStart.position);
+            ApplyLighting();
+        }
     }
 
     void Update()
     {
-        if (ExternalControls)
+        if (sharedWorld || ExternalControls)
             return;
         var keys = Keyboard.current;
         var mouse = Mouse.current;
@@ -78,33 +82,7 @@ public sealed class S4OuterSeaTransportRoute : MonoBehaviour
         float dt = Mathf.Clamp(deltaSeconds, 0f, .08f);
         if (InTransit)
         {
-            float previous = transitTime;
-            transitTime += dt;
-            if (previous < TransferTime && transitTime >= TransferTime)
-            {
-                if (TryLandingPosition(out var landing))
-                {
-                    LastLanding = landing;
-                    HasArrived = true;
-                    TransferCount++;
-                    heading = 0f;
-                    SetFootPose(landing);
-                    ApplyLighting();
-                }
-                else
-                {
-                    destinationBlocked = true;
-                }
-            }
-            float pulse = Mathf.Sin(Mathf.PI * Mathf.Clamp01(transitTime / S4OuterSeaTransport.Duration));
-            daisLight.intensity = Mathf.Lerp(3.6f, 17.8f, pulse);
-            SetColumn(pulse);
-            flashOpacity = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.64f, .99f, pulse));
-            if (transitTime >= S4OuterSeaTransport.Duration)
-            {
-                transitTime = -1f;
-                flashOpacity = 0f;
-            }
+            AdvanceTransit(dt);
             return;
         }
 
@@ -120,15 +98,72 @@ public sealed class S4OuterSeaTransportRoute : MonoBehaviour
             Recoveries++;
             SetFootPose(HasArrived ? LastLanding : hallStart.position);
         }
-        if (use && CanActivate)
+        if (use)
+            TryBegin();
+    }
+
+    public bool TryBegin()
+    {
+        if (!CanActivate)
+            return false;
+        destinationBlocked = !TryLandingPosition(out _);
+        if (destinationBlocked)
+            return false;
+        foreach (var effect in daisEffects)
+            effect.Activate();
+        transitTime = 0f;
+        return true;
+    }
+
+    public void AdvanceTransit(float dt)
+    {
+        if (!InTransit)
+            return;
+        float previous = transitTime;
+        transitTime += dt;
+        if (previous < TransferTime && transitTime >= TransferTime)
         {
-            destinationBlocked = !TryLandingPosition(out _);
-            if (destinationBlocked)
-                return;
-            foreach (var effect in daisEffects)
-                effect.Activate();
-            transitTime = 0f;
+            if (TryLandingPosition(out var landing))
+            {
+                LastLanding = landing;
+                HasArrived = true;
+                TransferCount++;
+                heading = 0f;
+                SetFootPose(landing);
+                if (!sharedWorld)
+                    ApplyLighting();
+            }
+            else
+                destinationBlocked = true;
         }
+        if (transitTime >= S4OuterSeaTransport.Duration)
+        {
+            StopTransit();
+            return;
+        }
+        float pulse = Mathf.Sin(Mathf.PI * transitTime / S4OuterSeaTransport.Duration);
+        daisLight.intensity = Mathf.Lerp(3.6f, 17.8f, pulse);
+        SetColumn(pulse);
+        flashOpacity = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.64f, .99f, pulse));
+    }
+
+    void StopTransit()
+    {
+        transitTime = -1f;
+        flashOpacity = 0f;
+        daisLight.intensity = 3.6f;
+        SetColumn(0f);
+        foreach (var effect in daisEffects)
+            effect.StopEffect();
+    }
+
+    public void ResetRoute()
+    {
+        StopTransit();
+        destinationBlocked = false;
+        HasArrived = false;
+        TransferCount = 0;
+        LastLanding = default;
     }
 
     void SetColumn(float amount)
@@ -157,7 +192,8 @@ public sealed class S4OuterSeaTransportRoute : MonoBehaviour
         actor.enabled = false;
         actor.transform.position = position;
         actor.enabled = true;
-        actorDisplay.rotation = Quaternion.Euler(0f, heading, 0f);
+        if (actorDisplay)
+            actorDisplay.rotation = Quaternion.Euler(0f, heading, 0f);
         verticalSpeed = 0f;
         cameraSnap = true;
         Physics.SyncTransforms();
@@ -176,6 +212,8 @@ public sealed class S4OuterSeaTransportRoute : MonoBehaviour
 
     void LateUpdate()
     {
+        if (sharedWorld)
+            return;
         var rotation = Quaternion.Euler(0f, heading, 0f);
         var target = actor.transform.position + Vector3.up * 1.52f;
         var offset = rotation * new Vector3(.82f, .99f, -4.45f);
@@ -198,7 +236,7 @@ public sealed class S4OuterSeaTransportRoute : MonoBehaviour
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = original;
         }
-        if (ExternalControls)
+        if (sharedWorld || ExternalControls)
             return;
         instructionsStyle ??= new GUIStyle(GUI.skin.label)
         {

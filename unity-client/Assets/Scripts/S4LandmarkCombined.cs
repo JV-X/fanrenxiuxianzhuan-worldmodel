@@ -18,6 +18,7 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         public Vector3 center, junction, boundary, entrance;
         public Vector3[] detailedRoute;
         public int solids, renderers;
+        public bool roadFacesSouth;
     }
 
     [Serializable]
@@ -69,7 +70,7 @@ public sealed class S4LandmarkCombined : MonoBehaviour
     {
         public string mode = "combined";
         public string status = "FAIL";
-        public string arrangement = "八群系与十四处地标共用场景，排列、道路、支路和接缝为自由补全。";
+        public string arrangement = "八群系与十五处地标共用场景，排列、道路、支路和接缝为自由补全。";
         public string coverageMethod = "同一主相机的投影和剔除范围，独立绘制不透明网格的编号。仅统计深度测试后实际留下像素的渲染器。";
         public string unityVersion, graphicsDevice, inputsSha256, error;
         public bool standalonePlayer, oneLoadedScene, continuousActivation, cameraAvoidancePass, actorWallPass;
@@ -77,6 +78,9 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         public float cameraRequestedDistance, cameraResolvedDistance, actorWallStopDistance;
         public bool lanternsPass, wardPass, breakthroughPass, cauldronPass;
         public float tripodRiseMeters, heldPalmGapMeters, omenHeightMeters;
+        public bool transportPass, transportFarRejected, transportBlockedRejected, transportEffectsReset;
+        public int transportCount, transportLitLods;
+        public float transportLandingDriftMeters, transportLandingGapMeters;
         public List<MapPoint> map = new();
         public List<Walk> walks = new();
         public List<View> views = new();
@@ -96,6 +100,7 @@ public sealed class S4LandmarkCombined : MonoBehaviour
     public S4LandmarkHuanglong defense;
     public S4LandmarkLuoyun cave;
     public S4LandmarkXutian palace;
+    public S4OuterSeaTransportRoute transport;
 
     const float WalkSpeed = 7f;
     const float TestSpeed = 15f;
@@ -130,7 +135,14 @@ public sealed class S4LandmarkCombined : MonoBehaviour
             palace.ResetSequence();
             cave.ResetDisplay();
             defense.ResetWard();
+            transport.ResetRoute();
             Place(tiles[1].entrance);
+        }
+        if (transport.InTransit)
+        {
+            transport.AdvanceTransit(Mathf.Min(Time.unscaledDeltaTime, .05f));
+            Follow(look);
+            return;
         }
         if (keyboard.gKey.wasPressedThisFrame)
             overview = !overview;
@@ -141,9 +153,9 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         }
         if (keyboard.nKey.wasPressedThisFrame)
             fortress.ToggleLanternsNearby();
-        if (keyboard.eKey.wasPressedThisFrame && !palace.BeginSequence() && !cave.BeginDisplay())
+        if (keyboard.eKey.wasPressedThisFrame && !transport.TryBegin() && !palace.BeginSequence() && !cave.BeginDisplay())
             defense.ToggleNearby();
-        if (palace.ShowSequence() || cave.ShowDisplay())
+        if (transport.InTransit || palace.ShowSequence() || cave.ShowDisplay())
             return;
 
         var direction = new Vector3((keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0), 0,
@@ -194,12 +206,12 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         foreach (var point in report.map)
             point.activeAtEnd = active.Any(tile => tile.id == point.id);
         if (report.standalonePlayer && report.graphicsDevice == "Metal" && report.oneLoadedScene
-            && report.continuousActivation && report.activeBiomeCount == 8 && report.activeLandmarkCount == 14
+            && report.continuousActivation && report.activeBiomeCount == 8 && report.activeLandmarkCount == 15
             && report.map.Count == tiles.Length && report.map.All(point => point.activeFromStart && point.activeAtEnd && point.seamPass)
-            && report.walks.Count == 6 && report.walks.All(walk => walk.pass)
+            && report.walks.Count == 8 && report.walks.All(walk => walk.pass)
             && report.views.Count == 3 && report.views.All(view => view.pass)
             && report.lanternsPass && report.wardPass && report.breakthroughPass && report.cauldronPass
-            && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
+            && report.transportPass && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
 
         File.WriteAllText(Path.Combine(output, "unity-report.json"), JsonUtility.ToJson(report, true));
@@ -236,6 +248,8 @@ public sealed class S4LandmarkCombined : MonoBehaviour
 
         CheckWall(report, market);
         foreach (var instruction in CheckDetailedLandmarks(report, output, draws, yan, huanglong, luoyun, xutian))
+            yield return instruction;
+        foreach (var instruction in CheckTransport(report, output, draws))
             yield return instruction;
         foreach (var instruction in CheckView(report, output, "tiannan-dense", new Vector3(149, 44, 77),
             new Vector3(162, 0, -23), new[] { yue.id, market.id, yan.id }, draws))
@@ -295,6 +309,68 @@ public sealed class S4LandmarkCombined : MonoBehaviour
 
     static Vector3[] LocalRoute(Tile tile) => new[] { tile.junction }.Concat(tile.detailedRoute).ToArray();
 
+    IEnumerable<YieldInstruction> CheckTransport(Report report, string output, ProfilerRecorder draws)
+    {
+        var tile = tiles.Single(entry => entry.root == transport.gameObject);
+        var join = tile.junction + Vector3.left * 8f;
+        var dais = transport.DaisAnchor.position + Vector3.back * .4f;
+        report.transportFarRejected = !transport.TryBegin();
+        foreach (var instruction in CheckWalk(report, "从合体地图步行登上外海传送阵",
+            new[] { join, tile.junction, tile.entrance, dais }, new[] { tile }, draws, 3.2f))
+            yield return instruction;
+        if (!report.walks.Last().pass || !transport.CanActivate)
+            yield break;
+
+        var blocker = new GameObject("Blocked landing probe");
+        blocker.layer = Mathf.RoundToInt(Mathf.Log(transport.solidLayers.value, 2));
+        blocker.transform.position = transport.arrivalLanding.position + Vector3.up * .5f;
+        var obstacle = blocker.AddComponent<BoxCollider>();
+        obstacle.size = new Vector3(.83f, .68f, .90f);
+        Physics.SyncTransforms();
+        report.transportBlockedRejected = !transport.TryBegin() && !transport.InTransit;
+        blocker.SetActive(false);
+        Destroy(blocker);
+        Physics.SyncTransforms();
+        var rested = transport.daisEffects.SelectMany(effect => effect.GetComponentsInChildren<Transform>()
+            .Where(part => part.name.EndsWith("RingPivot", StringComparison.Ordinal)))
+            .ToDictionary(ring => ring, ring => ring.localRotation);
+        if (!transport.TryBegin())
+            yield break;
+        var captured = false;
+        while (transport.InTransit)
+        {
+            transport.AdvanceTransit(Mathf.Clamp(Time.unscaledDeltaTime, .001f, .05f));
+            report.transportLitLods = Mathf.Max(report.transportLitLods,
+                transport.daisEffects.Count(effect => effect.IsActive));
+            if (!captured && transport.lightColumn.enabled && transport.TransitElapsed > .55f)
+            {
+                yield return new WaitForEndOfFrame();
+                SaveScreenshot(output, "outer-sea-transport-energized");
+                captured = true;
+            }
+            Follow(look);
+            yield return null;
+        }
+        report.transportCount = transport.TransferCount;
+        report.transportEffectsReset = !transport.lightColumn.enabled && transport.daisEffects.All(effect => !effect.IsActive)
+            && rested.Count == 9 && rested.All(pair => Quaternion.Angle(pair.Key.localRotation, pair.Value) < .05f);
+        if (!transport.HasArrived || !Ground(actor.transform.position, out var ground)
+            || !ground.collider.name.StartsWith("Solid_ArrivalCourt", StringComparison.Ordinal))
+            yield break;
+        var arrival = actor.transform.position;
+        report.transportLandingDriftMeters = Flat(arrival - transport.arrivalLanding.position).magnitude;
+        report.transportLandingGapMeters = arrival.y - ground.point.y;
+        foreach (var instruction in CheckWalk(report, "传送后从同一角色落脚处走到石道出口",
+            new[] { arrival, transport.arrivalExit.position }, Array.Empty<Tile>(), draws, 3.2f, placeAtStart: false))
+            yield return instruction;
+        yield return new WaitForEndOfFrame();
+        SaveScreenshot(output, "outer-sea-transport-arrival-exit");
+        report.transportPass = report.transportFarRejected && report.transportBlockedRejected && report.transportEffectsReset
+            && report.transportCount == 1 && report.transportLitLods == 3 && captured
+            && report.transportLandingDriftMeters < .03f && report.transportLandingGapMeters is >= 0f and < .07f
+            && report.walks.Last().pass && report.walks.Last().traveledMeters > 7f && !transport.TryBegin();
+    }
+
     IEnumerable<YieldInstruction> CheckBreakthrough(Report report, string output)
     {
         if (!cave.BeginDisplay())
@@ -351,7 +427,7 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         var previous = 0f;
         for (var index = 0; index <= 16; index++)
         {
-            var at = tile.boundary + Vector3.forward * (2f - index * .25f);
+            var at = tile.boundary + (tile.roadFacesSouth ? Vector3.back : Vector3.forward) * (2f - index * .25f);
             if (!Ground(at, out var ground))
                 continue;
             if (index == 0)
@@ -370,11 +446,12 @@ public sealed class S4LandmarkCombined : MonoBehaviour
 
     IEnumerable<YieldInstruction> CheckWalk(Report report, string name, Vector3[] route, Tile[] visits, ProfilerRecorder draws,
         float speed = TestSpeed, Func<bool> moveInteraction = null,
-        Func<IEnumerable<YieldInstruction>> afterInteraction = null)
+        Func<IEnumerable<YieldInstruction>> afterInteraction = null, bool placeAtStart = true)
     {
         var row = new Walk { name = name, route = route };
         report.walks.Add(row);
-        Place(route[0]);
+        if (placeAtStart)
+            Place(route[0]);
         Follow(Flat(route[1] - route[0]).normalized);
         for (var frame = 0; frame < 24; frame++)
             yield return null;

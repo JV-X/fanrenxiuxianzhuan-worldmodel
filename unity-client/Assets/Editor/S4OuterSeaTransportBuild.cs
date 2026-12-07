@@ -26,24 +26,8 @@ public static class S4OuterSeaTransportBuild
         GraphicsSettings.defaultRenderPipeline = pipeline;
         QualitySettings.renderPipeline = pipeline;
 
-        var building = (GameObject)PrefabUtility.InstantiatePrefab(Load("outer-sea-transport-hall-ep121"));
-        var model = building.transform;
-        foreach (var source in building.GetComponentsInChildren<MeshFilter>())
-        {
-            if (!source.name.StartsWith("Solid_", StringComparison.Ordinal))
-                continue;
-            source.gameObject.layer = SolidLayer;
-            source.gameObject.AddComponent<MeshCollider>().sharedMesh = source.sharedMesh;
-        }
-        var placement = Anchor(model, "DaisPlacement");
-        var dais = CreateDais(placement);
-        var route = new GameObject("Outer sea transport route").AddComponent<S4OuterSeaTransportRoute>();
-        route.hallStart = Anchor(model, "HallStart");
-        route.arrivalLanding = Anchor(model, "ArrivalLanding");
-        route.arrivalExit = Anchor(model, "ArrivalExit");
-        route.daisEffects = dais;
-        route.lightColumn = CreateLightColumn(placement);
-        route.solidLayers = 1 << SolidLayer;
+        var site = new GameObject("Outer sea transport site");
+        var route = CreateSite(site.transform, false);
         route.inputsFingerprint = AssetDatabase.LoadAssetAtPath<TextAsset>(Root + "/Imports/fingerprint.txt");
         CreateActor(route);
 
@@ -70,19 +54,6 @@ public static class S4OuterSeaTransportBuild
 
         Lamp("Night key", LightType.Directional, Vector3.zero, new Color(.37f, .58f, .85f), .89f)
             .transform.rotation = Quaternion.Euler(34f, -39f, 0f);
-        route.daisLight = Lamp("Blue light above main dais", LightType.Point, new Vector3(0f, 5.6f, 0f),
-            new Color(.42f, .74f, 1f), 3.6f, 13.0f);
-        Lamp("Cold floor bounce", LightType.Point, new Vector3(0f, 1.8f, -5.5f),
-            new Color(.21f, .54f, .88f), 3.8f, 10.8f);
-        Lamp("Silver light from vault", LightType.Point, new Vector3(-5f, 6.3f, 5.0f),
-            new Color(.47f, .69f, .92f), 7.0f, 13.0f);
-        Lamp("Far wall cool light", LightType.Point, new Vector3(6.1f, 4.9f, 7.4f),
-            new Color(.22f, .55f, 1f), 6.1f, 12.0f);
-        Lamp("Entry guide", LightType.Point, new Vector3(0f, 3.85f, -10.80f),
-            new Color(.26f, .58f, .91f), 4.2f, 8.1f);
-        Lamp("Landing window", LightType.Point, route.arrivalLanding.position + new Vector3(2.9f, 4.4f, 4f),
-            new Color(.39f, .67f, 1f), 7.2f, 13.5f);
-
         var checkType = Type.GetType("S4OuterSeaTransportPlayCheck, Assembly-CSharp");
         if (checkType != null)
             route.gameObject.AddComponent(checkType);
@@ -102,6 +73,56 @@ public static class S4OuterSeaTransportBuild
                 options = BuildOptions.None,
             }).summary.result != BuildResult.Succeeded)
             throw new InvalidOperationException("外海传送厅 Player 构建失败。");
+    }
+
+    public static S4OuterSeaTransportRoute CreateSite(Transform parent, bool sharedWorld)
+    {
+        Directory.CreateDirectory(Root + "/Generated");
+        AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        var building = (GameObject)PrefabUtility.InstantiatePrefab(Load("outer-sea-transport-hall-ep121"), parent);
+        var model = building.transform;
+        if (sharedWorld)
+        {
+            // 独立试玩的封口在合体场改为道路入口。
+            var end = Anchor(model, "Solid_EntryEnd");
+            end.gameObject.SetActive(false);
+        }
+        foreach (var source in building.GetComponentsInChildren<MeshFilter>())
+        {
+            if (!source.name.StartsWith("Solid_", StringComparison.Ordinal))
+                continue;
+            source.gameObject.layer = SolidLayer;
+            source.gameObject.AddComponent<MeshCollider>().sharedMesh = source.sharedMesh;
+        }
+        var placement = Anchor(model, "DaisPlacement");
+        var route = parent.gameObject.AddComponent<S4OuterSeaTransportRoute>();
+        route.sharedWorld = sharedWorld;
+        route.hallStart = Anchor(model, "HallStart");
+        route.arrivalLanding = Anchor(model, "ArrivalLanding");
+        route.arrivalExit = Anchor(model, "ArrivalExit");
+        route.daisEffects = CreateDais(placement);
+        route.lightColumn = CreateLightColumn(placement);
+        route.solidLayers = 1 << SolidLayer;
+
+        Light LocalLamp(string name, Vector3 at, Color color, float power, float range)
+        {
+            var lamp = Lamp(name, LightType.Point, parent.TransformPoint(at), color, power, range);
+            lamp.transform.SetParent(parent, true);
+            return lamp;
+        }
+        route.daisLight = LocalLamp("Blue light above main dais", new Vector3(0f, 5.6f, 0f),
+            new Color(.42f, .74f, 1f), 3.6f, 13.0f);
+        LocalLamp("Cold floor bounce", new Vector3(0f, 1.8f, -5.5f),
+            new Color(.21f, .54f, .88f), 3.8f, 10.8f);
+        LocalLamp("Silver light from vault", new Vector3(-5f, 6.3f, 5.0f),
+            new Color(.47f, .69f, .92f), 7.0f, 13.0f);
+        LocalLamp("Far wall cool light", new Vector3(6.1f, 4.9f, 7.4f),
+            new Color(.22f, .55f, 1f), 6.1f, 12.0f);
+        LocalLamp("Entry guide", new Vector3(0f, 3.85f, -10.80f),
+            new Color(.26f, .58f, .91f), 4.2f, 8.1f);
+        LocalLamp("Landing window", parent.InverseTransformPoint(route.arrivalLanding.position) + new Vector3(2.9f, 4.4f, 4f),
+            new Color(.39f, .67f, 1f), 7.2f, 13.5f);
+        return route;
     }
 
     static S4OuterSeaTransport[] CreateDais(Transform placement)
