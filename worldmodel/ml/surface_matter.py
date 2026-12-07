@@ -225,8 +225,15 @@ class CompactSurfaceModel(SurfaceMatterModel):
         return np.column_stack((loss, frozen + thawed, soil_delta, water_delta))
 
     def evolve(self, chunk, temperature, rain):
-        if chunk.water_depth.any() or chunk.base_water_depth.any():
-            super().evolve(chunk, temperature, rain)
+        water = chunk.water_depth
+        if water.any() or chunk.base_water_depth.any():
+            wet = water > MIN_DEPTH
+            steady = (wet.any() and np.min(temperature) >= 0. and not chunk.ice.any()
+                      and np.array_equal(water, chunk.base_water_depth) and not np.any((water > 0.) & ~wet))
+            if steady:
+                self._evolve_steady_water(chunk, temperature, rain, wet)
+            else:
+                super().evolve(chunk, temperature, rain)
             return
 
         # 无积水的地表仍按学到的曲线保留雨痕和干燥速度。
@@ -241,6 +248,20 @@ class CompactSurfaceModel(SurfaceMatterModel):
             soil[active] = np.clip(local_soil + change, 0., 1.)
         chunk.ice.fill(0.)
         chunk.water_flow.fill(0.)
+
+    def _evolve_steady_water(self, chunk, temperature, rain, wet):
+        # 无冰且不低于零度的源流格，蒸发不能低于基础水位，冻融后仍无冰。
+        soil = chunk.soil_wetness
+        active = wet | (rain > 0.) | (soil > 0.)
+        soaked = wet[active] | (rain[active] > 0.)
+        local_soil = soil[active]
+        change = self._soil_update(chunk.water_depth[active], local_soil, temperature[active], rain[active], soaked)
+        change = np.where(soaked, np.maximum(change, 0.), np.minimum(change, 0.))
+        soil[active] = np.clip(local_soil + change, 0., 1.)
+        water_temp = chunk.water_temp
+        gap = temperature[wet] - water_temp[wet]
+        water_temp[wet] += np.clip(self._curve("water_temp", gap), np.minimum(gap, 0.), np.maximum(gap, 0.))
+        chunk.water_flow[~wet] = 0.
 
     @classmethod
     def load_tensors(cls, data):

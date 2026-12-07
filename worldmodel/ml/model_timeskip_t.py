@@ -8,6 +8,7 @@ import numpy as np
 from safetensors import SafetensorError, safe_open
 
 from worldmodel.ml.timeskip_passive import PassiveAir, contact_delta, safe_air
+from worldmodel.ml.wet_offline_head import ImmersedContact, immersion_delta, safe_immersion
 from worldmodel.schema.materials import MATERIALS
 from worldmodel.schema.protocol import Event, PriorEntity
 from worldmodel.schema.units import AIR_CELLS, AIR_CELL_M, SURFACE_CELLS, TICK_RATE, chunk_at
@@ -42,7 +43,7 @@ def encode(state, condition, ticks, xp):
     return xp.concatenate((state, condition, xp.log1p(seconds)[:, None]), axis=1)
 
 
-def project(state, condition, raw, ticks, kind, xp):
+def project(state, condition, raw, ticks, kind, xp, *, immersion_end=None):
     future = state + raw * xp.minimum(ticks[:, None], 1.)
     if kind == "surface":
         wet = xp.clip(future[:, 0], 0., 1.)
@@ -66,6 +67,10 @@ def project(state, condition, raw, ticks, kind, xp):
     water_temp = xp.where(water_contact, condition[:, 6], air_start)
     cold_limit = xp.minimum(xp.minimum(air_start, air_end), xp.minimum(water_temp, state[:, 0]))
     hot_limit = xp.maximum(xp.maximum(air_start, air_end), xp.maximum(water_temp, state[:, 0]))
+    if immersion_end is not None:
+        water_end, submerged = immersion_end
+        cold_limit = xp.where(submerged, xp.minimum(cold_limit, water_end), cold_limit)
+        hot_limit = xp.where(submerged, xp.maximum(hot_limit, water_end), hot_limit)
     temperature = xp.where(may_burn, temperature, xp.clip(temperature, cold_limit, hot_limit))
     changes_fuel = may_burn
     fuel = xp.where(changes_fuel, xp.clip(future[:, 4], 0., state[:, 4]), state[:, 4])
@@ -134,14 +139,17 @@ def climate_features(chunk):
 class TimeSkipModel:
     components = ("offline_entity_thermal", "offline_fire_and_char", "offline_surface_phase")
 
-    def __init__(self, entities, surfaces, climate=None, *, heat_tail=_HEAT_SETTLING_TICKS, passive=None):
+    def __init__(self, entities, surfaces, climate=None, *, heat_tail=_HEAT_SETTLING_TICKS, passive=None, immersion=None):
         self.entities, self.surfaces = entities, surfaces
         self.climate = climate
         self.heat_tail = heat_tail
         self.passive = passive
+        self.immersion = immersion
         self.parameters = entities.parameters + surfaces.parameters + (0 if climate is None else climate.size)
         if passive is not None:
             self.parameters += passive.parameters
+        if immersion is not None:
+            self.parameters += immersion.parameters
         self.statistics = dict(learned_ticks=0, scheduler_ticks=0, segments=0, learned_entities=0)
 
     @classmethod
@@ -177,11 +185,12 @@ class TimeSkipModel:
             surfaces = network(tensors, "surface", SURFACE_CONDITION, len(SURFACE_FIELDS))
             climate = tensors.pop("climate")
             passive = PassiveAir.load_tensors(tensors) if "passive.mean" in tensors else None
+            immersion = ImmersedContact.load_tensors(tensors) if "wet.mean" in tensors else None
             if tensors or climate.shape != (85,) or climate.dtype != np.float16 or not np.isfinite(climate).all():
                 raise ValueError("TimeSkip-T 权重包含无效的环境系数")
         except (KeyError, SafetensorError) as error:
             raise ValueError("TimeSkip-T 权重不完整") from error
-        return cls(entities, surfaces, climate.astype(np.float32), passive=passive)
+        return cls(entities, surfaces, climate.astype(np.float32), passive=passive, immersion=immersion)
 
     def __call__(self, world, records, coord, run_tick):
         def exact(replay, context):
@@ -200,7 +209,7 @@ class TimeSkipModel:
         prior, entities, conditions = self._entity_inputs(world, end, thermal)
         if entities:
             raw = TimeInput(prior, conditions, np.full(len(entities), elapsed))
-            next_state = self._predict_entity(raw)
+            next_state = self._predict_entity(raw, self._water_end(world, raw, entities, thermal))
             transitions = self._transition_ticks(raw, next_state)
             if transitions:
                 # 先停在预测到的第一个燃烧边沿，再用相同的状态推进后续。
@@ -212,7 +221,7 @@ class TimeSkipModel:
                 thermal = self._climate_change(world, end)
                 _, _, conditions = self._entity_inputs(world, end, thermal)
                 raw = TimeInput(prior, conditions, np.full(len(entities), elapsed))
-                next_state = self._predict_entity(raw)
+                next_state = self._predict_entity(raw, self._water_end(world, raw, entities, thermal))
                 transitions = self._transition_ticks(raw, next_state)
         surface = []
         for coord, chunk in world.chunks.items():
@@ -244,7 +253,7 @@ class TimeSkipModel:
         if delta.shape != raw.state.shape or not np.isfinite(delta).all():
             raise ValueError(f"无效的离屏 {kind} 输出")
 
-    def _predict_entity(self, raw):
+    def _predict_entity(self, raw, water_end=None):
         delta = self.entities.predict(raw)
         self._validate_delta(raw, delta, "entity")
         if self.passive is not None:
@@ -255,7 +264,42 @@ class TimeSkipModel:
                 if prediction.shape != (len(contact.state), 3) or not np.isfinite(prediction).all():
                     raise ValueError("无效的离屏被动接触输出")
                 delta[eligible, :2] = contact_delta(contact.state, contact.condition, prediction, np)
-        return project(raw.state, raw.condition, delta, raw.ticks, "entity", np)
+        immersion_end = None
+        if water_end is not None:
+            submerged = safe_immersion(raw, water_end)
+            if submerged.any():
+                contact = TimeInput(raw.state[submerged], raw.condition[submerged], raw.ticks[submerged])
+                liquid = water_end[submerged]
+                prediction = self.immersion.predict(contact, liquid)
+                if prediction.shape != (len(contact.state), ImmersedContact.outputs) or not np.isfinite(prediction).all():
+                    raise ValueError("无效的离屏浸水接触输出")
+                rows = np.flatnonzero(submerged)
+                delta[np.ix_(rows, (0, 1, 5))] = immersion_delta(contact.state, contact.condition, liquid, prediction, np)
+                immersion_end = (water_end, submerged)
+        return project(raw.state, raw.condition, delta, raw.ticks, "entity", np, immersion_end=immersion_end)
+
+    def _water_end(self, world, raw, entities, thermal):
+        if self.immersion is None:
+            return None
+        indexes = np.flatnonzero(safe_immersion(raw))
+        if not indexes.size:
+            return None
+        states, conditions = [], []
+        resolution = SURFACE_CELLS // AIR_CELLS
+        for index in indexes:
+            x, _, z = entities[index].pos
+            chunk, row, col = world.surface_cell(x, z)
+            air_row, air_col = row // resolution, col // resolution
+            depth = chunk.water_depth[row, col]
+            speed = hypot(*chunk.water_flow[row, col])
+            states.append((chunk.soil_wetness[row, col], chunk.ice[row, col], chunk.water_temp[row, col]))
+            rain = chunk.rain[1, air_row, air_col] if chunk.roof[1, air_row, air_col] < 1. else 0.
+            conditions.append((chunk.temp[1, air_row, air_col], rain, depth, speed,
+                               thermal[chunk.coord][1, air_row, air_col]))
+        sample = TimeInput(np.asarray(states), np.asarray(conditions), raw.ticks[indexes])
+        water_end = raw.condition[:, 6].copy()
+        water_end[indexes] = self._predict(self.surfaces, sample, "surface")[:, 2]
+        return water_end
 
     @staticmethod
     def _eligible_duration(world, records, requested_end):

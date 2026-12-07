@@ -126,6 +126,27 @@ class LearnedSurfaceMatterTests(unittest.TestCase):
         np.testing.assert_array_equal(chunk.ice, 0.)
         np.testing.assert_array_equal(chunk.water_flow, 0.)
 
+    def test_warm_base_water_still_updates_temperature_and_soil(self):
+        from worldmodel.ml.surface_matter import CompactSurfaceModel, _CURVES
+
+        knots = np.array([-20., 20.])
+        curves = {name: (knots, np.zeros(2)) for name in _CURVES}
+        curves["loss"] = (knots, np.full(2, .1))
+        curves["water_temp"] = (knots, np.full(2, .5))
+        curves["puddle_soil"] = (knots, np.full(2, .02))
+        model = CompactSurfaceModel(curves, 1., .5)
+        world = WorldState(WorldKey(126), flat_ground=0.)
+        chunk = world.chunk((0, 0))
+        chunk.water_depth[8, 8] = chunk.base_water_depth[8, 8] = .4
+        chunk.water_temp.fill(15.)
+        chunk.temp[1].fill(18.)
+        model.move_water(world, StepContext())
+        self.assertEqual(chunk.water_depth[8, 8], .4)
+        self.assertEqual(chunk.ice[8, 8], 0.)
+        self.assertEqual(chunk.water_temp[8, 8], 15.5)
+        self.assertEqual(chunk.water_temp[8, 9], 15.)
+        self.assertEqual(chunk.soil_wetness[8, 8], .02)
+
     def test_streamed_soil_uses_learned_wetting_and_preserves_roofs_and_memory(self):
         from worldmodel.ml.surface_matter import CompactSurfaceModel, SurfaceMatterModel, _CURVES
         from worldmodel.schema.units import SURFACE_CELLS
