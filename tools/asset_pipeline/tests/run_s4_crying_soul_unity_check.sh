@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+source_dir="$root/assets/production/s4_batch2_xinghai/beasts/crying-soul-beast"
+output="$source_dir/unity-check"
+project="$output/project"
+mode=-nographics
+prefix=unity-headless
+case "${1:-}" in
+    '') ;;
+    --capture) mode=-soulCapture; prefix=unity-metal ;;
+    *) printf '%s\n' '用法：bash tools/asset_pipeline/tests/run_s4_crying_soul_unity_check.sh [--capture]' >&2; exit 2 ;;
+esac
+
+mkdir -p "$project/Assets/Editor" "$project/Assets/Imports" "$project/Packages" "$project/ProjectSettings"
+lock="$output/.run-lock"
+mkdir "$lock" || { printf '%s\n' '另一进程正在验收啼魂兽' >&2; exit 2; }
+trap 'rmdir "$lock"' EXIT
+cp "$root"/unity-client/Packages/{manifest.json,packages-lock.json} "$project/Packages/"
+cp "$root/unity-client/ProjectSettings/ProjectVersion.txt" "$project/ProjectSettings/"
+cp "$root/tools/asset_pipeline/tests/s4_crying_soul/CryingSoulCheck.cs" "$project/Assets/Editor/"
+manifest="$output/inputs.json"
+report="$output/$prefix.json"
+python3 - "$source_dir" "$project" "$manifest" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+source, project, manifest = map(Path, sys.argv[1:])
+report = json.loads((source / 'beast-report.json').read_text(encoding='utf-8'))
+rows = []
+for lod in range(3):
+    row = report['levels'][f'LOD{lod}']
+    model = source / f'LOD{lod}.glb'
+    data = model.read_bytes()
+    sha = hashlib.sha256(data).hexdigest()
+    if sha != row['sha256'] or len(row['bones_blender_xyz_m']) != 23:
+        raise SystemExit(f'模型与 Blender 交接指纹不一致：{model}')
+    relative = f'Assets/Imports/{model.name}'
+    destination = project / relative
+    if not destination.exists() or destination.read_bytes() != data:
+        destination.write_bytes(data)
+    rows.append({'lod': lod, 'path': relative, 'sha256': sha, 'triangles': row['triangles'], 'boneCount': 23})
+manifest.write_text(json.dumps({'levels': rows}, indent=2) + '\n', encoding='utf-8')
+PY
+rm -f "$report"
+if [[ "$mode" == -soulCapture ]]; then
+    rm -f "$output"/{rest,guard,tail}-metal.png
+fi
+unity run "$project" --timeout 330 --log-file "$output/$prefix.log" --no-tail -- "$mode" \
+    -executeMethod CryingSoulCheck.Run -soulInputs "$manifest" -soulReport "$report"
+python3 - "$report" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+result = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
+if not result['passed']:
+    raise SystemExit('\n'.join(result['failures']))
+for level in result['levels']:
+    print(f'LOD{level["lod"]}：{level["boneCount"]} 骨，双动作、贴地及碰撞通过')
+    for capture in level['captures']:
+        print(f'{capture["file"]}：金色、蓝色和红色像素达标')
+        if capture['changedPixelsFromRest']:
+            print(f'同机位抬手与休止画面差异：{capture["changedPixelsFromRest"]} 像素')
+PY

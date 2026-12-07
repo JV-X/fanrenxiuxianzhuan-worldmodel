@@ -1,0 +1,302 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+using UnityEngine.Rendering;
+
+public static class CryingSoulCheck
+{
+    [Serializable] sealed class Inputs { public Input[] levels; }
+    [Serializable] sealed class Input { public int lod, boneCount, triangles; public string path, sha256; }
+    [Serializable] sealed class Report
+    {
+        public bool passed;
+        public string unity = Application.unityVersion;
+        public string graphics = SystemInfo.graphicsDeviceType.ToString();
+        public List<Level> levels = new();
+        public List<string> failures = new();
+    }
+    [Serializable] sealed class Level
+    {
+        public int lod, boneCount, triangles;
+        public string sha256;
+        public float restFloorM;
+        public float rigidBodyReboundMS;
+        public List<ActionResult> actions = new();
+        public List<Capture> captures = new();
+    }
+    [Serializable] sealed class ActionResult
+    {
+        public string name, probe;
+        public int steps, colliderHits;
+        public float probeTravelM, maxVertexTravelM, loopProbeSeamM, minimumVertexM;
+    }
+    [Serializable] sealed class Capture
+    {
+        public string file;
+        public int goldPixels, bluePixels, redPixels, changedPixelsFromRest;
+        public float maxVertexTravelM;
+    }
+
+    public static void Run()
+    {
+        var args = Environment.GetCommandLineArgs();
+        string Arg(string key) => args[Array.IndexOf(args, key) + 1];
+        var output = Arg("-soulReport");
+        var inputs = JsonUtility.FromJson<Inputs>(File.ReadAllText(Arg("-soulInputs")));
+        var capture = args.Contains("-soulCapture");
+        var report = new Report();
+        if (capture && SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            report.failures.Add("请求截图时 Unity 未提供图形设备。");
+        foreach (var input in inputs.levels)
+        {
+            try { report.levels.Add(Check(input, Path.GetDirectoryName(output), capture)); }
+            catch (Exception error) { report.failures.Add($"LOD{input.lod}：{error.Message}"); }
+        }
+        report.passed = report.failures.Count == 0 && report.levels.Count == 3;
+        File.WriteAllText(output, JsonUtility.ToJson(report, true) + "\n");
+        if (!report.passed) throw new InvalidOperationException(string.Join("\n", report.failures));
+    }
+
+    static void Require(bool ok, string message)
+    {
+        if (!ok) throw new InvalidOperationException(message);
+    }
+
+    static Level Check(Input input, string directory, bool capture)
+    {
+        var asset = AssetDatabase.LoadAssetAtPath<GameObject>(input.path);
+        Require(asset != null, "未能通过 glTFast 导入模型");
+        var model = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+        var cooked = new Mesh();
+        var collisionMaterial = new PhysicsMaterial("Crying Soul Contact") { bounciness = .85f, bounceCombine = PhysicsMaterialCombine.Maximum };
+        try
+        {
+            var skin = model.GetComponentsInChildren<SkinnedMeshRenderer>().Single();
+            var joints = skin.bones.ToDictionary(bone => bone.name);
+            Require(joints.Count == input.boneCount, $"Unity 读取 {joints.Count} 节蒙皮骨骼");
+            Require(joints["TailTuft"].parent == joints["Tail.05"], "红尾簇骨链与 Blender 不一致");
+            var triangles = Enumerable.Range(0, skin.sharedMesh.subMeshCount).Sum(index => (int)skin.sharedMesh.GetIndexCount(index) / 3);
+            Require(triangles == input.triangles, $"Unity 读取 {triangles} 三角面，与 Blender 不同");
+            var animator = model.GetComponentInChildren<Animator>() ?? model.AddComponent<Animator>();
+            animator.runtimeAnimatorController = null;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            skin.updateWhenOffscreen = true;
+            var clips = AssetDatabase.LoadAllAssetsAtPath(input.path).OfType<AnimationClip>().ToDictionary(clip => clip.name);
+            var level = new Level { lod = input.lod, boneCount = joints.Count, triangles = triangles, sha256 = input.sha256 };
+            var chest = Collider(joints["Chest"], new Vector3(0, .055f, 0), .08f, collisionMaterial);
+            var palm = Collider(joints["Hand.R"], new Vector3(0, .015f, 0), .022f, collisionMaterial);
+            var tuft = Collider(joints["TailTuft"], new Vector3(0, .024f, 0), .027f, collisionMaterial);
+            foreach (var action in new[] { (Name: "look-and-guard", Bone: "Hand.R", Hit: palm), (Name: "tail-sweep", Bone: "TailTuft", Hit: tuft) })
+                level.actions.Add(Play(model, skin, animator, clips[action.Name], joints[action.Bone], action.Hit, cooked));
+            clips["look-and-guard"].SampleAnimation(model, 0);
+            level.restFloorM = WorldVertices(skin, cooked).Min(point => point.y);
+            Require(Mathf.Abs(level.restFloorM) <= .003f, $"休止最低点 {level.restFloorM:F5} 米");
+            level.rigidBodyReboundMS = FireProbe(chest, collisionMaterial);
+            Require(level.rigidBodyReboundMS < -.15f, $"胸部碰撞球未反弹，末速 {level.rigidBodyReboundMS:F3} 米/秒");
+            if (capture && input.lod == 0)
+            {
+                var frontCamera = new Vector3(1.05f, .67f, 1.7f);
+                skin.BakeMesh(cooked);
+                level.captures.Add(Photograph(skin, cooked, directory, "rest-metal.png", frontCamera, false,
+                    out var restPixels));
+                level.captures.Add(PhotographPose(skin, cooked, animator, clips["look-and-guard"], joints["Hand.R"],
+                    directory, "guard-metal.png", frontCamera, false, restPixels));
+                level.captures.Add(PhotographPose(skin, cooked, animator, clips["tail-sweep"], joints["TailTuft"],
+                    directory, "tail-metal.png", new Vector3(1.72f, .64f, -.37f), true));
+            }
+            return level;
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(collisionMaterial);
+            UnityEngine.Object.DestroyImmediate(cooked);
+            UnityEngine.Object.DestroyImmediate(model);
+        }
+    }
+
+    static Capture PhotographPose(SkinnedMeshRenderer skin, Mesh cooked, Animator animator, AnimationClip clip,
+                                  Transform probe, string directory, string filename, Vector3 camera, bool tail,
+                                  Color32[] restPixels = null)
+    {
+        var timeline = PlayableGraph.Create("Capture " + clip.name);
+        try
+        {
+            timeline.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+            var output = AnimationPlayableOutput.Create(timeline, "Capture Pose", animator);
+            var motion = AnimationClipPlayable.Create(timeline, clip);
+            output.SetSourcePlayable(motion);
+            timeline.Play();
+            timeline.Evaluate(0);
+            var rest = probe.position;
+            var restVertices = WorldVertices(skin, cooked);
+            for (int step = 0; step < 24; step++) timeline.Evaluate(1f / 24);
+            Require(Vector3.Distance(rest, probe.position) > .035f, $"{filename} 没有进入动作画面");
+            var posedVertices = WorldVertices(skin, cooked);
+            var travel = posedVertices.Zip(restVertices, Vector3.Distance).Max();
+            Require(travel > .04f, $"{filename} 摄影网格的最大位移只有 {travel:F4} 米");
+            var result = Photograph(skin, cooked, directory, filename, camera, tail, out _, restPixels);
+            result.maxVertexTravelM = travel;
+            return result;
+        }
+        finally { timeline.Destroy(); }
+    }
+
+    static SphereCollider Collider(Transform joint, Vector3 center, float radius, PhysicsMaterial material)
+    {
+        var collision = joint.gameObject.AddComponent<SphereCollider>();
+        collision.radius = radius;
+        collision.center = center;
+        collision.sharedMaterial = material;
+        return collision;
+    }
+
+    static Vector3[] WorldVertices(SkinnedMeshRenderer skin, Mesh cooked)
+    {
+        skin.BakeMesh(cooked);
+        return cooked.vertices.Select(point => skin.transform.TransformPoint(point)).ToArray();
+    }
+
+    static ActionResult Play(GameObject model, SkinnedMeshRenderer skin, Animator animator, AnimationClip clip,
+                             Transform probe, SphereCollider collider, Mesh cooked)
+    {
+        Require(Mathf.Abs(clip.length - 3) < .009f, $"{clip.name} 时长 {clip.length:F3} 秒");
+        clip.SampleAnimation(model, 0);
+        var initialMesh = WorldVertices(skin, cooked);
+        var timeline = PlayableGraph.Create(clip.name);
+        try
+        {
+            timeline.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+            var output = AnimationPlayableOutput.Create(timeline, "Soul Motion", animator);
+            var motion = AnimationClipPlayable.Create(timeline, clip);
+            output.SetSourcePlayable(motion);
+            timeline.Play();
+            timeline.Evaluate(0);
+            var initialProbe = probe.position;
+            var row = new ActionResult { name = clip.name, probe = probe.name, minimumVertexM = float.MaxValue };
+            for (int frame = 1; frame <= 72; frame++)
+            {
+                timeline.Evaluate(1f / 24);
+                row.steps++;
+                row.probeTravelM = Mathf.Max(row.probeTravelM, Vector3.Distance(initialProbe, probe.position));
+                if (frame % 6 != 0) continue;
+                var posed = WorldVertices(skin, cooked);
+                row.minimumVertexM = Mathf.Min(row.minimumVertexM, posed.Min(point => point.y));
+                row.maxVertexTravelM = Mathf.Max(row.maxVertexTravelM, posed.Zip(initialMesh, Vector3.Distance).Max());
+                Physics.SyncTransforms();
+                var center = collider.transform.TransformPoint(collider.center);
+                if (collider.Raycast(new Ray(center + Vector3.back * .48f, Vector3.forward), out _, 1))
+                    row.colliderHits++;
+            }
+            row.loopProbeSeamM = Vector3.Distance(initialProbe, probe.position);
+            Require(row.steps == 72 && row.colliderHits == 12 && row.probeTravelM > .035f && row.maxVertexTravelM > .04f
+                && row.loopProbeSeamM < .005f && row.minimumVertexM > -.005f,
+                $"{clip.name} 探针位移 {row.probeTravelM:F4}、网格位移 {row.maxVertexTravelM:F4}、闭环 {row.loopProbeSeamM:F4}、最低点 {row.minimumVertexM:F4} 米，碰撞 {row.colliderHits}/12");
+            return row;
+        }
+        finally { timeline.Destroy(); }
+    }
+
+    static float FireProbe(SphereCollider chest, PhysicsMaterial material)
+    {
+        var previousSimulation = Physics.simulationMode;
+        var previousBounce = Physics.bounceThreshold;
+        var sphere = new GameObject("Dynamic Contact Probe");
+        try
+        {
+            var target = chest.transform.TransformPoint(chest.center);
+            sphere.transform.position = target + Vector3.back * .36f;
+            var collider = sphere.AddComponent<SphereCollider>();
+            collider.radius = .021f;
+            collider.sharedMaterial = material;
+            var body = sphere.AddComponent<Rigidbody>();
+            body.useGravity = false;
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            body.linearVelocity = Vector3.forward * 1.4f;
+            Physics.simulationMode = SimulationMode.Script;
+            Physics.bounceThreshold = .01f;
+            Physics.SyncTransforms();
+            for (int step = 0; step < 36; step++) Physics.Simulate(1f / 120);
+            return body.linearVelocity.z;
+        }
+        finally
+        {
+            Physics.simulationMode = previousSimulation;
+            Physics.bounceThreshold = previousBounce;
+            UnityEngine.Object.DestroyImmediate(sphere);
+        }
+    }
+
+    static Capture Photograph(SkinnedMeshRenderer skin, Mesh cooked, string directory, string filename,
+                              Vector3 position, bool tail, out Color32[] buffer, Color32[] restPixels = null)
+    {
+        // 编辑器直接渲染可能使用上一次蒙皮结果，让镜头拍摄这次验收用的同一份烘焙网格。
+        var snapshot = new GameObject("Crying Soul Pose");
+        snapshot.transform.SetParent(skin.transform, false);
+        snapshot.AddComponent<MeshFilter>().sharedMesh = cooked;
+        snapshot.AddComponent<MeshRenderer>().sharedMaterials = skin.sharedMaterials;
+        var skinEnabled = skin.enabled;
+        var camera = new GameObject("Crying Soul Camera").AddComponent<Camera>();
+        var lights = new[] { MakeLight(new Vector3(27, -42, 0), .95f), MakeLight(new Vector3(35, 152, 0), .66f) };
+        var frame = new RenderTexture(720, 648, 24);
+        var pixels = new Texture2D(frame.width, frame.height, TextureFormat.RGB24, false);
+        var previous = RenderTexture.active;
+        try
+        {
+            skin.enabled = false;
+            camera.transform.position = position;
+            camera.transform.LookAt(new Vector3(0, .379f, tail ? -.09f : -.033f));
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(.135f, .149f, .175f);
+            camera.orthographic = true;
+            camera.orthographicSize = .437f;
+            camera.targetTexture = frame;
+            camera.Render();
+            RenderTexture.active = frame;
+            pixels.ReadPixels(new Rect(0, 0, frame.width, frame.height), 0, 0);
+            pixels.Apply();
+            buffer = pixels.GetPixels32();
+            var result = new Capture
+            {
+                file = filename,
+                goldPixels = buffer.Count(pixel => pixel.r > 68 && pixel.g > pixel.b * 1.32f && pixel.r > pixel.g),
+                bluePixels = buffer.Count(pixel => pixel.b > 70 && pixel.b > pixel.r * 1.55f && pixel.g > pixel.r * 1.20f),
+                redPixels = buffer.Count(pixel => pixel.r > 62 && pixel.r > pixel.g * 1.52f && pixel.r > pixel.b * 1.36f),
+            };
+            if (restPixels != null)
+            {
+                result.changedPixelsFromRest = buffer.Zip(restPixels, (pose, rest) =>
+                    Math.Abs(pose.r - rest.r) + Math.Abs(pose.g - rest.g) + Math.Abs(pose.b - rest.b) > 30).Count(changed => changed);
+                Require(result.changedPixelsFromRest > 200,
+                    $"{filename} 的同机位可见变化只有 {result.changedPixelsFromRest} 像素");
+            }
+            Require(result.goldPixels > 1200 && result.bluePixels > 100 && result.redPixels > 30,
+                $"{filename} 缺少金毛、蓝脸或红尾：{result.goldPixels}/{result.bluePixels}/{result.redPixels}");
+            File.WriteAllBytes(Path.Combine(directory, filename), pixels.EncodeToPNG());
+            return result;
+        }
+        finally
+        {
+            RenderTexture.active = previous;
+            skin.enabled = skinEnabled;
+            UnityEngine.Object.DestroyImmediate(snapshot);
+            UnityEngine.Object.DestroyImmediate(frame);
+            UnityEngine.Object.DestroyImmediate(pixels);
+            UnityEngine.Object.DestroyImmediate(camera.gameObject);
+            foreach (var light in lights) UnityEngine.Object.DestroyImmediate(light.gameObject);
+        }
+    }
+
+    static Light MakeLight(Vector3 rotation, float intensity)
+    {
+        var light = new GameObject("Neutral Light").AddComponent<Light>();
+        light.type = LightType.Directional;
+        light.intensity = intensity;
+        light.transform.eulerAngles = rotation;
+        return light;
+    }
+}
