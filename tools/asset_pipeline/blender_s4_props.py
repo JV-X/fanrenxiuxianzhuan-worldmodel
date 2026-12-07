@@ -18,6 +18,8 @@ from blender_s4_fracture import image_texture
 
 
 PROPS = {
+    "huanglong-beam-tower-ep193": ("TowerFoot", "BeamEmitter"),
+    "qianyin-array-disc-ep193": ("DiscGrip", "DiscFocus"),
     "blue-flame-ice-lotus-ep116": ("FlameBase", "FlameCore", "FlameCrown"),
     "inscribed-gold-talisman-ep042": ("TalismanGrip", "TalismanVfx"),
     "mist-trace-formation-flag-ep016": ("FlagGrip", "FlagFoot", "FlagVfx"),
@@ -31,6 +33,7 @@ PROPS = {
     "bamboo-cloud-swords-ep087": ("SwordGrip", "LightningAnchor", "BladeTip"),
 }
 LEVELS = (("LOD0", 72), ("LOD1", 40), ("LOD2", 20))
+DAGENG_RIG = "dageng-sword-array-ep159"
 
 
 def talisman_gold_pattern(u, v):
@@ -75,7 +78,11 @@ def prop_material(name, color, metallic, roughness, motif):
     u, v = np.meshgrid(axis, axis)
     grain = (.52 * np.sin(83 * u + 12 * np.sin(29 * v))
              + .27 * np.sin(191 * v + 113 * u) + .21 * np.cos(337 * u - 107 * v))
-    if motif == "vial":
+    if motif == "stone":
+        grain = (.43*np.sin(137*u+61*v)*np.cos(183*v-97*u) +
+                 .40*np.cos(271*u+247*v)*np.sin(193*v+101*u) + .17*np.sin(9*u+7*v))
+        engrave = np.maximum(0, grain-.42)**2
+    elif motif == "vial":
         knot = np.abs(np.sin(8 * np.pi * u + 1.7 * np.sin(4 * np.pi * v)))
         engrave = np.exp(-16 * knot) * (.68 + .32 * np.cos(12 * np.pi * v))
     elif motif == "disc":
@@ -106,6 +113,15 @@ def prop_material(name, color, metallic, roughness, motif):
     albedo = np.clip(shading[..., None] * np.asarray(color), 0, 1)
     if motif == "ice":
         albedo = np.clip(albedo + engrave[..., None] * np.array((.02, .16, .22)), 0, 1)
+    if motif == "array_seal":
+        x, y = u-.5, v-.5
+        square = np.maximum(np.abs(x),np.abs(y))
+        circ = np.hypot(x,y)
+        ink = (np.abs(square-.197) < .011) | (np.abs(square-.124) < .008)
+        ink |= ((np.abs(x)<.014) & (np.abs(y)<.061)) | ((np.abs(y)<.011) & (np.abs(x)<.065))
+        trim = ((np.abs(circ-.444)<.006) | (np.abs(circ-.405)<.005) |
+                ((np.abs(circ-.422)<.011) & (np.cos(28*np.arctan2(y,x))>.45)))
+        albedo = np.where((ink | trim)[...,None], shading[...,None]*np.array((.45,.34,.18)), albedo)
     if motif == "flag":
         # UV 对应展开的旗面，保持阴阳鱼在实体布幅上的圆形比例。
         x, y = (u - .28) / .19, (v - .50) * (1. - .985 * u) / .30
@@ -582,7 +598,66 @@ def make_ice_flame(segments):
     return pieces
 
 
+def make_huanglong_tower(segments):
+    stone = prop_material("Grey Rampart Stone", (.38,.375,.35), .10,.78,"stone")
+    trim = prop_material("Worn Tower Cornice", (.44,.425,.39), .15,.61,"stone")
+    inset = prop_material("Shadowed Tower Panels", (.205,.215,.21), .10,.72,"stone")
+    # 第192集低台双层方身；第193、194集蓝柱接在塔顶中央。
+    pieces = []
+    def slab(name, width, bottom, top, material):
+        pieces.append(block(name,(0,0,(top+bottom)/2),(width,width,top-bottom),material))
+    slab("TowerFooting",3.46,0,.19,stone)
+    slab("TowerBaseStep",3.32,.19,.35,trim)
+    slab("TowerPlinth",3.11,.35,.66,stone)
+    slab("TowerGroundCornice",3.24,.66,.78,trim)
+    slab("LowerGallery",2.70,.78,2.44,stone)
+    slab("TowerWaist",2.94,2.44,2.56,trim)
+    slab("GalleryLedge",3.10,2.56,2.72,stone)
+    slab("UpperGallery",1.89,2.72,4.18,inset)
+    slab("UpperCornice",2.13,4.18,4.30,trim)
+    slab("TowerCap",2.31,4.30,4.41,stone)
+    for i in range(4):
+        a=i*math.pi/2
+        def facade(name, offset, distance, height, size, material, pitch=0.):
+            obj=block(f"{name}{i}",(offset*math.cos(a)-distance*math.sin(a),
+                                     offset*math.sin(a)+distance*math.cos(a),height),size,material)
+            obj.rotation_euler=(0,pitch,a)
+            pieces.append(obj)
+        facade("RoofCorner",.83,.83,4.51,(.24,.24,.20),stone)
+        for j,offset in enumerate((-.99,.99)):
+            facade(f"LowerPilaster{j}",offset,1.36,1.61,(.20,.17,1.66),trim)
+        for j,offset in enumerate((-.71,.71)):
+            facade(f"UpperPilaster{j}",offset,.97,3.45,(.13,.15,1.46),trim)
+        for j,sign in enumerate((-1,1)):
+            facade(f"PointedRecess{j}",sign*.25,.962,3.93,(.58,.08,.09),stone,sign*.47)
+        medallion=lathe(f"LowerRelief{i}",[(.29,0),(.31,.02),(.31,.04),(.27,.052),(.25,.045)],
+                        segments,trim,angle_uv=False)
+        medallion.location=(-1.35*math.sin(a),1.35*math.cos(a),1.65)
+        medallion.rotation_euler=(-math.pi/2,0,a)
+        pieces.append(medallion)
+    return [*pieces,anchor("TowerFoot",(0,0,0)),anchor("BeamEmitter",(0,0,4.41))]
+
+
+def make_qianyin_disc(segments):
+    copper=prop_material("Aged Copper Disc",(.32,.205,.128),.58,.52,"tripod")
+    edge=prop_material("Burnished Concentric Rims",(.44,.325,.198),.69,.43,"lamp")
+    face=prop_material("Dark Square Seal Face",(.125,.139,.123),.48,.54,"array_seal")
+    # 571秒正面可见三层同心边，最内层为方心。背面在镜头中受遮挡。
+    body=lathe("CoreDiscBody",[(.108,0),(.12,.003),(.122,.007),(.12,.011),(.112,.014),(.078,.015)],
+               segments,copper)
+    pieces=[body]
+    for name,r,h in (("Outer",.119,.012),("Inner",.073,.016)):
+        pieces.append(lathe(name+"DiscRim",[(r-.006,h-.003),(r,h-.002),(r+.001,h),
+                               (r-.002,h+.002),(r-.007,h+.002),(r-.009,h)],segments,edge))
+    pieces.append(lathe("SquareSealFace",[(.065,.014),(.067,.016),(.064,.019)],segments,face,angle_uv=False))
+    return [*pieces,anchor("DiscGrip",(0,0,.003)),anchor("DiscFocus",(0,0,.019))]
+
+
 def make_prop(asset_id, segments):
+    if asset_id == "huanglong-beam-tower-ep193":
+        return make_huanglong_tower(segments)
+    if asset_id == "qianyin-array-disc-ep193":
+        return make_qianyin_disc(segments)
     if asset_id == "blue-flame-ice-lotus-ep116":
         return make_ice_flame(segments)
     if asset_id == "inscribed-gold-talisman-ep042":
@@ -644,6 +719,42 @@ def export_level(asset_id, segments, target):
     export_meshes(objects, target)
 
 
+def export_dageng_rig(record, destination):
+    """原片仅提供布阵图解。以无网格层级交付游戏中心和剑光聚焦点。"""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    origin = anchor("DagengFormationCenter", (0, 0, 0))
+    focus = anchor("SwordLightFocus", (0, 0, 2.30))
+    focus.parent = origin
+    path = destination / "formation-anchors.glb"
+    export_meshes([origin, focus], path)
+    gltf = glb_document(path)
+    if gltf.get("meshes") or gltf.get("skins"):
+        raise ValueError("大庚阵心挂点不应导出实体外观")
+    load_glb(path)
+    center = bpy.data.objects.get("DagengFormationCenter")
+    light = bpy.data.objects.get("SwordLightFocus")
+    if center is None or light is None or light.parent != center:
+        raise ValueError("大庚阵心和剑光挂点导回层级错误")
+    center.location = (3., -2., 1.)
+    center.rotation_mode = "XYZ"
+    center.rotation_euler.y = math.pi / 2
+    bpy.context.view_layer.update()
+    expected = Vector((5.30, -2., 1.))
+    if (light.matrix_world.translation - expected).length > 1e-5:
+        raise ValueError("剑光聚焦点未随阵心平移、转向")
+    report = {
+        "asset_id": record["asset_id"], "source_video": record["source_video"],
+        "references": record["evidence_layers"]["原片实证"]["frames"],
+        "holdout_for_validation_only": record.get("holdout", {}).get("frames", []),
+        "scope": "游戏布阵坐标补全。159集只证实阵诀和剑光规则，阵眼实体造型未证实。",
+        "file": path.name, "sha256": file_sha256(path), "meshes": 0,
+        "anchors_gltf_m": {"DagengFormationCenter": [0,0,0], "SwordLightFocus": [0,2.30,0]},
+        "placement": "阵心用作整组飞剑的局部原点。剑光聚焦点高2.30米，取两层飞剑默认高度中点。",
+    }
+    (destination / "asset_report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 def verify_export(asset_id, path):
     gltf = glb_document(path)
     load_glb(path)
@@ -693,7 +804,7 @@ def verify_export(asset_id, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--only", choices=PROPS, action="append", help="仅导出这些道具")
+    parser.add_argument("--only", choices=(*PROPS, DAGENG_RIG), action="append", help="仅导出这些道具或剑阵挂点")
     parser.add_argument("--catalog", type=Path, action="append", required=True)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     records = {
@@ -701,10 +812,16 @@ def main():
         for row in json.loads(catalog.read_text(encoding="utf-8"))["assets"]
     }
     args.output.mkdir(parents=True, exist_ok=True)
-    for asset_id in args.only or PROPS:
+    selected = args.only or [key for key in (*PROPS, DAGENG_RIG) if key in records]
+    if not selected:
+        parser.error("所给目录没有对应的道具或剑阵挂点")
+    for asset_id in selected:
         record = records[asset_id]
         destination = args.output / asset_id
         destination.mkdir(parents=True, exist_ok=True)
+        if asset_id == DAGENG_RIG:
+            export_dageng_rig(record, destination)
+            continue
         levels = []
         for level, segments in LEVELS:
             path = destination / f"{level}.glb"

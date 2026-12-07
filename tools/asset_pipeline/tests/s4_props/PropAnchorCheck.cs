@@ -37,6 +37,7 @@ public static class PropAnchorCheck
     sealed class Inputs
     {
         public Model[] models;
+        public Model formationRig;
     }
 
     [Serializable]
@@ -104,6 +105,8 @@ public static class PropAnchorCheck
         public int instancedDraws;
         public float minimumSpacingMetres;
         public float smallestMotionMetres;
+        public int relocatedSwords;
+        public float maximumPlacementErrorM;
     }
 
     [Serializable]
@@ -162,7 +165,7 @@ public static class PropAnchorCheck
                     if (model.asset == Wings)
                         report.wingPivots.Add(CheckWingPivots(instance, model.lod));
                     if (model.asset == Swords)
-                        report.swordFormations.Add(CheckSwordFormation(instance, model.lod));
+                        report.swordFormations.Add(CheckSwordFormation(instance, model.lod, inputs.formationRig));
                     if (model.asset == Furnace)
                         report.furnaceLids.Add(CheckFurnaceLid(instance, model.lod));
                     if (!string.IsNullOrEmpty(model.effectAnchor))
@@ -381,7 +384,7 @@ public static class PropAnchorCheck
         };
     }
 
-    static SwordResult CheckSwordFormation(GameObject instance, int lod)
+    static SwordResult CheckSwordFormation(GameObject instance, int lod, Model rig)
     {
         if (!SystemInfo.supportsInstancing)
             throw new InvalidOperationException("当前 Unity 图形设备不支持 GPU 实例化");
@@ -401,12 +404,39 @@ public static class PropAnchorCheck
         {
             var formation = scene.AddComponent<S4SwordFormation>();
             formation.SetPrototype(instance);
+            formation.SamplePlacements(first, .8f);
+            if (formation.FormationCenter != scene.transform)
+                throw new InvalidOperationException("旧场景应继续以剑阵自己的坐标定位");
+            var importedRig = ImportInstance(rig);
+            importedRig.transform.SetParent(scene.transform, false);
+            if (importedRig.GetComponentsInChildren<Renderer>(true).Length != 0)
+                throw new InvalidOperationException("游戏阵心不应附带原片未证实的实体");
+            var focus = FindAnchor(importedRig, "SwordLightFocus");
+            var center = focus.parent;
+            if (!center || Vector3.Distance(focus.localPosition, new Vector3(0, 2.3f, 0)) > Tolerance)
+                throw new InvalidOperationException("大庚剑阵挂点层级或剑光高度错误");
+            formation.FormationCenter = center;
+            center.SetPositionAndRotation(new Vector3(17f, 4f, -11f), Quaternion.Euler(8f, 64f, 18f));
+            formation.SamplePlacements(next, .8f);
+            var error = 0f;
+            var relocated = 0;
+            for (var i = 0; i < first.Length; i++)
+            {
+                var original = first[i].MultiplyPoint3x4(Vector3.zero);
+                var actual = next[i].MultiplyPoint3x4(Vector3.zero);
+                error = Mathf.Max(error, Vector3.Distance(actual, center.TransformPoint(original)));
+                if (Vector3.Distance(original, actual) > 5f)
+                    relocated++;
+            }
+            if (error > Tolerance || relocated != S4SwordFormation.SwordCount)
+                throw new InvalidOperationException($"阵心移动后飞剑位置不符：{error} 米 / {relocated} 柄");
             var draws = formation.Submit(.8f);
             if (draws < 1 || draws > 8)
                 throw new InvalidOperationException($"飞剑网格实例化拆批过多：LOD{lod} / {draws}");
             return new SwordResult {
                 lod = lod, instances = positions.Length, instancedDraws = draws,
                 minimumSpacingMetres = spacing, smallestMotionMetres = motion,
+                relocatedSwords = relocated, maximumPlacementErrorM = error,
             };
         }
         finally

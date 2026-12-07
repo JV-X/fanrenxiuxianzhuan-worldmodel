@@ -8,6 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from blender_s4_props import make_prop
 
 for asset_id, wanted in (
+    ("huanglong-beam-tower-ep193", {"TowerFoot", "BeamEmitter"}),
+    ("qianyin-array-disc-ep193", {"DiscGrip", "DiscFocus"}),
     ("blue-flame-ice-lotus-ep116", {"FlameBase", "FlameCore", "FlameCrown"}),
     ("inscribed-gold-talisman-ep042", {"TalismanGrip", "TalismanVfx"}),
     ("mist-trace-formation-flag-ep016", {"FlagGrip", "FlagFoot", "FlagVfx"}),

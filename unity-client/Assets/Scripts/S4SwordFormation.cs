@@ -11,10 +11,20 @@ public sealed class S4SwordFormation : MonoBehaviour
 
     [SerializeField] GameObject swordPrototype;
     [SerializeField] Camera targetCamera;
+    [SerializeField] Transform formationCenter;
     readonly Matrix4x4[] placements = new Matrix4x4[SwordCount];
     readonly Matrix4x4[] meshMatrices = new Matrix4x4[SwordCount];
     readonly List<Part> parts = new();
     readonly Dictionary<Material, Material> materials = new();
+
+    public Transform FormationCenter
+    {
+        get => formationCenter ? formationCenter : transform;
+        set => formationCenter = value;
+    }
+
+    public void SamplePlacements(Matrix4x4[] output, float seconds) =>
+        SetPlacements(output, seconds, FormationCenter.localToWorldMatrix);
 
     struct Part
     {
@@ -82,7 +92,7 @@ public sealed class S4SwordFormation : MonoBehaviour
 
     public int Submit(float seconds)
     {
-        SetPlacements(placements, seconds, transform.localToWorldMatrix);
+        SamplePlacements(placements, seconds);
         foreach (var part in parts)
         {
             for (var index = 0; index < SwordCount; index++)

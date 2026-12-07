@@ -23,6 +23,8 @@ from pathlib import Path
 
 props, project, output = map(Path, sys.argv[1:])
 assets = {
+    "huanglong-beam-tower-ep193": ("TowerFoot", "BeamEmitter"),
+    "qianyin-array-disc-ep193": ("DiscGrip", "DiscFocus"),
     "ep003-green-vial": ("VialGrip", "VialMouth"),
     "ep016-boxed-ward-disc": ("DiscVfx", "BoxHinge"),
     "bronze-bowl-lamps-ep058": ("LampFlame",),
@@ -70,10 +72,22 @@ for key, anchors in assets.items():
             "asset": key, "lod": lod, "path": path, "sourceSha256": digest,
             "triangles": row["triangles"], "anchors": nodes,
             "effectAnchor": next((name for name in ("LampFlame", "TripodVfx", "WingVfx", "LightningAnchor",
-                                                   "TalismanVfx", "FlagVfx", "FurnaceMouth", "FlameCore")
+                                                   "TalismanVfx", "FlagVfx", "FurnaceMouth", "FlameCore",
+                                                   "BeamEmitter", "DiscFocus")
                                   if name in anchors), ""),
         })
-output.write_text(json.dumps({"models": models}, indent=2) + "\n", encoding="utf-8")
+rig = props / "dageng-sword-array-ep159"
+rig_report = json.loads((rig / "asset_report.json").read_text(encoding="utf-8"))
+rig_path = "Assets/Props/dageng-sword-array-ep159/formation-anchors.glb"
+rig_bytes = (rig / "formation-anchors.glb").read_bytes()
+if hashlib.sha256(rig_bytes).hexdigest() != rig_report["sha256"]:
+    raise SystemExit("大庚剑阵挂点指纹不符")
+destination = project / rig_path
+destination.parent.mkdir(parents=True, exist_ok=True)
+if not destination.exists() or destination.read_bytes() != rig_bytes:
+    destination.write_bytes(rig_bytes)
+output.write_text(json.dumps({"models": models, "formationRig": {
+    "path": rig_path, "sourceSha256": rig_report["sha256"]}}, indent=2) + "\n", encoding="utf-8")
 PY
 
 report="$output/unity-prop-anchor-check.json"
@@ -94,6 +108,8 @@ actual = {(row["asset"], row["lod"], row["anchor"]) for row in report["follow"]}
 if (not report["passed"] or actual != checks
         or {row["lod"] for row in report["wingPivots"]} != {0, 1, 2}
         or not all(row["instances"] == 72 and row["instancedDraws"] > 0 for row in report["swordFormations"])
+        or not all(row["relocatedSwords"] == 72 and row["maximumPlacementErrorM"] < 0.0001
+                   for row in report["swordFormations"])
         or {row["lod"] for row in report["swordFormations"]} != {0, 1, 2}
         or {row["lod"] for row in report["furnaceLids"]} != {0, 1, 2}
         or {row["lod"] for row in report["iceFlames"]} != {0, 1, 2}
