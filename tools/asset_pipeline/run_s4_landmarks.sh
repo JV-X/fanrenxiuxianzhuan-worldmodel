@@ -9,14 +9,16 @@ mode=both
 baseline=0
 extended=0
 ports=0
+core=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports] [--build-only|--play-only]'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core] [--build-only|--play-only]'
 }
 while (( $# )); do
     case "$1" in
         --baseline) baseline=1; shift ;;
         --extended) extended=1; shift ;;
         --ports) extended=1; ports=1; shift ;;
+        --core) extended=1; ports=1; core=1; shift ;;
         --build-only) mode=build; shift ;;
         --play-only) mode=play; shift ;;
         --input|--landmarks|--output)
@@ -36,6 +38,7 @@ if [[ -z "$output" ]]; then
     output="$area/unity-landmarks"
     if (( extended )); then output="$output-extended"; fi
     if (( ports )); then output="$output-ports"; fi
+    if (( core )); then output="$output-core"; fi
 fi
 output="$(python3 - "$area" "$output" <<'PY'
 import sys
@@ -69,7 +72,7 @@ if [[ "$mode" != play ]]; then
             [[ -f "$file" ]] && install -m 0644 "$file" "$project/Assets/$directory/"
         done
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" <<'PY'
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" <<'PY'
 import hashlib
 import json
 import re
@@ -80,6 +83,7 @@ root, input_dir, output = (Path(arg).resolve() for arg in sys.argv[1:4])
 baseline = sys.argv[4] == "1"
 extended = sys.argv[6] == "1"
 ports = sys.argv[7] == "1"
+core = sys.argv[8] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -134,6 +138,9 @@ else:
     if ports:
         biomes += append_models(root / "assets/production/s4_batch2_xinghai/landmarks/ports", "landmarks",
                                 ("coastal-mountain-port", "celestial-city-watergate"))
+    if core:
+        biomes += append_models(Path(sys.argv[5]).resolve() / "core-region", "landmarks",
+                                ("tainan-market", "shenshou-valley"))
     landmark_count = len(biomes) - len(names)
 
 sources = root / "assets/production/s4_common_kit"

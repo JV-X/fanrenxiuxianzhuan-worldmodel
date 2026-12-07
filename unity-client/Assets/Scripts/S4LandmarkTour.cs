@@ -299,12 +299,13 @@ public sealed class S4LandmarkTour : MonoBehaviour
         legs.AddRange(biome.route.Skip(1));
         legs.AddRange(biome.route.Reverse().Skip(1));
         row.routeMeters = legs.Zip(legs.Skip(1), (a, b) => Vector3.Distance(a, b)).Sum();
+        var routeTimeLimit = Mathf.Max(17f, row.routeMeters / WalkSpeed + 8f);
         var started = Time.realtimeSinceStartupAsDouble;
         var previousFrame = started;
         var lastPosition = actor.transform.position;
         var leg = 1;
         var movementTime = 0f;
-        while (leg < legs.Count && Time.realtimeSinceStartupAsDouble - started < 17)
+        while (leg < legs.Count && Time.realtimeSinceStartupAsDouble - started < routeTimeLimit)
         {
             yield return null;
             var now = Time.realtimeSinceStartupAsDouble;

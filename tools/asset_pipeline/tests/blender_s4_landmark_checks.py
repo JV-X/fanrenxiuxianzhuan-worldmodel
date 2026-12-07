@@ -7,7 +7,7 @@ import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from blender_qc import object_mesh_report
 from blender_s4_landmarks import BIOMES, MeshBatch, TileScene, boundary_heights, pbr_material
-from blender_s4_landmarks import terrain, terrain_height, verify_walkability
+from blender_s4_landmarks import terrain, terrain_height, verify_core_route, verify_walkability
 
 
 assert len(BIOMES) == 8
@@ -40,5 +40,21 @@ except ValueError as error:
     assert "Solid_TestBarrier" in str(error)
 else:
     raise AssertionError("路线地面碰撞检查未识别挡路实体")
+
+entry = MeshBatch("Solid_Entry")
+entry.box((0, -13.8, -.09), (2.0, 2.2, .5))
+walk = verify_core_route([ground, entry.finish(green)], ((0, -17, 0), (0, -13.65, .16)))
+assert walk["core_route_m"] == 3.35
+assert walk["core_route_support"] == ["Solid_Entry", "Solid_Terrain"]
+assert abs(walk["core_route_max_step_m"] - .16) < .01
+
+high_entry = MeshBatch("Solid_HighEntry")
+high_entry.box((0, -13.8, .10), (2.0, 2.2, .56))
+try:
+    verify_core_route([ground, high_entry.finish(green)], ((0, -17, 0), (0, -13.65, .38)))
+except ValueError as error:
+    assert "台阶过高" in str(error)
+else:
+    raise AssertionError("核心路线检查未识别过高台阶")
 
 print(f"{bpy.app.version_string}：八群系边界与游路碰撞检查通过，弯屋顶为正向封闭网格")

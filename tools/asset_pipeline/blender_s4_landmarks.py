@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 KIT_PATH = ROOT / "assets/production/s4_common_kit/landmark-kit"
 LANDMARK_PATH = ROOT / "assets/production/s4_batch1_tiannan/landmarks"
 TIANNAN_CORE_PATH = LANDMARK_PATH / "core-region"
+TIANNAN_CORE_EVIDENCE = TIANNAN_CORE_PATH / "evidence.json"
 STAR_SEA_PATH = ROOT / "assets/production/s4_batch2_xinghai/landmarks"
 MULAN_PATH = ROOT / "assets/production/s4_batch3_mulan/landmarks"
 BENCHMARKS = ROOT / "assets/production/s0_benchmarks/qc/scene"
@@ -72,7 +73,8 @@ TIANNAN_CORE_LANDMARKS = (
            "幽林边缘的灯市、布棚木摊、商贩器物、石道及多重檐高塔",
            "原片分别拍到街摊与高塔。试制以同一条街连接，市口、塔内首层和镜头外方位属自由补景",
            ((0, -28, 0), (0, -18, .12), (1.0, -8, .42), (1.0, 3, .42), (0, 12, .42), (0, 19, .77))),
-    Layout("shenshou-valley", "神手谷药庐", "moss", ("ep001-shenshou-valley", "ep002-waterfall-valley"),
+    Layout("shenshou-valley", "神手谷药庐", "moss",
+           ("ep001-shenshou-valley", "ep002-shenshou-apothecary", "ep002-waterfall-valley"),
            "峭壁夹谷、林间飞瀑、药圃、木庐前棚和台案",
            "以可见的场景次序串接峡谷、棚园和药庐。路径尺度、院门、棚园背面和室内动线属自由补景",
            ((0, -28, 0), (0, -18, 0), (-1.25, -7, 0), (-1.25, 5, 0), (0, 11, 0), (0, 19, .32))),
@@ -1626,6 +1628,9 @@ def verify_manifest(directory, name, layouts, catalog):
             raise ValueError(f"GLB 指纹与清单不一致：{path}")
         if evidence_frames(layout, catalog) != entry["evidence"]:
             raise ValueError(f"原片参考或独立留验与当前目录不一致：{entry['id']}")
+        route = layout.route or tuple((0, y, 0) for y in ROUTE_Y)
+        if entry["route_gltf"] != [gltf_coordinates(point) for point in route]:
+            raise ValueError(f"图块清单巡游路线与 Blender 验收路线不一致：{entry['id']}")
         print(f"{entry['id']} {json.dumps(verify_export(path, layout.route), ensure_ascii=False)}", flush=True)
 
 
@@ -1792,7 +1797,10 @@ def main():
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.verify and args.only:
         parser.error("--verify 按 --set 核验整套清单")
-    catalog = {asset["asset_id"]: asset for path in (PILOT_CATALOG, CATALOG)
+    catalogs = [PILOT_CATALOG, CATALOG]
+    if TIANNAN_CORE_EVIDENCE.is_file():
+        catalogs.insert(0, TIANNAN_CORE_EVIDENCE)
+    catalog = {asset["asset_id"]: asset for path in catalogs
                for asset in json.loads(path.read_text(encoding="utf-8"))["assets"]}
     for kind, layouts, directory, name in GROUPS:
         if args.verify:
