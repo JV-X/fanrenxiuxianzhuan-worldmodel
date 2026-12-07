@@ -1,4 +1,4 @@
-"""移除韩立已验收 GLB 的束发误交细条，并按原规则重测静姿和鞋尖。"""
+"""局部修整韩立已验收 GLB，并按原规则重测静姿和鞋尖。"""
 
 import argparse
 import json
@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+from mathutils.bvhtree import BVHTree
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_qc import file_sha256
 from blender_rig import import_asset, intersection_overlaps, mesh_snapshot, reset_pose, seam_pairs
@@ -22,6 +23,11 @@ COMPONENT_COUNTS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 STRIP_TILE = ((.75, .203125), (.765625, .21875))
 HAIR_TILE = ((.0625, .1875), (.125, .25))
 RING_TILE = ((.71875, .21875), (.75, .25))
+# 04 号裤片、08 号前裙和 27 号前裙侧层。
+TROUSER_TILE = ((.75, .75), (1., 1.))
+APRON_TILE = ((.75, .5), (1., .75))
+SIDE_LAYER_TILE = ((.875, .25), (1., .375))
+WAIST_TUCK_M = np.array((.62, 0., -.78)) * .013
 
 
 def read_glb(path):
@@ -142,7 +148,117 @@ def remove_topknot_strip(source, target, expected_strip_faces):
     }
 
 
-def inspect_contacts(path):
+def smooth_transition(values, low, high):
+    unit = np.clip((values - low) / (high - low), 0., 1.)
+    return unit**2 * (3. - 2. * unit), 6. * unit * (1. - unit) / (high - low)
+
+
+def bounded_window(values, outer_low, inner_low, inner_high, outer_high):
+    enter, enter_slope = smooth_transition(values, outer_low, inner_low)
+    leave, leave_slope = smooth_transition(values, inner_high, outer_high)
+    return enter * (1. - leave), enter_slope * (1. - leave) - enter * leave_slope
+
+
+def tuck_right_waist(source, target):
+    document, views = read_glb(source)
+    mesh, = document["meshes"]
+    primitive, = mesh["primitives"]
+    attributes = primitive["attributes"]
+    if primitive.get("mode", 4) != 4 or primitive.get("targets") or "TANGENT" in attributes:
+        raise ValueError("腰胯修整需要已验收的单蒙皮三角网格和法线布局")
+    position, normal, uv = (
+        packed_accessor(document, views, attributes[name]) for name in ("POSITION", "NORMAL", "TEXCOORD_0")
+    )
+    x, height, forward = position.astype(np.float64).T
+    side, d_side = bounded_window(x, -.212, -.158, -.139, -.082)
+    vertical, d_vertical = bounded_window(height, .81, .875, .978, 1.024)
+    front, d_front = bounded_window(forward, .065, .104, .167, .215)
+    blend = side * vertical * front
+    local = (blend > 0.) & in_tile(uv, TROUSER_TILE)
+    triangles = packed_accessor(document, views, primitive["indices"]).reshape(-1, 3)
+    if not local.any() or np.any(local[triangles].any(axis=1) & ~in_tile(uv[triangles], TROUSER_TILE).all(axis=1)):
+        raise ValueError("腰胯修整区须完全位于 04 号裤片")
+    _, group, counts = np.unique(position, axis=0, return_inverse=True, return_counts=True)
+    if np.any(np.bincount(group[local], minlength=len(counts))[group[local]] != counts[group[local]]):
+        raise ValueError("同位接缝两侧必须一并移动")
+
+    fixed_position = position.copy()
+    fixed_position[local] += blend[local, None] * WAIST_TUCK_M
+    # 渐变过渡的变形梯度用于修正法线，材质和 UV 仍使用原文件。
+    gradient = np.column_stack((d_side * vertical * front, side * d_vertical * front, side * vertical * d_front))[local]
+    old_normal = normal[local].astype(np.float64)
+    divisor = 1. + gradient @ WAIST_TUCK_M
+    if divisor.min() <= 0.:
+        raise ValueError("腰胯过渡可能折叠")
+    adjusted_normal = old_normal - gradient * ((old_normal @ WAIST_TUCK_M) / divisor)[:, None]
+    fixed_normal = normal.copy()
+    fixed_normal[local] = adjusted_normal / np.linalg.norm(adjusted_normal, axis=1, keepdims=True)
+
+    for name, values in (("POSITION", fixed_position), ("NORMAL", fixed_normal)):
+        info = document["accessors"][attributes[name]]
+        views[info["bufferView"]] = values.tobytes()
+        if "min" in info:
+            info["min"] = values.min(axis=0).tolist()
+        if "max" in info:
+            info["max"] = values.max(axis=0).tolist()
+    write_glb(target, document, views)
+    if read_glb(target) != (document, views):
+        raise ValueError("重新读取候选时存在缓冲或结构变化")
+    motion = np.linalg.norm(fixed_position[local] - position[local], axis=1)
+    return {
+        "moved_trouser_vertices": int(local.sum()),
+        "max_vertex_shift_m": float(motion.max()),
+        "affected_glb_xyz_min_m": position[local].min(axis=0).tolist(),
+        "affected_glb_xyz_max_m": position[local].max(axis=0).tolist(),
+        "index_uv_weights_and_texture_data_byte_exact": True,
+    }
+
+
+def measure_waist_visibility(rest, trousers, apron_layers):
+    tree = BVHTree.FromPolygons(rest.points, rest.triangles.tolist(), all_triangles=True)
+    layers = BVHTree.FromPolygons(rest.points, rest.triangles[apron_layers].tolist(), all_triangles=True)
+    results = {}
+    center = np.array((-.151, -.135, .94))
+    offsets = (np.arange(180) + .5) / 180 * .20 - .10
+    for degrees in (0, 20, 42, 61, 78):
+        angle = np.deg2rad(degrees)
+        camera = np.array((-np.sin(angle), -np.cos(angle), .04))
+        camera /= np.linalg.norm(camera)
+        horizontal = np.cross((0, 0, 1), camera)
+        horizontal /= np.linalg.norm(horizontal)
+        vertical = np.cross(camera, horizontal)
+        total, depth_max = 0, 0.
+        for row in center + camera + offsets[:, None] * vertical:
+            for origin in row + offsets[:, None] * horizontal:
+                hit, _, face, depth = tree.ray_cast(origin, -camera)
+                if hit is None or not trousers[face]:
+                    continue
+                if not (-.195 < hit.x < -.12 and -.18 < hit.y < -.095 and .86 < hit.z < .998):
+                    continue
+                apron_depth = layers.ray_cast(origin, -camera)[3]
+                if apron_depth is None or not 0. < apron_depth - depth < .016:
+                    continue
+                total += 1
+                depth_max = max(depth_max, apron_depth - depth)
+        results[str(degrees)] = {"visible_trouser_pixels": total, "max_depth_m": depth_max}
+    return results
+
+
+def waist_contacts(rest, pairs, uvs):
+    trousers, front, side = (
+        in_tile(uvs, tile).all(axis=1) for tile in (TROUSER_TILE, APRON_TILE, SIDE_LAYER_TILE)
+    )
+    inside = trousers[pairs].any(axis=1) & (front | side)[pairs].any(axis=1)
+    centers = rest.points[rest.triangles[pairs[inside]]].mean(axis=(1, 2))
+    x, y, z = centers.T
+    near = (x < -.10) & (.84 < z) & (z < 1.0) & (y < -.08)
+    return {
+        "waist_trouser_apron_contact_pairs": int(near.sum()),
+        "views_from_front_to_right_oblique": measure_waist_visibility(rest, trousers, front | side),
+    }
+
+
+def inspect_contacts(path, *, right_waist=False):
     meshes, rig = import_asset(path)
     reset_pose(rig)
     mesh, = meshes
@@ -158,8 +274,9 @@ def inspect_contacts(path):
     mesh.data.calc_loop_triangles()
     loops = np.empty((len(rest.triangles), 3), dtype=np.int32)
     mesh.data.loop_triangles.foreach_get("loops", loops.ravel())
-    strip, hair, ring = (in_tile(uvs[loops], tile).all(axis=1) for tile in (STRIP_TILE, HAIR_TILE, RING_TILE))
-    return {
+    corner_uvs = uvs[loops]
+    strip, hair, ring = (in_tile(corner_uvs, tile).all(axis=1) for tile in (STRIP_TILE, HAIR_TILE, RING_TILE))
+    report = {
         "triangles": len(rest.triangles),
         "strip_triangles": int(strip.sum()),
         "contact_candidates": len(pairs),
@@ -169,12 +286,16 @@ def inspect_contacts(path):
         "without_strip": int((~strip[pairs].any(axis=1)).sum()),
         "shoe_flex": measure_flex(meshes, rig),
     }
+    if right_waist:
+        report.update(waist_contacts(rest, pairs, corner_uvs))
+    return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("formal", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--right-waist", action="store_true", help="从已验收的束发候选修整右前裤片")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     formal, output = args.formal.resolve(), args.output.resolve()
     if formal == output or output == formal / "lods":
@@ -188,31 +309,58 @@ def main():
             for level, count in {"LOD0": 384, "LOD1": 126, "LOD2": 50}.items()
         },
     }
+    formal_sources = {source.resolve(strict=True) for source, _, _ in jobs.values()}
+    if args.right_waist:
+        topknot = formal / "static-contact" / "topknot-repair"
+        handoff = json.loads((topknot / "A-report.json").read_text(encoding="utf-8"))
+        previous = json.loads((topknot / "repair-report.json").read_text(encoding="utf-8"))
+        if handoff["asset_status"] != "PASS" or any(row["status"] != "PASS" for row in handoff["lods"].values()):
+            raise ValueError("需要关卡 A 和三个 LOD 检查均已通过的束发候选")
+        jobs = {
+            level: (
+                topknot / row["candidate"],
+                handoff["asset_sha256"] if level == "HanLi" else handoff["lods"][level]["sha256"],
+                0,
+            ) for level, row in previous.items()
+        }
+        audit = {
+            level: {"touching_triangle_pairs": row["after"]["contact_candidates"]}
+            for level, row in previous.items()
+        }
     destinations = {
         level: output / (Path(source.name) if level == "HanLi" else Path("lods") / source.name)
         for level, (source, _, _) in jobs.items()
     }
     receipt = output / "repair-report.json"
-    sources = {source.resolve(strict=True) for source, _, _ in jobs.values()}
+    sources = formal_sources | {source.resolve(strict=True) for source, _, _ in jobs.values()}
     for destination in (*destinations.values(), receipt):
         resolved = destination.resolve()
         if not resolved.is_relative_to(output) or resolved in sources:
             raise ValueError(f"输出路径可能覆盖正式模型：{destination}")
     output.mkdir(parents=True, exist_ok=True)
     results = {}
-    with tempfile.TemporaryDirectory(prefix=".topknot-", dir=output) as tmp:
+    with tempfile.TemporaryDirectory(prefix=".hanli-contacts-", dir=output) as tmp:
         staging = Path(tmp)
         for level, (source, source_sha256, strip_faces) in jobs.items():
             if file_sha256(source) != source_sha256:
                 raise ValueError(f"{level} 的指纹和关卡 A 交付记录不同")
             target = staging / source.name
-            patch = remove_topknot_strip(source, target, strip_faces)
-            before, after = inspect_contacts(source), inspect_contacts(target)
+            patch = tuck_right_waist(source, target) if args.right_waist else remove_topknot_strip(source, target, strip_faces)
+            before, after = (inspect_contacts(path, right_waist=args.right_waist) for path in (source, target))
             if level in audit and before["contact_candidates"] != audit[level]["touching_triangle_pairs"]:
                 raise ValueError(f"{level} 基线接触总数与已有回执不同")
             if before["strip_triangles"] != strip_faces or after["strip_triangles"] or after["with_strip"]:
                 raise ValueError(f"{level} 重导入后的细条剔除验证失败")
-            if not before["strip_main_hair_candidates"] or before["without_strip"] != after["contact_candidates"]:
+            if args.right_waist:
+                key = "views_from_front_to_right_oblique"
+                if not all(row["visible_trouser_pixels"] for row in before[key].values()):
+                    raise ValueError(f"{level} 基线没有在所有机位复现外露")
+                if any(row["visible_trouser_pixels"] for row in after[key].values()):
+                    raise ValueError(f"{level} 仍有右前裤片露出前裙")
+                key = "waist_trouser_apron_contact_pairs"
+                if after[key] >= before[key]:
+                    raise ValueError(f"{level} 裙裤接触未得到改善")
+            elif not before["strip_main_hair_candidates"] or before["without_strip"] != after["contact_candidates"]:
                 raise ValueError(f"{level} 细条之外的接触候选数量发生变化")
             if before["band_main_hair_candidates"] != after["band_main_hair_candidates"]:
                 raise ValueError(f"{level} 发带与主发束之间的接触数量发生变化")
