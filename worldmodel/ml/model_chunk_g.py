@@ -14,8 +14,10 @@ from worldmodel.schema.units import CHUNK_SIZE_M, SURFACE_CELL_M, SURFACE_CELLS,
 from worldmodel.schema.world_state import InitialObject, TerrainChunk, WorldKey
 
 MODEL_FORMAT = "s2-chunk-g-direct-v1"
+METAL_MODEL_FORMAT = "s2-chunk-g-metal-fp32-v1"
 LAND_CHANNELS = HYDRO_CHANNELS = 4
 LAND_STEP = 2
+HYDRO_BORDER = 2
 LAND_INPUTS, HYDRO_INPUTS = 34, 12
 MAX_WIDTH = 1024
 _LAND_SIDE = SURFACE_CELLS // LAND_STEP + 1
@@ -23,6 +25,7 @@ _LAND_IDX = np.arange(0, SURFACE_CELLS + 1, LAND_STEP)
 _CELL_MIDPOINTS = (np.arange(SURFACE_CELLS) + .5) * SURFACE_CELL_M
 
 type Predictor = Callable[[np.ndarray], np.ndarray]
+type PairedPredictor = Callable[[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]
 type Boundaries = tuple[Boundary, Boundary, Boundary, Boundary]
 
 # 插值只把模型预测的较稀地形投影到标准格点。
@@ -159,26 +162,29 @@ def decode_fields(inputs, land, hydro):
     water = hydro.reshape(SURFACE_CELLS, SURFACE_CELLS, HYDRO_CHANNELS).astype(np.float64)
     depth = np.where(water[..., 0] > 0., np.clip(water[..., 1], 0., 3.), 0.)
     flow = np.where(depth[..., None] > 0., np.clip(water[..., 2:], -4., 4.), 0.)
-    depth[:2] = depth[-2:] = 0.
-    flow[:2] = flow[-2:] = 0.
-    depth[:, :2] = depth[:, -2:] = 0.
-    flow[:, :2] = flow[:, -2:] = 0.
-    _project_mouth(depth, flow, inputs.boundaries[2].river, slice(0, 2))
-    _project_mouth(depth, flow, inputs.boundaries[3].river, slice(-2, None))
+    left, right = slice(0, HYDRO_BORDER), slice(-HYDRO_BORDER, None)
+    depth[left] = depth[right] = 0.
+    flow[left] = flow[right] = 0.
+    depth[:, left] = depth[:, right] = 0.
+    flow[:, left] = flow[:, right] = 0.
+    _project_mouth(depth, flow, inputs.boundaries[2].river, left)
+    _project_mouth(depth, flow, inputs.boundaries[3].river, right)
     return height, depth, flow, biome_weights
 
 
 class ChunkGenerator:
     components = ("interior_terrain_height", "interior_water_depth", "interior_water_flow", "interior_biomes")
 
-    def __init__(self, land: Predictor, hydro: Predictor):
+    def __init__(self, land: Predictor | None, hydro: Predictor | None, *, paired: PairedPredictor | None = None):
         self.land = land
         self.hydro = hydro
+        self._paired = paired
 
     def __call__(self, world: WorldKey, coord: ChunkCoord) -> TerrainChunk:
         inputs = read_inputs(world, coord)
         land, hydro = make_features(inputs)
-        height, depth, flow, biomes = decode_fields(inputs, self.land(land), self.hydro(hydro))
+        prediction = self._paired(land, hydro) if self._paired else (self.land(land), self.hydro(hydro))
+        height, depth, flow, biomes = decode_fields(inputs, *prediction)
         river, road = _centerlines(coord, inputs, depth)
         x, z = coord
         # 复用固定物件身份和格点位置约定，高度来自候选地形。
@@ -194,23 +200,34 @@ class ChunkGenerator:
 
     @classmethod
     def load(cls, path: Path):
-        try:
-            with safe_open(str(path), framework="numpy") as source:
-                metadata = source.metadata() or {}
-                if metadata.get("format") != MODEL_FORMAT:
-                    raise ValueError("不支持的 Chunk-G 权重格式")
-                tensors = {name: source.get_tensor(name) for name in source.keys()}
-        except (OSError, SafetensorError) as error:
-            raise ValueError("无法读取 Chunk-G 权重") from error
-        expected = {f"{name}.{layer}.{field}" for name in ("land", "hydro")
-                    for layer in ("encode", "hidden", "decode") for field in ("weight", "bias")}
-        if tensors.keys() != expected:
-            raise ValueError("Chunk-G 权重字段不完整或包含未知字段")
-        return cls(_read_network(tensors, "land", LAND_INPUTS, LAND_CHANNELS),
-                   _read_network(tensors, "hydro", HYDRO_INPUTS, HYDRO_CHANNELS))
+        model_format, tensors = read_weights(path)
+        land = _network_weights(tensors, "land", LAND_INPUTS, LAND_CHANNELS)
+        hydro = _network_weights(tensors, "hydro", HYDRO_INPUTS, HYDRO_CHANNELS)
+        if model_format == METAL_MODEL_FORMAT:
+            from worldmodel.ml.model_chunk_g_metal import build_predictor
+
+            return cls(None, None, paired=build_predictor(land, hydro))
+        return cls(_numpy_predictor(land), _numpy_predictor(hydro))
 
 
-def _read_network(tensors, name, inputs, outputs):
+def read_weights(path):
+    try:
+        with safe_open(str(path), framework="numpy") as source:
+            metadata = source.metadata() or {}
+            model_format = metadata.get("format")
+            if model_format not in (MODEL_FORMAT, METAL_MODEL_FORMAT):
+                raise ValueError("不支持的 Chunk-G 权重格式")
+            tensors = {name: source.get_tensor(name) for name in source.keys()}
+    except (OSError, SafetensorError) as error:
+        raise ValueError("无法读取 Chunk-G 权重") from error
+    expected = {f"{name}.{layer}.{field}" for name in ("land", "hydro")
+                for layer in ("encode", "hidden", "decode") for field in ("weight", "bias")}
+    if tensors.keys() != expected:
+        raise ValueError("Chunk-G 权重字段不完整或包含未知字段")
+    return model_format, tensors
+
+
+def _network_weights(tensors, name, inputs, outputs):
     bias_shape = tensors[f"{name}.encode.bias"].shape
     if len(bias_shape) != 1 or not 8 <= bias_shape[0] <= MAX_WIDTH:
         raise ValueError("Chunk-G 网络宽度无效")
@@ -224,8 +241,12 @@ def _read_network(tensors, name, inputs, outputs):
     if any(value.shape != expected[field] or value.dtype != np.float16 or not np.isfinite(value).all()
            for field, value in values.items()):
         raise ValueError("Chunk-G 网络尺寸或参数无效")
-    weights = tuple((values[f"{layer}.weight"].astype(np.float32).T.copy(),
-                     values[f"{layer}.bias"].astype(np.float32)) for layer in ("encode", "hidden", "decode"))
+    return tuple((values[f"{layer}.weight"], values[f"{layer}.bias"])
+                 for layer in ("encode", "hidden", "decode"))
+
+
+def _numpy_predictor(layers):
+    weights = tuple((weight.astype(np.float32).T.copy(), bias.astype(np.float32)) for weight, bias in layers)
 
     def predict(data):
         for weight, bias in weights[:-1]:

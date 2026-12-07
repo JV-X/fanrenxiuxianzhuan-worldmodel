@@ -116,7 +116,7 @@ class LearnedSurfaceMatterTests(unittest.TestCase):
         chunk.soil_wetness.fill(.5)
         chunk.ice.fill(.01)
         chunk.water_flow.fill(.2)
-        with patch.object(model, "_curve", wraps=model._curve) as calls:
+        with patch.object(model, "_native_surface", None), patch.object(model, "_curve", wraps=model._curve) as calls:
             model.move_water(world, StepContext())
         self.assertEqual({call.args[0] for call in calls.call_args_list}, {"rain_soil", "puddle_soil", "dry_soil"})
         self.assertAlmostEqual(chunk.soil_wetness[0, 0], .47)
@@ -168,3 +168,130 @@ class LearnedSurfaceMatterTests(unittest.TestCase):
         self.assertEqual(chunk.soil_wetness[-1, -1], .95)
         self.assertGreater(chunk.soil_wetness[SURFACE_CELLS // 2, SURFACE_CELLS // 2], .4)
         self.assertLess(chunk.soil_wetness.max(), 1.)
+
+    def test_native_surface_matches_python_through_crossings_and_mixed_weather(self):
+        from worldmodel.ml.surface_matter import CompactSurfaceModel, _CURVES
+        from worldmodel.schema.ledger import WorldRecords
+
+        curves = {name: (np.array([-40., 0., 3., 40.]),
+                         np.array([-.00011, 0., .00009, .0006])) for name in _CURVES}
+        curves["flux"] = (np.array([-20., 0., 20.]), np.array([.02, .12, .12]))
+        curves["velocity"] = (np.array([-20., 0., 20.]), np.array([0., .03, .03]))
+        model = CompactSurfaceModel(curves, .75, .6)
+        rng = np.random.default_rng(146)
+        worlds = [WorldState(WorldKey(99), flat_ground=0.) for _ in range(2)]
+        for x in range(5):
+            for z in range(5):
+                before, after = [world.chunk((x, z)) for world in worlds]
+                before.height[:] = rng.uniform(-.5, .5, before.height.shape) - .12 * x
+                before.water_temp[:] = rng.uniform(-15., 30., before.water_temp.shape)
+                before.soil_wetness[:] = rng.uniform(0., 1., before.soil_wetness.shape)
+                before.rain[1] = rng.uniform(0., .7, before.rain[1].shape)
+                before.roof[1, :2, 1:4] = 1.
+                before.temp[1].fill(12.)
+                if (x + z) % 3 == 1:
+                    before.temp[1, :4].fill(-10.)
+                    before.water_depth[3:8, 7:12] = .5
+                    before.ice[3:8, 7:12] = .023
+                    before.water_flow[3:8, 7:12, 0] = .13
+                    before.base_water_depth[:] = before.water_depth
+                elif (x + z) % 3 == 2:
+                    before.base_water_depth[5:8, 10:12] = .08
+                    before.water_depth[:] = before.base_water_depth
+                if (x, z) == (1, 2):
+                    before.height.fill(2.)
+                    before.water_depth[5, -1] = .4
+                for field in ("height", "water_depth", "base_water_depth", "water_flow", "ice",
+                              "soil_wetness", "water_temp", "rain", "roof", "temp"):
+                    getattr(after, field)[:] = getattr(before, field)
+        contexts = [StepContext(records=WorldRecords()) for _ in worlds]
+        if model._native_surface is None:
+            self.skipTest("缺少本机 C++ 编译器")
+        for tick in range(1, 6):
+            for world in worlds:
+                world.tick = tick
+            move_water(worlds[0], contexts[0], outflow=model.outflow, evolve=model.evolve)
+            model.move_water(worlds[1], contexts[1])
+            self.assertEqual(worlds[0].chunks.keys(), worlds[1].chunks.keys())
+            self.assertEqual(contexts[0].records.crossings, contexts[1].records.crossings)
+            for coord, first in worlds[0].chunks.items():
+                second = worlds[1].chunks[coord]
+                for field in ("water_depth", "water_flow", "ice", "soil_wetness", "water_temp"):
+                    with self.subTest(tick=tick, region=coord, field=field):
+                        np.testing.assert_array_equal(getattr(first, field), getattr(second, field))
+        self.assertTrue(contexts[0].records.crossings)
+
+    def test_native_surface_uses_numpy_on_ice_speed_boundary(self):
+        from worldmodel.ml.surface_matter import CompactSurfaceModel, _CURVES
+
+        knots = np.array([-20., 0., 20.])
+        curves = {name: (knots, np.zeros(3)) for name in _CURVES}
+        curves["freeze"] = (knots, np.array([.003, 0., 0.]))
+        model = CompactSurfaceModel(curves, 1., .6)
+        if model._native_surface is None:
+            self.skipTest("缺少本机 C++ 编译器")
+        world = WorldState(WorldKey(250), flat_ground=0.)
+        chunk = world.chunk((0, 0))
+        chunk.temp[1].fill(-10.)
+        chunk.water_depth[8, 8] = chunk.base_water_depth[8, 8] = .4
+        chunk.water_flow[8, 8, 0] = model.still_speed
+        with patch.object(model, "evolve", wraps=model.evolve) as fallback:
+            model.move_water(world, StepContext())
+        fallback.assert_called_once()
+        self.assertEqual(chunk.ice[8, 8], 0.)
+
+    def test_native_surface_does_not_warm_water_on_its_refill_step(self):
+        from worldmodel.ml.surface_matter import CompactSurfaceModel, _CURVES
+        from worldmodel.sim.stage_c_water import MIN_DEPTH
+
+        knots = np.array([-40., 40.])
+        curves = {name: (knots, np.zeros(2)) for name in _CURVES}
+        curves["water_temp"] = (knots, np.full(2, .03))
+        model = CompactSurfaceModel(curves, 1., .6)
+        if model._native_surface is None:
+            self.skipTest("缺少本机 C++ 编译器")
+
+        for initial in (0., MIN_DEPTH, np.nextafter(MIN_DEPTH, np.inf)):
+            with self.subTest(initial=initial):
+                native, python = [WorldState(WorldKey(258), flat_ground=0.) for _ in range(2)]
+                for world in (native, python):
+                    chunk = world.chunk((0, 0))
+                    chunk.water_depth[8, 8] = initial
+                    chunk.base_water_depth[8, 8] = .4
+                    chunk.soil_wetness[8, 8] = .2
+                    chunk.temp[1].fill(32.)
+                    chunk.water_temp[8, 8] = 20.
+
+                expected_temperatures = (20., 20. + .03) if initial <= MIN_DEPTH else (20. + .03, 20. + .03 + .03)
+                for expected in expected_temperatures:
+                    model.move_water(native, StepContext())
+                    move_water(python, StepContext(), outflow=model.outflow, evolve=model.evolve)
+                    native_chunk, python_chunk = native.chunks[0, 0], python.chunks[0, 0]
+                    self.assertEqual(native_chunk.water_depth[8, 8], .4)
+                    for field in ("water_depth", "water_temp", "soil_wetness", "ice", "water_flow"):
+                        np.testing.assert_array_equal(getattr(native_chunk, field), getattr(python_chunk, field))
+                    self.assertEqual(native_chunk.water_temp[8, 8], expected)
+
+    def test_native_surface_requires_writable_outputs_and_aligned_buffers(self):
+        from worldmodel.ml.surface_matter import CompactSurfaceModel, _CURVES
+
+        knots = np.array([-20., 20.])
+        curves = {name: (knots, np.zeros(2)) for name in _CURVES}
+        model = CompactSurfaceModel(curves, 1., .6)
+        for bad_field in ("water_depth", "ice", "water_flow", "soil_wetness", "water_temp", "unaligned_water"):
+            with self.subTest(bad_field=bad_field):
+                world = WorldState(WorldKey(259), flat_ground=0.)
+                chunk = world.chunk((0, 0))
+                chunk.rain[1].fill(.5)
+                if bad_field == "unaligned_water":
+                    shape = chunk.water_depth.shape
+                    storage = np.zeros(1 + chunk.water_depth.nbytes, dtype=np.uint8)
+                    chunk.water_depth = np.ndarray(shape, dtype=np.float64, buffer=storage, offset=1)
+                    self.assertTrue(chunk.water_depth.flags.c_contiguous)
+                    self.assertFalse(chunk.water_depth.flags.aligned)
+                else:
+                    getattr(chunk, bad_field).flags.writeable = False
+                with patch.object(model, "_native_surface") as kernel, patch.object(model, "evolve") as fallback:
+                    model._evolve_native(chunk)
+                kernel.assert_not_called()
+                fallback.assert_called_once()

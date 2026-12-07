@@ -37,7 +37,7 @@ def _sun(tick):
     return -cos(2 * pi * tick / DAY_TICKS)
 
 
-def _entity_case(rng, index, horizon, split):
+def _entity_case(rng, index, horizon, split, *, focus_fire=False):
     material = tuple(MATERIALS)[index % len(MATERIALS)] if index % 3 else (
         "dry_wood", "live_wood", "cloth", "metal"
     )[(index // 3) % 4]
@@ -60,6 +60,17 @@ def _entity_case(rng, index, horizon, split):
                     wetness=0. if index % 4 == 0 else float(rng.uniform(0., 1.)),
                     fuel=float(rng.uniform(.05, 1.)) if burning else 1.,
                     surface_ice=float(rng.uniform(.0, .03)) if index % 3 == 2 else 0.)
+    if focus_fire:
+        material = ("dry_wood", "live_wood", "cloth")[index % 3]
+        properties = MATERIALS[material]
+        rain = float(rng.uniform(0., .24)) if index % 6 == 0 else 0.
+        immersed = 0.
+        entity.material = material
+        entity.temp = float(properties.ignition + rng.uniform(-32., 510.))
+        entity.wetness = float(rng.uniform(0., .12)) if index % 4 == 0 else 0.
+        entity.burning = True
+        entity.fire_intensity = float(rng.uniform(.15, 1.)) if index % 3 else 1.
+        entity.fuel = float(np.exp(rng.uniform(np.log(.002), np.log(.96))))
     entity.char_level = 1. - entity.fuel
     initial = entity_state(entity)
     def context(offset):
@@ -86,7 +97,7 @@ def _entity_case(rng, index, horizon, split):
     return initial, middle, entity_state(entity), feature(0, horizon), feature(0, split), feature(split, horizon), horizon, split
 
 
-def _surface_case(rng, seed, coord, horizon, split, sample_count):
+def _surface_case(rng, seed, coord, horizon, split, sample_count, *, focus_ice=False):
     world = WorldState(WorldKey(seed), flat_ground=0.)
     chunk = world.chunk(coord)
     air = rng.uniform(-15., 32., (AIR_CELLS, AIR_CELLS))
@@ -96,17 +107,28 @@ def _surface_case(rng, seed, coord, horizon, split, sample_count):
     depth = rng.uniform(0., 2., (SURFACE_CELLS, SURFACE_CELLS))
     depth[rng.uniform(0., 1., depth.shape) < .45] = 0.
     speed = rng.uniform(0., 1.2, depth.shape)
+    if focus_ice:
+        air = rng.uniform(-8., 8., air.shape)
+        air_delta = rng.uniform(-1., 1., air.shape) * min(8., horizon / 410.)
+        depth = rng.uniform(.02, .95, depth.shape)
+        speed = rng.uniform(0., .65, depth.shape)
+        speed[rng.uniform(size=speed.shape) < .7] = 0.
+        rain.fill(0.)
     chunk.base_water_depth[:] = chunk.water_depth[:] = depth
     chunk.water_flow[..., 0] = speed
     chunk.water_flow[depth < 1e-5] = 0.
     chunk.temp[1] = air
     chunk.rain[1] = rain
-    chunk.ice[:] = rng.uniform(0., .9, speed.shape) * np.minimum(depth, .35)
-    chunk.water_temp[:] = rng.uniform(-2., 34., depth.shape)
+    scale = SURFACE_CELLS // AIR_CELLS
+    if focus_ice:
+        chunk.ice[:] = rng.uniform(0., 1., speed.shape) * depth
+        chunk.water_temp[:] = air.repeat(scale, 0).repeat(scale, 1) + rng.uniform(-8., 10., depth.shape)
+    else:
+        chunk.ice[:] = rng.uniform(0., .9, speed.shape) * np.minimum(depth, .35)
+        chunk.water_temp[:] = rng.uniform(-2., 34., depth.shape)
     chunk.soil_wetness[:] = rng.uniform(0., 1., depth.shape)
     indices = rng.choice(SURFACE_CELLS**2, size=sample_count, replace=False)
     cells = np.unravel_index(indices, depth.shape)
-    scale = SURFACE_CELLS // AIR_CELLS
     blocks = tuple(values // scale for values in cells)
     def conditions(start, end):
         return np.column_stack((air[blocks] + air_delta[blocks] * start / horizon, rain[blocks],
@@ -131,14 +153,14 @@ def _surface_case(rng, seed, coord, horizon, split, sample_count):
                 strict=True)]
 
 
-def build_datasets(train_cases=2400, dev_cases=720, *, long_cases=True):
+def build_datasets(train_cases=2400, dev_cases=720, *, long_cases=True, focused=False, surface_only=False):
     splits, provenance = [], []
     horizons = (2, 6, 20, 48, 120, 360, 720, 1440, 2880)
     extended = (3600, 7200, 14400)
     for pool, split_name, count in ((SeedPool.TRAINING, "training", train_cases),
                                     (SeedPool.DEVELOPMENT, "development", dev_cases)):
         rows, surface_rows = [], []
-        for index in range(count):
+        for index in range(0 if surface_only else count):
             seed = seed_for(pool, 4_370_000 + index)
             rng = np.random.default_rng(seed)
             horizon = int(rng.choice(horizons)) if long_cases else 12
@@ -157,7 +179,29 @@ def build_datasets(train_cases=2400, dev_cases=720, *, long_cases=True):
                                               horizon, split, 256 if long_cases else 8))
             layout = f"timeskip-surface-terraces-{split_name}-{index % 3}"
             provenance.append({"split": split_name, "seed": seed, "layout_family": layout})
-        splits.append({"entity": _arrange(rows), "surface": _arrange(surface_rows)})
+        if focused:
+            for index in range(0 if surface_only else count):
+                seed = seed_for(pool, 4_415_000 + index)
+                rng = np.random.default_rng(seed)
+                horizon = int(rng.choice((12, 32, 60, 120, 240, 480, 900, 1800, 2880))) if long_cases else 12
+                split = int(rng.integers(1, horizon))
+                rows.append(_entity_case(rng, index, horizon, split, focus_fire=True))
+                provenance.append({"split": split_name, "seed": seed,
+                                   "layout_family": f"timeskip-hardwood-fire-{split_name}-{index % 3}"})
+            for index in range(max(2, count // 24)):
+                seed = seed_for(pool, 4_420_000 + index)
+                rng = np.random.default_rng(seed)
+                horizon = int(rng.choice((90, 240, 600, 1200, 1800, 2880))) if long_cases else 12
+                split = int(rng.integers(1, horizon))
+                coord = (index, -index) if pool == SeedPool.TRAINING else (-index, index)
+                surface_rows.extend(_surface_case(rng, seed, coord, horizon, split, 96 if long_cases else 8,
+                                                  focus_ice=True))
+                provenance.append({"split": split_name, "seed": seed,
+                                   "layout_family": f"timeskip-freeze-thaw-{split_name}-{index % 3}"})
+        split = {"surface": _arrange(surface_rows)}
+        if not surface_only:
+            split = {"entity": _arrange(rows), **split}
+        splits.append(split)
     return *splits, audit_against_frozen(provenance)
 
 

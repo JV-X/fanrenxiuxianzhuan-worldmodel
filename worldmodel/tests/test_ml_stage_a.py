@@ -186,3 +186,111 @@ class StageAModelTests(unittest.TestCase):
         result[:, 3] = np.float32(.05)
         StageAModel(lambda rows: result)(world, StepContext())
         self.assertEqual(world.ambient((60., 2., 68.)).light, .05)
+
+    def test_native_window_matches_numpy_for_real_weather_inputs_and_outputs(self):
+        import platform
+        import shutil
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        if platform.system() != "Darwin" or shutil.which("clang") is None:
+            self.skipTest("需要本机 Darwin C 工具链")
+        from worldmodel.ml.model_stage_a import FIELD_SHAPE, INPUTS, _fill_fields, _write_fields
+        from worldmodel.ml.stage_a_native import NativeWindow, build
+        from worldmodel.schema.world_state import Weather
+        from worldmodel.sim.environment_geometry import geometry_for
+
+        def create():
+            world = WorldState(WorldKey(3812022))
+            world.tick = 183230
+            world.weather = Weather(wind=(6.4, 2.1, -8.9), rain=.49, storm=.31)
+            world.local_weather[(0, 0)] = Weather(wind=(0., 0., 0.), rain=.74, storm=.11)
+            rng = np.random.default_rng(51234)
+            for coord in ((0, 0), (1, 0), (-1, 0), (0, 1), (3, 3)):
+                chunk = world.chunk(coord)
+                chunk.water_depth[:] = rng.choice((0., .34, .99, 4.5), chunk.water_depth.shape)
+                chunk.humidity[:] = rng.uniform(.74, .76, chunk.humidity.shape)
+                chunk.fog[:] = rng.choice((0., .13, .32, .99), chunk.fog.shape)
+            geometry = geometry_for(world)
+            geometry.sync(world)
+            return world, geometry
+
+        with TemporaryDirectory() as directory:
+            native = NativeWindow(build(Path(directory) / "stage_a.dylib"))
+            world, geometry = create()
+            expected_world, expected_geometry = create()
+            coords = sorted(world.chunks)
+            shape = (len(coords), *FIELD_SHAPE, INPUTS)
+            rows, batch = native.collect(world, geometry, coords, .51, -.27, None)
+            expected_rows = np.empty(shape, dtype=np.float32)
+            states = [_fill_fields(values, expected_world, expected_geometry, coord,
+                                   expected_world.chunks[coord], .51, -.27, None)
+                      for coord, values in zip(coords, expected_rows, strict=True)]
+            np.testing.assert_array_equal(rows, expected_rows)
+            rng = np.random.default_rng(52134)
+            result = rng.uniform(-75., 55., (*shape[:-1], 9)).astype(np.float32)
+            result[..., 3] = np.float32(.05)
+            self.assertEqual(native.publish(batch, result), _write_fields(
+                [expected_world.chunks[coord] for coord in coords], result, states,
+            ))
+            for coord in coords:
+                for name in ("temp", "rain", "storm", "light", "humidity", "fog", "roof", "wind"):
+                    np.testing.assert_allclose(getattr(world.chunks[coord], name),
+                                               getattr(expected_world.chunks[coord], name), rtol=1e-14, atol=2e-14)
+
+    def test_native_window_rejects_unsupported_arrays_before_calling_c(self):
+        from unittest.mock import Mock
+
+        from worldmodel.ml.model_stage_a import FIELD_SHAPE
+        from worldmodel.ml.stage_a_native import NativeWindow, UnsupportedLayout
+        from worldmodel.sim.environment_geometry import geometry_for
+
+        world = WorldState(WorldKey(3812023), flat_ground=0.)
+        coord = (0, 0)
+        chunk = world.chunk(coord)
+        geometry = geometry_for(world)
+        geometry.sync(world)
+        native = object.__new__(NativeWindow)
+        native._collect = Mock()
+        initial = chunk.temp
+        data = bytearray(initial.nbytes + 1)
+        with self.subTest(layout="只读"):
+            initial.flags.writeable = False
+            with self.assertRaises(UnsupportedLayout):
+                native.collect(world, geometry, (coord,), .51, -.27, None)
+            initial.flags.writeable = True
+        with self.subTest(layout="首地址未对齐"):
+            chunk.temp = np.ndarray(FIELD_SHAPE, dtype=np.float64, buffer=data, offset=1)
+            with self.assertRaises(UnsupportedLayout):
+                native.collect(world, geometry, (coord,), .51, -.27, None)
+            chunk.temp = initial
+        with self.subTest(layout="水面数组尺寸不足"):
+            chunk.water_depth = chunk.water_depth[:1]
+            with self.assertRaises(UnsupportedLayout):
+                native.collect(world, geometry, (coord,), .51, -.27, None)
+        native._collect.assert_not_called()
+
+    def test_native_window_uses_numpy_for_writable_noncontiguous_arrays(self):
+        from unittest.mock import Mock
+
+        from worldmodel.ml.model_stage_a import StageAModel
+        from worldmodel.ml.stage_a_native import NativeWindow
+
+        def predict(rows):
+            output = np.zeros((len(rows), 9), dtype=np.float32)
+            output[:, 0] = 31.25
+            return output
+
+        expected = WorldState(WorldKey(3812024), flat_ground=0.)
+        expected_chunk = expected.chunk((0, 0))
+        StageAModel(predict)(expected, StepContext())
+
+        world = WorldState(WorldKey(3812024), flat_ground=0.)
+        chunk = world.chunk((0, 0))
+        original = chunk.temp = np.asfortranarray(chunk.temp)
+        native = object.__new__(NativeWindow)
+        native._collect = Mock()
+        StageAModel(predict, native=native)(world, StepContext())
+        np.testing.assert_array_equal(chunk.temp, expected_chunk.temp)
+        self.assertIs(chunk.temp, original)
+        native._collect.assert_not_called()

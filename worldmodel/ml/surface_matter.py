@@ -1,12 +1,18 @@
 """从教师样本学习流速、地表失水、结冰和积水温度。"""
 
+from functools import cache
+from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
+import ctypes as ct
+import os
+import subprocess
 
 import numpy as np
 from safetensors import SafetensorError, safe_open
 
 from worldmodel.ml.moe_layers import SparseMoE
-from worldmodel.schema.units import DT, SURFACE_CELL_M, TICK_RATE
+from worldmodel.schema.units import AIR_CELLS, DT, SURFACE_CELLS, SURFACE_CELL_M, TICK_RATE
 from worldmodel.sim.stage_c_water import (
     MIN_DEPTH, _DIRECTIONS, _STREAMED_RAIN_EXPOSURE_SECONDS, _surface_grid, _surface_rain, move_water,
 )
@@ -17,6 +23,9 @@ FLOW_DIM = 4
 SURFACE_DIM = 11
 SURFACE_SCALE = np.array([1e-4, 1e-3, 1e-3, .1], dtype=np.float32)
 _FLOW_OFFSETS = np.asarray(_DIRECTIONS)[:, ::-1]
+_NATIVE_SHAPES = ((AIR_CELLS, AIR_CELLS),) * 3 + ((SURFACE_CELLS, SURFACE_CELLS),) * 3 + (
+    (SURFACE_CELLS, SURFACE_CELLS, 2), (SURFACE_CELLS, SURFACE_CELLS), (SURFACE_CELLS, SURFACE_CELLS),
+)
 
 
 def flow_features(water, mobile, drop):
@@ -198,6 +207,37 @@ class CompactSurfaceModel(SurfaceMatterModel):
     def __init__(self, curves, flow_memory, still_speed):
         super().__init__(None, None, flow_memory, still_speed)
         self.curves = curves
+        self._native_surface = _compile_native_surface()
+        if self._native_surface is not None:
+            self._native_curves = tuple(
+                tuple(np.require(part, dtype=np.float64, requirements=("C", "A")) for part in curves[name])
+                for name in _CURVES
+            )
+            self._native_curve_table = (_NativeCurve * len(_CURVES))(*(
+                _NativeCurve(_double_pointer(x), _double_pointer(y), len(x))
+                for x, y in self._native_curves
+            ))
+
+    def move_water(self, world, ctx):
+        if self._native_surface is None:
+            return super().move_water(world, ctx)
+        move_water(world, ctx, outflow=self.outflow, evolve_raw=self._evolve_native)
+
+    def _evolve_native(self, chunk):
+        fields = (chunk.temp[1], chunk.rain[1], chunk.roof[1], chunk.water_depth, chunk.base_water_depth,
+                  chunk.ice, chunk.water_flow, chunk.soil_wetness, chunk.water_temp)
+        writable = (chunk.water_depth, chunk.ice, chunk.water_flow, chunk.soil_wetness, chunk.water_temp)
+        if all(field.flags.writeable for field in writable) and all(
+            field.shape == shape and field.dtype == np.float64 and field.flags.c_contiguous and field.flags.aligned
+            for field, shape in zip(fields, _NATIVE_SHAPES, strict=True)
+        ):
+            updated = self._native_surface(
+                self._native_curve_table, _numpy_fuses_interp(), self.still_speed, MIN_DEPTH,
+                SURFACE_CELLS, AIR_CELLS, *(field.ctypes.data for field in fields),
+            )
+            if updated:
+                return
+        self.evolve(chunk, _surface_grid(chunk.temp[1]), _surface_rain(chunk))
 
     def _curve(self, name, features):
         return np.interp(features, *self.curves[name])
@@ -278,3 +318,44 @@ class CompactSurfaceModel(SurfaceMatterModel):
         if not 0. <= memory <= 1. or speed < 0.:
             raise ValueError("地表模型定标无效")
         return cls(curves, memory, speed)
+
+
+class _NativeCurve(ct.Structure):
+    _fields_ = [("inputs", ct.c_void_p), ("outputs", ct.c_void_p), ("count", ct.c_size_t)]
+
+
+def _double_pointer(array):
+    return array.ctypes.data
+
+
+@cache
+def _numpy_fuses_interp():
+    # 两种浮点舍入在此样本上有可见差异，匹配本机 NumPy 构建方式。
+    return np.interp(.8, (0., 3.), (1. / 7., -1. / 3.)) == .015873015873015865
+
+
+@cache
+def _compile_native_surface():
+    # 机器上的编译器缺席时继续使用同一组曲线的 Python 实现。
+    source = Path(__file__).with_name("surface_matter_native.cpp")
+    try:
+        identity = sha256(source.read_bytes()).hexdigest()[:20]
+        directory = Path.home() / ".cache" / "fanren-s2" / "surface"
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        library = directory / f"{identity}.so"
+        if not library.is_file():
+            with TemporaryDirectory(dir=directory) as workspace:
+                staging = Path(workspace) / library.name
+                subprocess.run(
+                    [os.environ.get("CXX", "c++"), "-std=c++17", "-O3", "-ffp-contract=off",
+                     "-shared", "-fPIC", str(source), "-o", str(staging)],
+                    check=True, capture_output=True, timeout=20,
+                )
+                staging.replace(library)
+        kernel = ct.CDLL(str(library)).s2_evolve_surface
+        kernel.argtypes = [ct.POINTER(_NativeCurve), ct.c_bool, ct.c_double, ct.c_double, ct.c_int,
+                           ct.c_int, *([ct.c_void_p] * 9)]
+        kernel.restype = ct.c_bool
+        return kernel
+    except (AttributeError, OSError, subprocess.SubprocessError):
+        return None

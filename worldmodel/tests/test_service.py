@@ -103,6 +103,20 @@ class RuntimeProtocolTests(unittest.TestCase):
             self.assertEqual(reply["id"], fields["id"])
         return reply["snapshot"]
 
+    def test_step_times_report_each_tick_through_the_regular_protocol(self):
+        process = self.launch("--step-timings")
+        start = self.send(process, "start", seed=757, flat_ground=0, active_radius=0)
+        self.assertTrue(start["ok"])
+        self.assertNotIn("step_ns", start)
+        step = self.send(process, "step", ticks=2)
+        self.assertTrue(step["ok"])
+        self.assertEqual(step["snapshot"]["tick"], 2)
+        self.assertEqual(len(step["step_ns"]), 2)
+        self.assertTrue(all(type(value) is int and value > 0 for value in step["step_ns"]))
+        again = self.send(process, "snapshot")
+        self.assertNotIn("step_ns", again)
+        self.assertEqual(again["snapshot"], step["snapshot"])
+
     def test_process_start_step_save_load_and_resume(self):
         process = self.launch()
         with TemporaryDirectory() as directory:

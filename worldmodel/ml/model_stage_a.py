@@ -1,6 +1,7 @@
 """环境场直接学习与确定性世界步边界。"""
 
 from math import atan2, cos, dist, hypot, sin, tau
+import os
 from pathlib import Path
 
 import numpy as np
@@ -174,13 +175,17 @@ def pooled_features(rows):
 
 
 class StageAModel:
-    def __init__(self, fields, *, terrain=None, smoke=None, transition=None, pool=False):
+    def __init__(self, fields, *, terrain=None, smoke=None, transition=None, pool=False, native=None, regional=None):
         self.fields = fields
         self.terrain = terrain
         self.smoke = smoke
         self.transition = transition
         self.pool = pool
+        self.native = native
         self.components = ["environment_field"]
+        self.regional = regional
+        if regional is not None:
+            self.components.append("regional_wind")
         if terrain is not None:
             self.components.append("terrain_wind")
         if smoke is not None:
@@ -206,11 +211,22 @@ class StageAModel:
         chunks = [(coord, world.chunks[coord]) for coord in keys]
         if not chunks:
             return False
-        rows = np.empty((len(chunks), *FIELD_SHAPE, INPUTS), dtype=np.float32)
-        resolved = [
-            _fill_fields(inputs, world, geometry, coord, chunk, sun, warmth, self.terrain)
-            for inputs, (coord, chunk) in zip(rows, chunks, strict=True)
-        ]
+        batch = None
+        if self.native is not None:
+            from worldmodel.ml.stage_a_native import UnsupportedLayout
+
+            try:
+                rows, batch = self.native.collect(
+                    world, geometry, [coord for coord, _ in chunks], sun, warmth, self.terrain,
+                )
+            except UnsupportedLayout:
+                pass
+        if batch is None:
+            rows = np.empty((len(chunks), *FIELD_SHAPE, INPUTS), dtype=np.float32)
+            resolved = [
+                _fill_fields(inputs, world, geometry, coord, chunk, sun, warmth, self.terrain)
+                for inputs, (coord, chunk) in zip(rows, chunks, strict=True)
+            ]
         flat = rows.reshape(-1, INPUTS)
         if self.pool:
             feature_rows, restore = pooled_features(rows)
@@ -218,9 +234,20 @@ class StageAModel:
         else:
             output = self.fields(flat)
         output = np.asarray(output)
+        if self.regional is not None and output.shape == (len(flat), len(FIELD_NAMES)):
+            observations = self.native.regional_features(flat) if batch is not None else None
+            output = self.regional(flat, output, observations=observations)
         if output.shape != (len(flat), len(FIELD_NAMES)) or not np.isfinite(output).all():
             raise ValueError("环境模型输出尺寸或数值无效")
-        return _write_fields([chunk for _, chunk in chunks], output.reshape(*rows.shape[:-1], -1), resolved)
+        output = output.reshape(*rows.shape[:-1], -1)
+        if batch is not None and output.dtype == np.float32:
+            return self.native.publish(batch, output)
+        if batch is not None:
+            resolved = [
+                _fill_fields(inputs, world, geometry, coord, chunk, sun, warmth, self.terrain)
+                for inputs, (coord, chunk) in zip(rows, chunks, strict=True)
+            ]
+        return _write_fields([chunk for _, chunk in chunks], output, resolved)
 
     @classmethod
     def load(cls, path: Path, *, device=None):
@@ -254,6 +281,13 @@ def _load_fields(path, *, device=None):
         if any(name not in params for name in temperature_fields):
             raise ValueError("环境候选权重缺少气温分量")
         temperature = AirTemperature(*(params.pop(name) for name in temperature_fields))
+    regional = None
+    if any(name.startswith("regional.") for name in params):
+        from worldmodel.ml.stage_a_regional import PREFIX, RegionalWind
+
+        regional = RegionalWind({
+            name.removeprefix(PREFIX): params.pop(name) for name in tuple(params) if name.startswith(PREFIX)
+        })
     fields = FieldNetwork(params, temperature=temperature)
     if device is not None:
         import mlx.core as mx
@@ -266,7 +300,14 @@ def _load_fields(path, *, device=None):
             if temperature is not None:
                 fields.fused = metal.with_weather
     pool = meta.get("spatial_pool") == "2"
-    return StageAModel(fields, terrain=terrain, smoke=smoke, transition=transition, pool=pool)
+    native = None
+    native_path = os.getenv("WORLDMODEL_STAGE_A_NATIVE")
+    if native_path:
+        from worldmodel.ml.stage_a_native import NativeWindow
+
+        native = NativeWindow(native_path)
+    return StageAModel(fields, terrain=terrain, smoke=smoke, transition=transition, pool=pool,
+                       native=native, regional=regional)
 
 
 class FieldNetwork:
