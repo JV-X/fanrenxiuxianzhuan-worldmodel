@@ -12,12 +12,13 @@ ports=0
 core=0
 sacred_mountain=0
 combined=0
+crying_soul=0
 xutian=0
 luoyun=0
 huanglong=0
 yan=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--build-only|--play-only]'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul 需配合 --combined] [--build-only|--play-only]'
 }
 while (( $# )); do
     case "$1" in
@@ -27,6 +28,7 @@ while (( $# )); do
         --core) extended=1; ports=1; core=1; shift ;;
         --sacred-mountain) extended=1; ports=1; core=1; sacred_mountain=1; shift ;;
         --combined) extended=1; ports=1; core=1; sacred_mountain=1; combined=1; shift ;;
+        --crying-soul) crying_soul=1; shift ;;
         --xutian-palace) xutian=1; shift ;;
         --luoyun-breakthrough) luoyun=1; shift ;;
         --huanglong-defense) huanglong=1; shift ;;
@@ -46,7 +48,7 @@ while (( $# )); do
     esac
 done
 single_modes=$((xutian + luoyun + huanglong + yan))
-if (( (baseline && extended) || (single_modes && (baseline || extended)) || single_modes > 1 )); then
+if (( (baseline && extended) || (single_modes && (baseline || extended)) || single_modes > 1 || (crying_soul && !combined) )); then
     usage >&2; exit 2
 fi
 if [[ -z "$output" ]]; then
@@ -56,6 +58,7 @@ if [[ -z "$output" ]]; then
     if (( core )); then output="$output-core"; fi
     if (( sacred_mountain )); then output="$output-sacred-mountain"; fi
     if (( combined )); then output="$area/unity-landmarks-combined-transport"; fi
+    if (( crying_soul )); then output="$area/unity-landmarks-combined-crying-soul"; fi
     if (( xutian )); then output="$area/unity-landmarks-xutian-palace"; fi
     if (( luoyun )); then output="$area/unity-landmarks-luoyun-breakthrough"; fi
     if (( huanglong )); then output="$area/unity-landmarks-huanglong-defense"; fi
@@ -96,11 +99,12 @@ if [[ "$mode" != play ]]; then
     for file in "$src/Assets/Scripts"/S4IceFlameMotion.cs{,.meta}; do
         install -m 0644 "$file" "$project/Assets/Scripts/"
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" <<'PY'
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" <<'PY'
 import hashlib
 import json
 import math
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -115,6 +119,7 @@ xutian = sys.argv[11] == "1"
 luoyun = sys.argv[12] == "1"
 huanglong = sys.argv[13] == "1"
 yan = sys.argv[14] == "1"
+crying_soul = sys.argv[15] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -236,6 +241,29 @@ if combined:
     biomes.append({"id": asset_id, "title": "外海传送厅", "kind": "landmark",
                    "procedural_scope": transport_manifest["procedural_scope"]})
     manifest["landmarkCount"] += 1
+if crying_soul:
+    soul = root / "assets/production/s4_batch2_xinghai/beasts/crying-soul-beast/combat-v1"
+    combat = json.loads((soul / "beast-report.json").read_text(encoding="utf-8"))
+    levels = []
+    for level in range(3):
+        name = f"LOD{level}"
+        model = (soul / f"{name}.glb").read_bytes()
+        expected = combat["levels"][name]
+        sha = hashlib.sha256(model).hexdigest()
+        if sha != expected["sha256"]:
+            raise SystemExit(f"啼魂 {name} 模型与参战回执指纹不符。")
+        json_size, chunk_type = struct.unpack_from("<I4s", model, 12)
+        if model[:4] != b"glTF" or chunk_type != b"JSON":
+            raise SystemExit(f"啼魂 {name} 无有效 GLB 索引。")
+        asset = json.loads(model[20:20 + json_size])
+        clips = {row["name"] for row in asset["animations"]}
+        if clips != {"look-and-guard", "tail-sweep", "air-dive-land"}:
+            raise SystemExit(f"啼魂 {name} 的三段动作不齐。")
+        destination = f"crying-soul-{name}"
+        (imports / f"{destination}.glb").write_bytes(model)
+        levels.append({"lod": level, "model": destination, "sha256": sha,
+                       "triangles": expected["triangles"], "bones": len(expected["bones_blender_xyz_m"])})
+    manifest["cryingSoul"] = levels
 if yan:
     manifest["yanFortress"] = True
 if luoyun or combined:
@@ -299,7 +327,7 @@ if [[ "$mode" == build ]]; then
     printf '已构建群系巡游程序：%s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" <<'PY'
+python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" <<'PY'
 import hashlib
 import json
 import subprocess
@@ -322,6 +350,8 @@ if sys.argv[6] == "1" and not manifest.get("huanglongDefense"):
     raise SystemExit("当前输出目录没有黄龙山边关阵区构建结果。")
 if sys.argv[7] == "1" and not manifest.get("yanFortress"):
     raise SystemExit("当前输出目录没有燕家堡城门临河坊市构建结果。")
+if sys.argv[8] == "1" and len(manifest.get("cryingSoul", [])) != 3:
+    raise SystemExit("当前输出目录没有啼魂参战的三档模型构建结果。")
 scene_count = len(manifest["biomes"])
 report = output / "unity-report.json"
 report.unlink(missing_ok=True)
@@ -342,6 +372,13 @@ if manifest.get("combined") and verdict.get("mode") != "combined":
     raise SystemExit("Unity 程序未运行合体场验收。")
 if manifest.get("combined") and (not verdict.get("transportPass") or verdict.get("transportCount") != 1):
     raise SystemExit(f"合体场缺少步行登阵、一次传送和落脚后续走的通过记录：{report}")
+if manifest.get("cryingSoul"):
+    soul = verdict.get("cryingSoul") or {}
+    levels = soul.get("levels", [])
+    actual = [(row["lod"], row["sha256"], row["triangles"], row["bones"]) for row in levels]
+    expected = [(row["lod"], row["sha256"], row["triangles"], row["bones"]) for row in manifest["cryingSoul"]]
+    if not soul.get("pass") or actual != expected:
+        raise SystemExit(f"合体场的啼魂入场、三档参战动作或掌骨碰撞未通过：{report}")
 if manifest.get("xutianPalace") and verdict.get("mode") != "xutian-palace":
     raise SystemExit("Unity 程序未运行虚天殿取鼎台验收。")
 if manifest.get("luoyunBreakthrough") and verdict.get("mode") != "luoyun-breakthrough":

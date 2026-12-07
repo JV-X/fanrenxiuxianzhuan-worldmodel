@@ -24,6 +24,14 @@ public static partial class S4LandmarkLab
         public bool yanFortress;
         public int landmarkCount;
         public Entry[] biomes;
+        public CryingSoulInput[] cryingSoul;
+    }
+
+    [Serializable]
+    sealed class CryingSoulInput
+    {
+        public int lod, triangles, bones;
+        public string model, sha256;
     }
 
     [Serializable]

@@ -15,6 +15,8 @@ from blender_rig import MAX_DISTORTED_EDGE_FRACTION, import_asset, mesh_snapshot
 from blender_s4_wang_chan_rig import RobePoseCorrection
 
 PARTS = ("00", "01", "06", "07")
+CONTACT_SAMPLES = np.array(((1/3, 1/3, 1/3), (.6, .4, 0), (0, .6, .4), (.4, 0, .6),
+                            (.74, .13, .13), (.13, .74, .13), (.13, .13, .74)))
 
 
 def read_int(stream):
@@ -51,12 +53,45 @@ def read_frames(stream, rest):
         yield name, seconds, {part: read_points(stream)[remap[part]] for part in PARTS}
 
 
-def audit(output):
+def contact_layers(pose, outer_faces, full_contact):
+    """诊断表层交叠及内向投影深度。保持原本完整双层的验收结果。"""
+    trees = {part: BVHTree.FromPolygons(pose[part], triangles, all_triangles=True)
+             for part, triangles in outer_faces.items()}
+    robe = trees.pop("00")
+    measurements = {}
+    for part, body in trees.items():
+        contacts = robe.overlap(body)
+        robe_faces = {cloth_face for cloth_face, _ in contacts}
+        deepest = 0.
+        deep_faces = 0
+        for face in robe_faces:
+            points = CONTACT_SAMPLES @ pose["00"][outer_faces["00"][face]]
+            depth = 0.
+            for point in points:
+                closest, normal, _, _ = body.find_nearest(point)
+                depth = max(depth, float((np.asarray(closest) - point) @ np.asarray(normal)))
+            deepest = max(depth, deepest)
+            deep_faces += depth > .002
+        measurements[part] = {
+            "outer_intersection_pairs": len(contacts),
+            "pairs_including_lining_or_rim": full_contact[part] - len(contacts),
+            "outer_triangles_sampled_deeper_than_2mm": deep_faces,
+            "max_inward_normal_projection_mm": round(deepest * 1000, 3),
+        }
+    return measurements
+
+
+def audit(output, layer_evidence=False):
     meshes, _ = import_asset(output / "WangChan-rigged-whitebox.blend")
     reference = {mesh.name[-2:]: mesh_snapshot(mesh) for mesh in meshes if mesh.name[-2:] in PARTS}
     robe = reference["00"]
     shell = RobePoseCorrection(robe, reference["01"])
     indices = {part: reference[part].triangles.tolist() for part in PARTS}
+    if layer_evidence:
+        outer_faces = {
+            part: snap.triangles[np.all(snap.triangles < len(snap.points) // 2, axis=1)].tolist()
+            for part, snap in reference.items()
+        }
     first, second = robe.edges.T
     lengths = np.linalg.norm(robe.points[first] - robe.points[second], axis=1)
     good = lengths > .000001
@@ -71,12 +106,15 @@ def audit(output):
             robe_tree = trees.pop("00")
             contacts = {part: len(robe_tree.overlap(tree)) for part, tree in trees.items()}
             self_contact = len(shell.self_intersections(skin, hem_only=False))
-            frames.setdefault(action, []).append({
+            row = {
                 "time_s": seconds, "stretch_edges": stretched, "compression_edges": compressed,
                 "edge_gate": max(stretched, compressed) <= len(ratios) * MAX_DISTORTED_EDGE_FRACTION,
                 "robe_contacts": contacts, "robe_self_contacts": self_contact,
                 "contact_gate": not any(contacts.values()) and self_contact == 0,
-            })
+            }
+            if layer_evidence:
+                row["robe_contact_layers"] = contact_layers(posed, outer_faces, contacts)
+            frames.setdefault(action, []).append(row)
     summary = {action: {
         "frames": len(sampled),
         "edge_failure_frames": sum(not row["edge_gate"] for row in sampled),
@@ -95,7 +133,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rig_output", type=Path)
     parser.add_argument("--strict", action="store_true", help="任一真实动画采样帧超阈时返回失败")
+    parser.add_argument("--layer-evidence", action="store_true", help="附加衣袍内外层的接触与内向投影诊断")
     arguments = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
-    passed = audit(arguments.rig_output.resolve())
+    passed = audit(arguments.rig_output.resolve(), layer_evidence=arguments.layer_evidence)
     if arguments.strict and not passed:
         raise RuntimeError("王蝉实际动画仍有变形或穿撞超阈")

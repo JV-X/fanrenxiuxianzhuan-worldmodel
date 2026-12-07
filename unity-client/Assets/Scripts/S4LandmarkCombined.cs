@@ -8,7 +8,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 
-public sealed class S4LandmarkCombined : MonoBehaviour
+public sealed partial class S4LandmarkCombined : MonoBehaviour
 {
     [Serializable]
     public sealed class Tile
@@ -81,6 +81,7 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         public bool transportPass, transportFarRejected, transportBlockedRejected, transportEffectsReset;
         public int transportCount, transportLitLods;
         public float transportLandingDriftMeters, transportLandingGapMeters;
+        public CryingSoulAudit cryingSoul;
         public List<MapPoint> map = new();
         public List<Walk> walks = new();
         public List<View> views = new();
@@ -101,6 +102,7 @@ public sealed class S4LandmarkCombined : MonoBehaviour
     public S4LandmarkLuoyun cave;
     public S4LandmarkXutian palace;
     public S4OuterSeaTransportRoute transport;
+    public S4LandmarkCryingSoul cryingSoul;
 
     const float WalkSpeed = 7f;
     const float TestSpeed = 15f;
@@ -136,6 +138,8 @@ public sealed class S4LandmarkCombined : MonoBehaviour
             cave.ResetDisplay();
             defense.ResetWard();
             transport.ResetRoute();
+            if (cryingSoul)
+                cryingSoul.ResetPose();
             Place(tiles[1].entrance);
         }
         if (transport.InTransit)
@@ -153,7 +157,8 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         }
         if (keyboard.nKey.wasPressedThisFrame)
             fortress.ToggleLanternsNearby();
-        if (keyboard.eKey.wasPressedThisFrame && !transport.TryBegin() && !palace.BeginSequence() && !cave.BeginDisplay())
+        if (keyboard.eKey.wasPressedThisFrame && !transport.TryBegin() && !TryCryingSoul()
+            && !palace.BeginSequence() && !cave.BeginDisplay())
             defense.ToggleNearby();
         if (transport.InTransit || palace.ShowSequence() || cave.ShowDisplay())
             return;
@@ -164,8 +169,12 @@ public sealed class S4LandmarkCombined : MonoBehaviour
             look = direction;
         var speed = keyboard.leftShiftKey.isPressed ? TestSpeed : WalkSpeed;
         actor.Move(direction * (speed * Mathf.Min(Time.unscaledDeltaTime, .05f)) + Vector3.down * .12f);
+        if (cryingSoul)
+            cryingSoul.Advance(Mathf.Min(Time.unscaledDeltaTime, .05f));
         Follow(look);
     }
+
+    bool TryCryingSoul() => cryingSoul && cryingSoul.TryBegin(actor.transform.position, transport.HasArrived);
 
     IEnumerator Run(string output)
     {
@@ -211,7 +220,8 @@ public sealed class S4LandmarkCombined : MonoBehaviour
             && report.walks.Count == 8 && report.walks.All(walk => walk.pass)
             && report.views.Count == 3 && report.views.All(view => view.pass)
             && report.lanternsPass && report.wardPass && report.breakthroughPass && report.cauldronPass
-            && report.transportPass && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
+            && report.transportPass && (!cryingSoul || report.cryingSoul is { pass: true })
+            && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
 
         File.WriteAllText(Path.Combine(output, "unity-report.json"), JsonUtility.ToJson(report, true));
@@ -249,8 +259,16 @@ public sealed class S4LandmarkCombined : MonoBehaviour
         CheckWall(report, market);
         foreach (var instruction in CheckDetailedLandmarks(report, output, draws, yan, huanglong, luoyun, xutian))
             yield return instruction;
+        if (cryingSoul)
+            report.cryingSoul = new CryingSoulAudit
+            {
+                rejectedBeforeArrival = !cryingSoul.TryBegin(cryingSoul.transform.position, transport.HasArrived)
+            };
         foreach (var instruction in CheckTransport(report, output, draws))
             yield return instruction;
+        if (cryingSoul)
+            foreach (var instruction in CheckCryingSoul(report, output))
+                yield return instruction;
         foreach (var instruction in CheckView(report, output, "tiannan-dense", new Vector3(149, 44, 77),
             new Vector3(162, 0, -23), new[] { yue.id, market.id, yan.id }, draws))
             yield return instruction;

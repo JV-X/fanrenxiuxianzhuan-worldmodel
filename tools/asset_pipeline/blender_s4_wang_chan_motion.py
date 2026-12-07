@@ -15,6 +15,7 @@ sys.path[:0] = [str(HERE), str(HERE / "tests" / "s4_wang_chan")]
 from blender_motion_audit import PARTS, read_frames, read_int, read_points, vertex_map
 from blender_qc import file_sha256
 from blender_rig import MAX_DISTORTED_EDGE_FRACTION, import_asset, mesh_snapshot
+from blender_s4_wang_chan_clearance import PanelClearance
 from blender_s4_wang_chan_panels import partition, ROBE
 from blender_s4_wang_chan_rig import RobePoseCorrection
 
@@ -209,10 +210,16 @@ def solve(source, output, action, first, stop):
              capture=chunk_fingerprint(fingerprints, action))
 
 
-def pack(source, output):
+def pack(source, output, panel_contact=False):
     """将原衣袍索引与 Unity 的 UV 拆点对齐，衣袍的位移可独立绑定原 GLB。"""
     fingerprints = capture_fingerprints(source)
-    _, reference = references(source)
+    garment, reference = references(source)
+    clearance = None
+    if panel_contact:
+        owners, _, _, _ = partition(garment)
+        garment.data.calc_loop_triangles()
+        regions = [owners[triangle.polygon_index] for triangle in garment.data.loop_triangles]
+        clearance = PanelClearance(reference["00"], {name: reference[name] for name in PARTS[1:]}, regions)
     original = source / "unity-motion-geometry.bin"
     folds = RobePoseCorrection(reference["00"], reference["01"])
     with original.open("rb") as stream:
@@ -233,6 +240,7 @@ def pack(source, output):
     staged_path = cache_path.with_suffix(".tmp")
     evidence = {
         "format": "WCR2",
+        "panel_contact": panel_contact,
         **fingerprints,
         "gate": {"edge_failure_fraction": MAX_DISTORTED_EDGE_FRACTION, "collision_pairs_allowed": 0},
         "actions": {},
@@ -266,6 +274,8 @@ def pack(source, output):
                 trousers = BVHTree.FromPolygons(raw["01"], folds.body_faces, all_triangles=True)
                 folds.relax_folds(points[:half], trousers, hem_only=False, steps=35, strength=.17, spread=1)
                 points[half:] = points[:half] + separation
+                if clearance is not None:
+                    points[:] = clearance.correct(points, raw)
             raw = np.array([points["00"] for _, points in expected])
             offsets = posed - raw
             if not np.isfinite(offsets).all():
@@ -297,9 +307,12 @@ def main():
     parser.add_argument("--action", choices=ACTIONS)
     parser.add_argument("--first", type=int, default=0)
     parser.add_argument("--stop", type=int)
+    parser.add_argument("--panel-contact", action="store_true", help="打包时追加双层衣片接触修正")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     args.output.mkdir(parents=True, exist_ok=True)
     if args.action:
+        if args.panel_contact:
+            parser.error("--panel-contact 用于打包")
         count = FRAME_COUNTS[ACTIONS.index(args.action)]
         stop = count if args.stop is None else args.stop
         if not 0 <= args.first < stop <= count:
@@ -308,7 +321,7 @@ def main():
     elif args.first or args.stop is not None:
         parser.error("帧区间需要 --action")
     else:
-        pack(args.source, args.output)
+        pack(args.source, args.output, panel_contact=args.panel_contact)
 
 
 if __name__ == "__main__":

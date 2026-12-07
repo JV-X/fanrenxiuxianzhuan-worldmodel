@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using UnityEditor;
 using UnityEngine;
 
@@ -137,6 +139,8 @@ public static partial class S4LandmarkLab
         transportRoot.transform.position = transportCenter;
         combined.transport = S4OuterSeaTransportBuild.CreateSite(transportRoot.transform, true);
         combined.transport.actor = actor;
+        if (inputs.cryingSoul is { Length: > 0 })
+            combined.cryingSoul = CreateCryingSoul(inputs.cryingSoul, combined.transport);
         var transportJunction = new Vector3(transportCenter.x, 0, CombinedRoadZ);
         var transportSeam = transportCenter + Vector3.back * 18.15f;
         const float branchEndZ = 54.13f;
@@ -162,5 +166,62 @@ public static partial class S4LandmarkLab
         wall.layer = SolidLayer;
         combined.testWall = wall.GetComponent<Collider>();
         camera.farClipPlane = 920f;
+    }
+
+    static S4LandmarkCryingSoul CreateCryingSoul(CryingSoulInput[] inputs, S4OuterSeaTransportRoute transport)
+    {
+        if (inputs.Length != 3 || !inputs.Select(level => level.lod).SequenceEqual(new[] { 0, 1, 2 }))
+            throw new InvalidOperationException("啼魂合体场需要按序的三档参战模型。");
+
+        var node = new GameObject("Crying Soul encounter");
+        node.transform.SetParent(transport.transform, false);
+        var at = transport.arrivalExit.position + new Vector3(1.05f, 0, -.55f);
+        Physics.SyncTransforms();
+        if (!Physics.Raycast(at + Vector3.up, Vector3.down, out var ground, 2f, 1 << SolidLayer)
+            || !ground.collider.transform.IsChildOf(transport.transform))
+            throw new InvalidOperationException("啼魂出场点没有传送落脚区石面。");
+        node.transform.SetPositionAndRotation(ground.point, Quaternion.Euler(0f, -48f, 0f));
+
+        var soul = node.AddComponent<S4LandmarkCryingSoul>();
+        soul.lodGroup = node.AddComponent<LODGroup>();
+        soul.levels = new S4LandmarkCryingSoul.Level[3];
+        float[] thresholds = { .23f, .11f, .025f };
+        var lods = new LOD[3];
+        foreach (var input in inputs)
+        {
+            var path = $"{Root}/Imports/{input.model}.glb";
+            using var digest = SHA256.Create();
+            var sha = BitConverter.ToString(digest.ComputeHash(File.ReadAllBytes(path))).Replace("-", "").ToLowerInvariant();
+            if (sha != input.sha256)
+                throw new InvalidOperationException($"啼魂 LOD{input.lod} 的导入文件指纹不符。");
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Load(input.model), node.transform);
+            var skin = model.GetComponentsInChildren<SkinnedMeshRenderer>(true).Single();
+            var animator = model.GetComponentInChildren<Animator>(true) ?? model.AddComponent<Animator>();
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            animator.applyRootMotion = false;
+            var clip = AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>()
+                .Single(asset => asset.name == S4LandmarkCryingSoul.ClipName);
+            var hips = skin.bones.Single(bone => bone.name == "Hips");
+            var hand = skin.bones.Single(bone => bone.name == "Hand.R");
+            var triangles = Enumerable.Range(0, skin.sharedMesh.subMeshCount)
+                .Sum(index => (int)skin.sharedMesh.GetIndexCount(index) / 3);
+            if (skin.bones.Length != input.bones || input.bones != 23 || triangles != input.triangles
+                || Mathf.Abs(clip.length - S4LandmarkCryingSoul.Duration) > .009f)
+                throw new InvalidOperationException($"啼魂 LOD{input.lod} 的骨骼、面数或动作时长未通过导入复核。");
+            skin.updateWhenOffscreen = true;
+            var palm = hand.gameObject.AddComponent<SphereCollider>();
+            palm.center = new Vector3(0, .015f, 0);
+            palm.radius = .022f;
+            palm.enabled = input.lod == 0;
+            soul.levels[input.lod] = new S4LandmarkCryingSoul.Level
+            {
+                sha256 = sha, triangles = triangles, skin = skin, animator = animator,
+                clip = clip, hips = hips, hand = hand, palm = palm
+            };
+            lods[input.lod] = new LOD(thresholds[input.lod], new Renderer[] { skin });
+        }
+        soul.lodGroup.SetLODs(lods);
+        soul.lodGroup.RecalculateBounds();
+        return soul;
     }
 }
