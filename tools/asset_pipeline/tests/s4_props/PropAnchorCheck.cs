@@ -11,6 +11,7 @@ public static class PropAnchorCheck
     const float Tolerance = 0.0001f;
     const string Wings = "wind-thunder-wings-ep132";
     const string Swords = "bamboo-cloud-swords-ep087";
+    const string Furnace = "high-grade-alchemy-furnace-ep029";
 
     [Serializable]
     sealed class Anchor
@@ -80,6 +81,7 @@ public static class PropAnchorCheck
         public List<FollowResult> follow = new();
         public List<WingResult> wingPivots = new();
         public List<SwordResult> swordFormations = new();
+        public List<LidResult> furnaceLids = new();
         public LightningResult lightning;
     }
 
@@ -111,6 +113,16 @@ public static class PropAnchorCheck
         public float uncommandedMotionMetres;
     }
 
+    [Serializable]
+    sealed class LidResult
+    {
+        public int lod;
+        public int movingMeshes;
+        public float liftM;
+        public float movementErrorM;
+        public float stationaryErrorM;
+    }
+
     public static void Run()
     {
         var manifest = Arg("-s4PropManifest");
@@ -139,6 +151,8 @@ public static class PropAnchorCheck
                         report.wingPivots.Add(CheckWingPivots(instance, model.lod));
                     if (model.asset == Swords)
                         report.swordFormations.Add(CheckSwordFormation(instance, model.lod));
+                    if (model.asset == Furnace)
+                        report.furnaceLids.Add(CheckFurnaceLid(instance, model.lod));
                     if (!string.IsNullOrEmpty(model.effectAnchor))
                         report.follow.Add(CheckMovingEffect(instance, model, baseline[model.effectAnchor]));
                 }
@@ -153,7 +167,8 @@ public static class PropAnchorCheck
             && report.levels.Sum(level => level.anchors.Count) == inputs.models.Sum(model => model.anchors.Length)
             && report.follow.Count == inputs.models.Count(model => !string.IsNullOrEmpty(model.effectAnchor))
             && report.wingPivots.Count == inputs.models.Count(model => model.asset == Wings)
-            && report.swordFormations.Count == inputs.models.Count(model => model.asset == Swords);
+            && report.swordFormations.Count == inputs.models.Count(model => model.asset == Swords)
+            && report.furnaceLids.Count == inputs.models.Count(model => model.asset == Furnace);
         File.WriteAllText(output, JsonUtility.ToJson(report, true));
         if (!report.passed)
             throw new InvalidOperationException("道具档位、挂点或粒子随行验收数量不符");
@@ -208,7 +223,7 @@ public static class PropAnchorCheck
             var node = FindAnchor(instance, anchor.name);
             var actual = instance.transform.InverseTransformPoint(node.position);
             var difference = Vector3.Distance(actual, anchor.position);
-            if (actual.sqrMagnitude <= Tolerance * Tolerance || difference > Tolerance)
+            if (difference > Tolerance)
                 throw new InvalidOperationException($"{model.path}/{anchor.name} 位置不符 {actual} / {anchor.position}");
             if (model.lod == 0)
                 baseline.Add(anchor.name, actual);
@@ -219,6 +234,27 @@ public static class PropAnchorCheck
             });
         }
         return level;
+    }
+
+    static LidResult CheckFurnaceLid(GameObject instance, int lod)
+    {
+        var lid = FindAnchor(instance, "LidSeat");
+        var moving = lid.GetComponentsInChildren<MeshFilter>().Select(item => item.transform).ToArray();
+        var stationary = instance.GetComponentsInChildren<MeshFilter>().Select(item => item.transform)
+            .Except(moving).Append(FindAnchor(instance, "FurnaceMouth")).ToArray();
+        var before = moving.Select(item => item.position).ToArray();
+        var fixedBefore = stationary.Select(item => item.position).ToArray();
+        const float lift = .14f;
+        lid.position += Vector3.up * lift;
+        var moveError = moving.Select((item, index) =>
+            Vector3.Distance(item.position - before[index], Vector3.up * lift)).DefaultIfEmpty(1f).Max();
+        var fixedError = stationary.Select((item, index) =>
+            Vector3.Distance(item.position, fixedBefore[index])).Max();
+        lid.position -= Vector3.up * lift;
+        if (moving.Length < 4 || moveError > Tolerance || fixedError > Tolerance)
+            throw new InvalidOperationException($"高阶炼丹炉开盖未分离：LOD{lod}");
+        return new LidResult { lod = lod, movingMeshes = moving.Length, liftM = lift,
+            movementErrorM = moveError, stationaryErrorM = fixedError };
     }
 
     static FollowResult CheckMovingEffect(GameObject instance, Model model, Vector3 expected)

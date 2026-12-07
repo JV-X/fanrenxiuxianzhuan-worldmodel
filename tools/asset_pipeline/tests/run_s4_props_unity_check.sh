@@ -29,6 +29,9 @@ assets = {
     "huangling-ding-ep194": ("TripodGrip", "TripodVfx"),
     "wind-thunder-wings-ep132": ("LeftWingPivot", "RightWingPivot", "BackMount", "WingVfx"),
     "bamboo-cloud-swords-ep087": ("SwordGrip", "LightningAnchor", "BladeTip"),
+    "inscribed-gold-talisman-ep042": ("TalismanGrip", "TalismanVfx"),
+    "mist-trace-formation-flag-ep016": ("FlagGrip", "FlagFoot", "FlagVfx"),
+    "high-grade-alchemy-furnace-ep029": ("FurnaceBase", "FurnaceMouth", "LidSeat"),
 }
 models = []
 for key, anchors in assets.items():
@@ -64,7 +67,8 @@ for key, anchors in assets.items():
         models.append({
             "asset": key, "lod": lod, "path": path, "sourceSha256": digest,
             "triangles": row["triangles"], "anchors": nodes,
-            "effectAnchor": next((name for name in ("LampFlame", "TripodVfx", "WingVfx", "LightningAnchor")
+            "effectAnchor": next((name for name in ("LampFlame", "TripodVfx", "WingVfx", "LightningAnchor",
+                                                   "TalismanVfx", "FlagVfx", "FurnaceMouth")
                                   if name in anchors), ""),
         })
 output.write_text(json.dumps({"models": models}, indent=2) + "\n", encoding="utf-8")
@@ -89,6 +93,7 @@ if (not report["passed"] or actual != checks
         or {row["lod"] for row in report["wingPivots"]} != {0, 1, 2}
         or not all(row["instances"] == 72 and row["instancedDraws"] > 0 for row in report["swordFormations"])
         or {row["lod"] for row in report["swordFormations"]} != {0, 1, 2}
+        or {row["lod"] for row in report["furnaceLids"]} != {0, 1, 2}
         or report["lightning"]["goldPixels"] < 100
         or report["manifestSha256"] != hashlib.sha256(manifest.read_bytes()).hexdigest()):
     raise SystemExit("Unity 道具挂点验收未通过或报告输入指纹不符")
@@ -98,5 +103,6 @@ print(f"Unity {report['unity']}：{len(report['levels'])}/{len(models)} 档导�
       f"{len(report['follow'])}/{len(checks)} 档粒子挂载随实体移动，"
       f"{len(report['wingPivots'])}/3 档风雷翅双翼独立驱动，"
       f"{len(report['swordFormations'])}/3 档各提交 72 柄剑，"
+      f"{len(report['furnaceLids'])}/3 档独立开盖，"
       f"辟邪神雷 {report['lightning']['branches']} 条分叉、{report['lightning']['loops']} 条闭合雷网")
 PY

@@ -18,6 +18,9 @@ from blender_s4_fracture import image_texture
 
 
 PROPS = {
+    "inscribed-gold-talisman-ep042": ("TalismanGrip", "TalismanVfx"),
+    "mist-trace-formation-flag-ep016": ("FlagGrip", "FlagFoot", "FlagVfx"),
+    "high-grade-alchemy-furnace-ep029": ("FurnaceBase", "FurnaceMouth", "LidSeat"),
     "ep003-green-vial": ("VialGrip", "VialMouth"),
     "ep016-boxed-ward-disc": ("DiscVfx", "BoxHinge"),
     "bronze-bowl-lamps-ep058": ("LampFlame",),
@@ -27,6 +30,43 @@ PROPS = {
     "bamboo-cloud-swords-ep087": ("SwordGrip", "LightningAnchor", "BladeTip"),
 }
 LEVELS = (("LOD0", 72), ("LOD1", 40), ("LOD2", 20))
+
+
+def talisman_gold_pattern(u, v):
+    """按第42集969.250秒的生产参考描出边框、展翼长尾鸟和两端符样。"""
+    inset = np.minimum.reduce((u, 1-u, v*3.3, (1-v)*3.3))
+    mask = (inset > .030) & (inset < .055)
+
+    def stroke(points, width):
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            dx, dy = x1-x0, (y1-y0)*3.3
+            px, py = u-x0, (v-y0)*3.3
+            t = np.clip((px*dx + py*dy)/(dx*dx+dy*dy), 0, 1)
+            mask[:] |= (px-t*dx)**2 + (py-t*dy)**2 < width*width
+
+    for direction in (-1, 1):
+        def wing(points):
+            return [(.50+direction*x, y) for x,y in points]
+        stroke(wing(((.01,.57),(.13,.60),(.24,.65),(.40,.69),(.28,.63),(.18,.60))), .022)
+        for j in range(4):
+            d = .055*j
+            stroke(wing(((.115+d,.594+.10*d),(.18+d,.615+.12*d),(.25+d,.649+.12*d))), .013)
+    stroke(((.48,.55),(.43,.58),(.46,.61),(.54,.62),(.58,.64),(.64,.615),(.58,.61),(.55,.57),(.48,.55)), .025)
+    for i in range(5):
+        t = np.linspace(0, 1, 28)
+        x = .49 + (.04+.024*i)*np.sin(t*math.pi*(1.4+.18*i)+i*.88) + (i-2)*.051*t
+        y = .566 - (.175+.035*i)*t
+        stroke(tuple(zip(x,y)), .014)
+    for element in (
+        ((.22,.85),(.49,.959),(.79,.852)), ((.30,.846),(.43,.892),(.63,.894),(.68,.858)),
+        ((.34,.839),(.43,.847),(.44,.877),(.58,.87),(.55,.835),(.67,.835)),
+        ((.27,.806),(.39,.778),(.63,.778),(.73,.803)), ((.36,.817),(.65,.818)),
+        ((.17,.194),(.29,.163),(.48,.150),(.51,.105),(.5,.068)),
+        ((.78,.197),(.67,.159),(.55,.144),(.70,.131)), ((.28,.091),(.42,.098),(.44,.144)),
+        ((.58,.110),(.69,.093),(.78,.102)),
+    ):
+        stroke(element, .014)
+    return mask
 
 
 def prop_material(name, color, metallic, roughness, motif):
@@ -60,6 +100,20 @@ def prop_material(name, color, metallic, roughness, motif):
     normals = normals * .5 + .5
     shading = .92 + .12 * grain - .31 * engrave
     albedo = np.clip(shading[..., None] * np.asarray(color), 0, 1)
+    if motif == "flag":
+        # UV 对应展开的旗面，保持阴阳鱼在实体布幅上的圆形比例。
+        x, y = (u - .28) / .19, (v - .50) * (1. - .985 * u) / .30
+        radius = x*x + y*y
+        fish = x >= 0
+        fish = np.where(x*x + (y - .48)**2 < .48**2, True, fish)
+        fish = np.where(x*x + (y + .48)**2 < .48**2, False, fish)
+        dots = x*x + (np.abs(y) - .48)**2 < .13**2
+        ink = np.where(np.logical_xor(fish, dots), .045, .90)
+        albedo = np.where((radius <= 1.)[..., None], ink[..., None], albedo)
+        albedo = np.where(((radius > 1.) & (radius < 1.10))[..., None], .055, albedo)
+    if motif == "talisman":
+        ink = talisman_gold_pattern(u, v)
+        albedo = np.where(ink[..., None], shading[..., None] * np.array((.82, .60, .22)), albedo)
     masks = np.stack((np.ones_like(u), np.clip(roughness + .08 * grain + .06 * engrave, 0, 1),
                       np.full_like(u, metallic)), axis=-1)
 
@@ -326,7 +380,144 @@ def make_bamboo_sword(segments):
             anchor("LightningAnchor", (0, -.02, .74)), anchor("BladeTip", (0, 0, 1.21))]
 
 
+def shaped_panel(name, sections, height_at, point_at, material):
+    """按截面生成有厚度的双面板，前后表面分别使用连续 UV。"""
+    vertices, faces, uvs = [], [], []
+    for i in range(sections + 1):
+        u = i / sections
+        for depth, v in ((-1, 0), (1, 0), (1, 1), (-1, 1)):
+            vertices.append(point_at(u, v, depth, height_at(u)))
+    for i in range(sections):
+        for j in range(4):
+            corners = (4*i+j, 4*i+(j+1)%4, 4*(i+1)+(j+1)%4, 4*(i+1)+j)
+            faces.append(corners)
+            uvs.append(tuple((v//4/sections, float(v % 4 >= 2)) for v in corners))
+    for face in ((3, 2, 1, 0), tuple(range(len(vertices)-4, len(vertices)))):
+        faces.append(face)
+        uvs.append(((0,0),(1,0),(1,1),(0,1)))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(material)
+    uv = mesh.uv_layers.new()
+    for polygon, points in zip(mesh.polygons, uvs, strict=True):
+        for loop, pos in zip(polygon.loop_indices, points, strict=True):
+            uv.uv[loop].vector = pos
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
+def make_talisman(segments):
+    paper = prop_material("Ochre Inscribed Slip", (.35, .135, .043), .17, .53, "talisman")
+    def point(u, v, depth, h):
+        return ((u-.5)*.051, .0008*depth + .0018*math.sin(math.pi*u), v*h)
+    slip = shaped_panel("TalismanSlip", segments//4, lambda u: .174, point, paper)
+    back = prop_material("Talisman Reverse", (.36, .16, .055), .13, .59, "wood")
+    slip.data.materials.append(back)
+    for polygon in slip.data.polygons:
+        if polygon.normal.y >= -.5:
+            polygon.material_index = 1
+    return [slip, anchor("TalismanGrip", (0, 0, .022)), anchor("TalismanVfx", (0, 0, .089))]
+
+
+def make_formation_flag(segments):
+    shaft_material = prop_material("Pale Flag Staff", (.40,.39,.31), .38, .52, "wood")
+    bronze = prop_material("Bronze Finial", (.40,.27,.095), .64, .47, "lamp")
+    silk = prop_material("Ochre Formation Pennant", (.82,.51,.095), .03, .66, "flag")
+    staff = lathe("FlagStaff", [(.0009,0),(.005,.024),(.0048,.30),(.005,.347)],
+                  max(8, segments//2), shaft_material)
+    knob = lathe("FlagFinial", [(.003,.345),(.008,.347),(.010,.353),(.008,.36),(.003,.363)],
+                 max(8, segments//2), bronze)
+    def point(u, v, depth, h):
+        return (.004 + .265*u, depth*.00065 + .007*u*math.sin(math.tau*u + 1.4*v),
+                .280 + (v-.5)*h + .008*u)
+    cloth = shaped_panel("TriangularFlagCloth", segments//3, lambda u: .124*(1.-.985*u), point, silk)
+    return [staff, knob, cloth, anchor("FlagGrip", (0,0,.11)), anchor("FlagFoot",(0,0,0)),
+            anchor("FlagVfx", (.076,0,.28))]
+
+
+def furnace_strut(name, points, radii, sides, material):
+    """圆截面沿短曲线连接，把镂空盖、兽耳和顶饰保持为独立闭合件。"""
+    vertices = []
+    for i, (pos, radius) in enumerate(zip(points, radii, strict=True)):
+        tangent = (Vector(points[min(i+1,len(points)-1)])-Vector(points[max(0,i-1)])).normalized()
+        across = tangent.orthogonal().normalized()
+        # 上一截面的轴投影到切平面，避免曲折处环绕方向跳变。
+        if i:
+            across = (previous - tangent * previous.dot(tangent)).normalized()
+        normal = tangent.cross(across)
+        previous = across
+        for j in range(sides):
+            a = math.tau*j/sides
+            vertices.append(Vector(pos)+radius*(across*math.cos(a)+normal*math.sin(a)))
+    faces = [(i*sides+j, i*sides+(j+1)%sides,(i+1)*sides+(j+1)%sides,(i+1)*sides+j)
+             for i in range(len(points)-1) for j in range(sides)]
+    faces.extend((tuple(reversed(range(sides))),tuple(range(len(vertices)-sides,len(vertices)))))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices,[],faces)
+    mesh.materials.append(material)
+    uv = mesh.uv_layers.new()
+    for face in mesh.polygons:
+        face.use_smooth = len(face.vertices)==4
+        for idx in face.loop_indices:
+            v = mesh.loops[idx].vertex_index
+            u = (v%sides)/sides
+            if v%sides==0 and any(n%sides==sides-1 for n in face.vertices):
+                u = 1.
+            uv.uv[idx].vector = (u, (v//sides)/(len(points)-1))
+    mesh.update()
+    obj=bpy.data.objects.new(name,mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
+def make_alchemy_furnace(segments):
+    bronze = prop_material("Dark Furnace Bronze", (.32,.18,.075), .68,.45,"tripod")
+    trim = prop_material("Burnished Furnace Edges", (.43,.29,.14), .72,.40,"lamp")
+    body = lathe("FurnaceBowl", [(.112,0),(.123,.006),(.125,.017),(.104,.026),(.108,.04),
+                 (.136,.061),(.159,.09),(.18,.129),(.188,.167),(.199,.171),(.201,.189),
+                 (.188,.193),(.178,.187),(.175,.158),(.15,.10),(.10,.054),(.068,.049)],segments,bronze)
+    cap = lathe("LidCrown", [(.073,.267),(.084,.274),(.068,.283),(.047,.289),(.040,.3),
+                 (.047,.314),(.074,.328),(.060,.335),(.026,.34),(.041,.353),(.043,.369),
+                 (.027,.386),(.012,.389),(.021,.397),(.022,.408),(.015,.421),(.003,.427)],segments,trim)
+    pieces = [body,cap]
+    sides = max(6,segments//6)
+    ribs = 10
+    for i in range(ribs):
+        a = i*math.tau/ribs
+        ring = [(r*math.cos(a+b),r*math.sin(a+b),z)
+                for r,b,z in ((.184,0,.188),(.177,.035,.213),(.150,.09,.237),(.111,.17,.258),(.072,.22,.273))]
+        pieces.append(furnace_strut(f"LidOpenwork{i:02}",ring,[.010,.008,.009,.009,.008],sides,trim))
+    for sign,label in ((-1,"Left"),(1,"Right")):
+        def branch(name, coordinates, radii):
+            pieces.append(furnace_strut(label+name,[(sign*x,0,z) for x,z in coordinates],radii,sides,trim))
+        branch("Handle",[(.184,.178),(.204,.174),(.218,.193),(.237,.200),(.26,.199),(.283,.206)],
+               [.018,.018,.021,.024,.019,.010])
+        branch("HandleHorn",[(.228,.202),(.234,.218),(.245,.227),(.250,.24)],[.012,.011,.007,.002])
+        branch("PendantCord",[(.011,.424),(.025,.413),(.043,.393),(.067,.365),(.085,.349)],
+               [.003,.004,.004,.004,.004])
+        drop = lathe(label+"Pendant",[(.004,.295),(.012,.30),(.016,.311),(.012,.324),(.008,.33),
+                    (.012,.337),(.010,.348),(.004,.354)], max(10,segments//2), trim)
+        drop.location.x=sign*.086
+        pieces.append(drop)
+    seat = anchor("LidSeat", (0, 0, .19))
+    # 以炉沿为拆盖挂点；盖冠、镂空和系坠应一次提起。
+    for obj in pieces:
+        if obj.name.startswith("Lid") or "Pendant" in obj.name:
+            obj.parent = seat
+            obj.location.z -= seat.location.z
+    return [*pieces, anchor("FurnaceBase", (0, 0, 0)),
+            anchor("FurnaceMouth", (0, 0, .183)), seat]
+
+
 def make_prop(asset_id, segments):
+    if asset_id == "inscribed-gold-talisman-ep042":
+        return make_talisman(segments)
+    if asset_id == "mist-trace-formation-flag-ep016":
+        return make_formation_flag(segments)
+    if asset_id == "high-grade-alchemy-furnace-ep029":
+        return make_alchemy_furnace(segments)
     if asset_id == "ep003-green-vial":
         jade = prop_material("Green Jade", (.055, .52, .20), .18, .28, "vial")
         body = [
@@ -446,6 +637,8 @@ def main():
             "scope": "原片造型开发件，观感与引擎挂接待验收",
             "visible_limits": record["review"]["limits"], "lods": levels,
         }
+        if record.get("holdout", {}).get("frames"):
+            result["holdout_for_validation_only"] = record["holdout"]["frames"]
         (destination / "asset_report.json").write_text(
             json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
         )

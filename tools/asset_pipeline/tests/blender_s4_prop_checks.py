@@ -8,6 +8,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from blender_s4_props import make_prop
 
 for asset_id, wanted in (
+    ("inscribed-gold-talisman-ep042", {"TalismanGrip", "TalismanVfx"}),
+    ("mist-trace-formation-flag-ep016", {"FlagGrip", "FlagFoot", "FlagVfx"}),
+    ("high-grade-alchemy-furnace-ep029", {"FurnaceBase", "FurnaceMouth", "LidSeat"}),
     ("ep003-green-vial", {"VialGrip", "VialMouth"}),
     ("ep016-boxed-ward-disc", {"DiscVfx", "BoxHinge"}),
     ("bronze-bowl-lamps-ep058", {"LampFlame"}),
@@ -20,6 +23,11 @@ for asset_id, wanted in (
     objects = make_prop(asset_id, 24)
     assert {item.name for item in objects if item.type == "EMPTY"} == wanted
     for obj in (item for item in objects if item.type == "MESH"):
+        if asset_id == "high-grade-alchemy-furnace-ep029":
+            moves_with_lid = obj.name.startswith("Lid") or "Pendant" in obj.name
+            assert (obj.parent is not None) == moves_with_lid, obj.name
+            if moves_with_lid:
+                assert obj.parent.name == "LidSeat", obj.name
         if asset_id == "wind-thunder-wings-ep132":
             prefix = "Left" if obj.name.startswith("Left") else "Right"
             assert obj.parent.name == f"{prefix}WingPivot"
@@ -32,4 +40,4 @@ for asset_id, wanted in (
         finally:
             mesh.free()
 
-print("七件道具与挂点闭合检查通过")
+print("十件道具与挂点闭合检查通过")
