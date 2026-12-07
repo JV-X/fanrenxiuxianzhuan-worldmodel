@@ -5,7 +5,7 @@ usage() {
     printf '%s\n' '用法：' \
         '  bash tools/asset_pipeline/run_unity_lab.sh --baseline [--output 目录]' \
         '  bash tools/asset_pipeline/run_unity_lab.sh --environment [--input 素材目录] [--lod-input Blender验收目录] [--output 目录]' \
-        '  bash tools/asset_pipeline/run_unity_lab.sh [--input 素材目录] [--lod-input Blender验收目录] [--han-li S4模型.glb] [--output 目录]' \
+        '  bash tools/asset_pipeline/run_unity_lab.sh [--input 素材目录] [--lod-input Blender验收目录] [--han-li S4模型.glb] [--han-li-cloth baseline|fixed|player] [--output 目录]' \
         '默认正式交接目录为 assets/production/s0_benchmarks/unity-input。'
 }
 
@@ -15,13 +15,14 @@ input="$benchmarks/unity-input"
 output=
 lod_input=
 han_li_override=
+han_li_cloth=
 mode=candidate
 
 while (( $# > 0 )); do
     case "$1" in
         --baseline) mode=baseline; shift ;;
         --environment) mode=environment; shift ;;
-        --input|--lod-input|--output|--han-li)
+        --input|--lod-input|--output|--han-li|--han-li-cloth)
             if (( $# < 2 )) || [[ "$2" == --* ]]; then
                 usage >&2
                 exit 2
@@ -30,6 +31,7 @@ while (( $# > 0 )); do
                 --input) input="$2" ;;
                 --lod-input) lod_input="$2" ;;
                 --han-li) han_li_override="$2" ;;
+                --han-li-cloth) han_li_cloth="$2" ;;
                 --output) output="$2" ;;
             esac
             shift 2 ;;
@@ -40,6 +42,11 @@ done
 
 if [[ -n "$han_li_override" && ("$mode" != candidate || ! -f "$han_li_override" || "$han_li_override" != *.glb) ]]; then
     printf '%s\n' '--han-li 需要候选模式和带鞋尖的 GLB 模型。' >&2
+    exit 2
+fi
+
+if [[ -n "$han_li_cloth" ]] && [[ -z "$han_li_override" || ! "$han_li_cloth" =~ ^(baseline|fixed|player)$ ]]; then
+    printf '%s\n' '韩立宽袍验收需要 --han-li 和 baseline、fixed 或 player。' >&2
     exit 2
 fi
 
@@ -67,7 +74,7 @@ if ! command -v unity >/dev/null; then
     exit 2
 fi
 
-output="$(python3 - "$root" "$input" "$output" "$mode" "$lod_input" "$han_li_override" <<'PY'
+output="$(python3 - "$root" "$input" "$output" "$mode" "$lod_input" "$han_li_override" "$han_li_cloth" <<'PY'
 import hashlib
 import json
 import shutil
@@ -199,6 +206,8 @@ if previous_report.is_file():
             (output / path).unlink(missing_ok=True)
 for name in ("unity-report.json", "inputs.json", "unity-editor.log"):
     (output / name).unlink(missing_ok=True)
+if sys.argv[7]:
+    (output / "han-li-cloth.json").unlink(missing_ok=True)
 
 lod_dir.mkdir(parents=True, exist_ok=True)
 for directory in (model_dir, motions_dir, *(lod_dir / slot for slot in slots if slot.startswith(("Pine", "RidgeRock")))):
@@ -230,13 +239,18 @@ unity_args=(-executeMethod S0UnityLab.RunBatch -s0Mode "$mode" -s0Output "$outpu
 if [[ -n "$han_li_override" ]]; then
     unity_args+=(-s4RequireHanLiToes)
 fi
-if ! unity run "$project" --timeout 360 --log-file "$output/unity-editor.log" --no-tail \
+if [[ -n "$han_li_cloth" ]]; then
+    unity_args+=(-s4HanLiCloth "$han_li_cloth")
+fi
+timeout=360
+if [[ "$han_li_cloth" == player ]]; then timeout=600; fi
+if ! unity run "$project" --timeout "$timeout" --log-file "$output/unity-editor.log" --no-tail \
     -- "${unity_args[@]}"; then
     printf 'Unity 执行失败，日志 %s\n' "$output/unity-editor.log" >&2
     exit 1
 fi
 
-python3 - "$output" <<'PY'
+python3 - "$output" "$han_li_cloth" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -250,4 +264,11 @@ print(f"Unity 验收报告 {report}")
 print(f"执行模式 {result['mode']}，基础自动检查 {result['automatedStatus']}，S0 最终验收 {result['s0Status']}")
 if result["automatedStatus"] != "PASS":
     sys.exit(1)
+if sys.argv[2]:
+    cloth = json.loads((output / "han-li-cloth.json").read_text(encoding="utf-8"))
+    frames = sum(action["sampledFrames"] for action in cloth["actions"])
+    failures = sum(action["overThresholdFrames"] for action in cloth["actions"])
+    print(f"韩立宽袍 {cloth['mode']}：超阈 {failures}/{frames} 帧")
+    if cloth["error"] or not cloth["allActionsMeasured"] or (sys.argv[2] != "baseline" and not cloth["passed"]):
+        raise SystemExit(cloth["error"] or "韩立宽袍验收未通过")
 PY

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Unity.Collections;
 using UnityEditor;
+using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Animations;
@@ -368,7 +369,39 @@ public static class S0UnityLab
         if (sword)
             controls.swordViewIndex = 10;
         controls.SelectView(0);
+        var clothIndex = Array.IndexOf(args, "-s4HanLiCloth");
+        S4HanLiClothCheck clothCheck = null;
+        if (clothIndex >= 0)
+        {
+            if (clothIndex + 1 >= args.Length || !hanLi.report.humanoidAvatar)
+                throw new InvalidOperationException("宽袍验收缺少模式或有效的韩立 Humanoid Avatar。");
+            var clothMode = args[clothIndex + 1];
+            var skin = hanLi.model.GetComponentsInChildren<SkinnedMeshRenderer>().Single(renderer => renderer.sharedMesh);
+            var clearance = skin.gameObject.AddComponent<S4HanLiClothClearance>();
+            clearance.Configure(hanLiAnimator, skin, clothMode != "baseline");
+            clothCheck = controls.gameObject.AddComponent<S4HanLiClothCheck>();
+            clothCheck.lab = controls;
+            clothCheck.clearance = clearance;
+            clothCheck.corrected = clothMode != "baseline";
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            clothCheck.digest = BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(hanLi.report.importedSource)))
+                .Replace("-", "").ToLowerInvariant();
+        }
         EditorSceneManager.SaveScene(scene, ScenePath);
+
+        if (clothCheck)
+        {
+            var clothCamera = MakeCamera("韩立宽袍核片", hanLi.model.position + new Vector3(1.9f, 1.34f, 1.84f),
+                hanLi.model.position + new Vector3(0, .91f, 0));
+            clothCamera.enabled = false;
+            var cloth = clothCheck.Measure((action, frame, actor) => {
+                clothCamera.transform.position = actor.position + new Vector3(1.9f, 1.34f, 1.84f);
+                clothCamera.transform.LookAt(actor.position + Vector3.up * .91f);
+                return S0MoJiaoEvidence.CaptureActorPose(actor, clothCamera, $"s4-cloth-{action}-{frame:000}", output);
+            });
+            UnityEngine.Object.DestroyImmediate(clothCamera.gameObject);
+            File.WriteAllText(Path.Combine(output, "han-li-cloth.json"), JsonUtility.ToJson(cloth, true));
+        }
 
         var screenshots = new List<string>();
         for (var i = 0; i < cameras.Length; i++)
@@ -505,6 +538,27 @@ public static class S0UnityLab
         };
         File.WriteAllText(Path.Combine(output, "unity-report.json"), JsonUtility.ToJson(report, true) + "\n");
         AssetDatabase.SaveAssets();
+        if (clothCheck && args[clothIndex + 1] == "player")
+        {
+            var previousName = PlayerSettings.productName;
+            var previousBackground = PlayerSettings.runInBackground;
+            try
+            {
+                PlayerSettings.productName = "S4HanLi";
+                PlayerSettings.runInBackground = true;
+                var player = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                    scenes = new[] { ScenePath }, target = BuildTarget.StandaloneOSX,
+                    locationPathName = Path.Combine(output, "S4HanLi.app"), options = BuildOptions.Development
+                });
+                if (player.summary.result != BuildResult.Succeeded)
+                    throw new InvalidOperationException("韩立宽袍独立 Player 构建失败。");
+            }
+            finally
+            {
+                PlayerSettings.productName = previousName;
+                PlayerSettings.runInBackground = previousBackground;
+            }
+        }
     }
 
     static string RequireArgument(string[] args, string key)
