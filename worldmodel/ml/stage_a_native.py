@@ -2,13 +2,16 @@
 
 import argparse
 import ctypes as C
+from functools import lru_cache
+from math import cos, sin, tau
 from pathlib import Path
+from struct import pack
 import subprocess
 from tempfile import NamedTemporaryFile
 
 import numpy as np
 
-from worldmodel.schema.units import AIR_CELLS, DT, SURFACE_CELLS
+from worldmodel.schema.units import AIR_CELLS, AIR_LEVEL_HEIGHTS, DT, SURFACE_CELLS
 from worldmodel.sim import stage_a_environment as reference
 
 _P = C.c_void_p
@@ -32,6 +35,26 @@ def _weather_limit(value):
 def _native_array(value, dtype):
     contiguous = np.ascontiguousarray(value, dtype=dtype)
     return contiguous if contiguous.flags.aligned else contiguous.copy()
+
+
+@lru_cache(maxsize=24)
+def _terrain_stencil(direction):
+    from worldmodel.sim.environment_geometry import TERRAIN_SAMPLES, _flow_samples
+
+    angle = direction * tau / 24
+    ux, uz = cos(angle), sin(angle)
+    samples = _flow_samples((ux, uz))
+    cx, cz, i, j, fx, fz = (
+        np.concatenate([getattr(group, name) for group in samples]).ravel()
+        for name in ("cx", "cz", "i", "j", "fx", "fz")
+    )
+    width = SURFACE_CELLS + 1
+    peer = cz * 3 + cx
+    cell = peer * width**2 + j * width + i
+    indexes = np.column_stack((cell, cell + 1, cell + width, cell + width + 1, peer)).astype(np.int32)
+    weights = np.column_stack((fx, fz))
+    distances = TERRAIN_SAMPLES.ravel().astype(np.float64)
+    return indexes, weights, distances, ux, uz
 
 
 class _Field(C.Structure):
@@ -90,6 +113,52 @@ class NativeWindow:
         self._regional = self.library.stage_a_v1_regional_features
         self._regional.argtypes = [C.c_size_t, _P, _P]
         self._regional.restype = None
+        self._terrain = getattr(self.library, "stage_a_classify_terrain", None)
+        if self._terrain is not None:
+            self._terrain.argtypes = [C.c_size_t, C.c_size_t, _P, _P, _P, _P, _P]
+            self._terrain.restype = None
+        self._terrain_features = getattr(self.library, "stage_a_terrain_features", None)
+        if self._terrain_features is not None:
+            self._terrain_features.argtypes = [_P] * 6 + [C.c_double, C.c_bool, _P, C.c_int,
+                                                         C.c_double, C.c_double, _P]
+            self._terrain_features.restype = None
+
+    def classify_terrain(self, values, flow, drift):
+        from worldmodel.ml.stage_a_terrain import INPUTS
+
+        if self._terrain is None or any(tree.rules.dtype != np.float32 for tree in (flow, drift)):
+            return flow(values), drift(values)
+        if values.ndim != 2 or values.shape[1] != INPUTS or values.dtype != np.float32:
+            raise UnsupportedLayout("原生地形分类观测尺寸或类型无效")
+        data = _native_array(values, np.float32)
+        flow_rules = _native_array(flow.rules, np.float32)
+        drift_rules = _native_array(drift.rules, np.float32)
+        flow_class = np.empty(len(data), dtype=np.int8)
+        drift_class = np.empty_like(flow_class)
+        self._terrain(len(data), INPUTS, _pointer(data), _pointer(flow_rules), _pointer(drift_rules),
+                      _pointer(flow_class), _pointer(drift_class))
+        return flow_class, drift_class
+
+    def terrain_features(self, grid, direction):
+        from worldmodel.ml.stage_a_terrain import INPUTS, features
+        from worldmodel.sim.environment_geometry import SHAPE
+
+        if self._terrain_features is None or SHAPE != (4, 16, 16) or SURFACE_CELLS != 32 or INPUTS != 23:
+            return features(grid, direction)
+        fields = (grid.points, grid.neighboring_heights, grid.terrain_present)
+        sizes = ((*SHAPE, 3), (3, 3, 33, 33), (3, 3))
+        if any(value is None or value.shape != shape for value, shape in zip(fields, sizes, strict=True)):
+            return features(grid, direction)
+        points, heights, present = (_native_array(value, dtype)
+                                   for value, dtype in zip(fields, (np.float64, np.float64, np.bool_), strict=True))
+        indexes, weights, distances, ux, uz = _terrain_stencil(direction)
+        blockers = np.array([(*pos, *half) for _, pos, half in grid.blockers], dtype=np.float64)
+        output = np.empty((*SHAPE, INPUTS), dtype=np.float32)
+        self._terrain_features(
+            *map(_pointer, (points, heights, present, indexes, weights, distances)),
+            AIR_LEVEL_HEIGHTS[1], grid.relief > 0., _pointer(blockers), len(blockers), ux, uz, _pointer(output),
+        )
+        return output
 
     def regional_features(self, rows):
         from worldmodel.ml.stage_a_regional import CELL_COUNT, INPUTS, REGIONAL_INPUTS
@@ -113,13 +182,28 @@ class NativeWindow:
         air_plane = (AIR_CELLS, AIR_CELLS)
         vector_field = (*FIELD_SHAPE, 3)
         output_shapes = (FIELD_SHAPE,) * 5 + (vector_field, FIELD_SHAPE, FIELD_SHAPE)
+        macro_wind = tuple(world.weather.wind) if not world.local_weather else None
+        # 零的符号会改变 atan2 所选风向，缓存须区分两个零。
+        wind_key = pack("3d", *macro_wind) if macro_wind is not None else None
+        macro_rain = _weather_limit(world.weather.rain)
+        macro_storm = _weather_limit(world.weather.storm)
         for index, coord in enumerate(coords):
             chunk = world.chunks[coord]
             grid = geometry.grids[coord]
-            rain, storm, macro = reference._weather_fields(world, coord)
-            regional = reference._regional_wind(macro, grid.regional_flow)
+            if macro_wind is None:
+                rain, storm, wind = reference._weather_fields(world, coord)
+                rain, storm = _weather_limit(rain), _weather_limit(storm)
+                regional = reference._regional_wind(wind, grid.regional_flow)
+            else:
+                rain, storm = macro_rain, macro_storm
+                cached = grid.effects.get("native_regional_wind")
+                if cached is None or cached[0] != wind_key:
+                    regional = reference._regional_wind(np.asarray(macro_wind), grid.regional_flow)
+                    grid.effects["native_regional_wind"] = wind_key, regional
+                else:
+                    regional = cached[1]
             cover, flow, drift, _ = _geometry_inputs(world, geometry, coord, regional, terrain)
-            fields = _weather_limit(rain), _weather_limit(storm), cover, flow, drift
+            fields = rain, storm, cover, flow, drift
             data = (grid.points, regional, chunk.water_depth, grid.gust_phase)
             regional_shape = (3,) if regional.ndim == 1 else (*air_plane, 3)
             input_shapes = (vector_field, regional_shape, (SURFACE_CELLS, SURFACE_CELLS), air_plane)

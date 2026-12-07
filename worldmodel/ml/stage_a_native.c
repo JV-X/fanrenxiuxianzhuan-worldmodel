@@ -6,6 +6,7 @@
 #include <stddef.h>
 
 enum { AIR = 16, SURFACE = 32, LAYERS = 4, CELLS = AIR * AIR, INPUTS = 18, OUTPUTS = 9 };
+enum { TERRAIN_INPUTS = 23, UPSTREAM_SAMPLES = 8, TERRAIN_OBSERVATIONS = 11 };
 
 typedef struct {
     const double *data;
@@ -28,6 +29,97 @@ typedef struct {
 
 size_t stage_a_v1_chunk_size(void) {
     return sizeof(Chunk);
+}
+
+static int8_t classify(const float *tree, const float *row) {
+    const float *rules = tree;
+    for (;;) {
+        const int field = (int)rules[0];
+        if (field < 0)
+            return (int8_t)rules[4];
+        const int branch = row[field] <= rules[1] ? 2 : 3;
+        const int next = (int)rules[branch];
+        rules = tree + (size_t)next * 5;
+    }
+}
+
+void stage_a_classify_terrain(size_t count, size_t inputs, const float *values,
+                              const float *flow, const float *drift,
+                              int8_t *flow_class, int8_t *drift_class) {
+    for (size_t index = 0; index < count; index++, values += inputs) {
+        flow_class[index] = classify(flow, values);
+        drift_class[index] = classify(drift, values);
+    }
+}
+
+void stage_a_terrain_features(const double *points, const double *heights, const bool *present,
+                  const int32_t *indices, const double *fractions, const double *distances,
+                              double ground_level, bool relief,
+                              const double *blockers, int count, double ux, double uz, float *features) {
+    /* 每列先插值周围地形，四个空气层共享这些几何观测。 */
+    for (int cell = 0; cell < CELLS; cell++) {
+        double ground = points[(CELLS + cell) * 3 + 1] - ground_level;
+        double neighborhood[TERRAIN_OBSERVATIONS];
+        double slope = 0.;
+        if (relief) {
+            for (int sample = 0; sample < TERRAIN_OBSERVATIONS; sample++) {
+                int at = sample * CELLS + cell;
+                const int32_t *offset = indices + at * 5;
+                double elevation = ground;
+                if (present[offset[4]]) {
+                    double fx = fractions[at * 2], fz = fractions[at * 2 + 1];
+                    double north = (1. - fx) * heights[offset[0]] + fx * heights[offset[1]];
+                    double south = (1. - fx) * heights[offset[2]] + fx * heights[offset[3]];
+                    elevation = (1. - fz) * north + fz * south;
+                }
+                neighborhood[sample] = elevation;
+                if (sample < UPSTREAM_SAMPLES)
+                    slope = fmax(slope, fmax(0., elevation - ground) / distances[sample]);
+            }
+        }
+        for (int layer = 0; layer < LAYERS; layer++) {
+            int index = layer * CELLS + cell;
+            const double *point = points + 3 * index;
+            double x = point[0], y = point[1], z = point[2];
+            float *out = features + index * TERRAIN_INPUTS;
+            out[0] = (float)layer;
+            for (int sample = 0; sample < TERRAIN_OBSERVATIONS; sample++)
+                out[1 + sample] = (float)(relief ? neighborhood[sample] - y : ground - y);
+            out[12] = (float)slope;
+            for (int f = 13; f < 17; f++) out[f] = -100.f;
+            out[17] = out[18] = out[21] = out[22] = 200.f;
+            out[19] = out[20] = 0.f;
+            for (int b = 0; b < count; b++) {
+                const double *box = blockers + b * 6;
+                double cx = box[0], cy = box[1], cz = box[2], hx = box[3], hy = box[4], hz = box[5];
+                double parallel = (x - cx) * ux + (z - cz) * uz;
+                double lateral = -(x - cx) * uz + (z - cz) * ux;
+                double length = hx * fabs(ux) + hz * fabs(uz), width = hx * fabs(uz) + hz * fabs(ux);
+                double extent = fmin(hy - fabs(y - cy), width - fabs(lateral));
+                double normalizer = fmax(1., hy);
+                double front = fmin(extent, -parallel - length);
+                out[13] = (float)fmax(out[13], fmin(extent, parallel - length));
+                out[14] = (float)fmax(out[14], (parallel - length) / normalizer);
+                out[15] = (float)fmax(out[15], lateral < 0. ? front : -100.);
+                out[16] = (float)fmax(out[16], lateral >= 0. ? front : -100.);
+                bool beside = hy >= fabs(y - cy) && length >= fabs(parallel);
+                if (beside) {
+                    double ratio = length / fmax(width, 1e-6);
+                    double distance[2] = {lateral - width, -lateral - width};
+                    for (int side = 0; side < 2; side++) {
+                        double d = distance[side];
+                        if (d <= 0.)
+                            continue;
+                        if (d < out[17 + side]) {
+                            out[17 + side] = (float)d;
+                            out[19 + side] = (float)ratio;
+                        }
+                        out[21 + side] = (float)fmin(out[21 + side], d / fmax(ratio, 1e-6));
+                    }
+                }
+            }
+        }
+    }
 }
 
 void stage_a_v1_regional_features(size_t count, const float *rows, float *output) {

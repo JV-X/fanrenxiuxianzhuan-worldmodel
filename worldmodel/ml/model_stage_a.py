@@ -270,7 +270,7 @@ def _load_fields(path, *, device=None):
     required = ("terrain_flow", "terrain_drift", "smoke_horizontal", "smoke_vertical", "smoke_loss")
     if any(name not in params for name in required):
         raise ValueError("环境候选权重缺少学习的地形风或烟雾分量")
-    terrain = TerrainWind(Tree(params.pop("terrain_flow")), Tree(params.pop("terrain_drift")))
+    flow, drift = Tree(params.pop("terrain_flow")), Tree(params.pop("terrain_drift"))
     smoke = SmokeModel(*(params.pop(name) for name in required[2:]))
     transition = WeatherTransition(params.pop("weather_transition")) if "weather_transition" in params else None
     temperature = None
@@ -306,6 +306,7 @@ def _load_fields(path, *, device=None):
         from worldmodel.ml.stage_a_native import NativeWindow
 
         native = NativeWindow(native_path)
+    terrain = TerrainWind(flow, drift, native=native)
     return StageAModel(fields, terrain=terrain, smoke=smoke, transition=transition, pool=pool,
                        native=native, regional=regional)
 
