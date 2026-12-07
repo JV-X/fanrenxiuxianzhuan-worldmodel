@@ -53,6 +53,10 @@ class ReviewTruncated(ValueError):
     pass
 
 
+class ReviewFormatError(ValueError):
+    pass
+
+
 def novel_index(directory):
     require(directory.is_dir(), f"小说目录不存在 {directory}")
     matches = {term: [] for term in TERMS}
@@ -141,16 +145,18 @@ def parse_review(choice, frames, *, allow_empty=False):
         raise ReviewTruncated("Qwen 回复截断")
     require(choice["finish_reason"] == "stop", "Qwen 回复未正常结束")
     content = (choice["message"]["content"] or "").strip()
-    if allow_empty and content == NO_CANDIDATES:
+    if allow_empty and content.strip("。.!！") == NO_CANDIDATES:
         return []
     slots = {frame["cell"]: frame["seconds"] for frame in frames}
     rows = []
     for line in content.splitlines():
-        fields = [field.strip() for field in line.split("|", 2)]
+        cleaned = line.strip().removeprefix("- ").replace("｜", "|").strip("|")
+        fields = [field.strip().strip("*`").strip() for field in cleaned.split("|", 2)]
         if len(fields) == 3 and fields[0] in slots and fields[1] in CATEGORIES and fields[2]:
             cell, category, observed = fields
             rows.append({"cell": cell, "seconds": slots[cell], "category": category, "observed": observed})
-    require(rows, "Qwen 未返回可定位候选")
+    if not rows:
+        raise ReviewFormatError("Qwen 未返回可定位候选")
     return rows
 
 
@@ -172,7 +178,7 @@ def review_split_sheet(image, frames, recognize, *, rows_per_part=2):
                 strip.save(part, quality=94)
             try:
                 result.extend(recognize(part, subset))
-            except ReviewTruncated:
+            except (ReviewTruncated, ReviewFormatError):
                 if rows_per_part == 1:
                     raise
                 result.extend(review_split_sheet(part, subset, recognize, rows_per_part=1))
@@ -235,7 +241,7 @@ def review_episode(target, number, video, *, pilot_folder=None):
             else:
                 try:
                     rows = request_review(image, sheet["frames"])
-                except ReviewTruncated:
+                except (ReviewTruncated, ReviewFormatError):
                     rows = review_split_sheet(image, sheet["frames"], request_short_review)
         except (OSError, ValueError, KeyError, TypeError) as error:
             write_json(target / "qwen_error.json", {
@@ -255,20 +261,23 @@ def request_short_review(image, frames):
     return request_review(image, frames, short=True)
 
 
+def review_prompt(frames, short):
+    cells = "、".join(frame["cell"] for frame in frames)
+    count = min(3 if short else 6, len(frames))
+    prompt = (
+        f"为 3D 资产取证选动漫镜头。可用格号 {cells}。最多 {count} 条，每格描述不超过 24 字，"
+        "优先轮廓和场地清晰、具有不同用途的格子。每行格式：格号|类别|画面观察。"
+        "类别：地点、角色、妖兽、器物、事件。只写可见内容，忽略片头片尾和身份猜测。"
+        f"没有可用格时只输出 {NO_CANDIDATES}。"
+    )
+    return prompt, 240 if short else 512
+
+
 def request_review(image, frames, *, short=False):
     encoded = base64.b64encode(image.read_bytes()).decode("ascii")
-    prompt = (
-        "这是动漫原片联系表，为 3D 资产取证选镜头。"
-        "只为清晰可见的格子输出观察，每行严格为 格子字母|类别|画面观察。"
-        "类别只能选 地点、角色、妖兽、器物、事件。"
-        "优先选主体清楚、对建模有用、能看清远近布局或人物器物轮廓的格子。"
-        "说清轮廓、朝向和可见材质，描述可见内容，不猜角色名字或地图名称。忽略片头片尾。"
-    )
-    if short:
-        cells = "、".join(frame["cell"] for frame in frames)
-        prompt += f"只接受原标签 {cells}。选 1 至 3 格，每格少于 30 字。完全没有可用镜头时只输出 {NO_CANDIDATES}。"
+    prompt, token_budget = review_prompt(frames, short)
     payload = {
-        "model": QWEN, "temperature": 0.1, "max_tokens": 1200,
+        "model": QWEN, "temperature": 0.1, "max_tokens": token_budget,
         "chat_template_kwargs": {"enable_thinking": False},
         "messages": [{"role": "user", "content": [
             {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}},
@@ -277,10 +286,10 @@ def request_review(image, frames, *, short=False):
     }
     request = urllib.request.Request(QWEN_URL, json.dumps(payload).encode(), {"Content-Type": "application/json"})
     local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with local.open(request, timeout=150) as response:
+    with local.open(request, timeout=210) as response:
         choices = json.load(response)["choices"]
     require(choices, "Qwen 没有返回候选回复")
-    return parse_review(choices[0], frames, allow_empty=short)
+    return parse_review(choices[0], frames, allow_empty=True)
 
 
 def main():

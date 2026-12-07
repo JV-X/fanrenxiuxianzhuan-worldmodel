@@ -9,7 +9,7 @@ from pathlib import Path
 from .catalog_s0 import (
     DEFAULT_CATALOG, ROOT, frame_moments, local_file, read_json, require, validate_catalog, validate_records,
 )
-from .catalog_s4 import CATALOG, SOURCES, batch, inventory, source_identity, write_json
+from .catalog_s4 import CATALOG, SOURCES, batch, inventory, source_identity, status, write_json
 from .catalog_s4_review import review_index
 
 
@@ -106,9 +106,20 @@ def verified_records(root, reextract):
     return baseline + reviewed_rows, counts
 
 
+def coverage_gaps(episodes, verified_episodes):
+    return {
+        "缺原片": [row["episode"] for row in episodes if not row["source"]],
+        "缺转写": [row["episode"] for row in episodes if not row["transcribed"]],
+        "缺联系表": [row["episode"] for row in episodes if not row["scout_ready"]],
+        "缺粗查": [row["episode"] for row in episodes if row["qwen_status"] not in {"待回看", "未找到候选"}],
+        "缺白名单": [row["episode"] for row in episodes if row["episode"] not in verified_episodes],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--require-full", action="store_true", help="缺少任一集的核片步骤时返回失败")
     parser.add_argument("--reextract", action="store_true", help="按记录时间码重抽所有入库帧")
     parser.add_argument("--estimates", type=Path, help="本地资产编号到预计 Tripo 点数的 JSON 对照表")
     parser.add_argument("command", choices=("verify", "export"))
@@ -116,6 +127,11 @@ def main():
     try:
         records, new_counts = verified_records(args.root, args.reextract)
         tables = build_tables(records)
+        verified_episodes = {row["episode"] for row in records}
+        if args.require_full:
+            gaps = coverage_gaps(status(args.root), verified_episodes)
+            missing = {label: episodes for label, episodes in gaps.items() if episodes}
+            require(not missing, f"核片仍缺 {json.dumps(missing, ensure_ascii=False)}")
         if args.command == "export":
             orders = build_orders(records, read_json(args.estimates) if args.estimates else {})
             target = args.root / CATALOG / "tables"

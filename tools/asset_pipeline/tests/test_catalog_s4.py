@@ -134,12 +134,28 @@ class EpisodeReviewTest(unittest.TestCase):
             catalog_s4.write_json(index_path, index)
             self.assertEqual(catalog_s4.status(root)[0]["qwen_status"], "截断")
 
+    def test_candidate_parser_accepts_markdown_checked_cell_ids(self):
+        frames = [{"cell": "D", "seconds": 92.0}, {"cell": "J", "seconds": 121.0}]
+        result = catalog_s4_review.parse_review({
+            "finish_reason": "stop",
+            "message": {"content": "| 格号 | 类别 | 观察 |\n| **D** | **地点** | 石桥 |\n- J｜器物｜金杯"},
+        }, frames)
+        self.assertEqual([(row["cell"], row["seconds"]) for row in result], [("D", 92.0), ("J", 121.0)])
+
     def test_empty_chunk_requires_explicit_no_candidate_marker(self):
         reply = {"finish_reason": "stop", "message": {"content": "无可用镜头"}}
         self.assertEqual(catalog_s4_review.parse_review(reply, [], allow_empty=True), [])
         reply["message"]["content"] = ""
         with self.assertRaisesRegex(ValueError, "未返回"):
             catalog_s4_review.parse_review(reply, [], allow_empty=True)
+
+    def test_batch_review_budget_requests_a_shortlist_with_original_labels(self):
+        frames = [{"cell": chr(65 + n), "seconds": n} for n in range(24)]
+        prompt, budget = catalog_s4_review.review_prompt(frames, short=False)
+        self.assertIn("最多 6 条", prompt)
+        self.assertIn("A、B、C", prompt)
+        self.assertIn("V、W、X", prompt)
+        self.assertLessEqual(budget, 512)
 
     def test_candidate_contact_sheet_samples_the_spoken_window(self):
         hits = [

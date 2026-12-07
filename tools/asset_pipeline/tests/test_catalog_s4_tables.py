@@ -39,6 +39,17 @@ class CatalogTablesTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "原片.*变化"):
                 catalog_s4_tables.check_review_source(row, video)
 
+    def test_final_coverage_identifies_actual_missing_episodes(self):
+        episodes = [
+            {"episode": 1, "source": "one.mp4", "transcribed": True, "scout_ready": True, "qwen_status": "待回看"},
+            {"episode": 61, "source": "sixty-one.mp4", "transcribed": True, "scout_ready": True, "qwen_status": "截断"},
+            {"episode": 62, "source": None, "transcribed": False, "scout_ready": False, "qwen_status": "待粗查"},
+        ]
+        gaps = catalog_s4_tables.coverage_gaps(episodes, verified_episodes={1, 61})
+        self.assertEqual(gaps, {
+            "缺原片": [62], "缺转写": [62], "缺联系表": [62], "缺粗查": [61, 62], "缺白名单": [62],
+        })
+
     def test_budget_does_not_count_unknown_paid_points_as_zero(self):
         records = [
             {"asset_id": "pilot", "name": "已验收", "episode": 17, "tier": "A", "category": "角色"},
