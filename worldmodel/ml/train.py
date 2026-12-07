@@ -203,8 +203,47 @@ def _combine(left, right):
     )
 
 
+
+def initialize_contact(source, width, rng, device):
+    """扩宽已训练专家，复用原输出，并给新增神经元独立的输入特征。"""
+    previous = source.width
+    if width < previous:
+        raise ValueError("继续训练不能缩小专家宽度")
+    model = ContactModel(np.array(source.mean), np.array(source.scale), width=width, device=device)
+    model.drying = source.drying
+    if width == previous:
+        model.network.update(source.network.parameters())
+        return model
+
+    old = {name: np.array(value, dtype=np.float32)
+           for name, value in tree_flatten(source.network.parameters())}
+    expanded = {name: np.array(value) for name, value in tree_flatten(model.network.parameters())}
+    expanded["encode.weight"][:, :, :previous] = old["encode.weight"]
+    expanded["encode.bias"][:, :previous] = old["encode.bias"]
+    expanded["hidden.weight"][:, :previous, :previous] = old["hidden.weight"]
+    # 原神经元在起点只接收原输入。新神经元接收两组输入，续训会建立回到原输出的连接。
+    expanded["hidden.weight"][:, previous:, :previous] = 0.
+    expanded["hidden.bias"][:, :previous] = old["hidden.bias"]
+    expanded["hidden.bias"][:, previous:] = rng.normal(
+        0., .05, size=expanded["hidden.bias"][:, previous:].shape,
+    )
+    expanded["decode.weight"][:, :previous, :] = old["decode.weight"]
+    expanded["decode.weight"][:, previous:, :] = 0.
+    for name in ("router.weight", "router.bias", "decode.bias"):
+        expanded[name] = old[name]
+    model.network.load_weights([(name, mx.array(value)) for name, value in expanded.items()])
+    return model
+
+
+def parameter_count(model):
+    return sum(value.size for _, value in tree_flatten(model.network.parameters())) + (
+        sum(value.size for _, value in tree_flatten(model.drying.network.parameters()))
+        if model.drying is not None else 0
+    )
+
+
 def train(manifests, output, *, epochs, rollout_epochs, width, device, seed, bench_count,
-          initialize_from=None, world_balance=0.):
+          initialize_from=None, world_balance=0., learning_rate=3e-4, rollout_learning_rate=7e-5):
     if output.exists():
         raise FileExistsError(f"训练输出目录已存在：{output}")
     if min(epochs, rollout_epochs, width, bench_count) < 1:
@@ -212,10 +251,10 @@ def train(manifests, output, *, epochs, rollout_epochs, width, device, seed, ben
     if not isfinite(world_balance) or world_balance < 0.:
         raise ValueError("路由均衡强度必须是非负有限值")
     source = ContactModel.load(initialize_from, device=mx.cpu) if initialize_from is not None else None
-    if source is not None and source.drying is not None:
-        raise ValueError("初始权重已含晾干模型。请用基础接触权重训练，之后再做晾干补训")
-    if source is not None and source.width != width:
-        raise ValueError("初始权重与指定专家宽度不一致")
+    if source is not None and source.width > width:
+        raise ValueError("继续训练不能缩小专家宽度")
+    if any(not isfinite(rate) or rate <= 0. for rate in (learning_rate, rollout_learning_rate)):
+        raise ValueError("训练学习率必须为正有限值")
     dataset = AuditedDataset(manifests)
     print(json.dumps(dataset.audit, ensure_ascii=False), flush=True)
     training = contact_traces(dataset, "training")
@@ -226,22 +265,25 @@ def train(manifests, output, *, epochs, rollout_epochs, width, device, seed, ben
     print(json.dumps({"supplemental_audit": audit, "formal_sequences": len(training.valid)}, ensure_ascii=False),
           flush=True)
     fitting = _combine(training, bench["training"])
-    if source is None:
-        mean, scale = fit_normalizer(_features(fitting.environment[fitting.valid], fitting.prior[fitting.valid], np))
-    else:
-        mean, scale = np.array(source.mean), np.array(source.scale)
     rng = np.random.default_rng(seed)
     output.mkdir(parents=True)
     with mx.stream(device):
         mx.random.seed(seed)
-        model = ContactModel(mean, scale, width=width, device=device)
-        if source is not None:
-            model.network.update(source.network.parameters())
+        if source is None:
+            mean, scale = fit_normalizer(_features(fitting.environment[fitting.valid], fitting.prior[fitting.valid], np))
+            model = ContactModel(mean, scale, width=width, device=device)
+        else:
+            model = initialize_contact(source, width, rng, device)
+        initial_parameters = None
+        if source is not None and width > source.width:
+            initial_parameters = dict(tree_flatten(model.network.parameters()))
+            mx.eval(initial_parameters)
+            save_checkpoint(model, output / "contact-c-expanded-start.safetensors")
         baseline = assess(model, development, baseline="identity")
         replay_baseline = assess(model, development, baseline="identity", rolled=True)
         print(json.dumps({"control": "identity", "baseline": baseline["mae"],
                           "rollout_baseline": replay_baseline["mae"]}), flush=True)
-        optimizer = optim.AdamW(learning_rate=3e-4)
+        optimizer = optim.AdamW(learning_rate=learning_rate)
         single_indices = np.argwhere(fitting.valid)
         rollout_rows = np.flatnonzero(fitting.valid.sum(axis=1) > 1)
         history = []
@@ -252,7 +294,7 @@ def train(manifests, output, *, epochs, rollout_epochs, width, device, seed, ben
             if epoch == epochs:
                 model.network.update(single_state)
                 save_checkpoint(model, output / "contact-c-single.safetensors")
-                optimizer = optim.AdamW(learning_rate=7e-5)
+                optimizer = optim.AdamW(learning_rate=rollout_learning_rate)
             indices = rollout_rows if rolled else single_indices
             loss = _train_epoch(model, optimizer, fitting, rng.permutation(indices), rolled=rolled,
                                 world_rows=len(training.valid), world_balance=world_balance)
@@ -284,7 +326,10 @@ def train(manifests, output, *, epochs, rollout_epochs, width, device, seed, ben
             "audit": dataset.audit,
             "seed": seed,
             "width": width,
-            "format": MODEL_FORMAT,
+            "format": DRYING_FORMAT if deployed.drying is not None else MODEL_FORMAT,
+            "source_width": source.width if source is not None else None,
+            "learning_rate": learning_rate,
+            "rollout_learning_rate": rollout_learning_rate,
             "initialize_from": str(initialize_from) if initialize_from is not None else None,
             "world_balance": world_balance,
             "baseline_type": "identity",
@@ -295,7 +340,7 @@ def train(manifests, output, *, epochs, rollout_epochs, width, device, seed, ben
             "bench_rollout": assess(deployed, bench["development"], rolled=True),
             "bench_baseline": assess(deployed, bench["development"], baseline="identity"),
             "bench_rollout_baseline": assess(deployed, bench["development"], baseline="identity", rolled=True),
-            "parameter_count": sum(value.size for _, value in tree_flatten(model.network.parameters())),
+            "parameter_count": parameter_count(model),
             "training_sequences": len(training.valid),
             "development_sequences": len(development.valid),
             "baseline": baseline,
@@ -304,6 +349,13 @@ def train(manifests, output, *, epochs, rollout_epochs, width, device, seed, ben
             "rollout": assess(deployed, development, rolled=True),
             "epochs": history,
         }
+        if initial_parameters is not None:
+            report["expansion_training"] = {
+                name: {"changed_elements": int(np.count_nonzero(
+                    np.array(value, dtype=np.float16) != np.array(initial_parameters[name], dtype=np.float16)
+                )), "elements": value.size}
+                for name, value in tree_flatten(deployed.network.parameters())
+            }
         report["learned_channels"] = {
             name: all(
                 report[trained]["mae"][name] < report[control]["mae"][name]
@@ -460,7 +512,9 @@ def main():
     parser.add_argument("--width", type=int, default=64)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--bench-count", type=int, default=28_000)
-    parser.add_argument("--initialize-from", type=Path, help="从已有同结构接触模型继续训练")
+    parser.add_argument("--initialize-from", type=Path, help="从已有接触模型继续训练，支持扩宽并保留晾干头")
+    parser.add_argument("--learning-rate", type=float, default=3e-4)
+    parser.add_argument("--rollout-learning-rate", type=float, default=7e-5)
     parser.add_argument("--world-balance", type=float, default=0.,
                         help="真实世界训练轨迹的附加路由均衡强度")
     parser.add_argument("--drying-trajectories", type=int, metavar="COUNT",
@@ -474,7 +528,8 @@ def main():
         return
     train(args.manifests, args.output, epochs=args.epochs, rollout_epochs=args.rollout_epochs,
           width=args.width, device=getattr(mx, args.device), seed=args.seed, bench_count=args.bench_count,
-          initialize_from=args.initialize_from, world_balance=args.world_balance)
+          initialize_from=args.initialize_from, world_balance=args.world_balance,
+          learning_rate=args.learning_rate, rollout_learning_rate=args.rollout_learning_rate)
 
 
 if __name__ == "__main__":

@@ -247,7 +247,7 @@ class ContactModelTests(unittest.TestCase):
 
         import mlx.core as mx
         from worldmodel.ml.model_stage_c import ContactModel, DryingHead, ENV_DIM, STATE_DIM
-        from worldmodel.ml.train import save_checkpoint, train
+        from worldmodel.ml.train import save_checkpoint
 
         width = ENV_DIM + STATE_DIM + 2
         environment = np.array([[15., .4, .3, 2., 0., 0., 0., 15., .09, .12, 0., 0., 1.]] * 2,
@@ -265,9 +265,6 @@ class ContactModelTests(unittest.TestCase):
                 "output": {"weight": mx.zeros((1, 32)), "bias": mx.array([2.])},
             })
             save_checkpoint(candidate, new_path)
-            with self.assertRaisesRegex(ValueError, "已含晾干"):
-                train((), Path(directory) / "retrained", epochs=1, rollout_epochs=1, width=8,
-                      device=mx.cpu, seed=0, bench_count=16, initialize_from=new_path)
             old = ContactModel.load(old_path, device=mx.cpu)
             new = ContactModel.load(new_path, device=mx.cpu)
             before, before_steam = old.predict(environment, states)
@@ -276,3 +273,35 @@ class ContactModelTests(unittest.TestCase):
             np.testing.assert_array_equal(after[:, 1:], before[:, 1:])
             np.testing.assert_array_equal(after[1], before[1])
             np.testing.assert_array_equal(after_steam, before_steam)
+
+    def test_expansion_preserves_active_predictions_and_initializes_trainable_new_features(self):
+        import mlx.core as mx
+        import mlx.nn as nn
+
+        from worldmodel.ml.model_stage_c import ContactModel, DryingHead, ENV_DIM, STATE_DIM
+        from worldmodel.ml.train import initialize_contact
+
+        size = ENV_DIM + STATE_DIM + 2
+        environment = mx.array([
+            [15., .4, .3, 2., 0., 0., 0., 15., .09, .12, 0., 0., 1.],
+            [25., .5, .3, 6., .8, 0., 0., 15., .09, .12, 0., 1., 1.],
+        ])
+        states = mx.array([[.12, 18., 0., 0.], [.12, 278., .8, 0.]])
+        with mx.stream(mx.cpu):
+            old = ContactModel(np.zeros(size), np.ones(size), width=8, device=mx.cpu)
+            old.drying = DryingHead(np.zeros(size), np.ones(size))
+            model = initialize_contact(old, 24, np.random.default_rng(5), mx.cpu)
+            wet_old, steam_old, experts_old, *_ = old.forward(environment, states)
+            wet_new, steam_new, experts_new, *_ = model.forward(environment, states)
+            np.testing.assert_array_equal(np.array(experts_new), np.array(experts_old))
+            np.testing.assert_allclose(np.array(wet_new), np.array(wet_old), atol=4e-6, rtol=1e-6)
+            np.testing.assert_allclose(np.array(steam_new), np.array(steam_old), atol=1e-6)
+            self.assertIs(model.drying, old.drying)
+            params = model.network.parameters()
+            self.assertTrue(np.any(np.array(params["hidden"]["weight"][:, :, 8:]) != 0.))
+            _, gradients = nn.value_and_grad(
+                model.network, lambda: model.forward(environment, states, training=True)[0].sum(),
+            )()
+            self.assertTrue(np.any(np.array(gradients["decode"]["weight"][:, 8:]) != 0.))
+            with self.assertRaisesRegex(ValueError, "不能缩小"):
+                initialize_contact(old, 4, np.random.default_rng(5), mx.cpu)
