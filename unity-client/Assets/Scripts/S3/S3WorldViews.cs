@@ -19,6 +19,8 @@ namespace S3
         readonly S3Assets assets;
         readonly Material stone, wood, leaf, fallback;
         readonly Material timberDark, iron;
+        readonly Material rockSurface;
+        Mesh shelterRoofMesh;
         readonly Dictionary<string, View> objects = new();
         readonly Dictionary<string, JToken> entityIndex = new();
         readonly Dictionary<Collider, string> targets = new();
@@ -31,11 +33,13 @@ namespace S3
 
         public string Carried { get; private set; }
 
-        public S3WorldViews(Transform parent, Shader shader)
+        public S3WorldViews(Transform parent, Shader shader, Material rockSurface)
         {
             root = new GameObject("World views").transform;
             root.SetParent(parent, false);
             assets = Resources.Load<S3Assets>("S3Assets");
+            this.rockSurface = new Material(rockSurface);
+            this.rockSurface.SetFloat("_RockSurface", 1);
             stone = MakeMaterial(shader, new Color(.38f, .41f, .39f));
             wood = MakeMaterial(shader, new Color(.44f, .26f, .15f));
             timberDark = MakeMaterial(shader, new Color(.20f,.13f,.08f));
@@ -103,6 +107,8 @@ namespace S3
                 var id = entity.Value<string>("id");
                 if (id == "player") continue;
                 var kind = entity.Value<string>("kind");
+                // 引火层仍由世界模型与特效驱动，外观由其宿主石件承担。
+                if (kind is "rock_fuel" or "ember") continue;
                 var position = S3Wire.ToUnity(entity["pos"]);
                 var difference = position - anchor;
                 if (difference.x * difference.x + difference.z * difference.z > 300 * 300) continue;
@@ -164,7 +170,7 @@ namespace S3
             {
                 intact = kind == "crate" ? MakeCrate(value.transform, visualSize)
                     : kind.StartsWith("shelter_", StringComparison.Ordinal) && assets && assets.rocks.Length > 0
-                        ? StoneShelter(value.transform, visualSize)
+                        ? StoneShelter(value.transform, visualSize, kind == "shelter_roof")
                         : Shape(rock ? PrimitiveType.Sphere : PrimitiveType.Cube, value.transform, stoneShape ? stone : pine ? leaf : wood);
                 if (kind != "crate" && !kind.StartsWith("shelter_", StringComparison.Ordinal))
                     intact.transform.localScale = visualSize;
@@ -190,11 +196,75 @@ namespace S3
             return view.Evidence();
         }
 
-        GameObject StoneShelter(Transform parent, Vector3 size)
+        GameObject StoneShelter(Transform parent, Vector3 size, bool roof)
         {
-            var model = Object.Instantiate(assets.rocks[0].levels[0], parent);
-            Fit(model, size);
-            return model;
+            var assembly = new GameObject("Natural rock shelter");
+            assembly.transform.SetParent(parent, false);
+            if (roof)
+            {
+                var slab = new GameObject("Continuous rock ceiling");
+                slab.transform.SetParent(assembly.transform, false);
+                shelterRoofMesh ??= RoofMesh(size);
+                slab.AddComponent<MeshFilter>().sharedMesh = shelterRoofMesh;
+                slab.AddComponent<MeshRenderer>().sharedMaterial = rockSurface;
+            }
+            int columns = roof ? 4 : 1, rows = 4;
+            var cell = new Vector3(size.x / columns, size.y, size.z / rows);
+            for (var z = 0; z < rows; z++)
+            for (var x = 0; x < columns; x++)
+            {
+                int index = (x + z * columns) % assets.rocks.Length;
+                var rockModel = assets.rocks[index].levels[0];
+                var block = Object.Instantiate(rockModel, assembly.transform);
+                block.transform.localRotation = Quaternion.Euler(0, 90 * ((x + z * 3) % 4), 0);
+                block.transform.localPosition = new Vector3((x + .5f - columns * .5f) * cell.x, roof ? size.y * .13f : 0,
+                    (z + .5f - rows * .5f) * cell.z);
+                var target = new Vector3(cell.x * 1.16f, cell.y * (roof ? .58f : .78f + .07f * ((x + z) % 3)), cell.z * 1.16f);
+                Fit(block, target);
+            }
+            return assembly;
+        }
+
+        static Mesh RoofMesh(Vector3 size)
+        {
+            const int cells = 16, stride = cells + 1, layer = stride * stride;
+            var vertices = new Vector3[layer * 2];
+            var colors = new Color[vertices.Length];
+            var triangles = new List<int>(cells * cells * 12 + cells * 24);
+            for (int z = 0; z <= cells; z++)
+            for (int x = 0; x <= cells; x++)
+            {
+                int index = z * stride + x;
+                float u = x / (float)cells, v = z / (float)cells;
+                float noise = Mathf.PerlinNoise(u * 5.7f + 7, v * 5.7f + 13) * .7f +
+                    Mathf.PerlinNoise(u * 16f + 2, v * 16f + 8) * .3f;
+                float px = (u - .5f) * size.x, pz = (v - .5f) * size.z;
+                vertices[index] = new Vector3(px, -size.y * (.49f - .30f * noise), pz);
+                vertices[index + layer] = new Vector3(px, size.y * (.22f + .27f * noise), pz);
+                colors[index] = colors[index + layer] = Color.Lerp(new Color(.31f,.34f,.35f), new Color(.49f,.48f,.42f), noise);
+            }
+            for (int z = 0; z < cells; z++)
+            for (int x = 0; x < cells; x++)
+            {
+                int a = z * stride + x, b = a + stride;
+                triangles.AddRange(new[] { a, a + 1, b, b, a + 1, b + 1,
+                    a + layer, b + layer, a + 1 + layer, b + layer, b + 1 + layer, a + 1 + layer });
+            }
+            void Side(int a, int b)
+            {
+                triangles.AddRange(new[] { a, b + layer, b, a, a + layer, b + layer });
+            }
+            for (int i = 0; i < cells; i++)
+            {
+                Side(i, i + 1);
+                Side(cells * stride + i + 1, cells * stride + i);
+                Side((i + 1) * stride, i * stride);
+                Side(i * stride + cells, (i + 1) * stride + cells);
+            }
+            var mesh = new Mesh { name = "Layered rock ceiling", vertices = vertices, colors = colors, triangles = triangles.ToArray() };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         GameObject MakeCrate(Transform parent, Vector3 size)
@@ -246,7 +316,7 @@ namespace S3
             chunk.transform.SetParent(parent, false);
             chunk.AddComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
             chunk.AddComponent<MeshRenderer>().sharedMaterials = mesh.GetComponent<MeshRenderer>().sharedMaterials;
-            Fit(chunk, size);
+            Fit(chunk, size, preserveProportions: true);
             return chunk;
         }
 
@@ -268,7 +338,7 @@ namespace S3
             return group;
         }
 
-        static void Fit(GameObject value, Vector3 size)
+        static void Fit(GameObject value, Vector3 size, bool preserveProportions = false)
         {
             var renderers = value.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) return;
@@ -276,6 +346,11 @@ namespace S3
             foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);
             var scale = new Vector3(size.x / Mathf.Max(.001f, bounds.size.x),
                 size.y / Mathf.Max(.001f, bounds.size.y), size.z / Mathf.Max(.001f, bounds.size.z));
+            if (preserveProportions)
+            {
+                float longest = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+                scale = Vector3.one * (Mathf.Max(size.x, size.y, size.z) / Mathf.Max(.001f, longest));
+            }
             value.transform.localScale = Vector3.Scale(value.transform.localScale, scale);
             var center = value.transform.parent.InverseTransformPoint(bounds.center);
             value.transform.localPosition -= Vector3.Scale(center - value.transform.localPosition, scale);
@@ -374,6 +449,8 @@ namespace S3
         {
             ragdoll?.Dispose();
             S3ChunkStream.Release(root.gameObject);
+            if (shelterRoofMesh) S3ChunkStream.Release(shelterRoofMesh);
+            S3ChunkStream.Release(rockSurface);
             foreach (var material in new[] { stone, wood, leaf, fallback, timberDark, iron }) S3ChunkStream.Release(material);
         }
 
