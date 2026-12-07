@@ -156,3 +156,21 @@ class PlaytestLayoutTests(unittest.TestCase):
             self.send("save", path=path)
             self.send("load", path=path)
         self.assertEqual(self.service.query({"op": "chunk_data", "coord": [0, 0]})["chunk"]["height"], current)
+
+    def test_shelter_blocks_ordinary_rain_and_lightning_expires(self):
+        shelter = [48, 62, 68]
+        nearby = self.send("teleport", position=shelter)
+        shelter[1] = nearby["surface"]["height"] + .875
+        self.send("teleport", position=shelter)
+        rained = self.send("step", ticks=120, actions=[dict(kind="weather", vector=[1, 0, 0])])
+        positions = [shelter, [64, shelter[1], 68]]
+        ambient = self.service.query({"op": "local_ambient", "positions": positions})["ambient"]
+        self.assertLess(ambient[0]["rain"], .01)
+        self.assertGreater(ambient[1]["rain"], .8)
+        self.assertEqual(rained["player"]["wetness"], 0)
+        self.assertFalse(any(event["kind"] == "lightning" for event in rained["events"]))
+
+        sparked = self.send("step", actions=[dict(kind="weather", vector=[0, 0, 0]),
+                                             dict(kind="lightning", position=[72, shelter[1], 68])])
+        self.assertTrue(any(event["kind"] == "lightning" for event in sparked["events"]))
+        self.assertFalse(self.send("step", ticks=240)["transients"])
