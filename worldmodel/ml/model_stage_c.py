@@ -156,10 +156,13 @@ class ContactModel:
 
 
 class StageCContact:
-    def __init__(self, model, *, transfer=None, wet_heat=None):
+    def __init__(self, model, *, transfer=None, wet_heat=None, combustion=None, surface=None, electric=None):
         self.model = model
         self.transfer = transfer
         self.wet_heat = wet_heat
+        self.combustion = combustion
+        self.surface = surface
+        self.electric = electric
         self.components = ["entity_contact"]
         self._operators = {"settle": self._settle}
         if transfer is not None:
@@ -168,9 +171,19 @@ class StageCContact:
         if wet_heat is not None:
             self._operators["spend"] = wet_heat.spend_heat
             self.components.append("wet_heat")
+        if combustion is not None:
+            self._operators["burn"] = combustion.burn
+            self.components.append("combustion")
+        if surface is not None:
+            self._operators["move"] = surface.move_water
+            self.components.append("surface_matter")
+        if electric is not None:
+            self._operators["electric"] = electric.apply_lightning
+            self.components.append("electrical_propagation")
 
     def with_contact(self, model):
-        return StageCContact(model, transfer=self.transfer, wet_heat=self.wet_heat)
+        return StageCContact(model, transfer=self.transfer, wet_heat=self.wet_heat, combustion=self.combustion,
+                             surface=self.surface, electric=self.electric)
 
     def __call__(self, world, context):
         matter.step(world, context, **self._operators)

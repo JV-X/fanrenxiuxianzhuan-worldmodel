@@ -336,21 +336,36 @@ class WorldState:
         chunk, layer, row, col, _ = self._ambient_location(position)
         return chunk, layer, row, col
 
-    def ambient(self, position: Position) -> Ambient:
+    def _air_samples(self, position):
         chunk, layer, row, col, relative_height = self._ambient_location(position)
         x, _, z = position
-        grid = [
+        samples = tuple(
             (peer, (layer, row, col), factor)
             for peer, row, col, factor in self._field_samples(chunk, row, col, x, z, AIR_CELL_M, allow_passive=False)
-        ]
-        wind = tuple(sum(f * c.wind[i][j] for c, i, f in grid) for j in range(3))
-        data = {
-            name: float(sum(f * getattr(c, name)[i] for c, i, f in grid))
+        )
+        return samples, layer, relative_height, float(chunk.roof[layer, row, col])
+
+    @staticmethod
+    def _wind_samples(samples):
+        return tuple(float(sum(factor * chunk.wind[index][axis] for chunk, index, factor in samples))
+                     for axis in range(3))
+
+    def wind_at(self, position: Position) -> Position:
+        samples, _, _, _ = self._air_samples(position)
+        return self._wind_samples(samples)
+
+    def ambient_with_roof(self, position: Position) -> tuple[Ambient, float]:
+        samples, layer, relative_height, nearest_roof = self._air_samples(position)
+        fields = {
+            name: float(sum(factor * getattr(chunk, name)[index] for chunk, index, factor in samples))
             for name in ("rain", "storm", "temp", "humidity", "fog", "smoke", "light", "roof")
         }
         difference = relative_height - AIR_LEVEL_HEIGHTS[layer]
-        data["temp"] -= .006 * difference * (1 - .8 * data["roof"])
-        return Ambient(tuple(map(float, wind)), **data)
+        fields["temp"] -= .006 * difference * (1 - .8 * fields["roof"])
+        return Ambient(self._wind_samples(samples), **fields), nearest_roof
+
+    def ambient(self, position: Position) -> Ambient:
+        return self.ambient_with_roof(position)[0]
 
     def add(self, entity: Entity) -> None:
         entity.validate()

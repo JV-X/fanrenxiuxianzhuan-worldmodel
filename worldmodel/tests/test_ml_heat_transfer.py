@@ -128,3 +128,83 @@ class HeatDataTests(unittest.TestCase):
         np.testing.assert_array_equal(second.features[:, :first.features.shape[1]], first.features)
         np.testing.assert_array_equal(second.targets, first.targets)
         self.assertEqual(second.conditions, first.conditions)
+
+    def test_pointwise_fire_keeps_joint_path_samples_and_validity(self):
+        from worldmodel.ml.heat_transfer import FIRE_COLUMN_COUNT, pointwise_fire_features
+        from worldmodel.schema.world_state import Ambient
+
+        source = Entity("fire", "dry_wood", (60., 1., 60.), fire_intensity=.5, burning=True)
+        target = Entity("target", "live_wood", (64., 2., 60.))
+        path = ((.61, .14, 1.33, .21), (.05, .93, 1.66, .66))
+        with patch("worldmodel.ml.heat_transfer._sample_path", side_effect=path):
+            features = pointwise_fire_features(None, source, target, Ambient(), .1)
+        self.assertEqual(len(features), FIRE_COLUMN_COUNT)
+        np.testing.assert_allclose(features[7:15], (*path[0][:3], 1., *path[1][:3], 1.))
+        self.assertTrue(all(value == 0. for value in features[15:]))
+
+    def test_path_blocker_can_affect_all_of_the_sampled_path(self):
+        from worldmodel.ml.heat_transfer import FIRE_COLUMN_COUNT, _path_prediction
+
+        inputs = np.zeros((2, FIRE_COLUMN_COUNT), dtype=np.float32)
+        inputs[:, 10] = 1.
+        inputs[0, 7] = 1.
+        inputs[1, 8] = .6
+        dry = Mock(return_value=np.array([[3.], [2.]]))
+        blocking = Mock(return_value=np.array([[True], [False]]))
+        output = _path_prediction(dry, blocking, inputs)
+        np.testing.assert_array_equal(output, [[0.], [2.]])
+        np.testing.assert_allclose(blocking.call_args.args[0], [[1., 0., 0.], [0., .6, 0.]])
+
+    def test_targeted_obstruction_samples_contain_paired_opposite_answers(self):
+        from worldmodel.ml.heat_transfer_data import make_obstructions
+
+        samples, audit = make_obstructions(64, 64, adaptive=True)
+        self.assertEqual(audit["seed_overlaps"], 0)
+        for sample in samples.values():
+            matched = [i for i, label in enumerate(sample.conditions) if label == "boundary-pair"]
+            self.assertGreater(len(matched), 0)
+            for first, second in zip(matched[::2], matched[1::2], strict=True):
+                self.assertEqual(np.count_nonzero(sample.features[first] != sample.features[second]), 1)
+                self.assertLess(np.max(np.abs(sample.features[first] - sample.features[second])), .06)
+                self.assertNotEqual(sample.targets[first, 0], sample.targets[second, 0])
+
+    def test_conduction_support_is_fitted_from_answers_for_each_material_context(self):
+        from worldmodel.ml.heat_transfer import _conduct_support
+        from worldmodel.ml.heat_transfer_data import _fit_conduct_support
+
+        features = np.zeros((8, 8), dtype=np.float32)
+        features[:, 0] = [4., 8., 6., 40., 15., 25., 30., 30.]
+        features[:, 2] = 1.
+        features[[0, 1], 5] = 1.
+        features[[4, 5, 6], 6] = 1.
+        expected = np.zeros((8, 3), dtype=np.float32)
+        expected[1, :2] = 1.
+        expected[5:7, 2] = 1.
+        learned = _fit_conduct_support(features, expected)
+        np.testing.assert_array_equal(_conduct_support(features, learned), expected > 0.)
+        self.assertEqual(learned[1, 0], 6.)
+        self.assertEqual(learned[1, 2], 20.)
+
+    def test_saturated_fire_data_improves_coverage_without_altering_development_rows(self):
+        from worldmodel.ml.heat_transfer_data import make_dataset
+
+        legacy, _ = make_dataset(64, 48, pointwise_fire=True, include_conduct=False)
+        refined, _ = make_dataset(64, 48, pointwise_fire=True, include_conduct=False, saturated_fire=True)
+        before = legacy["fire"]["training"].features
+        after = refined["fire"]["training"].features
+        self.assertEqual(np.count_nonzero(before[:, 3] == 1.), 0)
+        self.assertGreater(np.count_nonzero(after[:, 3] == 1.), 15)
+        np.testing.assert_array_equal(legacy["fire"]["development"].features, refined["fire"]["development"].features)
+        np.testing.assert_array_equal(legacy["fire"]["development"].targets, refined["fire"]["development"].targets)
+
+    def test_obstruction_basis_learns_the_center_from_paired_training_observations(self):
+        from worldmodel.ml.heat_transfer import _obstruction_basis
+        from worldmodel.ml.heat_transfer_data import Bench, _fit_obstruction_basis
+
+        features = np.array([[1., 8., 9.], [3., 8., 9.], [7., 1., 9.], [7., 5., 9.],
+                             [8., 9., 1.], [8., 9., 7.]], dtype=np.float32)
+        bench = Bench(features, np.array([[0.], [1.]] * 3), ("boundary-pair",) * 6)
+        basis = _fit_obstruction_basis(bench)
+        np.testing.assert_allclose(basis[0], [2., 3., 4.])
+        transformed = _obstruction_basis(np.array([[2., 3., 4.]], dtype=np.float32), basis)
+        np.testing.assert_array_equal(transformed, [[2., 3., 4., 0., 0., 0.]])

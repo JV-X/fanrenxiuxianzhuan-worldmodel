@@ -21,6 +21,10 @@ WIDTH = 48
 EXPERTS = 6
 # 求值窗口按游戏空间网格定义。够不够远、雨水衰减多少由网络预测。
 FIRE_SEARCH_M = 4 * AIR_CELL_M
+FIRE_PROBE_SPACING_M = 1.5
+FIRE_PATH_CONTEXT = 7
+FIRE_PATH_SAMPLES = ceil(FIRE_SEARCH_M / FIRE_PROBE_SPACING_M) - 1
+FIRE_COLUMN_COUNT = FIRE_PATH_CONTEXT + 4 * FIRE_PATH_SAMPLES
 
 
 def _sample_path(world, x, y, z):
@@ -70,6 +74,36 @@ def fire_features(world, source, target, air, rain, *, spatial=False):
             path[len(path) // 2][0], path[len(path) // 2][1])
 
 
+def pointwise_fire_features(world, source, target, air, rain):
+    offset = tuple(b - a for a, b in zip(source.pos, target.pos, strict=True))
+    distance = hypot(*offset)
+    wind_along = sum(a * b for a, b in zip(offset, air.wind, strict=True)) / max(distance, 1e-6)
+    steps = min(FIRE_PATH_SAMPLES + 1, max(1, ceil(distance / FIRE_PROBE_SPACING_M)))
+    path = np.zeros((FIRE_PATH_SAMPLES, 4), dtype=np.float32)
+    rain_samples = [rain]
+    for index in range(1, steps):
+        station = tuple(value + index / steps * delta for value, delta in zip(source.pos, offset, strict=True))
+        depth, wetness, clearance, path_rain = _sample_path(world, *station)
+        path[index - 1] = depth, wetness, clearance, 1.
+        rain_samples.append(path_rain)
+    return (
+        distance, wind_along, hypot(*air.wind), source.fire_intensity,
+        rain, sum(rain_samples) / len(rain_samples), max(rain_samples),
+        *path.ravel(),
+    )
+
+
+def _path_prediction(open_prediction, obstruction_prediction, inputs):
+    heat = open_prediction(inputs[:, :FIRE_PATH_CONTEXT])
+    points = inputs[:, FIRE_PATH_CONTEXT:].reshape(len(inputs), FIRE_PATH_SAMPLES, 4)
+    valid = (points[:, :, 3] > 0.) & (heat > 0.)
+    if valid.any():
+        blocked = np.zeros(valid.shape, dtype=bool)
+        blocked[valid] = obstruction_prediction(points[valid, :3])[:, 0]
+        heat[blocked.any(axis=1)] = 0.
+    return heat
+
+
 def conduct_features(source, target):
     material = MATERIALS[target.material]
     return (
@@ -78,6 +112,19 @@ def conduct_features(source, target):
         float(material.ignition is not None),
         float(target.material == "flesh" or target.kind == "character"), target.health,
     )
+
+
+def _conduct_context(features):
+    # 两个量描述受热端：当前材质是否可燃、是否为可受伤角色。
+    return (features[:, (5, 5, 6)] > 0.).astype(np.intp)
+
+
+def _conduct_support(features, fitted):
+    groups = _conduct_context(features)
+    minima = fitted[groups, np.arange(fitted.shape[1])]
+    active = features[:, :1] > minima
+    active[:, :2] &= features[:, 2:3] > 0.
+    return active
 
 
 def _visible(world, source, target, blockers):
@@ -106,16 +153,31 @@ def _outputs(operator, rows, size):
 
 
 class HeatTransfer:
-    def __init__(self, fire, conduct, *, spatial=False):
+    def __init__(self, fire, conduct, *, spatial=False, pointwise=False):
         self.fire = fire
         self.conduction = conduct
         self.spatial = spatial
+        self.pointwise = pointwise
 
     @classmethod
     def load(cls, directory: Path):
-        fire, inputs = _load_network(directory / "fire.safetensors", (FIRE_INPUTS, FIRE_SPATIAL_INPUTS), 1)
+        fire, inputs = _load_network(
+            directory / "fire.safetensors", (FIRE_INPUTS, FIRE_SPATIAL_INPUTS, FIRE_PATH_CONTEXT), 1,
+        )
         conduct, _ = _load_network(directory / "conduct.safetensors", (CONDUCT_INPUTS,), 3)
+        if inputs == FIRE_PATH_CONTEXT:
+            obstruction, _ = _load_network(directory / "fire-obstructions.safetensors", (3, 6), 1, classify=True)
+
+            def predict(features):
+                return _path_prediction(fire, obstruction, features)
+
+            return cls(predict, conduct, pointwise=True)
         return cls(fire, conduct, spatial=inputs == FIRE_SPATIAL_INPUTS)
+
+    def _fire_features(self, world, source, target, contact):
+        if self.pointwise:
+            return pointwise_fire_features(world, source, target, contact.air, contact.rain)
+        return fire_features(world, source, target, contact.air, contact.rain, spatial=self.spatial)
 
     def spread(self, world, entities, contacts, doses, ctx):
         from worldmodel.schema.ledger import Crossing
@@ -140,14 +202,14 @@ class HeatTransfer:
                         or not _visible(world, source, target, blockers)):
                     continue
                 pairs.append((source, target, region, chunk_at(target.pos[0], target.pos[2]), True))
-                rows.append(fire_features(world, source, target, contact.air, contact.rain, spatial=self.spatial))
+                rows.append(self._fire_features(world, source, target, contact))
             for coord, entry in neighbors:
                 for target in entry.entities.values():
                     if (target.integrity <= 0. or not _visible(world, source, target, blockers)
                             or _fully_submerged(world, target)):
                         continue
                     pairs.append((source, target, region, coord, False))
-                    rows.append(fire_features(world, source, target, contact.air, contact.rain, spatial=self.spatial))
+                    rows.append(self._fire_features(world, source, target, contact))
         if not rows:
             return
         for (source, target, region, target_region, active), (value,) in zip(
@@ -195,13 +257,24 @@ class HeatTransfer:
             entity.temp = max(-100., entity.temp - loss)
 
 
-def _decode(raw, scale, *, using):
+def _decode(raw, scale, *, using, linear=False):
     half = raw.shape[1] // 2
-    values = using.expm1(using.clip(raw[:, :half], 0., 6.)) * scale
-    return using.where(raw[:, half:] > 0., values, 0.)
+    magnitude = raw[:, :half]
+    values = using.maximum(magnitude, 0.) if linear else using.expm1(using.clip(magnitude, 0., 6.))
+    return using.where(raw[:, half:] > 0., values * scale, 0.)
 
 
-def _load_network(path, input_options, outputs):
+def _decode_conduct(raw, features, target_scale, support):
+    magnitude = np.maximum(raw[:, :len(target_scale)], 0.) * target_scale
+    return np.where(_conduct_support(features, support), magnitude, 0.)
+
+
+def _obstruction_basis(features, fitted):
+    center, scale = fitted
+    return np.concatenate((features, np.tanh((features - center) / scale)), axis=1)
+
+
+def _load_network(path, input_options, outputs, *, classify=False):
     import mlx.core as mx
     from mlx.utils import tree_flatten
     from safetensors import SafetensorError, safe_open
@@ -215,10 +288,15 @@ def _load_network(path, input_options, outputs):
                 raise ValueError("热传递权重格式不支持")
             width = int(meta["width"])
             inputs = int(meta["inputs"])
+            encoding = meta.get("encoding", "log")
+            if encoding not in ("linear", "log"):
+                raise ValueError("热传递输出编码无效")
             if not 8 <= width <= 256 or inputs not in input_options or int(meta["outputs"]) != outputs:
                 raise ValueError("热传递权重结构无效")
             saved = {key: sf.get_tensor(key) for key in sf.keys()}
             mean, scale, target_scale = (saved.pop(name) for name in ("mean", "scale", "target_scale"))
+            support = saved.pop("support", None)
+            basis = saved.pop("input_basis", None)
     except (SafetensorError, KeyError) as error:
         raise ValueError("无法读取热传递权重") from error
 
@@ -226,8 +304,19 @@ def _load_network(path, input_options, outputs):
             or any(not np.isfinite(value).all() for value in (mean, scale, target_scale))
             or np.any(scale <= 0.) or np.any(target_scale <= 0.)):
         raise ValueError("热传递模型的标准化参数无效")
+    if support is not None and (
+        inputs != CONDUCT_INPUTS or outputs != 3 or support.shape != (2, outputs)
+        or np.isnan(support).any() or np.isneginf(support).any()
+    ):
+        raise ValueError("导热的学习触发参数无效")
+    if basis is not None and (
+        not classify or inputs != 6 or basis.shape != (2, 3)
+        or not np.isfinite(basis).all() or np.any(basis[1] <= 0.)
+    ):
+        raise ValueError("火线路径观测的归一化参数无效")
     with mx.stream(mx.cpu):
-        network = SparseMoE(inputs, 2 * outputs, width=width, experts=EXPERTS)
+        dimensions = outputs if support is not None else 2 * outputs
+        network = SparseMoE(inputs, dimensions, width=width, experts=EXPERTS)
         spec = dict(tree_flatten(network.parameters()))
     if saved.keys() != spec.keys() or any(
         values.shape != spec[name].shape or values.dtype != np.float16 or not np.isfinite(values).all()
@@ -237,7 +326,12 @@ def _load_network(path, input_options, outputs):
     weights = {key: value.astype(np.float32) for key, value in saved.items()}
 
     def predict(features):
-        raw = SparseMoE.predict_cpu((features - mean) / scale, weights)
-        return _decode(raw, target_scale, using=np)
+        data = _obstruction_basis(features, basis) if basis is not None else features
+        raw = SparseMoE.predict_cpu((data - mean) / scale, weights)
+        if classify:
+            return raw[:, outputs:] > 0.
+        if support is not None:
+            return _decode_conduct(raw, features, target_scale, support)
+        return _decode(raw, target_scale, using=np, linear=encoding == "linear")
 
     return predict, inputs

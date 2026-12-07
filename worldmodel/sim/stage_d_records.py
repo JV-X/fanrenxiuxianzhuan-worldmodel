@@ -24,7 +24,7 @@ def _unit(value: float) -> float:
 
 def render_entity(world: WorldState, entity: Entity) -> EntityRender:
     x, y, z = entity.pos
-    ambient = world.ambient(entity.pos)
+    wind = world.wind_at(entity.pos)
     surface = world.surface(x, z)
     ignition = MATERIALS[entity.material].ignition
     near_ignition = 0.0
@@ -48,7 +48,7 @@ def render_entity(world: WorldState, entity: Entity) -> EntityRender:
         firelight=flame,
         char_level=_unit(entity.char_level),
         frost=_unit(max(entity.surface_ice, surface.ice if y - entity.half[1] < surface.height + 1. else 0.)),
-        wind=ambient.wind,
+        wind=wind,
         water_flow=tuple(map(float, surface.water_flow)),
         acceleration=entity.acc,
         wake=wake,

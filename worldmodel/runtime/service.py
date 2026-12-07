@@ -16,6 +16,7 @@ import numpy as np
 from worldmodel.chunks.generator_ref import generate_chunk
 from worldmodel.chunks.manager import ChunkManager
 from worldmodel.exams.seeds import SeedPool, seed_for
+from worldmodel.schema.ledger import EntityRender
 from worldmodel.schema.protocol import action_from_dict
 from worldmodel.schema.units import AIR_CELLS, Position, SURFACE_CELLS, TICK_RATE, chunk_at
 from worldmodel.schema.world_state import (
@@ -24,6 +25,7 @@ from worldmodel.schema.world_state import (
 from worldmodel.sim.engine import DEFAULT_STAGES, Simulator
 from worldmodel.sim.environment_geometry import geometry_for
 from worldmodel.sim.stage_a_environment import _macro_wind, _regional_wind
+from worldmodel.sim.stage_c_water import initialize_streamed_soil_wetness
 from worldmodel.sim.stage_d_records import render_entity
 from worldmodel.sim.timeskip_ref import refresh_chunk_weather, restore
 
@@ -36,6 +38,7 @@ ACTIVE_RADIUS = 2
 RETAINED_TERRAIN_CHUNKS = 96
 MAX_STEP_BATCH = 240
 ENTITY_FIELDS = tuple(field.name for field in fields(Entity))
+RENDER_FIELDS = tuple(field.name for field in fields(EntityRender))
 
 
 def _number(value, name):
@@ -85,7 +88,16 @@ def _sync_window(simulator, chunks, radius, *, newly_loaded=()):
             fresh.add(coord)
         simulator.restore(coord, terrain=chunks.get_loaded(coord))
     if world.tick and fresh:
-        refresh_chunk_weather(world, sorted(fresh))
+        refresh = getattr(simulator.stages[0], "refresh", None)
+        surface = getattr(simulator.stages[2], "surface", None)
+        initialize = getattr(surface, "initialize_streamed", initialize_streamed_soil_wetness)
+        coords = sorted(fresh)
+        if refresh is None:
+            refresh_chunk_weather(world, coords, initialize=initialize)
+        else:
+            refresh(world, coords)
+            for coord in coords:
+                initialize(world.chunks[coord])
 
 
 def _warm_air_geometry(world):
@@ -226,9 +238,17 @@ class SimulationService:
         if not isinstance(runtime, dict):
             raise ValueError("存档的实时服务配置无效")
         generator_name = runtime.get("generator_backend", REFERENCE)
+        stored = runtime.get("modules")
+        selection = self._selected
+        if stored is not None:
+            if not isinstance(stored, dict) or stored.keys() != set(STAGES) | {"T"}:
+                raise ValueError("存档的候选配置缺少模块或包含未知模块")
+            for stage, name in stored.items():
+                self._backend(stage, name)
+            selection = {**self._selected, **stored}
         simulator = Simulator.from_dict(
-            data, stages=self._stages(self._selected), generator=self._backend("G", generator_name),
-            time_skip=self._backend("T", self._selected["T"]),
+            data, stages=self._stages(selection), generator=self._backend("G", generator_name),
+            time_skip=self._backend("T", selection["T"]),
         )
         player = simulator.world.entities.get(PLAYER)
         if player is None or player.kind != PLAYER:
@@ -243,6 +263,7 @@ class SimulationService:
             chunks.close()
             raise
         self._adopt(simulator, chunks, radius, generator_name)
+        self._selected = {**selection, "G": generator_name}
 
     def teleport(self, request):
         simulator, chunks = self._simulator, self._chunks
@@ -316,7 +337,7 @@ class SimulationService:
             signals = records.render.get(entity.id)
             if signals is None:
                 signals = render_entity(world, entity)
-            render[entity.id] = asdict(signals)
+            render[entity.id] = {name: getattr(signals, name) for name in RENDER_FIELDS}
         return {
             "tick": world.tick,
             "tick_rate": TICK_RATE,
@@ -353,7 +374,10 @@ class SimulationService:
             elif op == "teleport":
                 self.teleport(request)
             elif op == "save":
-                self._simulator.save(_path(request), runtime={"generator_backend": self._selected["G"]})
+                self._simulator.save(_path(request), runtime={
+                    "generator_backend": self._selected["G"],
+                    "modules": {stage: self._selected[stage] for stage in (*STAGES, "T")},
+                })
             elif op == "switch_module":
                 self.switch_module(request)
             elif op != "snapshot":
@@ -417,6 +441,7 @@ def main():
     parser.add_argument("--backend", action="append", default=[], metavar="STAGE:NAME=MODULE:CALLABLE")
     parser.add_argument("--checkpoint", action="append", default=[], metavar="STAGE:NAME=FILE")
     parser.add_argument("--checkpoint-device", choices=("cpu", "gpu"), default="cpu")
+    parser.add_argument("--environment-device", choices=("cpu", "gpu"))
     parser.add_argument("--preload-p99-seconds", type=float, default=0.)
     args = parser.parse_args()
     if not isfinite(args.preload_p99_seconds) or args.preload_p99_seconds < 0:
@@ -429,7 +454,7 @@ def main():
             from worldmodel.ml.backends import register_checkpoints
 
             backends = register_checkpoints(args.checkpoint, _load_backends(args.backend),
-                                           device=args.checkpoint_device)
+                                           device=args.checkpoint_device, environment_device=args.environment_device)
         except ValueError as error:
             parser.error(str(error))
         service = SimulationService(backends=backends, preload_p99_seconds=args.preload_p99_seconds)
