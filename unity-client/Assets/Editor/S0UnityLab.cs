@@ -940,11 +940,11 @@ public static class S0UnityLab
         }
 
         // 韩立建模静态姿态为双臂下垂约 49° 的 A-Pose；Unity Humanoid 构建 Avatar 要求骨架参考姿态为标准 T-Pose。
-        // 这里仅在生成 Avatar 的瞬间把双臂水平拉平、双腿拉直，生成完立即还原 A-Pose，避免所有动作双臂内扣 49° 插进躯干或背后。
+        // 生成 Avatar 时拉平双臂，随即还原 A-Pose，避免重定向动作内扣穿入躯干。
         Avatar avatar = null;
         try
         {
-            AlignToTPose(root, byHuman);
+            S0HumanoidPose.AlignArms(root, byHuman);
             var skeleton = transforms.Select(bone => new SkeletonBone {
                 name = bone.name, position = bone.localPosition, rotation = bone.localRotation, scale = bone.localScale
             }).ToArray();
@@ -1498,36 +1498,6 @@ public static class S0UnityLab
         if (!solid)
             UnityEngine.Object.DestroyImmediate(box.GetComponent<BoxCollider>());
         return box;
-    }
-
-    static void AlignToTPose(Transform root, Dictionary<string, Transform> byHuman)
-    {
-        if (byHuman.TryGetValue("LeftUpperArm", out var leftUpper) &&
-            byHuman.TryGetValue("LeftLowerArm", out var leftLower))
-        {
-            var leftSign = Vector3.Dot(leftLower.position - leftUpper.position, root.right) >= 0f ? 1f : -1f;
-            var leftOut = root.right * leftSign;
-            AlignBoneVector(leftUpper, leftLower, leftOut);
-            if (byHuman.TryGetValue("LeftHand", out var leftHand))
-                AlignBoneVector(leftLower, leftHand, leftOut);
-        }
-        if (byHuman.TryGetValue("RightUpperArm", out var rightUpper) &&
-            byHuman.TryGetValue("RightLowerArm", out var rightLower))
-        {
-            var rightSign = Vector3.Dot(rightLower.position - rightUpper.position, root.right) >= 0f ? 1f : -1f;
-            var rightOut = root.right * rightSign;
-            AlignBoneVector(rightUpper, rightLower, rightOut);
-            if (byHuman.TryGetValue("RightHand", out var rightHand))
-                AlignBoneVector(rightLower, rightHand, rightOut);
-        }
-
-        static void AlignBoneVector(Transform bone, Transform child, Vector3 desiredDirection)
-        {
-            var current = child.position - bone.position;
-            if (current.sqrMagnitude < 1e-6f || desiredDirection.sqrMagnitude < 1e-6f)
-                return;
-            bone.rotation = Quaternion.FromToRotation(current.normalized, desiredDirection.normalized) * bone.rotation;
-        }
     }
 
     static void AddSceneSolidColliders(List<Slot> assets)

@@ -22,6 +22,7 @@ public static class WangChanAvatarCheck
         public bool requiredBones;
         public int mappedBones;
         public int skinnedParts;
+        public float maximumArmAlignmentErrorDegrees;
         public List<ReplayEvidence> robeReplays = new();
         public List<Motion> motions = new();
         public List<Toe> toes = new();
@@ -120,11 +121,22 @@ public static class WangChanAvatarCheck
             }
             report.mappedBones = bindings.Count;
             var rest = nodes.Select(node => (node.localPosition, node.localRotation, node.localScale)).ToArray();
-            var humanoid = new HumanDescription { human = bindings.ToArray(), skeleton = nodes.Select(node =>
-                new SkeletonBone { name = node.name, position = node.localPosition, rotation = node.localRotation,
-                    scale = node.localScale }).ToArray(), armStretch = .05f, legStretch = .05f,
-                upperArmTwist = .35f, lowerArmTwist = .35f, upperLegTwist = .5f, lowerLegTwist = .5f };
-            avatar = AvatarBuilder.BuildHumanAvatar(root.gameObject, humanoid);
+            var byHuman = bindings.ToDictionary(binding => binding.humanName,
+                binding => byName[Normalize(binding.boneName)]);
+            try
+            {
+                S0HumanoidPose.AlignArms(root, byHuman);
+                report.maximumArmAlignmentErrorDegrees = MaximumArmAlignmentError(root, byHuman);
+                var humanoid = new HumanDescription { human = bindings.ToArray(), skeleton = nodes.Select(node =>
+                    new SkeletonBone { name = node.name, position = node.localPosition, rotation = node.localRotation,
+                        scale = node.localScale }).ToArray(), armStretch = .05f, legStretch = .05f,
+                    upperArmTwist = .35f, lowerArmTwist = .35f, upperLegTwist = .5f, lowerLegTwist = .5f };
+                avatar = AvatarBuilder.BuildHumanAvatar(root.gameObject, humanoid);
+            }
+            finally
+            {
+                Restore();
+            }
             report.valid = avatar && avatar.isValid;
             report.humanoid = avatar && avatar.isHuman;
             var parts = model.GetComponentsInChildren<SkinnedMeshRenderer>();
@@ -172,11 +184,29 @@ public static class WangChanAvatarCheck
         }
         File.WriteAllText(args[reportArg + 1], JsonUtility.ToJson(report, true));
         if (!report.valid || !report.humanoid || !report.requiredBones || report.skinnedParts != 34 ||
+            report.maximumArmAlignmentErrorDegrees > .1f ||
             report.toes.Count != 2 || report.toes.Any(toe => toe.shoePoints < 20 || toe.degrees < 8 || toe.movementM < .015f) ||
             report.motions.Count != 4 || report.motions.Any(motion => motion.frames < 10 || motion.maxClothMotionM < .1f))
             throw new InvalidOperationException("王蝉 Unity 冷验有未达标项目");
         if (evidence.unityReplays?.Length > 0 && (report.robeReplays.Count != 4 || report.robeReplays.Any(row => !row.passed)))
             throw new InvalidOperationException("王蝉衣袍修正关键姿态未通过边长门槛");
+    }
+
+    static float MaximumArmAlignmentError(Transform root, Dictionary<string, Transform> byHuman)
+    {
+        var maximum = 0f;
+        foreach (var side in new[] { "Left", "Right" })
+        {
+            if (!byHuman.TryGetValue(side + "UpperArm", out var upper) ||
+                !byHuman.TryGetValue(side + "LowerArm", out var lower) ||
+                !byHuman.TryGetValue(side + "Hand", out var hand))
+                return 180f;
+            var upperAngle = Vector3.Angle(lower.position - upper.position, root.right);
+            var lowerAngle = Vector3.Angle(hand.position - lower.position, root.right);
+            maximum = Mathf.Max(maximum, Mathf.Min(upperAngle, 180f - upperAngle),
+                Mathf.Min(lowerAngle, 180f - lowerAngle));
+        }
+        return maximum;
     }
 
     static ReplayEvidence MeasureReplay(SkinnedMeshRenderer robe, Vector3[] neutral,

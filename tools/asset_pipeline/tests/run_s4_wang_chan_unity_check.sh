@@ -10,6 +10,7 @@ mkdir -p "$project/Assets/Editor" "$project/Assets/Character" "$project/Assets/M
 cp "$root"/unity-client/Packages/{manifest.json,packages-lock.json} "$project/Packages/"
 cp "$root/unity-client/ProjectSettings/ProjectVersion.txt" "$project/ProjectSettings/"
 cp "$root/tools/asset_pipeline/tests/s4_wang_chan/WangChanAvatarCheck.cs" "$project/Assets/Editor/"
+cp "$root/unity-client/Assets/Editor/S0HumanoidPose.cs" "$project/Assets/Editor/"
 cp "$output/WangChan-rigged-whitebox.glb" "$project/Assets/Character/WangChan.glb"
 for motion in walk run jump sword-swing; do
     cp "$root/assets/production/s0_benchmarks/unity-input/Motions/$motion.fbx" "$project/Assets/Motions/"
