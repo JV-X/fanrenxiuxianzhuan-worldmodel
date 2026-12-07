@@ -18,6 +18,7 @@ from blender_s4_fracture import image_texture
 
 
 PROPS = {
+    "blue-flame-ice-lotus-ep116": ("FlameBase", "FlameCore", "FlameCrown"),
     "inscribed-gold-talisman-ep042": ("TalismanGrip", "TalismanVfx"),
     "mist-trace-formation-flag-ep016": ("FlagGrip", "FlagFoot", "FlagVfx"),
     "high-grade-alchemy-furnace-ep029": ("FurnaceBase", "FurnaceMouth", "LidSeat"),
@@ -90,6 +91,9 @@ def prop_material(name, color, metallic, roughness, motif):
     elif motif == "feather":
         barbs = np.abs(np.sin(56 * np.pi * v - 13 * np.cos(math.tau * u)))
         engrave = np.exp(-12 * barbs) * .55
+    elif motif == "ice":
+        veins = np.sin(math.tau * (5*u + .6*v) + 1.7*np.sin(11*v + math.tau*u))
+        engrave = np.exp(-18 * np.abs(veins))
     else:
         engrave = np.maximum(0, np.sin(133 * v + 2.8 * np.sin(8 * u))) ** 15
 
@@ -100,6 +104,8 @@ def prop_material(name, color, metallic, roughness, motif):
     normals = normals * .5 + .5
     shading = .92 + .12 * grain - .31 * engrave
     albedo = np.clip(shading[..., None] * np.asarray(color), 0, 1)
+    if motif == "ice":
+        albedo = np.clip(albedo + engrave[..., None] * np.array((.02, .16, .22)), 0, 1)
     if motif == "flag":
         # UV 对应展开的旗面，保持阴阳鱼在实体布幅上的圆形比例。
         x, y = (u - .28) / .19, (v - .50) * (1. - .985 * u) / .30
@@ -511,7 +517,74 @@ def make_alchemy_furnace(segments):
             anchor("FurnaceMouth", (0, 0, .183)), seat]
 
 
+def make_ice_flame(segments):
+    petal = prop_material("Midnight Ice Petal", (.024,.069,.25), .23,.26,"ice")
+    shell = prop_material("Cobalt Flame Shell", (.026,.27,.71), .08,.23,"ice")
+    heart = prop_material("Pale Cyan Heart", (.16,.77,.92), .03,.26,"ice")
+    for material, opacity, glow in ((petal,.90,.12), (shell,.39,.32), (heart,1.,1.1)):
+        surface = material.node_tree.nodes.get("Principled BSDF")
+        surface.inputs["Alpha"].default_value = opacity
+        surface.inputs["Emission Color"].default_value = material.diffuse_color
+        surface.inputs["Emission Strength"].default_value = glow
+    base = anchor("FlameBase", (0,0,0))
+    core = anchor("FlameCore", (0,0,.225))
+    crown = anchor("FlameCrown", (0,0,.985))
+    root = lathe("IcePetalRoot", [(.075,0),(.19,.028),(.25,.074),(.19,.13),(.06,.16)],
+                 segments, petal)
+    root.parent = base
+    pieces = [base, core, crown, root]
+    sides = max(5, segments//5)
+    # 两圈尖瓣沿切线展开，横截面凹向中心，尖端从外圈向上挑起。
+    profile = ((.018,0),(.084,.15),(.123,.36),(.110,.57),(.075,.75),(.029,.91),(.002,1.))
+    for row, count in enumerate((12,9)):
+        for i in range(count):
+            angle = math.tau * (i + .32*row) / count
+            piece = lathe(f"IcePetal{row}{i:02}", profile, sides, petal)
+            for vertex in piece.data.vertices:
+                x, y, t = vertex.co
+                r = .09 + .028*row + (.51-.16*row)*t + .26*x - .43*abs(y)
+                sweep = y + .037*math.sin(math.pi*t + .5*i)*t
+                vertex.co = (r*math.cos(angle) - sweep*math.sin(angle),
+                             r*math.sin(angle) + sweep*math.cos(angle),
+                             .043 + (.24 + .13*row + .03*math.cos(i*2.4))*t*t + .039*t)
+            piece.parent = base
+            pieces.append(piece)
+    # 以偏心波动和逐段收尖表现335秒的侧影，每条壳片中间能透见亮芯。
+    for i in range(6):
+        central = i == 0
+        angle = math.tau*(i-1)/5
+        height = .76 if central else .57 + .11*math.cos(angle)
+        profile = ((.042,0),(.10,.19),(.125,.38),(.10,.59),(.071,.75),(.032,.91),(.004,1.))
+        piece = lathe("FlameHeart" if central else f"FlameShell{i:02}", profile, sides,
+                      heart if central else shell)
+        for vertex in piece.data.vertices:
+            x, y, t = vertex.co
+            r = 0 if central else .075 + .055*math.sin(t*math.pi)
+            turn = angle + t*1.23
+            vertex.co = (x + r*math.cos(turn) + .04*math.sin(5*t)*t,
+                         y + r*math.sin(turn) + .033*math.sin(7*t+.8)*t, height*t)
+        piece.parent = core
+        pieces.append(piece)
+        if not central:
+            # 短折线贴近朝外的壳面，在离开焰心后逐渐变细。
+            points = []
+            for j, (section_radius, progress) in enumerate(profile[1:-1]):
+                turn = angle + progress*1.23
+                outside = .075 + .055*math.sin(progress*math.pi) + section_radius
+                wavering = turn + .07*math.sin(j*2.3+i)
+                points.append((outside*math.cos(wavering) + .04*math.sin(5*progress)*progress,
+                               outside*math.sin(wavering) + .033*math.sin(7*progress+.8)*progress,
+                               height*progress))
+            vein = furnace_strut(f"FlameVein{i:02}", points, [.002,.004,.003,.0035,.001],
+                                 max(4,sides//2), heart)
+            vein.parent = core
+            pieces.append(vein)
+    return pieces
+
+
 def make_prop(asset_id, segments):
+    if asset_id == "blue-flame-ice-lotus-ep116":
+        return make_ice_flame(segments)
     if asset_id == "inscribed-gold-talisman-ep042":
         return make_talisman(segments)
     if asset_id == "mist-trace-formation-flag-ep016":
@@ -593,6 +666,17 @@ def verify_export(asset_id, path):
     }
     if set(anchors) != set(PROPS[asset_id]):
         raise ValueError(f"{path.name} 缺少挂点")
+    if asset_id == "blue-flame-ice-lotus-ep116":
+        materials = {material["name"]: material for material in gltf["materials"]}
+        if (materials["Cobalt Flame Shell"].get("alphaMode") != "BLEND" or
+                not any(materials["Pale Cyan Heart"].get("emissiveFactor", []))):
+            raise ValueError(f"{path.name} 乾蓝冰焰未保留半透明外壳和自发光内芯")
+        for name, prefix in (("FlameBase", "IcePetal"), ("FlameCore", "Flame")):
+            node = next(node for node in gltf["nodes"] if node["name"] == name)
+            children = [gltf["nodes"][i] for i in node.get("children", [])]
+            if not children or any("mesh" not in child or not child["name"].startswith(prefix)
+                                   for child in children):
+                raise ValueError(f"{path.name} 冰焰部件未正确归到 {name}")
     if asset_id == "wind-thunder-wings-ep132":
         for side in ("Left", "Right"):
             pivot = next(node for node in gltf["nodes"] if node.get("name") == f"{side}WingPivot")
@@ -639,6 +723,8 @@ def main():
         }
         if record.get("holdout", {}).get("frames"):
             result["holdout_for_validation_only"] = record["holdout"]["frames"]
+        if asset_id == "blue-flame-ice-lotus-ep116":
+            result["scope"] = "乾蓝冰焰静态定位模型。三处挂点标出底部、焰心和焰顶；动态火焰与飞石待制作。"
         (destination / "asset_report.json").write_text(
             json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
         )

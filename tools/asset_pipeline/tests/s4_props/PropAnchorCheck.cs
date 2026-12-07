@@ -12,6 +12,7 @@ public static class PropAnchorCheck
     const string Wings = "wind-thunder-wings-ep132";
     const string Swords = "bamboo-cloud-swords-ep087";
     const string Furnace = "high-grade-alchemy-furnace-ep029";
+    const string Ice = "blue-flame-ice-lotus-ep116";
 
     [Serializable]
     sealed class Anchor
@@ -82,6 +83,7 @@ public static class PropAnchorCheck
         public List<WingResult> wingPivots = new();
         public List<SwordResult> swordFormations = new();
         public List<LidResult> furnaceLids = new();
+        public List<IceResult> iceFlames = new();
         public LightningResult lightning;
     }
 
@@ -123,6 +125,16 @@ public static class PropAnchorCheck
         public float stationaryErrorM;
     }
 
+    [Serializable]
+    sealed class IceResult
+    {
+        public int lod;
+        public int frames;
+        public float flameCoreMovementM;
+        public float crownMovementM;
+        public float baseMovementM;
+    }
+
     public static void Run()
     {
         var manifest = Arg("-s4PropManifest");
@@ -155,6 +167,8 @@ public static class PropAnchorCheck
                         report.furnaceLids.Add(CheckFurnaceLid(instance, model.lod));
                     if (!string.IsNullOrEmpty(model.effectAnchor))
                         report.follow.Add(CheckMovingEffect(instance, model, baseline[model.effectAnchor]));
+                    if (model.asset == Ice)
+                        report.iceFlames.Add(CheckIceFlame(instance, model.lod));
                 }
                 finally
                 {
@@ -168,7 +182,8 @@ public static class PropAnchorCheck
             && report.follow.Count == inputs.models.Count(model => !string.IsNullOrEmpty(model.effectAnchor))
             && report.wingPivots.Count == inputs.models.Count(model => model.asset == Wings)
             && report.swordFormations.Count == inputs.models.Count(model => model.asset == Swords)
-            && report.furnaceLids.Count == inputs.models.Count(model => model.asset == Furnace);
+            && report.furnaceLids.Count == inputs.models.Count(model => model.asset == Furnace)
+            && report.iceFlames.Count == inputs.models.Count(model => model.asset == Ice);
         File.WriteAllText(output, JsonUtility.ToJson(report, true));
         if (!report.passed)
             throw new InvalidOperationException("道具档位、挂点或粒子随行验收数量不符");
@@ -255,6 +270,33 @@ public static class PropAnchorCheck
             throw new InvalidOperationException($"高阶炼丹炉开盖未分离：LOD{lod}");
         return new LidResult { lod = lod, movingMeshes = moving.Length, liftM = lift,
             movementErrorM = moveError, stationaryErrorM = fixedError };
+    }
+
+    static IceResult CheckIceFlame(GameObject instance, int lod)
+    {
+        var flameBase = FindAnchor(instance, "FlameBase");
+        var core = FindAnchor(instance, "FlameCore");
+        var crown = FindAnchor(instance, "FlameCrown");
+        var rhythm = instance.AddComponent<S4IceFlameMotion>();
+        rhythm.Bind(core, crown);
+        var flameMesh = core.GetComponentsInChildren<MeshFilter>()
+            .First(item => item.name == "FlameHeart");
+        var tip = flameMesh.sharedMesh.bounds.max;
+        var startMesh = flameMesh.transform.TransformPoint(tip);
+        var startCrown = crown.position;
+        var startBase = flameBase.position;
+        var result = new IceResult { lod = lod, frames = 60 };
+        for (var index = 0; index < result.frames; index++)
+        {
+            rhythm.Sample(index / 60f);
+            result.flameCoreMovementM = Mathf.Max(result.flameCoreMovementM,
+                Vector3.Distance(flameMesh.transform.TransformPoint(tip), startMesh));
+            result.crownMovementM = Mathf.Max(result.crownMovementM, Vector3.Distance(crown.position, startCrown));
+            result.baseMovementM = Mathf.Max(result.baseMovementM, Vector3.Distance(flameBase.position, startBase));
+        }
+        if (result.flameCoreMovementM < .04f || result.crownMovementM < .025f || result.baseMovementM > Tolerance)
+            throw new InvalidOperationException($"乾蓝冰焰的焰心或焰顶未实际移动：LOD{lod}");
+        return result;
     }
 
     static FollowResult CheckMovingEffect(GameObject instance, Model model, Vector3 expected)
