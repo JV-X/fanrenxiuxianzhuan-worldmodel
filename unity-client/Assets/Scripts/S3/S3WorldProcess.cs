@@ -28,7 +28,7 @@ namespace S3
             {
                 FileName = python,
                 WorkingDirectory = root,
-                Arguments = "-u -m worldmodel.runtime.s3_playtest " + (reference
+                Arguments = "-u -m worldmodel.runtime.s3_playtest --layout " + (reference
                     ? "--reference"
                     : "--weights " + Quote(weights)),
                 UseShellExecute = false,
@@ -40,6 +40,9 @@ namespace S3
                 CreateNoWindow = true,
             };
             options.EnvironmentVariables["PYTHONNOUSERSITE"] = "1";
+            options.EnvironmentVariables["PYTHONDONTWRITEBYTECODE"] = "1";
+            options.EnvironmentVariables.Remove("__PYVENV_LAUNCHER__");
+
             options.EnvironmentVariables.Remove("PYTHONPATH");
             options.EnvironmentVariables.Remove("PYTHONHOME");
         }

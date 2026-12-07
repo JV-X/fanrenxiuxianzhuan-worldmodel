@@ -909,7 +909,7 @@ public static class S0UnityLab
         camera.transform.LookAt(bounds.center);
     }
 
-    static Animator EnsureAvatar(Transform model)
+    internal static Animator EnsureAvatar(Transform model, string avatarPath = Generated + "/HanLi-Avatar.asset")
     {
         if (!model)
             return null;
@@ -971,7 +971,6 @@ public static class S0UnityLab
             return null;
         }
 
-        var avatarPath = Generated + "/HanLi-Avatar.asset";
         AssetDatabase.DeleteAsset(avatarPath);
         avatar.name = "HanLi";
         AssetDatabase.CreateAsset(avatar, avatarPath);

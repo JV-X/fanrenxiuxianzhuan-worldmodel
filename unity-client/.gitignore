@@ -9,3 +9,5 @@
 /*.sln
 /*.slnx
 /.unity-lab-lock/
+/Assets/S3Generated/
+/Assets/S3Generated.meta

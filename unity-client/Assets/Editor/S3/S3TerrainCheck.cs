@@ -1,0 +1,68 @@
+using System.IO;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace S3
+{
+    public static class S3TerrainCheck
+    {
+        public static void Run()
+        {
+            var root = Path.GetFullPath(Path.Combine(Application.dataPath, "../.."));
+            using var bridge = S3WorldProcess.Open(root);
+            var snapshot = Request(bridge, new JObject
+            {
+                ["op"] = "start", ["seed"] = 4611686020453509204L, ["active_radius"] = 1,
+            })["snapshot"];
+            var host = new GameObject("Terrain check");
+            var material = new Material(Shader.Find("Hidden/InternalErrorShader"));
+            try
+            {
+                using var stream = new S3ChunkStream(host.transform, material, material);
+                stream.Sync(snapshot);
+                S3BridgeCheck.Require(stream.Next() == Vector2Int.zero, "应优先装配脚下区块");
+                var center = Add(bridge, stream, new Vector2Int(0, 0));
+                var east = Add(bridge, stream, new Vector2Int(1, 0));
+                Physics.SyncTransforms();
+                var a = center.GetComponent<MeshCollider>();
+                var b = east.GetComponent<MeshCollider>();
+                for (var index = 0; index <= 32; index++)
+                {
+                    var row = index * 4;
+                    var rayA = new Ray(new Vector3(127.999f, 1000, -row), Vector3.down);
+                    var rayB = new Ray(new Vector3(128.001f, 1000, -row), Vector3.down);
+                    if (index == 0 || index == 32)
+                    {
+                        rayA.origin += Vector3.back * (index == 0 ? .001f : -.001f);
+                        rayB.origin += Vector3.back * (index == 0 ? .001f : -.001f);
+                    }
+                    var hitA = a.Raycast(rayA, out var first, 2000);
+                    var hitB = b.Raycast(rayB, out var second, 2000);
+                    S3BridgeCheck.Require(hitA && hitB && Mathf.Abs(first.point.y - second.point.y) < .01f,
+                        "相邻区块碰撞边界存在缺口或高程跳变");
+                }
+                var moved = Request(bridge, new JObject { ["op"] = "teleport", ["position"] = new JArray(-576, 100, 64) })["snapshot"];
+                stream.Sync(moved);
+                S3BridgeCheck.Require(!center.activeSelf && !east.activeSelf, "卸载后仍有旧区块碰撞");
+                var recycled = Add(bridge, stream, stream.Next().Value);
+                S3BridgeCheck.Require(recycled == center || recycled == east, "地形对象未从池中复用");
+                Debug.Log("S3_TERRAIN_PASS");
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+                Object.DestroyImmediate(material);
+            }
+        }
+
+        static GameObject Add(S3WorldProcess bridge, S3ChunkStream stream, Vector2Int coord) =>
+            stream.Add(Request(bridge, new JObject { ["op"] = "chunk_data", ["coord"] = new JArray(coord.x, coord.y) })["chunk"]);
+
+        static JObject Request(S3WorldProcess bridge, JObject command)
+        {
+            var result = bridge.Send(command).GetAwaiter().GetResult();
+            S3BridgeCheck.Require(result.Value<bool>("ok"), result.Value<string>("error"));
+            return result;
+        }
+    }
+}

@@ -39,7 +39,7 @@ ACTIVE_RADIUS = 2
 RETAINED_TERRAIN_CHUNKS = 96
 MAX_STEP_BATCH = 240
 MAX_AMBIENT_PROBES = 16
-QUERY_OPS = {"chunk_data", "local_ambient"}
+QUERY_OPS = {"chunk_data", "chunk_surface", "local_ambient"}
 ENTITY_FIELDS = tuple(field.name for field in fields(Entity))
 RENDER_FIELDS = tuple(field.name for field in fields(EntityRender))
 
@@ -167,11 +167,14 @@ def _flat_chunk(_key, coord, *, height):
 
 class SimulationService:
     def __init__(self, *, backends: Mapping | None = None, preload_p99_seconds: float = 0.,
-                 default_backends: Mapping[str, str] | None = None):
+                 default_backends: Mapping[str, str] | None = None, decorate_generators=None):
         self._backends = {
             stage: {**(backends or {}).get(stage, {}), REFERENCE: operator}
             for stage, operator in REFERENCE_BACKENDS.items()
         }
+        if decorate_generators is not None:
+            self._backends["G"] = {name: decorate_generators(generator)
+                                   for name, generator in self._backends["G"].items()}
         self._selected = dict.fromkeys(REFERENCE_BACKENDS, REFERENCE)
         for stage, name in (default_backends or {}).items():
             if stage not in self._backends:
@@ -388,10 +391,17 @@ class SimulationService:
         if self._simulator is None:
             raise ValueError("请先用 start 开局或用 load 读取存档")
         world = self._simulator.world
-        if request["op"] == "chunk_data":
+        if request["op"] in {"chunk_data", "chunk_surface"}:
             coord = coordinate(request.get("coord"))
-            if coord not in world.chunks:
+            active = world.chunks.get(coord)
+            if active is None:
                 raise ValueError("区块不在活动范围")
+            if request["op"] == "chunk_surface":
+                return {"tick": world.tick, "chunk": {
+                    "coord": coord,
+                    "water_depth": active.water_depth.tolist(),
+                    "ice": active.ice.tolist(),
+                }}
             terrain = self._chunks.get_loaded(coord)
             if terrain is None:
                 raise ValueError("区块的基础地形尚未就绪")
@@ -400,6 +410,7 @@ class SimulationService:
                 "size_m": CHUNK_SIZE_M,
                 "height": terrain.height.tolist(),
                 "base_water_depth": terrain.water_depth.tolist(),
+                "initial_ice": None if terrain.initial_ice is None else terrain.initial_ice.tolist(),
                 "water_flow": terrain.water_flow.tolist(),
                 "biome_weights": terrain.biome_weights.tolist(),
                 "river_centerline": terrain.river_centerline,

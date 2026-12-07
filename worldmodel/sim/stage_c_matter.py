@@ -318,6 +318,16 @@ def _impacts(world, entities, ctx):
         if entity.material == "flesh":
             entity.health = max(0., entity.health - 100. * (previous - entity.integrity))
         if entity.integrity == 0.:
+            burning_material = entity if entity.kind == "pine" else None
+            if entity.kind == "trial_rock":
+                burning_material = next(
+                    (item for item in entities if item.attached_to == entity.id and item.kind == "rock_fuel"), None,
+                )
+            flame = burning_material.fire_intensity if burning_material and burning_material.burning else 0.
+            if burning_material is not None:
+                entity.char_level = max(entity.char_level, burning_material.char_level, min(1., flame * .7))
+                if burning_material is not entity:
+                    _release(world, burning_material)
             _release(world, entity)
             ctx.drafts.append(Event(world.tick, "fracture", entity.id, entity.id, entity.pos, 1., 0))
             ctx.drafts.append(Event(world.tick, "dust", entity.id, entity.id, entity.pos, .65, 48))
@@ -331,6 +341,24 @@ def _impacts(world, entities, ctx):
                                 vel=(entity.vel[0] + 2. * offset, entity.vel[1], entity.vel[2]),
                                 solid=False, kind="debris", fuel=0., wetness=entity.wetness,
                                 char_level=entity.char_level, temp=entity.temp)
+                if entity.kind in {"pine", "trial_rock"}:
+                    debris.kind = f"{entity.kind}_fragment"
+                    debris.solid = True
+                    debris.vel = (offset * 9., 1.2 + index * .22, (index - 1) * 1.3)
+                    debris.pos = (x + offset * (entity.half[0] + .45), y + index * .17, z + (index - 1) * .19)
+                    if flame > 0.:
+                        if entity.kind == "trial_rock":
+                            # 矿石保持不可燃，热源是附在碎石上随行的引火物。
+                            fuel = Entity(debris_id + ":fuel", "dry_wood",
+                                          (debris.pos[0], debris.pos[1] + debris.half[1], debris.pos[2]),
+                                          mass=.6, half=(.16, .08, .16), solid=False, kind="ember",
+                                          attached_to=debris.id, temp=burning_material.temp,
+                                          burning=True, fire_intensity=flame * .70, fuel=.45)
+                            world.add(fuel)
+                        else:
+                            debris.burning = True
+                            debris.fire_intensity = flame * .70
+                            debris.fuel = .55
                 world.add(debris)
         elif previous > .6 >= entity.integrity:
             ctx.drafts.append(Event(world.tick, "crack", entity.id, entity.id, entity.pos,

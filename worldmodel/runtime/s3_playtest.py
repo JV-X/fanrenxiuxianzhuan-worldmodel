@@ -8,6 +8,7 @@ import sys
 
 from worldmodel.ml.backends import register_checkpoints
 from worldmodel.runtime.service import SimulationService, serve
+from worldmodel.runtime.s3_layout import decorate
 
 
 CHECKPOINTS = {
@@ -24,6 +25,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--weights", type=Path, default=Path("assets/training/s2"))
     parser.add_argument("--reference", action="store_true", help="仅启动参考后端")
+    parser.add_argument("--layout", action="store_true", help="加入 S3 试玩摆位")
     args = parser.parse_args()
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
@@ -42,7 +44,8 @@ def main():
             except ValueError as error:
                 parser.error(str(error))
             defaults = {stage: name for stage, (name, _) in CHECKPOINTS.items()}
-        service = SimulationService(backends=backends, default_backends=defaults)
+        service = SimulationService(backends=backends, default_backends=defaults,
+                                    decorate_generators=decorate if args.layout else None)
         try:
             serve(service, sys.stdin, output)
         finally:

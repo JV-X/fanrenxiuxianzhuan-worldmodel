@@ -33,6 +33,11 @@ namespace S3
             Latest = (JObject)snapshot;
         }
 
+        public void RefreshMetadata(JObject snapshot)
+        {
+            if (Latest != null) Latest = snapshot;
+        }
+
         float Phase(double now) => Mathf.Clamp01((float)((now - receivedAt) / tickSeconds));
         public Vector3 SamplePosition(double now) => Vector3.LerpUnclamped(fromPosition, toPosition, Phase(now));
         public Vector3 SampleWind(double now) => Vector3.LerpUnclamped(fromWind, toWind, Phase(now));

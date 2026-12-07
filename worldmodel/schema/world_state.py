@@ -51,6 +51,9 @@ class TerrainChunk:
         default_factory=lambda: np.full((SURFACE_CELLS + 1, SURFACE_CELLS + 1, 3), 1 / 3)
     )
 
+    initial_ice: SurfaceGrid | None = None
+    starter_temperature: float | None = None
+
 
 ZERO_VECTOR: Position = (0., 0., 0.)
 AIR_SHAPE = (AIR_LAYERS, AIR_CELLS, AIR_CELLS)
@@ -261,6 +264,8 @@ class WorldState:
             coord, height.copy(), water.copy(), height.copy(), water.copy(), flow.copy(),
             initial_objects=objects,
         )
+        if terrain is not None and self.flat_ground is None and terrain.initial_ice is not None:
+            chunk.ice[:] = terrain.initial_ice
         if self.flat_ground is None and self.key.generator_version >= 2:
             from worldmodel.chunks.macro_map import macro_climate
 
@@ -271,6 +276,10 @@ class WorldState:
             chunk.temp.fill(chunk.base_temp)
             chunk.water_temp.fill(chunk.base_temp)
             chunk.humidity.fill(chunk.base_humidity)
+        if terrain is not None and self.flat_ground is None and terrain.starter_temperature is not None:
+            chunk.base_temp = terrain.starter_temperature
+            chunk.temp.fill(chunk.base_temp)
+            chunk.water_temp.fill(chunk.base_temp)
         return chunk, objects
 
     def chunk(self, coord: ChunkCoord, *, terrain: TerrainChunk | None = None) -> ChunkState:
@@ -300,6 +309,22 @@ class WorldState:
     @staticmethod
     def _initial_entity(obj: InitialObject) -> Entity:
         x, y, z = obj.position
+        if obj.kind == "pine":
+            return Entity(obj.id, "live_wood", (x, y + 2.35, z), mass=145., half=(.31, 2.35, .31),
+                          static=True, kind=obj.kind)
+        if obj.kind == "crate":
+            return Entity(obj.id, "dry_wood", (x, y + .42, z), mass=25., half=(.42, .42, .42),
+                          kind=obj.kind)
+        if obj.kind == "rock_fuel":
+            parent = obj.id.replace(":rock_fuel:", ":trial_rock:")
+            return Entity(obj.id, "dry_wood", (x, y + 1.07, z), mass=2., half=(.43, .07, .43),
+                          static=True, attached_to=parent, kind=obj.kind)
+        if obj.kind == "shelter_roof":
+            return Entity(obj.id, "rock", (x, y + 3.35, z), mass=1700., half=(5.4, .44, 5.4),
+                          static=True, kind=obj.kind)
+        if obj.kind == "shelter_wall":
+            return Entity(obj.id, "rock", (x - 1.15, y + 1.6, z), mass=2100., half=(.65, 2.1, 5.4),
+                          static=True, kind=obj.kind)
         return Entity(obj.id, "rock", (x, y + .5, z), mass=800., static=True, kind=obj.kind)
 
     def initial_entities(self, coord: ChunkCoord) -> dict[str, Entity]:

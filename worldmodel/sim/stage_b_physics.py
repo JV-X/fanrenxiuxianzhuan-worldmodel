@@ -788,3 +788,9 @@ def step(world: WorldState, ctx: StepContext, *, response=None) -> None:
     for action in ctx.actions:
         if action.kind == "fire":
             _fire(world, ctx, action, destroyed)
+        elif action.kind == "impact":
+            target = world.entities.get(action.target)
+            source = world.entities.get(action.source)
+            if (target is not None and target.kind in {"pine", "trial_rock"} and source is not None
+                    and hypot(*subtract(target.pos, source.pos)) <= 12.):
+                ctx.impacts[target.id] = ctx.impacts.get(target.id, 0.) + min(80_000., max(0., action.amount))

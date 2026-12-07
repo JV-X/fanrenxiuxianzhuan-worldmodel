@@ -50,7 +50,16 @@ public sealed class S0HanLiWind
     {
         var envelope = Mathf.SmoothStep(0, 1, Mathf.Clamp01(elapsed * 2.5f));
         var gust = .75f + .25f * Mathf.Sin(elapsed * 5f);
-        var wind = WindDirection;
+        Bend(elapsed, WindDirection, envelope * gust);
+    }
+
+    public void Apply(float elapsed, Vector3 wind)
+    {
+        Bend(elapsed, wind.normalized, Mathf.Clamp01(wind.magnitude / 35f));
+    }
+
+    void Bend(float elapsed, Vector3 wind, float strength)
+    {
         for (var part = 0; part < chains.Length; part++)
         {
             var (bones, rotations, axes) = chains[part];
@@ -60,7 +69,7 @@ public sealed class S0HanLiWind
                 bone.localRotation = rotations[link];
                 var localWind = bone.InverseTransformDirection(wind);
                 var ripple = 1f + .26f * Mathf.Sin(elapsed * 8f - link * 1.42f + part * .38f);
-                var displaced = (axes[link] + localWind * (Parts[part].bend * (1f + .17f * link) * envelope * gust * ripple)).normalized;
+                var displaced = (axes[link] + localWind * (Parts[part].bend * (1f + .17f * link) * strength * ripple)).normalized;
                 bone.localRotation = rotations[link] * Quaternion.FromToRotation(axes[link], displaced);
             }
         }
