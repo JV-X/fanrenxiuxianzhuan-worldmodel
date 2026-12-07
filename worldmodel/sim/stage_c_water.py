@@ -72,7 +72,42 @@ def _evolve_soil(chunk, temperature, rain, water=None):
     np.clip(wetness + DT * (wetting * (1. - wetness) - drying), 0., 1., out=wetness)
 
 
-def move_water(world, ctx):
+def _reference_outflow(chunk, mobile_water, best_drop, direction):
+    amount = np.minimum(mobile_water, best_drop) * (3. * DT)
+    amount[(mobile_water <= MIN_DEPTH) | (chunk.ice > .012)] = 0.
+    water = chunk.water_depth
+    chunk.water_flow[chunk.base_water_depth <= MIN_DEPTH] *= .75
+    speed = np.divide(amount, water, out=np.zeros_like(water), where=water > MIN_DEPTH)
+    speed *= SURFACE_CELL_M / DT
+    for index, (dr, dc) in enumerate(_DIRECTIONS):
+        selected = direction == index
+        chunk.water_flow[..., 0][selected] += .25 * dc * speed[selected]
+        chunk.water_flow[..., 1][selected] += .25 * dr * speed[selected]
+    return amount
+
+
+def _reference_evolve(chunk, temperature, rain):
+    water = chunk.water_depth
+    if not water.any() and not chunk.base_water_depth.any():
+        chunk.ice.fill(0.)
+        chunk.water_flow.fill(0.)
+        _evolve_soil(chunk, temperature, rain)
+        return
+    # 天然河道由生成器提供上游补给，漫水薄层才会因蒸发、渗透消退。
+    loss = DT * (.0004 + .000035 * np.maximum(temperature, 0.))
+    np.maximum(water - np.where(water > chunk.base_water_depth, loss, 0.),
+               chunk.base_water_depth, out=water)
+    water[water < MIN_DEPTH] = 0.
+    speed = np.hypot(chunk.water_flow[..., 0], chunk.water_flow[..., 1])
+    freezing = np.where((water > MIN_DEPTH) & (speed < .6), -.0015 * np.minimum(temperature, 0.), 0.)
+    thawing = .003 * np.maximum(temperature, 0.)
+    np.clip(chunk.ice + DT * (freezing - thawing), 0., water, out=chunk.ice)
+    chunk.water_flow[water <= MIN_DEPTH] = 0.
+    chunk.water_temp += DT * .03 * (temperature - chunk.water_temp) * (water > MIN_DEPTH)
+    _evolve_soil(chunk, temperature, rain, water)
+
+
+def move_water(world, ctx, *, outflow=_reference_outflow, evolve=_reference_evolve):
     # 先确定所有出水，最后合并入水，避免同一步穿过多格或受区块遍历顺序影响。
     incoming = {}
     heights = {}
@@ -120,19 +155,13 @@ def move_water(world, ctx):
                 np.copyto(best_drop, drop, where=downstream)
                 np.copyto(direction, index, where=downstream)
 
-            amount = np.minimum(mobile_water, best_drop) * (3. * DT)
-            amount[(mobile_water <= MIN_DEPTH) | (chunk.ice > .012)] = 0.
-            chunk.water_flow[chunk.base_water_depth <= MIN_DEPTH] *= .75
+            amount = outflow(chunk, mobile_water, best_drop, direction)
             target = incoming.setdefault(coord, np.zeros_like(water))
             target -= amount
             for index, (dr, dc) in enumerate(_DIRECTIONS):
                 transfer = np.where(direction == index, amount, 0.)
                 if not transfer.any():
                     continue
-                speed = np.divide(transfer, water, out=np.zeros_like(water), where=water > MIN_DEPTH)
-                speed *= SURFACE_CELL_M / DT
-                chunk.water_flow[..., 0] += .25 * dc * speed
-                chunk.water_flow[..., 1] += .25 * dr * speed
                 source_edge, target_edge = _edge(dr, dc)
                 edge = transfer[source_edge].copy()
                 transfer[source_edge] = 0.
@@ -165,24 +194,7 @@ def move_water(world, ctx):
     for chunk in updated.values():
         temperature = _surface_grid(chunk.temp[1])
         rain = _surface_rain(chunk)
-        water = chunk.water_depth
-        if not water.any() and not chunk.base_water_depth.any():
-            chunk.ice.fill(0.)
-            chunk.water_flow.fill(0.)
-            _evolve_soil(chunk, temperature, rain)
-            continue
-        # 天然河道由生成器提供上游补给，漫水薄层才会因蒸发、渗透消退。
-        loss = DT * (.0004 + .000035 * np.maximum(temperature, 0.))
-        np.maximum(water - np.where(water > chunk.base_water_depth, loss, 0.),
-                   chunk.base_water_depth, out=water)
-        water[water < MIN_DEPTH] = 0.
-        speed = np.hypot(chunk.water_flow[..., 0], chunk.water_flow[..., 1])
-        freezing = np.where((water > MIN_DEPTH) & (speed < .6), -.0015 * np.minimum(temperature, 0.), 0.)
-        thawing = .003 * np.maximum(temperature, 0.)
-        np.clip(chunk.ice + DT * (freezing - thawing), 0., water, out=chunk.ice)
-        chunk.water_flow[water <= MIN_DEPTH] = 0.
-        chunk.water_temp += DT * .03 * (temperature - chunk.water_temp) * (water > MIN_DEPTH)
-        _evolve_soil(chunk, temperature, rain, water)
+        evolve(chunk, temperature, rain)
 
 
 def break_ice(world, entities, ctx):

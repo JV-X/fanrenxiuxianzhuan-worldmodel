@@ -1,4 +1,5 @@
 from collections import defaultdict
+from enum import IntEnum
 from heapq import heappop, heappush
 from math import dist, hypot
 
@@ -54,7 +55,38 @@ def _water_near_strike(world, key):
     return chunk is not None and chunk.water_depth[row, col] >= CONDUCTIVE_DEPTH
 
 
+class ElectricEdge(IntEnum):
+    BETWEEN_WATER_CELLS = 0
+    WATER_TO_ENTITY = 1
+    ENTITY_TO_WATER = 2
+    METAL_CONTACT = 3
+
+
+def _attenuate_reference(edge, conductivity, charge):
+    match edge:
+        case ElectricEdge.BETWEEN_WATER_CELLS:
+            return .79 * charge
+        case ElectricEdge.WATER_TO_ENTITY:
+            return .8 * charge
+        case ElectricEdge.ENTITY_TO_WATER:
+            return .85 * conductivity * charge
+        case ElectricEdge.METAL_CONTACT:
+            return .72 * conductivity * charge
+    raise ValueError("未知的导电边类型")
+
+
+def _effects_reference(charge, direct):
+    return charge * (850. if direct else 380.), charge * 65.
+
+
 def _conduct(world, entities, position, struck, strength, contacts):
+    return route_conduction(
+        world, entities, position, struck, strength, contacts,
+        attenuate=_attenuate_reference, event_floor=.035,
+    )
+
+
+def route_conduction(world, entities, position, struck, strength, contacts, *, attenuate, event_floor):
     x, y, z = position
     neighbors = [e for e in entities if e.integrity > 0. and dist(e.pos, position) <= _MAX_CONDUCTION_M]
     by_water = defaultdict(list)
@@ -67,7 +99,7 @@ def _conduct(world, entities, position, struck, strength, contacts):
     charges = {}
 
     def energize(node, charge):
-        if charge > max(.035, charges.get(node, 0.)):
+        if charge > max(event_floor, charges.get(node, 0.)):
             charges[node] = charge
             heappush(queue, (-charge, node))
 
@@ -90,9 +122,9 @@ def _conduct(world, entities, position, struck, strength, contacts):
             for next_key in ((row - 1, col), (row + 1, col), (row, col - 1), (row, col + 1)):
                 if (hypot(next_key[0] - key[0], next_key[1] - key[1]) * SURFACE_CELL_M <= _MAX_CONDUCTION_M
                         and _water_near_strike(world, next_key)):
-                    energize(("water", next_key), .79 * charge)
+                    energize(("water", next_key), attenuate(ElectricEdge.BETWEEN_WATER_CELLS, 1., charge))
             for entity in by_water[value]:
-                energize(("entity", entity.id), .8 * charge)
+                energize(("entity", entity.id), attenuate(ElectricEdge.WATER_TO_ENTITY, 1., charge))
         else:
             entity = world.entities[value]
             conductivity = MATERIALS[entity.material].electrical
@@ -101,16 +133,20 @@ def _conduct(world, entities, position, struck, strength, contacts):
             if contacts[entity.id].immersion > 0.:
                 water_key = cell_key(entity.pos[0], entity.pos[2])
                 if _water_near_strike(world, water_key):
-                    energize(("water", water_key), .85 * conductivity * charge)
+                    energize(("water", water_key), attenuate(ElectricEdge.ENTITY_TO_WATER, conductivity, charge))
             if entity.material == "metal":
                 for other in neighbors:
                     if other.id != entity.id and touching(entity, other):
-                        energize(("entity", other.id), .72 * conductivity * charge)
+                        energize(("entity", other.id), attenuate(ElectricEdge.METAL_CONTACT, conductivity, charge))
 
     return {value: charge for (kind, value), charge in charges.items() if kind == "entity"}
 
 
 def apply_lightning(world, entities, contacts, heat, ctx):
+    resolve_lightning(world, entities, contacts, heat, ctx, conduct=_conduct, effects=_effects_reference)
+
+
+def resolve_lightning(world, entities, contacts, heat, ctx, *, conduct, effects):
     from worldmodel.sim.stage_a_environment import add_light
 
     strikes = [(position, "", "", 1., True) for position in ctx.lightning]
@@ -125,6 +161,8 @@ def apply_lightning(world, entities, contacts, heat, ctx):
         if not natural and ctx.records is not None:
             ctx.records.influenced_regions.add(chunk_at(position[0], position[2]))
         struck = _struck_object(world, entities, position, target, natural)
+        if struck is not None and struck.id not in contacts:
+            struck = None
         if struck is not None:
             position = _top(struck)
         if not source:
@@ -134,11 +172,14 @@ def apply_lightning(world, entities, contacts, heat, ctx):
         ctx.drafts.append(Event(world.tick, "lightning", source, target, position, strength, 6))
         ctx.drafts.append(Event(world.tick, "sound", source, target, position, strength, 24))
         add_light(world, position, strength, radius=40., source=target)
-        for entity_id, charge in _conduct(world, entities, position, struck, strength, contacts).items():
+        for entity_id, charge in conduct(world, entities, position, struck, strength, contacts).items():
             entity = world.entities[entity_id]
-            if ctx.records is not None:
+            dose, injury = effects(charge, entity_id == target)
+            actor = entity.material == "flesh" or entity.kind == "character"
+            if ctx.records is not None and (dose > 0. or (actor and injury > 0.)):
                 ctx.records.influenced_regions.add(chunk_at(entity.pos[0], entity.pos[2]))
-            heat[entity_id].append(charge * (850. if entity_id == target else 380.))
-            if entity.material == "flesh" or entity.kind == "character":
-                entity.health = max(0., entity.health - charge * 65.)
+            if dose > 0.:
+                heat[entity_id].append(dose)
+            if actor and injury > 0.:
+                entity.health = max(0., entity.health - injury)
                 ctx.drafts.append(Event(world.tick, "electric_shock", source, entity_id, entity.pos, charge, 12))
