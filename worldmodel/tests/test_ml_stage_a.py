@@ -238,6 +238,72 @@ class StageAModelTests(unittest.TestCase):
                     np.testing.assert_allclose(getattr(world.chunks[coord], name),
                                                getattr(expected_world.chunks[coord], name), rtol=1e-14, atol=2e-14)
 
+            for wind, local in (((6., 0., -3.), False), ((6., 0., -3.), False),
+                                ((-1., 2., 4.), False), ((-1., 2., 4.), True)):
+                for candidate in (world, expected_world):
+                    candidate.weather.wind = wind
+                    candidate.local_weather.clear()
+                    if local:
+                        candidate.local_weather[(0, 0)] = Weather(wind=(3., 0., 0.), rain=.6)
+                rows, _ = native.collect(world, geometry, coords, .51, -.27, None)
+                for coord, values in zip(coords, expected_rows, strict=True):
+                    _fill_fields(values, expected_world, expected_geometry, coord,
+                                 expected_world.chunks[coord], .51, -.27, None)
+                np.testing.assert_array_equal(rows, expected_rows)
+
+    def test_native_terrain_keeps_classifications_on_both_sides_of_a_split(self):
+        import platform
+        import shutil
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        if platform.system() != "Darwin" or shutil.which("clang") is None:
+            self.skipTest("需要本机 Darwin C 工具链")
+        from worldmodel.ml.stage_a_native import NativeWindow, build
+        from worldmodel.ml.stage_a_terrain import INPUTS, Tree
+
+        flow = Tree(np.array([
+            [0, .5, 1, 2, 0], [-1, 0, 0, 0, 2], [22, -.25, 3, 4, 0],
+            [-1, 0, 0, 0, 1], [-1, 0, 0, 0, 0],
+        ], dtype=np.float32))
+        drift = Tree(np.array([
+            [22, -.25, 1, 2, 0], [-1, 0, 0, 0, 0], [-1, 0, 0, 0, 2],
+        ], dtype=np.float32))
+        values = np.zeros((4, INPUTS), dtype=np.float32)
+        values[:, 0] = [.5, np.nextafter(np.float32(.5), np.float32(1.)), 1., 2.]
+        values[:, 22] = [-.25, -.25, np.nextafter(np.float32(-.25), np.float32(0.)), -1.]
+
+        with TemporaryDirectory() as directory:
+            native = NativeWindow(build(Path(directory) / "stage_a.dylib"))
+            actual_flow, actual_drift = native.classify_terrain(values, flow, drift)
+        np.testing.assert_array_equal(actual_flow, flow(values))
+        np.testing.assert_array_equal(actual_drift, drift(values))
+
+    def test_native_terrain_observations_match_unloaded_edges_and_blockers(self):
+        import platform
+        import shutil
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        if platform.system() != "Darwin" or shutil.which("clang") is None:
+            self.skipTest("需要本机 Darwin C 工具链")
+        from worldmodel.ml.stage_a_native import NativeWindow, build
+        from worldmodel.ml.stage_a_terrain import features
+        from worldmodel.schema.world_state import Entity
+        from worldmodel.sim.environment_geometry import geometry_for
+
+        world = WorldState(WorldKey(40342))
+        world.chunk((-1, 0))
+        world.chunk((0, 0))
+        world.add(Entity("wall", "rock", (-3., 8., 70.), static=True, half=(8., 2., 1.)))
+        geometry = geometry_for(world)
+        geometry.sync(world)
+        with TemporaryDirectory() as directory:
+            native = NativeWindow(build(Path(directory) / "stage_a.dylib"))
+            for grid in geometry.grids.values():
+                for direction in range(24):
+                    np.testing.assert_array_equal(native.terrain_features(grid, direction), features(grid, direction))
+
     def test_native_window_rejects_unsupported_arrays_before_calling_c(self):
         from unittest.mock import Mock
 
@@ -269,6 +335,34 @@ class StageAModelTests(unittest.TestCase):
             with self.assertRaises(UnsupportedLayout):
                 native.collect(world, geometry, (coord,), .51, -.27, None)
         native._collect.assert_not_called()
+
+    def test_native_window_keeps_signed_zero_in_wind_cache(self):
+        import platform
+        import shutil
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        if platform.system() != "Darwin" or shutil.which("clang") is None:
+            self.skipTest("需要本机 Darwin C 工具链")
+        from worldmodel.ml.model_stage_a import FIELD_SHAPE, INPUTS, _fill_fields
+        from worldmodel.ml.stage_a_native import NativeWindow, build
+        from worldmodel.schema.world_state import Entity
+        from worldmodel.sim.environment_geometry import geometry_for
+
+        coord = (0, 0)
+        world = WorldState(WorldKey(1), flat_ground=0.)
+        chunk = world.chunk(coord)
+        world.add(Entity("wall", "rock", (50., 2., 60.), static=True, half=(8., 3., 8.)))
+        geometry = geometry_for(world)
+        geometry.sync(world)
+        with TemporaryDirectory() as directory:
+            native = NativeWindow(build(Path(directory) / "stage_a.dylib"))
+            native.collect(world, geometry, [coord], .51, -.27, None)
+            world.weather.wind = (-0., 0., 0.)
+            rows, _ = native.collect(world, geometry, [coord], .51, -.27, None)
+        expected = np.empty((*FIELD_SHAPE, INPUTS), dtype=np.float32)
+        _fill_fields(expected, world, geometry, coord, chunk, .51, -.27, None)
+        np.testing.assert_array_equal(rows[0], expected)
 
     def test_native_window_uses_numpy_for_writable_noncontiguous_arrays(self):
         from unittest.mock import Mock

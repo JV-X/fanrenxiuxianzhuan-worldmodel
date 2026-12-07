@@ -63,27 +63,32 @@ def features(grid, direction):
 
 
 class TerrainWind:
-    def __init__(self, flow, drift):
+    def __init__(self, flow, drift, *, native=None):
         self.flow = flow
         self.drift = drift
+        self.native = native
 
     def predict(self, geometry, grid, direction):
         if not grid.blockers and grid.relief <= 2.:
             return 1., 0.
         key = ("learned-wind", self, direction)
         if key not in grid.effects:
-            inputs = features(grid, direction).reshape(-1, INPUTS)
+            if self.native is None:
+                inputs = features(grid, direction).reshape(-1, INPUTS)
+                flow, drift = self.flow(inputs), self.drift(inputs)
+            else:
+                inputs = self.native.terrain_features(grid, direction).reshape(-1, INPUTS)
+                flow, drift = self.native.classify_terrain(inputs, self.flow, self.drift)
             grid.effects[key] = (
-                FLOW_CLASSES[self.flow(inputs)].reshape(SHAPE),
-                DRIFT_CLASSES[self.drift(inputs)].reshape(SHAPE),
+                FLOW_CLASSES[flow].reshape(SHAPE),
+                DRIFT_CLASSES[drift].reshape(SHAPE),
             )
         return grid.effects[key]
 
 
 class Tree:
     def __init__(self, rules):
-        self.rules = rules
-        if rules.ndim != 2 or rules.shape[1] != 5 or not np.isfinite(rules).all():
+        if rules.ndim != 2 or rules.shape[1] != 5 or not len(rules) or not np.isfinite(rules).all():
             raise ValueError("地形风分类权重格式错误")
         for index, (field, threshold, left, right, kind) in enumerate(rules):
             if field == -1:
@@ -93,6 +98,8 @@ class Tree:
                       left == int(left) and right == int(right) and index < left < len(rules)
                       and index < right < len(rules)):
                 raise ValueError("无效的地形风分类分支")
+        self.rules = rules.copy()
+        self.rules.flags.writeable = False
 
     def __call__(self, values):
         rows = np.zeros(len(values), dtype=np.int32)
