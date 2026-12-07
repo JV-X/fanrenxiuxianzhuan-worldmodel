@@ -17,6 +17,7 @@ public static class WangChanAvatarCheck
     {
         public string unity;
         public string sourceSha256;
+        public string robeClipSha256;
         public bool valid;
         public bool humanoid;
         public bool requiredBones;
@@ -155,6 +156,13 @@ public static class WangChanAvatarCheck
                 var neutral = Bake(robe);
                 var robeEdges = Edges(robe.sharedMesh);
                 using var geometry = MotionGeometry.Open(args, parts);
+                var clipArg = Array.IndexOf(args, "-s4WangChanRobeClips");
+                var clipData = clipArg < 0 ? null : File.ReadAllBytes(args[clipArg + 1]);
+                if (clipData != null)
+                    report.robeClipSha256 = string.Concat(hash.ComputeHash(clipData).Select(value => value.ToString("x2")));
+                using var playback = clipData == null ? null : new WangChanRobePlayback(robe, model.transform, clipData);
+                var midpoints = args.Contains("-s4WangChanMidpoints");
+
                 foreach (var replay in evidence.unityReplays ?? Array.Empty<Replay>())
                 {
                     Restore();
@@ -163,7 +171,7 @@ public static class WangChanAvatarCheck
                 foreach (var action in new[] { "walk", "run", "jump", "sword-swing" })
                 {
                     Restore();
-                    report.motions.Add(MeasureMotion(animator, robe, action, neutral, robeEdges, geometry));
+                    report.motions.Add(MeasureMotion(animator, robe, action, neutral, robeEdges, geometry, playback, midpoints));
                 }
             }
 
@@ -322,7 +330,7 @@ public static class WangChanAvatarCheck
     }
 
     static Motion MeasureMotion(Animator animator, SkinnedMeshRenderer robe, string action,
-        Vector3[] neutral, HashSet<(int first, int second)> edges, MotionGeometry geometry)
+        Vector3[] neutral, HashSet<(int first, int second)> edges, MotionGeometry geometry, WangChanRobePlayback playback, bool midpoints)
     {
         var path = $"Assets/Motions/{action}.fbx";
         var importer = (ModelImporter)AssetImporter.GetAtPath(path);
@@ -346,14 +354,17 @@ public static class WangChanAvatarCheck
         var kneeRotation = knee.localRotation;
         var row = new Motion { action = action, clip = clip.name, duration = clip.length,
             frames = Mathf.CeilToInt(clip.length * 30) + 1 };
+        if (midpoints)
+            row.frames = (row.frames - 1) * 2 + 1;
         try
         {
             for (int i = 0; i < row.frames; i++)
             {
-                playable.SetTime(clip.length * i / (row.frames - 1));
+                var time = clip.length * i / (row.frames - 1);
+                playable.SetTime(time);
                 graph.Evaluate(0);
-                var posed = Bake(robe);
-                geometry?.Sample(action, clip.length * i / (row.frames - 1), posed);
+                var posed = playback == null ? Bake(robe) : playback.Apply(action, time, clip.length).vertices;
+                geometry?.Sample(action, time, posed);
                 var (measured, stretch, compression) = MeasureEdges(neutral, posed, edges);
                 row.measuredRobeEdges = measured;
                 row.edgeFailureFrames += Mathf.Max(stretch, compression) > measured * .01f ? 1 : 0;
@@ -367,6 +378,7 @@ public static class WangChanAvatarCheck
         }
         finally
         {
+            playback?.Clear();
             graph.Destroy();
         }
     }

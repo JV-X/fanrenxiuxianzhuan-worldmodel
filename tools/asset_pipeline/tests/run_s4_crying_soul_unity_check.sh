@@ -2,7 +2,8 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-source_dir="$root/assets/production/s4_batch2_xinghai/beasts/crying-soul-beast"
+source_dir="${S4_CRYING_SOUL_ASSET_DIR:-$root/assets/production/s4_batch2_xinghai/beasts/crying-soul-beast}"
+source_dir="$(cd "$source_dir" && pwd)"
 output="$source_dir/unity-check"
 project="$output/project"
 mode=-nographics

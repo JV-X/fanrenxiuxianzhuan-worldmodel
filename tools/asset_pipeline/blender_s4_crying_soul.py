@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_qc import file_sha256, inspect_loaded_asset, object_mesh_report, profile_values
 from blender_rig import add_chains, add_deformer, measure_deformation, mesh_snapshot, new_armature, rotate_bone, select_active
 from blender_s4_beasts import Beast, color_image, use_beast_maps, verify_export
+from blender_s4_crying_soul_appearance import REFINED_COLORS, brush_tail, comb_mantle, fur_pattern, sculpt_face, sweep_lock
 
 
 SIDES = (("L", -1), ("R", 1))
@@ -57,8 +58,9 @@ def fine_fur(q, bone, start, end, width, color):
                   (end, width * .08, width * .14)), color, lateral=lateral)
 
 
-def soul_material(name):
-    color, rough = COLORS[name]
+def soul_material(name, *, refined=False):
+    colors = {**COLORS, **REFINED_COLORS} if refined else COLORS
+    color, rough = colors[name]
     material = bpy.data.materials.new(name)
     material.diffuse_color = (*color, 1)
     material.use_nodes = True
@@ -67,8 +69,10 @@ def soul_material(name):
     flow = np.sin(math.tau * (52 * u + .94 * np.sin(math.tau * (3 * v + u))))
     fine = .40 * np.cos(math.tau * (97 * u + 12 * v)) + .60 * flow
     cloud = .59 * np.sin(math.tau * (3 * u + 2 * v)) + .41 * np.cos(math.tau * (5 * u - 3 * v))
-    hairs = name in {"gold", "gold-light", "guard-hair", "cream", "red-fur"}
-    if hairs:
+    hairs = name in {"gold", "gold-light", "guard-hair", "cream", "red-fur", "forehead-red"}
+    if hairs and refined:
+        value, height = fur_pattern(u, v)
+    elif hairs:
         value = .73 + .28 * fine + .14 * cloud
         height = .012 * fine + .007 * cloud
     elif name == "iris":
@@ -130,7 +134,7 @@ def make_face(q, lod):
             fine_fur(q, "Jaw", (side * x, -.104, .486), (side * (x + .005), -.117, .467 - .003 * math.sin(i)), .005, "cream")
 
 
-def make_torso(q, lod, corrections):
+def make_torso(q, lod, corrections, *, refined=False):
     soft_sweep(q, ("Hips", "Chest"), (
         ((0, .022, .159), .046, .041, (("Hips", 1),)),
         ((0, .019, .196), .091, .072, (("Hips", 1),)),
@@ -141,6 +145,9 @@ def make_torso(q, lod, corrections):
         ((0, .007, .422), .060, .055, (("Chest", 1),)),
         ((0, .007, .449), .041, .039, (("Chest", 1),)),
     ), "gold", corrections)
+    if refined:
+        comb_mantle(q, lod)
+        return
     count = (32, 21, 13)[lod]
     for k in range(count):
         angle = math.tau * k / count
@@ -163,7 +170,7 @@ def soft_sweep(q, bone_names, stations, material, corrections):
                 corrections.append((group, range(start + i * q.resolution, start + (i + 1) * q.resolution), weight))
 
 
-def make_limb(q, label, side, corrections):
+def make_limb(q, label, side, corrections, *, refined=False):
     point = lambda x, y, z: (side * x, y, z)
     arm = (point(.096, .008, .389), point(.150, -.017, .297), point(.157, -.073, .239), point(.152, -.105, .202))
     upper, lower, hand = (f"{name}.{label}" for name in ("Arm", "Forearm", "Hand"))
@@ -176,8 +183,12 @@ def make_limb(q, label, side, corrections):
         (arm[2], .026, .027, ((lower, 1),)), (point(.157, -.079, .231), .022, .022, ((lower, 1),)),
     ), "gold", corrections)
     for i in range(3):
-        fur(q, upper, point(.110 + .008 * i, -.021 + .006 * i, .379 - .005 * i),
-            point(.143 + .008 * i, -.030 + .006 * i, .342 - .009 * i), .016, "gold-light")
+        if refined:
+            sweep_lock(q, upper, point(.105 + .009 * i, -.022 + .006 * i, .382 - .007 * i),
+                       point(.133 + .009 * i, -.025 + .009 * i, .343 - .010 * i), .012, "gold")
+        else:
+            fur(q, upper, point(.110 + .008 * i, -.021 + .006 * i, .379 - .005 * i),
+                point(.143 + .008 * i, -.030 + .006 * i, .342 - .009 * i), .016, "gold-light")
     q.shell(hand, point(.158, -.088, .222), .067, .035, .022, "skin", axis=(side * -.04, -.62, -1), direction_hint=(1, 0, 0))
     for i in range(4):
         f = .129 + i * .016
@@ -202,7 +213,7 @@ def make_limb(q, label, side, corrections):
         q.limb(toe, point(x, -.059, .021), point(x - .001, -.094 + .005 * i, .015), .0085, .0085, "skin")
 
 
-def make_tail(q, tail, corrections):
+def make_tail(q, tail, corrections, *, refined=False, lod=0):
     names = q.chain("Tail", "Hips", tail[:-1])
     q.bones.append(("TailTuft", names[-1], tail[-2], tail[-1]))
     stations = []
@@ -222,6 +233,9 @@ def make_tail(q, tail, corrections):
             stations.append((point, width, width * .92, weights))
     stations.append((tail_points[-2], radius[-1], radius[-1] * .92, ((names[-1], 1),)))
     soft_sweep(q, names, stations, "guard-hair", corrections)
+    if refined:
+        brush_tail(q, lod)
+        return
     q.sweep("TailTuft", (((.063, .301, .454), .017, .019), ((.051, .272, .468), .030, .027),
                          ((.039, .239, .473), .032, .024), ((.030, .212, .462), .027, .020),
                          ((.021, .192, .450), .013, .011), ((.016, .189, .447), .004, .004)), "red-fur")
@@ -231,15 +245,16 @@ def make_tail(q, tail, corrections):
                  (x - .010, .193 + .005 * abs(i-3), .459 + .013 * math.sin(i)), .007, "red-fur")
 
 
-def build_soul_beast(lod, *, textured=False):
+def build_soul_beast(lod, *, textured=False, refined=False):
     design = Beast(RESOLUTIONS[lod])
     design.bones, tail = bones_for_soul()
     corrections = []
-    make_torso(design, lod, corrections)
-    make_face(design, lod)
+    make_torso(design, lod, corrections, refined=refined)
+    shape_face = sculpt_face if refined else make_face
+    shape_face(design, lod)
     for label, side in SIDES:
-        make_limb(design, label, side, corrections)
-    make_tail(design, tail, corrections)
+        make_limb(design, label, side, corrections, refined=refined)
+    make_tail(design, tail, corrections, refined=refined, lod=lod)
     offset = Vector((0, 0, min(point.z for point in design.points)))
     mesh = bpy.data.meshes.new("CryingSoulBeast")
     mesh.from_pydata([point - offset for point in design.points], [], design.faces)
@@ -254,7 +269,7 @@ def build_soul_beast(lod, *, textured=False):
     if textured:
         for color in dict.fromkeys(design.materials):
             material_indices[color] = len(mesh.materials)
-            mesh.materials.append(soul_material(color))
+            mesh.materials.append(soul_material(color, refined=refined))
         uv = mesh.uv_layers.new(name="Surface")
         for face, vertices, coords, color in zip(mesh.polygons, design.faces, design.uv_faces, design.materials, strict=True):
             layer = dict(zip(vertices, coords, strict=True))
@@ -371,9 +386,9 @@ def inspect_export(path, expected_bones, profile):
     return {**result, "gate_a": gate, "roundtrip_poses": deformation["poses"], "roundtrip_clips": clips}
 
 
-def render_views(out):
+def render_views(out, *, refined=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    rig, body = build_soul_beast(0, textured=True)
+    rig, body = build_soul_beast(0, textured=True, refined=refined)
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
@@ -445,14 +460,16 @@ def read_evidence(path):
     return evidence
 
 
-def produce(out, evidence, render):
+def produce(out, evidence, render, *, refined=False):
     out.mkdir(exist_ok=True, parents=True)
     document = {"name": "啼魂兽", "variant": "小体灵兽常态", "source_records": evidence, "moves": MOVES,
                 "limits": "按星海篇确证的小体金毛、青蓝面掌、金瞳和红尾簇制作。遮挡毛层、掌趾与尺度为游戏补全。",
                 "levels": {}}
+    if refined:
+        document["appearance_revision"] = 2
     for lod in range(3):
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        rig, mesh = build_soul_beast(lod, textured=True)
+        rig, mesh = build_soul_beast(lod, textured=True, refined=refined)
         rest = validate_pose(rig, mesh)
         bones = {bone.name: {"head": list(bone.head_local), "tail": list(bone.tail_local),
                              "parent": bone.parent.name if bone.parent else None} for bone in rig.data.bones}
@@ -472,7 +489,7 @@ def produce(out, evidence, render):
     if not levels[0]["triangles"] > levels[1]["triangles"] > levels[2]["triangles"]:
         raise ValueError("啼魂兽三档面数未递减")
     if render:
-        document["previews"] = render_views(out)
+        document["previews"] = render_views(out, refined=refined)
     return document
 
 
@@ -481,9 +498,10 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--catalog", type=Path, required=True)
     parser.add_argument("--render", action="store_true")
+    parser.add_argument("--appearance-v2", action="store_true", help="生成收窄眼形和顺毛版，输出应使用独立候选目录")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     output = args.output.resolve()
-    result = produce(output, read_evidence(args.catalog), args.render)
+    result = produce(output, read_evidence(args.catalog), args.render, refined=args.appearance_v2)
     (output / "beast-report.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
