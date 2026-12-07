@@ -9,6 +9,8 @@ mkdir -p "$project/Assets/Editor" "$project/Assets/Props" "$project/Packages" "$
 cp "$root"/unity-client/Packages/{manifest.json,packages-lock.json} "$project/Packages/"
 cp "$root/unity-client/ProjectSettings/ProjectVersion.txt" "$project/ProjectSettings/"
 cp "$root/tools/asset_pipeline/tests/s4_props/PropAnchorCheck.cs" "$project/Assets/Editor/"
+cp "$root/unity-client/Assets/Scripts/S4SwordFormation.cs" "$project/Assets/"
+cp "$root/unity-client/Assets/Scripts/"S4BaneLightning.{cs,shader} "$project/Assets/"
 
 manifest="$output/inputs.json"
 python3 - "$props" "$project" "$manifest" <<'PY'
@@ -23,6 +25,10 @@ assets = {
     "ep003-green-vial": ("VialGrip", "VialMouth"),
     "ep016-boxed-ward-disc": ("DiscVfx", "BoxHinge"),
     "bronze-bowl-lamps-ep058": ("LampFlame",),
+    "xutian-tripod-ep116": ("TripodGrip", "TripodVfx"),
+    "huangling-ding-ep194": ("TripodGrip", "TripodVfx"),
+    "wind-thunder-wings-ep132": ("LeftWingPivot", "RightWingPivot", "BackMount", "WingVfx"),
+    "bamboo-cloud-swords-ep087": ("SwordGrip", "LightningAnchor", "BladeTip"),
 }
 models = []
 for key, anchors in assets.items():
@@ -58,6 +64,8 @@ for key, anchors in assets.items():
         models.append({
             "asset": key, "lod": lod, "path": path, "sourceSha256": digest,
             "triangles": row["triangles"], "anchors": nodes,
+            "effectAnchor": next((name for name in ("LampFlame", "TripodVfx", "WingVfx", "LightningAnchor")
+                                  if name in anchors), ""),
         })
 output.write_text(json.dumps({"models": models}, indent=2) + "\n", encoding="utf-8")
 PY
@@ -74,9 +82,21 @@ from pathlib import Path
 
 manifest, output = map(Path, sys.argv[1:])
 report = json.loads(output.read_text(encoding="utf-8"))
-if not report["passed"] or report["manifestSha256"] != hashlib.sha256(manifest.read_bytes()).hexdigest():
+models = json.loads(manifest.read_text(encoding="utf-8"))["models"]
+checks = {(row["asset"], row["lod"], row["effectAnchor"]) for row in models if row["effectAnchor"]}
+actual = {(row["asset"], row["lod"], row["anchor"]) for row in report["follow"]}
+if (not report["passed"] or actual != checks
+        or {row["lod"] for row in report["wingPivots"]} != {0, 1, 2}
+        or not all(row["instances"] == 72 and row["instancedDraws"] > 0 for row in report["swordFormations"])
+        or {row["lod"] for row in report["swordFormations"]} != {0, 1, 2}
+        or report["lightning"]["goldPixels"] < 100
+        or report["manifestSha256"] != hashlib.sha256(manifest.read_bytes()).hexdigest()):
     raise SystemExit("Unity 道具挂点验收未通过或报告输入指纹不符")
-print(f"Unity {report['unity']}：{len(report['levels'])}/9 档导入，"
-      f"{sum(len(row['anchors']) for row in report['levels'])}/15 挂点对照，"
-      f"{len(report['follow'])}/3 档灯焰挂载随实体移动")
+print(f"Unity {report['unity']}：{len(report['levels'])}/{len(models)} 档导入，"
+      f"{sum(len(row['anchors']) for row in report['levels'])}/"
+      f"{sum(len(row['anchors']) for row in models)} 挂点对照，"
+      f"{len(report['follow'])}/{len(checks)} 档粒子挂载随实体移动，"
+      f"{len(report['wingPivots'])}/3 档风雷翅双翼独立驱动，"
+      f"{len(report['swordFormations'])}/3 档各提交 72 柄剑，"
+      f"辟邪神雷 {report['lightning']['branches']} 条分叉、{report['lightning']['loops']} 条闭合雷网")
 PY

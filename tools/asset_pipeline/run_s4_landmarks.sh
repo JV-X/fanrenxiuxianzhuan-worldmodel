@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+area="$root/assets/production/s4_common_kit"
+input="$area/landmark-kit"
+output=""
+landmarks="$root/assets/production/s4_batch1_tiannan/landmarks"
+mode=both
+baseline=0
+extended=0
+ports=0
+usage() {
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports] [--build-only|--play-only]'
+}
+while (( $# )); do
+    case "$1" in
+        --baseline) baseline=1; shift ;;
+        --extended) extended=1; shift ;;
+        --ports) extended=1; ports=1; shift ;;
+        --build-only) mode=build; shift ;;
+        --play-only) mode=play; shift ;;
+        --input|--landmarks|--output)
+            if (( $# < 2 )) || [[ "$2" == --* ]]; then usage >&2; exit 2; fi
+            case "$1" in
+                --input) input="$2" ;;
+                --landmarks) landmarks="$2" ;;
+                --output) output="$2" ;;
+            esac
+            shift 2 ;;
+        -h|--help) usage; exit 0 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+done
+if (( baseline && extended )); then usage >&2; exit 2; fi
+if [[ -z "$output" ]]; then
+    output="$area/unity-landmarks"
+    if (( extended )); then output="$output-extended"; fi
+    if (( ports )); then output="$output-ports"; fi
+fi
+output="$(python3 - "$area" "$output" <<'PY'
+import sys
+from pathlib import Path
+area, output = (Path(arg).resolve() for arg in sys.argv[1:])
+if not output.is_relative_to(area) or output == area or not output.name.startswith("unity-landmark"):
+    raise SystemExit("验收输出须位于 assets/production/s4_common_kit/unity-landmark*")
+output.mkdir(parents=True, exist_ok=True)
+print(output)
+PY
+)"
+lock="$output/.run-lock"
+if ! mkdir "$lock" 2>/dev/null; then
+    printf '另一验收进程正在使用 %s\n' "$output" >&2
+    exit 2
+fi
+trap 'rmdir "$lock"' EXIT
+
+app="$output/S4Landmarks.app"
+if [[ "$mode" != play ]]; then
+    project="$output/project"
+    src="$root/unity-client"
+    mkdir -p "$project/Assets/Scripts" "$project/Assets/Editor"
+    for directory in Packages ProjectSettings Assets/Settings; do
+        mkdir -p "$project/$directory"
+        rsync -a --exclude PackageManagerSettings.asset "$src/$directory/" "$project/$directory/"
+    done
+    install -m 0644 "$src/Assets/Settings.meta" "$project/Assets/Settings.meta"
+    for directory in Scripts Editor; do
+        for file in "$src/Assets/$directory"/S4Landmark*; do
+            [[ -f "$file" ]] && install -m 0644 "$file" "$project/Assets/$directory/"
+        done
+    done
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" <<'PY'
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+root, input_dir, output = (Path(arg).resolve() for arg in sys.argv[1:4])
+baseline = sys.argv[4] == "1"
+extended = sys.argv[6] == "1"
+ports = sys.argv[7] == "1"
+imports = output / "project/Assets/S4LandmarksGenerated/Imports"
+imports.mkdir(parents=True, exist_ok=True)
+names = {
+    "pine-valley": "天南松桃山谷", "yue-town": "越国城镇古道",
+    "forbidden-swamp": "禁地瘴沼溶洞", "ancient-battlefield": "荒原古战场",
+    "star-sea": "乱星海群岛深海", "holy-mountain": "圣山修仙巨城地貌",
+    "ice-fire-palace": "极寒熔岩古殿", "nether-wastes": "阴冥鬼雾荒域",
+}
+def append_models(folder, group, expected):
+    manifest = folder / "manifest.json"
+    if not manifest.is_file():
+        raise SystemExit(f"缺少 {group} 素材清单 {manifest}")
+    entries = json.loads(manifest.read_text(encoding="utf-8"))[group]
+    seen = set()
+    for entry in entries:
+        key = entry["id"]
+        if not re.fullmatch(r"[a-z0-9]+(?:[-_][a-z0-9]+)*", key) or key in seen:
+            raise SystemExit(f"编号重复或格式错误：{key}")
+        seen.add(key)
+        route = entry.get("route_gltf")
+        if not route or len(route) < 2 or any(len(point) != 3 for point in route):
+            raise SystemExit(f"{key} 缺少足够的巡游地面航点")
+        entry["routeUnity"] = [{"x": -x, "y": y, "z": z} for x, y, z in route]
+        anchor = entry.get("anchor_gltf") or route[len(route) // 2]
+        x, y, z = anchor
+        entry["anchorUnity"] = {"x": -x, "y": y, "z": z}
+        entry["kind"] = "biome" if group == "biomes" else "landmark"
+        path = (folder / entry["file"]).resolve(strict=True)
+        if path.suffix.lower() != ".glb" or not path.is_relative_to(folder):
+            raise SystemExit(f"GLB 路径无效：{path}")
+        payload = path.read_bytes()
+        if hashlib.sha256(payload).hexdigest() != entry["sha256"]:
+            raise SystemExit(f"GLB 指纹与清单不符：{key}")
+        (imports / f"{key}.glb").write_bytes(payload)
+    if seen != set(expected):
+        raise SystemExit(f"{group} 编号与约定不符：{sorted(seen)}")
+    return sorted(entries, key=lambda entry: list(expected).index(entry["id"]))
+
+if baseline:
+    biomes = [{"id": key, "title": title, "scope": "baseline", "kind": "biome", "evidence": []}
+              for key, title in names.items()]
+    landmark_count = 0
+else:
+    biomes = append_models(input_dir, "biomes", names)
+    biomes += append_models(Path(sys.argv[5]).resolve(), "landmarks",
+                            ("yan-clan-fortress", "hundred-herb-garden", "yellow-maple-terrace"))
+    if extended:
+        biomes += append_models(root / "assets/production/s4_batch2_xinghai/landmarks", "landmarks",
+                                ("ice-fire-trial", "spirit-abyss"))
+        biomes += append_models(root / "assets/production/s4_batch3_mulan/landmarks", "landmarks",
+                                ("luoyun-seclusion-cave", "huanglong-formation"))
+    if ports:
+        biomes += append_models(root / "assets/production/s4_batch2_xinghai/landmarks/ports", "landmarks",
+                                ("coastal-mountain-port", "celestial-city-watergate"))
+    landmark_count = len(biomes) - len(names)
+
+sources = root / "assets/production/s4_common_kit"
+for source, filename in (("rock-breakage", "rock.glb"), ("tree-breakage", "pine.glb")):
+    item = sources / source
+    report = json.loads((item / "breakage_report.json").read_text(encoding="utf-8"))
+    expected = report["states"]["intact"]["sha256"]
+    payload = (item / "intact.glb").read_bytes()
+    if hashlib.sha256(payload).hexdigest() != expected:
+        raise SystemExit(f"碰撞试件与 Blender 交付校验不符：{source}")
+    (imports / filename).write_bytes(payload)
+
+human = sources / "crowd/variants/man-lean-huangfeng-oval-1/LOD0.glb"
+auxiliary = {"rock": hashlib.sha256((imports / "rock.glb").read_bytes()).hexdigest(),
+             "pine": hashlib.sha256((imports / "pine.glb").read_bytes()).hexdigest()}
+if human.is_file():
+    model = human.read_bytes()
+    (imports / "human.glb").write_bytes(model)
+    auxiliary["huang_feng_crowd"] = hashlib.sha256(model).hexdigest()
+else:
+    (imports / "human.glb").unlink(missing_ok=True)
+
+payload = json.dumps({"baseline": baseline, "landmarkCount": landmark_count, "biomes": biomes,
+                      "auxiliary": auxiliary}, ensure_ascii=False,
+                     sort_keys=True, indent=2).encode() + b"\n"
+(output / "inputs.json").write_bytes(payload)
+(imports / "manifest.json").write_bytes(payload)
+(imports / "manifest-sha.txt").write_text(hashlib.sha256(payload).hexdigest(), encoding="ascii")
+PY
+    unity run "$project" --timeout 420 --log-file "$output/unity-editor.log" --no-tail \
+        -- -executeMethod S4LandmarkLab.Build -s4LandmarkPlayer "$app"
+fi
+if [[ "$mode" == build ]]; then
+    printf '已构建群系巡游程序：%s\n' "$app"
+    exit 0
+fi
+python3 - "$app/Contents/MacOS/S4Landmarks" "$output" <<'PY'
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+app, output = map(Path, sys.argv[1:])
+inputs = (output / "inputs.json").read_bytes()
+scene_count = len(json.loads(inputs)["biomes"])
+report = output / "unity-report.json"
+report.unlink(missing_ok=True)
+log = output / "unity-player.log"
+try:
+    completed = subprocess.run([str(app), "-screen-fullscreen", "0", "-screen-width", "1280",
+                                "-screen-height", "720", "-logFile", str(log),
+                                "-s4LandmarkOutput", str(output)], timeout=60 + 25 * scene_count)
+except subprocess.TimeoutExpired:
+    raise SystemExit(f"Unity 在 {scene_count} 处巡游验收时超时：{log}")
+if not report.is_file():
+    raise SystemExit(f"Unity 未生成报告：{log}")
+verdict = json.loads(report.read_text(encoding="utf-8"))
+expected = hashlib.sha256(inputs).hexdigest()
+if verdict["inputsSha256"] != expected:
+    raise SystemExit("Unity 程序与当前输入清单指纹不一致，请重新构建。")
+print(f"Unity 八群系巡游 {verdict['status']}。报告 {report}")
+sys.exit(0 if completed.returncode == 0 and verdict["status"] == "PASS" else 1)
+PY

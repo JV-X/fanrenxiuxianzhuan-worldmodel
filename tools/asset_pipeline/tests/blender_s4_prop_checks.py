@@ -11,11 +11,18 @@ for asset_id, wanted in (
     ("ep003-green-vial", {"VialGrip", "VialMouth"}),
     ("ep016-boxed-ward-disc", {"DiscVfx", "BoxHinge"}),
     ("bronze-bowl-lamps-ep058", {"LampFlame"}),
+    ("xutian-tripod-ep116", {"TripodGrip", "TripodVfx"}),
+    ("huangling-ding-ep194", {"TripodGrip", "TripodVfx"}),
+    ("wind-thunder-wings-ep132", {"LeftWingPivot", "RightWingPivot", "BackMount", "WingVfx"}),
+    ("bamboo-cloud-swords-ep087", {"SwordGrip", "LightningAnchor", "BladeTip"}),
 ):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     objects = make_prop(asset_id, 24)
     assert {item.name for item in objects if item.type == "EMPTY"} == wanted
     for obj in (item for item in objects if item.type == "MESH"):
+        if asset_id == "wind-thunder-wings-ep132":
+            prefix = "Left" if obj.name.startswith("Left") else "Right"
+            assert obj.parent.name == f"{prefix}WingPivot"
         mesh = bmesh.new()
         try:
             mesh.from_mesh(obj.data)
@@ -25,4 +32,4 @@ for asset_id, wanted in (
         finally:
             mesh.free()
 
-print("三件道具与挂点闭合检查通过")
+print("七件道具与挂点闭合检查通过")

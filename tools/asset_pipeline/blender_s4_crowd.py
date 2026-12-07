@@ -220,6 +220,9 @@ def compile_recipe(recipe, output, sample):
         require_valid(report)
         if sample and lod == 0:
             angles = pose_quality(rig, meshes)
+            failed_poses = [name for name, row in angles.items() if not row["edge_gate"]]
+            if failed_poses:
+                raise ValueError(f"{recipe.key} 蒙皮姿态未通过边长阈值：{', '.join(failed_poses)}")
         path = destination / f"LOD{lod}.glb"
         bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", export_animations=False, export_yup=True)
         exported = verify_glb(path)

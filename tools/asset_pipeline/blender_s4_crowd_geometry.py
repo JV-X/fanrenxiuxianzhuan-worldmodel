@@ -284,6 +284,12 @@ def robe_pieces(parts, profile, faction, trim_style, faction_id):
     parts.loft(waist_rows, "dark", [{"Spine": 1}] * 4, sides=26)
     parts.ellipsoid((-.022, -.106, h * .566), (.032, .012, .025), "metal", {"Spine": 1}, sides=14, rows=6)
 
+    style = {
+        "huangfeng": (.24, .073, -.014), "modao": (.31, .060, -.029),
+        "xinggong": (.185, .096, .006), "luoyun": (.21, .076, .016),
+        "mulan": (.285, .062, .029),
+    }
+    hem, panel_width, slant = style[faction_id]
     for side, label in SIDES:
         sleeve = f"{label}_Sleeve"
         upper, lower, elbow, wrist = f"{label}_UpperArm", f"{label}_LowerArm", shoulder + h * .135, shoulder + h * .269
@@ -305,45 +311,47 @@ def robe_pieces(parts, profile, faction, trim_style, faction_id):
                     ((side * (wrist + .033), 0, z), .034, .035)], "dark",
                    [blend(lower, f"{label}_Hand", .22), {f"{label}_Hand": 1}], sides=14)
 
-        # 左右两片袍脚各随对应的大腿，前开衩保留跨步空间。
+        # 每侧袍脚和滚边在膝部跟随同侧小腿，向上过渡至大腿及髋。
         upper_leg = f"{label}_UpperLeg"
+        lower_leg = f"{label}_LowerLeg"
+        transition = .30 + max(0, 1.75 - h) * .80
+
+        def leg_weights(level):
+            return blend(upper_leg, lower_leg, (.405 - level) / transition)
+
         outer = faction.hem * (.93 + trim_style * .16)
         rows = [(h * t, side * x, y, rx, ry) for t, x, y, rx, ry in (
-            (.22 + .020 * trim_style, hip * .70, -.011, outer * .62, outer * .66),
-            (.28, hip * .67, .005, outer * .58, outer * .62), (.36, hip * .61, .010, outer * .56, .123),
-            (.44, hip * .54, .011, outer * .50, .112), (.53, hip * .40, .012, waist * .72, .109),
+            (.24 + .020 * trim_style, hip * .68, -.011, max(.083, outer * .41), outer * .66),
+            (.30, hip * .67, .005, max(.086, outer * .41), outer * .62),
+            (.36, hip * .64, .010, max(.088, outer * .40), .123),
+            (.44, hip * .59, .011, max(.092, outer * .40), .112), (.53, hip * .40, .012, waist * .72, .109),
             (.558, hip * .39, .013, waist * .65, .105),
         )]
-        parts.loft(rows, "robe", [{upper_leg: 1}] * 3 + [blend(upper_leg, "Hips", .36), {"Hips": 1}, {"Hips": 1}],
-                   sides=26)
+        outer_weights = [leg_weights(z / h) for z, *_ in rows[:3]]
+        parts.loft(rows, "robe", outer_weights + [blend(upper_leg, "Hips", .12), blend(upper_leg, "Hips", .83),
+                   {"Hips": 1}], sides=26)
         bottom = rows[0]
         trim_rows = [bottom, (bottom[0] + .018, *bottom[1:3], bottom[3] * 1.018, bottom[4] * 1.018)]
-        parts.loft(trim_rows, "trim", [{upper_leg: 1}] * 2, sides=26)
+        parts.loft(trim_rows, "trim", [leg_weights(z / h) for z, *_ in trim_rows], sides=26)
 
-    # 中线垂幅用相邻主骨过渡。五门派改变垂幅的高度、鼓度和下缘剪裁。
-    style = {
-        "huangfeng": (.24, .073, -.014), "modao": (.31, .060, -.029),
-        "xinggong": (.185, .096, .006), "luoyun": (.21, .076, .016), "mulan": (.285, .062, .029),
-    }
-    hem, panel_width, slant = style[faction_id]
-    f = trim_style * .014
-    panel_rows = [(h * t, x, y, rx, ry) for t, x, y, rx, ry in (
-        (hem + f, slant, -.112, panel_width, .014), (hem + .035 + f, slant * .97, -.125, panel_width * .94, .018),
-        (.38, slant * .7, -.135, panel_width * .79, .018), (.47, slant * .35, -.118, panel_width * .77, .019),
-        (.546, 0, -.099, panel_width * .73, .016),
-    )]
-    parts.loft(panel_rows, "dark", [{"RobeBack": 1}, {"RobeBack": 1}, blend("RobeBack", "Hips", .35),
-                                     {"Hips": 1}, {"Hips": 1}], sides=16)
-    for direction in (-1, 1):
-        parts.pipe([((x + direction * rx * .80, y - ry * .78, z), .006, .005) for z, x, y, rx, ry in panel_rows],
-                   "trim", [{"RobeBack": 1}, {"RobeBack": 1}, blend("RobeBack", "Hips", .35),
-                            {"Hips": 1}, {"Hips": 1}], sides=8)
+        # 前垂幅和后披片在腰带下开衩，每片随同侧腿屈曲。腰口仍保持门派原有剪裁。
+        offset = trim_style * .014 + side * slant * .18
+        front_rows = [(h * t, side * hip * x, y, panel_width * width, depth) for t, x, y, width, depth in (
+            (hem + offset, .66, -.138, .43, .014), (hem + .035 + offset, .64, -.140, .42, .016),
+            (.38, .58, -.143, .40, .018), (.47, .48, -.111, .40, .019),
+            (.562, .37, -.109, .39, .016),
+        )]
+        front_weights = [leg_weights(z / h) for z, *_ in front_rows[:3]] + [blend(upper_leg, "Hips", .54), {"Hips": 1}]
+        parts.loft(front_rows, "dark", front_weights, sides=16)
+        parts.pipe([((x + side * rx * .8, y - ry * .78, z), .006, .005) for z, x, y, rx, ry in front_rows],
+                   "trim", front_weights, sides=8)
 
-    cape = [(h * t, 0, y, rx, ry) for t, y, rx, ry in (
-        (.303 + .055 * trim_style, .135, hip * .77, .021), (.405, .112, hip * .9, .024),
-        (.51, .094, hip * .75, .020), (.555, .098, waist * .68, .019),
-    )]
-    parts.loft(cape, "robe", [{"RobeBack": 1}, blend("RobeBack", "Hips", .33), {"Hips": 1}, {"Hips": 1}], sides=16)
+        cape = [(h * t, side * hip * x, y, rx, ry) for t, x, y, rx, ry in (
+            (.303 + .055 * trim_style, .64, .172, hip * .37, .017), (.405, .59, .150, hip * .44, .019),
+            (.51, .43, .117, hip * .41, .018), (.555, .35, .100, waist * .34, .018),
+        )]
+        parts.loft(cape, "robe", [leg_weights(cape[0][0] / h), {upper_leg: 1},
+                                   blend(upper_leg, "Hips", .72), {"Hips": 1}], sides=16)
 
 
 def accessory_pieces(parts, profile, name):

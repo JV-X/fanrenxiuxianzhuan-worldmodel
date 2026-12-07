@@ -23,6 +23,7 @@ public static class CrowdAvatarCheck
         public float maxMeshMotion;
         public float toeRotation;
         public float maxToeMeshMotion;
+        public CrowdMotionCheck.ActorResult motion;
     }
 
     [Serializable]
@@ -30,6 +31,8 @@ public static class CrowdAvatarCheck
     {
         public string unity;
         public bool passed;
+        public bool motionRequested;
+        public bool motionPassed;
         public List<Row> rows = new();
     }
 
@@ -39,7 +42,9 @@ public static class CrowdAvatarCheck
     public static void Run()
     {
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-        var result = new Result { unity = Application.unityVersion };
+        var motionRequested = Environment.GetCommandLineArgs().Contains("-s4CrowdMotion");
+        var clips = motionRequested ? CrowdMotionCheck.LoadClips() : null;
+        var result = new Result { unity = Application.unityVersion, motionRequested = motionRequested };
         foreach (var path in Directory.GetFiles("Assets/Pilot", "*.glb").OrderBy(p => p))
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
@@ -90,12 +95,17 @@ public static class CrowdAvatarCheck
                 row.toesMapped = animator.GetBoneTransform(HumanBodyBones.LeftToes) &&
                     animator.GetBoneTransform(HumanBodyBones.RightToes);
                 var meshes = model.GetComponentsInChildren<SkinnedMeshRenderer>();
+                var bind = CrowdMotionCheck.BindPose(animator);
                 row.skinnedMeshes = meshes.Length;
                 (row.upperArmRotation, row.maxMeshMotion) = MeasureSkin(
                     animator, root, meshes, HumanBodyBones.LeftUpperArm, 1, .72f);
                 var baseMesh = meshes.Single(mesh => mesh.name == "S4_Base");
                 (row.toeRotation, row.maxToeMeshMotion) = MeasureSkin(
                     animator, root, new[] { baseMesh }, HumanBodyBones.LeftToes, -1, .65f);
+                bind();
+                if (motionRequested)
+                    row.motion = CrowdMotionCheck.Measure(model.transform, animator, baseMesh,
+                        meshes.Single(mesh => mesh.name == "S4_SectRobe"), clips, bind);
             }
             result.rows.Add(row);
             if (avatar)
@@ -106,6 +116,7 @@ public static class CrowdAvatarCheck
             row.allRequired && row.isHuman && row.isValid && row.toesMapped &&
             row.skinnedMeshes == 4 && row.upperArmRotation > 1 && row.maxMeshMotion > .01f &&
             row.toeRotation > 1 && row.maxToeMeshMotion > .002f);
+        result.motionPassed = motionRequested && result.rows.All(row => row.motion != null && row.motion.passed);
         var args = Environment.GetCommandLineArgs();
         var report = Array.IndexOf(args, "-s4CrowdReport");
         if (report < 0 || report + 1 >= args.Length)

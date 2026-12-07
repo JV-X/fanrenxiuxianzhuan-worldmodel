@@ -9,6 +9,7 @@ from pathlib import Path
 import bmesh
 import bpy
 import numpy as np
+from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_micro_scene import export_meshes
@@ -20,6 +21,10 @@ PROPS = {
     "ep003-green-vial": ("VialGrip", "VialMouth"),
     "ep016-boxed-ward-disc": ("DiscVfx", "BoxHinge"),
     "bronze-bowl-lamps-ep058": ("LampFlame",),
+    "xutian-tripod-ep116": ("TripodGrip", "TripodVfx"),
+    "huangling-ding-ep194": ("TripodGrip", "TripodVfx"),
+    "wind-thunder-wings-ep132": ("LeftWingPivot", "RightWingPivot", "BackMount", "WingVfx"),
+    "bamboo-cloud-swords-ep087": ("SwordGrip", "LightningAnchor", "BladeTip"),
 }
 LEVELS = (("LOD0", 72), ("LOD1", 40), ("LOD2", 20))
 
@@ -38,10 +43,13 @@ def prop_material(name, color, metallic, roughness, motif):
         ring = np.max([np.exp(-((radius - limit) / 0.0045) ** 2) for limit in (.08, .16, .24, .34, .43)], axis=0)
         dividers = np.maximum(0, np.cos(24 * angle)) ** 19
         engrave = np.maximum(ring, dividers * (radius > .16) * (radius < .42) * .6)
-    elif motif == "lamp":
+    elif motif in {"lamp", "tripod"}:
         knot = np.abs(np.sin(12 * np.pi * u + 2.1 * np.sin(8 * np.pi * v)))
         bead = (np.maximum(0, np.cos(22 * np.pi * v)) ** 12) * (0.45 + 0.55 * np.cos(96 * np.pi * u) ** 2)
         engrave = np.maximum(np.exp(-11 * knot) * .8, bead)
+    elif motif == "feather":
+        barbs = np.abs(np.sin(56 * np.pi * v - 13 * np.cos(math.tau * u)))
+        engrave = np.exp(-12 * barbs) * .55
     else:
         engrave = np.maximum(0, np.sin(133 * v + 2.8 * np.sin(8 * u))) ** 15
 
@@ -134,6 +142,190 @@ def anchor(name, location):
     return obj
 
 
+def tripod_handle(name, mirror, huangling, material, sides):
+    if huangling:
+        silhouette = ((.104, .126, .015), (.124, .129, .015), (.145, .138, .012),
+                      (.151, .156, .010), (.153, .181, .009), (.159, .196, .007))
+    else:
+        silhouette = ((.106, .111, .018), (.128, .110, .020), (.151, .122, .018),
+                      (.161, .141, .015), (.149, .148, .013), (.155, .169, .011),
+                      (.170, .191, .003))
+    centers = [Vector((mirror * x, 0, z)) for x, z, _ in silhouette]
+    vertices = []
+    for ring, (center, (_, _, radius)) in enumerate(zip(centers, silhouette, strict=True)):
+        tangent = centers[min(ring + 1, len(centers) - 1)] - centers[max(0, ring - 1)]
+        across = Vector((0, 1, 0))
+        height = tangent.normalized().cross(across)
+        for side in range(sides):
+            angle = math.tau * side / sides
+            vertices.append(center + radius * (across * math.cos(angle) + height * (.8 * math.sin(angle))))
+    faces = [
+        (ring * sides + side, ring * sides + (side + 1) % sides,
+         (ring + 1) * sides + (side + 1) % sides, (ring + 1) * sides + side)
+        for ring in range(len(centers) - 1) for side in range(sides)
+    ]
+    faces.extend((tuple(reversed(range(sides))), tuple(range(len(vertices) - sides, len(vertices)))))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(material)
+    uv = mesh.uv_layers.new()
+    for face in mesh.polygons:
+        for corner in face.loop_indices:
+            vertex = mesh.loops[corner].vertex_index
+            circ = (vertex % sides) / sides
+            if vertex % sides == 0 and any(v % sides == sides - 1 for v in face.vertices):
+                circ = 1.
+            uv.uv[corner].vector = (circ, (vertex // sides) / (len(centers) - 1))
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
+def make_tripod(segments, *, huangling):
+    metallic = prop_material(
+        "Patinated Brass" if huangling else "Weathered Blue Bronze",
+        (.24, .42, .30) if huangling else (.22, .33, .40), .71, .43, "tripod",
+    )
+    trim = prop_material("Worked Rim", (.34, .42, .31) if huangling else (.31, .37, .40),
+                         .74, .39, "lamp")
+    rim = .123 if huangling else .112
+    body = [
+        (.072, .049), (.082, .060), (.097, .074), (.113, .093), (.120, .110),
+        (.124, .128), (.120, .143), (.114, .153), (rim, .164), (rim, .174),
+        (rim - .008, .176), (.104, .162), (.106, .136), (.098, .113), (.075, .086), (.058, .079),
+    ]
+    pieces = [lathe("TripodBowl", body, segments, metallic),
+              lathe("TripodCollar", [(rim - .012, .154), (rim + .002, .160), (rim + .003, .171),
+                                    (rim - .003, .175), (rim - .010, .171), (rim - .013, .157)], segments, trim)]
+    if not huangling:
+        lid = [(.090, .163), (.108, .170), (.116, .177), (.112, .187), (.091, .197),
+               (.071, .203), (.033, .206), (.021, .211), (.016, .215)]
+        pieces.append(lathe("TripodLid", lid, segments, metallic))
+    for index in range(3):
+        angle = index * math.tau / 3 - math.pi / 2
+        leg = lathe(
+            f"TripodLeg{index + 1}", [(.016, 0), (.019, .008), (.015, .022), (.015, .041), (.022, .063), (.025, .074)],
+            max(12, segments // 2), metallic,
+        )
+        leg.location.x, leg.location.y = .071 * math.cos(angle), .071 * math.sin(angle)
+        pieces.append(leg)
+    for side, name in ((-1, "Left"), (1, "Right")):
+        pieces.append(tripod_handle(f"TripodHandle{name}", side, huangling, trim, max(6, segments // 6)))
+    return [*pieces, anchor("TripodGrip", (0, 0, .052)), anchor("TripodVfx", (0, 0, .22))]
+
+
+FEATHER_PROFILE = ((0., .27), (.22, .80), (.48, 1.), (.72, .83), (.90, .48), (1., .06))
+BLADE_PROFILE = ((0., .82), (.035, .95), (.37, 1.), (.73, .86), (.90, .53), (.98, .2), (1., .025))
+
+
+def tapered_piece(name, parent, start, end, width, material, sides, *, bend=0., profile=FEATHER_PROFILE):
+    start, end = Vector(start), Vector(end)
+    tangent = (end - start).normalized()
+    lateral = tangent.cross(Vector((0, 1, 0))).normalized()
+    normal = tangent.cross(lateral).normalized()
+    vertices = []
+    for progress, radius in profile:
+        center = start.lerp(end, progress) + lateral * (bend * math.sin(math.pi * progress))
+        for side in range(sides):
+            angle = math.tau * side / sides
+            vertices.append(center + radius * width *
+                            (lateral * math.cos(angle) + normal * (.17 * math.sin(angle))))
+    faces = []
+    uvs = []
+    for ring in range(len(profile) - 1):
+        for side in range(sides):
+            next_side = (side + 1) % sides
+            faces.append((ring * sides + side, ring * sides + next_side,
+                          (ring + 1) * sides + next_side, (ring + 1) * sides + side))
+            v0, v1 = profile[ring][0], profile[ring + 1][0]
+            u0, u1 = side / sides, (side + 1) / sides
+            uvs.append(((u0, v0), (u1, v0), (u1, v1), (u0, v1)))
+    faces.extend((tuple(reversed(range(sides))), tuple(range(len(vertices) - sides, len(vertices)))))
+    for face in faces[-2:]:
+        uvs.append(tuple((.5 + .48 * math.cos(index * math.tau / sides),
+                          .5 + .48 * math.sin(index * math.tau / sides)) for index in face))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(material)
+    uv = mesh.uv_layers.new()
+    for face, points in zip(mesh.polygons, uvs, strict=True):
+        face.use_smooth = len(face.vertices) == 4
+        for corner, point in zip(face.loop_indices, points, strict=True):
+            uv.uv[corner].vector = point
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.parent = parent
+    return obj
+
+
+def make_wings(segments):
+    bronze = prop_material("Gilded Wing Roots", (.38, .255, .103), .77, .46, "tripod")
+    gold = prop_material("Olive Gold Coverts", (.38, .32, .133), .53, .43, "feather")
+    teal = prop_material("Blue Green Primaries", (.038, .14, .155), .35, .47, "feather")
+    shadow = prop_material("Deep Teal Remiges", (.024, .067, .082), .33, .52, "feather")
+    mount = anchor("BackMount", (0, .15, .10))
+    effect = anchor("WingVfx", (0, .24, .23))
+    result = [mount, effect]
+    sides = 12 if segments >= 72 else 8 if segments >= 40 else 6
+    primary_count = 17 if sides == 12 else 13 if sides == 8 else 9
+    covert_count = 12 if sides == 12 else 8 if sides == 8 else 6
+    for sign, prefix in ((-1, "Left"), (1, "Right")):
+        root = anchor(f"{prefix}WingPivot", (sign * .125, .22, .10))
+        result.append(root)
+
+        def feather(label, start, end, width, material, bend):
+            start = (start[0] * sign, start[1], start[2])
+            end = (end[0] * sign, end[1], end[2])
+            result.append(tapered_piece(prefix + label, root, start, end, width, material, sides,
+                                        bend=bend * sign))
+
+        feather("LeadingEdge", (.00, 0, 0), (.76, .10, .31), .106, bronze, -.10)
+        feather("Crest", (.20, -.025, .10), (.72, .085, .52), .069, bronze, -.10)
+        feather("RootGuard", (-.025, -.02, -.023), (.40, .025, .16), .117, bronze, -.036)
+        for index in range(primary_count):
+            progress = index / (primary_count - 1)
+            z = .04 + .29 * math.sin(progress * 1.24)
+            feather(f"Primary{index:02}", (.11 + .85 * progress, .05, z),
+                    (.20 + 1.90 * progress, .29 - .12 * progress,
+                     -.41 + 1.03 * progress ** 2), .065 + .02 * math.sin(math.pi * progress),
+                    shadow if index % 3 == 0 else teal, -.065)
+        for row, scale in enumerate((1., .67)):
+            for index in range(covert_count):
+                progress = index / (covert_count - 1)
+                z = .04 + .30 * math.sin(progress * 1.32) + row * .045
+                feather(f"Covert{row}{index:02}", (.08 + .86 * progress, -.031 - row * .04, z),
+                        (.09 + (.89 + .49 * progress) * progress + .33 * scale, .065,
+                         z - (.31 - .12 * progress) * scale), .063 * (1 - .20 * progress),
+                        teal if row == 0 and index % 3 == 2 else gold, -.032)
+    return result
+
+
+def make_bamboo_sword(segments):
+    jade = prop_material("Teal Bamboo Blade", (.044, .43, .36), .46, .29, "feather")
+    gold = prop_material("Warm Blade Inlay", (.57, .37, .092), .77, .37, "lamp")
+    hilt = prop_material("Black Green Grip", (.032, .057, .043), .09, .61, "wood")
+    guard = lathe("Guard", [(.024, .18), (.061, .192), (.067, .20), (.068, .215), (.058, .224),
+                           (.034, .220)], segments, gold)
+    grip = lathe("Grip", [(.019, 0), (.025, .012), (.023, .024), (.021, .033), (.021, .164),
+                         (.026, .182)], segments, hilt)
+    arc = 14 if segments >= 72 else 10 if segments >= 40 else 6
+    blade = tapered_piece("Blade", None, (0, 0, .216), (0, 0, 1.21), .065, jade, arc, profile=BLADE_PROFILE)
+    inlays = [
+        tapered_piece(f"BladeInlay{side}", None, (0, sign * .009, .242), (0, sign * .005, 1.15),
+                      .012, gold, max(4, arc // 2))
+        for sign, side in ((-1, "Front"), (1, "Back"))
+    ]
+    for sign, inlay in zip((-1, 1), inlays, strict=True):
+        # Mesh profile widens through the middle. The inlay follows the outside of the blade.
+        for vertex in inlay.data.vertices:
+            progress = min(1, max(0, (vertex.co.z - .216) / .994))
+            vertex.co.y += sign * (.007 * math.sin(math.pi * progress))
+    return [grip, guard, blade, *inlays, anchor("SwordGrip", (0, 0, .104)),
+            anchor("LightningAnchor", (0, -.02, .74)), anchor("BladeTip", (0, 0, 1.21))]
+
+
 def make_prop(asset_id, segments):
     if asset_id == "ep003-green-vial":
         jade = prop_material("Green Jade", (.055, .52, .20), .18, .28, "vial")
@@ -173,6 +365,12 @@ def make_prop(asset_id, segments):
             (.050, .145), (.042, .135), (.031, .130),
         ]
         return [lathe("LampBowl", profile, segments, brass), anchor("LampFlame", (0, 0, .177))]
+    if asset_id in {"xutian-tripod-ep116", "huangling-ding-ep194"}:
+        return make_tripod(segments, huangling=asset_id == "huangling-ding-ep194")
+    if asset_id == "wind-thunder-wings-ep132":
+        return make_wings(segments)
+    if asset_id == "bamboo-cloud-swords-ep087":
+        return make_bamboo_sword(segments)
     raise ValueError(f"缺少道具造型规格 {asset_id}")
 
 
@@ -196,7 +394,7 @@ def verify_export(asset_id, path):
         raise ValueError(f"{path.name} 导出后存在开口或未连接网格")
     bounds = [entry["world_bounds_xyz"] for entry in summaries]
     ground = min(row["min"][2] for row in bounds)
-    if abs(ground) > 1e-5:
+    if abs(ground) > 1e-5 and asset_id != "wind-thunder-wings-ep132":
         raise ValueError(f"{path.name} 原点未落在底面")
     anchors = {
         node["name"]: node.get("translation", [0, 0, 0])
@@ -204,6 +402,12 @@ def verify_export(asset_id, path):
     }
     if set(anchors) != set(PROPS[asset_id]):
         raise ValueError(f"{path.name} 缺少挂点")
+    if asset_id == "wind-thunder-wings-ep132":
+        for side in ("Left", "Right"):
+            pivot = next(node for node in gltf["nodes"] if node.get("name") == f"{side}WingPivot")
+            children = [gltf["nodes"][index] for index in pivot.get("children", [])]
+            if not children or any("mesh" not in node or not node["name"].startswith(side) for node in children):
+                raise ValueError(f"{path.name} 翼片未独立归到 {side}WingPivot")
     return {
         "file": path.name, "sha256": file_sha256(path), "anchors_gltf_m": anchors,
         "triangles": sum(entry["source_triangles"] for entry in summaries),
@@ -214,6 +418,7 @@ def verify_export(asset_id, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--only", choices=PROPS, action="append", help="仅导出这些道具")
     parser.add_argument("--catalog", type=Path, action="append", required=True)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     records = {
@@ -221,7 +426,7 @@ def main():
         for row in json.loads(catalog.read_text(encoding="utf-8"))["assets"]
     }
     args.output.mkdir(parents=True, exist_ok=True)
-    for asset_id in PROPS:
+    for asset_id in args.only or PROPS:
         record = records[asset_id]
         destination = args.output / asset_id
         destination.mkdir(parents=True, exist_ok=True)

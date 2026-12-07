@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+area="$root/assets/production/s4_common_kit"
+output="$area/unity-beasts"
+mode=both
+usage() { printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_beasts.sh [--build-only|--play-only] [--output 本地目录]'; }
+while (( $# )); do
+    case "$1" in
+        --build-only) mode=build; shift ;;
+        --play-only) mode=play; shift ;;
+        --output) (( $# >= 2 )) || { usage >&2; exit 2; }; output="$2"; shift 2 ;;
+        -h|--help) usage; exit 0 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+done
+output="$(python3 - "$area" "$output" <<'PY'
+import sys
+from pathlib import Path
+area, output = (Path(value).resolve() for value in sys.argv[1:])
+if not output.is_relative_to(area) or not output.name.startswith("unity-beasts"):
+    raise SystemExit("输出目录须位于 assets/production/s4_common_kit/unity-beasts*")
+output.mkdir(parents=True, exist_ok=True)
+print(output)
+PY
+)"
+lock="$output/.run-lock"
+mkdir "$lock" || { printf '另一验收进程占用 %s\n' "$output" >&2; exit 2; }
+trap 'rmdir "$lock"' EXIT
+
+project="$output/project"
+app="$output/S4Beasts.app"
+if [[ "$mode" != play ]]; then
+    src="$root/unity-client"
+    for directory in Packages ProjectSettings Assets/Settings; do
+        mkdir -p "$project/$directory"
+        rsync -a --exclude PackageManagerSettings.asset "$src/$directory/" "$project/$directory/"
+    done
+    install -m 0644 "$src/Assets/Settings.meta" "$project/Assets/Settings.meta"
+    for directory in Scripts Editor; do
+        mkdir -p "$project/Assets/$directory"
+        for file in "$src/Assets/$directory"/S4Beast*; do
+            [[ ! -f "$file" ]] || install -m 0644 "$file" "$project/Assets/$directory/"
+        done
+    done
+    for file in "$src/Assets/Scripts"/S0MoJiaoMotion.cs{,.meta} "$src/Assets/Scripts"/S0Ragdoll.cs{,.meta}; do
+        install -m 0644 "$file" "$project/Assets/Scripts/"
+    done
+    python3 - "$root" "$output" <<'PY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+root, output = (Path(value) for value in sys.argv[1:])
+imports = output / "project/Assets/S4BeastsGenerated/Imports"
+imports.mkdir(parents=True, exist_ok=True)
+beast_dir = root / "assets/production/s4_batch1_tiannan/beasts"
+entries = []
+for key in ("tiger-puppet", "mountain-crow", "cave-spider"):
+    folder = beast_dir / key
+    report = json.loads((folder / "rig_prototype_report.json").read_text())
+    lod = report["levels"]["LOD0"]
+    model = folder / lod["file"]
+    bone_data = report["bones_blender_xyz_m"]
+    feet = [{"chain": [f"{prefix}.{i:02}" for i in range(3)],
+             "tipUnity": dict(zip(("x", "y", "z"), (-bone["tail"][0], bone["tail"][2], -bone["tail"][1])))}
+            for name, bone in bone_data.items() if name.startswith("Leg") and name.endswith(".02")
+            for prefix in (name[:-3],)]
+    entries.append((model, {"id": key, "title": report["display_name"], "sha256": lod["sha256"],
+                            "expectedBones": len(bone_data), "moves": list(report["animations"]),
+                            "moveNames": list(report["animations"].values()), "feet": feet}))
+
+dragon_dir = root / "assets/production/s0_benchmarks/unity-mojiao-refined/input"
+contract = (dragon_dir / "MoJiao.motion.json").read_bytes()
+data = json.loads(contract)
+entries.append((dragon_dir / "MoJiao.glb", {"id": "mo-jiao", "title": "墨蛟", "sha256": data["model_sha256"],
+                "expectedBones": len(data["chain_bones"]), "moves": [pose["name"] for pose in data["poses"]],
+                "moveNames": ["盘身", "抬首甩尾"], "feet": [], "motionSha256": hashlib.sha256(contract).hexdigest()}))
+for model, entry in entries:
+    payload = model.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != entry["sha256"]:
+        raise SystemExit(f"{entry['id']} 模型指纹与来源清单不符")
+    entry["source"] = model.relative_to(root).as_posix()
+    (imports / f"{entry['id']}.glb").write_bytes(payload)
+(imports / "mo-jiao.motion.json").write_bytes(contract)
+payload = json.dumps({"beasts": [entry for _, entry in entries]}, ensure_ascii=False, indent=2).encode() + b"\n"
+(output / "inputs.json").write_bytes(payload)
+(imports / "inputs.json").write_bytes(payload)
+(imports / "inputs-sha.txt").write_text(hashlib.sha256(payload).hexdigest(), encoding="ascii")
+PY
+    unity run "$project" --timeout 600 --log-file "$output/unity-editor.log" --no-tail \
+        -- -executeMethod S4BeastLab.Build -s4BeastPlayer "$app"
+fi
+if [[ "$mode" == build ]]; then
+    printf '已构建四类非人形验收程序 %s\n' "$app"
+    exit 0
+fi
+python3 - "$app/Contents/MacOS/S4Beasts" "$output" <<'PY'
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+app, output = map(Path, sys.argv[1:])
+report = output / "unity-report.json"
+log = output / "unity-player.log"
+report.unlink(missing_ok=True)
+try:
+    result = subprocess.run([str(app), "-screen-fullscreen", "0", "-screen-width", "1280", "-screen-height", "720",
+                             "-logFile", str(log), "-s4BeastOutput", str(output)], timeout=230)
+except subprocess.TimeoutExpired:
+    raise SystemExit(f"四类非人形实机超时：{log}")
+if not report.is_file():
+    raise SystemExit(f"Unity 未生成报告：{log}")
+verdict = json.loads(report.read_text())
+if verdict["inputsSha256"] != hashlib.sha256((output / "inputs.json").read_bytes()).hexdigest():
+    raise SystemExit("独立程序与输入指纹不符，请重新构建")
+print(f"Unity 四类非人形 {verdict['status']}。{report}")
+sys.exit(0 if result.returncode == 0 and verdict["status"] == "PASS" else 1)
+PY

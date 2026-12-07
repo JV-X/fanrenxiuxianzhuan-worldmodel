@@ -9,7 +9,8 @@ using UnityEngine;
 public static class PropAnchorCheck
 {
     const float Tolerance = 0.0001f;
-    const string Lamp = "bronze-bowl-lamps-ep058";
+    const string Wings = "wind-thunder-wings-ep132";
+    const string Swords = "bamboo-cloud-swords-ep087";
 
     [Serializable]
     sealed class Anchor
@@ -27,6 +28,7 @@ public static class PropAnchorCheck
         public int lod;
         public int triangles;
         public Anchor[] anchors;
+        public string effectAnchor;
     }
 
     [Serializable]
@@ -57,6 +59,8 @@ public static class PropAnchorCheck
     [Serializable]
     sealed class FollowResult
     {
+        public string asset;
+        public string anchor;
         public int lod;
         public int physicsSteps;
         public float modelMovementM;
@@ -74,6 +78,37 @@ public static class PropAnchorCheck
         public bool passed;
         public List<LevelResult> levels = new();
         public List<FollowResult> follow = new();
+        public List<WingResult> wingPivots = new();
+        public List<SwordResult> swordFormations = new();
+        public LightningResult lightning;
+    }
+
+    [Serializable]
+    sealed class LightningResult
+    {
+        public int branches;
+        public int loops;
+        public int goldPixels;
+        public float maximumTargetRadius;
+    }
+
+    [Serializable]
+    sealed class SwordResult
+    {
+        public int lod;
+        public int instances;
+        public int instancedDraws;
+        public float minimumSpacingMetres;
+        public float smallestMotionMetres;
+    }
+
+    [Serializable]
+    sealed class WingResult
+    {
+        public int lod;
+        public float leftMotionMetres;
+        public float rightMotionMetres;
+        public float uncommandedMotionMetres;
     }
 
     public static void Run()
@@ -100,8 +135,12 @@ public static class PropAnchorCheck
                         throw new InvalidOperationException($"{model.asset} LOD 面数未递减");
                     previous = level.triangles;
                     report.levels.Add(level);
-                    if (model.asset == Lamp)
-                        report.follow.Add(CheckFlame(instance, model.lod, baseline["LampFlame"]));
+                    if (model.asset == Wings)
+                        report.wingPivots.Add(CheckWingPivots(instance, model.lod));
+                    if (model.asset == Swords)
+                        report.swordFormations.Add(CheckSwordFormation(instance, model.lod));
+                    if (!string.IsNullOrEmpty(model.effectAnchor))
+                        report.follow.Add(CheckMovingEffect(instance, model, baseline[model.effectAnchor]));
                 }
                 finally
                 {
@@ -109,11 +148,15 @@ public static class PropAnchorCheck
                 }
             }
         }
-        report.passed = report.levels.Count == 9 && report.levels.Sum(level => level.anchors.Count) == 15
-            && report.follow.Count == 3;
+        report.lightning = CheckBaneLightning(Path.GetDirectoryName(output));
+        report.passed = inputs.models.Length > 0 && report.levels.Count == inputs.models.Length
+            && report.levels.Sum(level => level.anchors.Count) == inputs.models.Sum(model => model.anchors.Length)
+            && report.follow.Count == inputs.models.Count(model => !string.IsNullOrEmpty(model.effectAnchor))
+            && report.wingPivots.Count == inputs.models.Count(model => model.asset == Wings)
+            && report.swordFormations.Count == inputs.models.Count(model => model.asset == Swords);
         File.WriteAllText(output, JsonUtility.ToJson(report, true));
         if (!report.passed)
-            throw new InvalidOperationException("道具挂点验收数量未达到三件三档、灯焰随行三档");
+            throw new InvalidOperationException("道具档位、挂点或粒子随行验收数量不符");
     }
 
     static string Arg(string option)
@@ -178,10 +221,10 @@ public static class PropAnchorCheck
         return level;
     }
 
-    static FollowResult CheckFlame(GameObject instance, int lod, Vector3 expected)
+    static FollowResult CheckMovingEffect(GameObject instance, Model model, Vector3 expected)
     {
-        var node = FindAnchor(instance, "LampFlame");
-        var effect = new GameObject("Flame Particle Probe");
+        var node = FindAnchor(instance, model.effectAnchor);
+        var effect = new GameObject("Attached Particle Probe");
         effect.transform.SetParent(node, false);
         var particles = effect.AddComponent<ParticleSystem>();
         particles.useAutoRandomSeed = false;
@@ -203,7 +246,7 @@ public static class PropAnchorCheck
         var initialModel = root.position;
         var initialRotation = root.rotation;
         var initialEffect = effect.transform.position;
-        var result = new FollowResult { lod = lod };
+        var result = new FollowResult { asset = model.asset, lod = model.lod, anchor = model.effectAnchor };
         try
         {
             for (var frame = 0; frame < 24; frame++)
@@ -225,7 +268,144 @@ public static class PropAnchorCheck
         }
         if (result.modelMovementM < .1f || result.modelRotationDegrees < 10
             || result.totalEffectMovementM < .1f || result.maxAttachmentErrorM > Tolerance || result.emittedParticles == 0)
-            throw new InvalidOperationException($"灯焰挂点未随实体移动：LOD{lod} / {JsonUtility.ToJson(result)}");
+            throw new InvalidOperationException($"粒子挂点未随实体移动：{model.path} / {JsonUtility.ToJson(result)}");
         return result;
+    }
+
+    static WingResult CheckWingPivots(GameObject instance, int lod)
+    {
+        var pivots = new[] { FindAnchor(instance, "LeftWingPivot"), FindAnchor(instance, "RightWingPivot") };
+        var tips = pivots.Select(pivot => pivot.GetComponentsInChildren<MeshFilter>()
+            .Where(filter => filter.sharedMesh)
+            .Select(filter => (node: filter.transform, point: filter.sharedMesh.bounds.center))
+            .OrderByDescending(item => Vector3.Distance(item.node.TransformPoint(item.point), pivot.position))
+            .First()).ToArray();
+        var mount = FindAnchor(instance, "BackMount");
+        var mountPosition = mount.position;
+        var initial = tips.Select(tip => tip.node.TransformPoint(tip.point)).ToArray();
+        var movements = new float[pivots.Length];
+        var leaked = 0f;
+        for (var side = 0; side < pivots.Length; side++)
+        {
+            var rotation = pivots[side].localRotation;
+            pivots[side].localRotation = rotation * Quaternion.AngleAxis(27f, Vector3.up);
+            var other = 1 - side;
+            movements[side] = Vector3.Distance(initial[side], tips[side].node.TransformPoint(tips[side].point));
+            leaked = Mathf.Max(leaked, Vector3.Distance(initial[other], tips[other].node.TransformPoint(tips[other].point)),
+                Vector3.Distance(mountPosition, mount.position));
+            pivots[side].localRotation = rotation;
+        }
+        if (movements.Any(distance => distance < .25f) || leaked > Tolerance)
+            throw new InvalidOperationException($"风雷翅两侧枢轴串动或未带动网格：LOD{lod}");
+        return new WingResult {
+            lod = lod, leftMotionMetres = movements[0], rightMotionMetres = movements[1],
+            uncommandedMotionMetres = leaked,
+        };
+    }
+
+    static SwordResult CheckSwordFormation(GameObject instance, int lod)
+    {
+        if (!SystemInfo.supportsInstancing)
+            throw new InvalidOperationException("当前 Unity 图形设备不支持 GPU 实例化");
+        var first = new Matrix4x4[S4SwordFormation.SwordCount];
+        var next = new Matrix4x4[first.Length];
+        S4SwordFormation.SetPlacements(first, 0f, Matrix4x4.identity);
+        S4SwordFormation.SetPlacements(next, .8f, Matrix4x4.identity);
+        var positions = first.Select(matrix => matrix.MultiplyPoint3x4(Vector3.zero)).ToArray();
+        var spacing = positions.SelectMany((p, index) => positions.Skip(index + 1)
+            .Select(other => Vector3.Distance(p, other))).Min();
+        var motion = next.Select((matrix, index) =>
+            Vector3.Distance(matrix.MultiplyPoint3x4(Vector3.zero), positions[index])).Min();
+        if (spacing < .35f || motion < .5f)
+            throw new InvalidOperationException($"剑阵间距或移动不足：LOD{lod}");
+        var scene = new GameObject("Sword Formation Probe");
+        try
+        {
+            var formation = scene.AddComponent<S4SwordFormation>();
+            formation.SetPrototype(instance);
+            var draws = formation.Submit(.8f);
+            if (draws < 1 || draws > 8)
+                throw new InvalidOperationException($"飞剑网格实例化拆批过多：LOD{lod} / {draws}");
+            return new SwordResult {
+                lod = lod, instances = positions.Length, instancedDraws = draws,
+                minimumSpacingMetres = spacing, smallestMotionMetres = motion,
+            };
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(scene);
+        }
+    }
+
+    static LightningResult CheckBaneLightning(string output)
+    {
+        var shader = Shader.Find("WorldModel/S4BaneLightning");
+        if (!shader || !shader.isSupported)
+            throw new InvalidOperationException("辟邪神雷着色器不可用");
+        const int previewLayer = 29;
+        var stage = new GameObject("Bane Lightning Probe") { layer = previewLayer };
+        var material = new Material(shader);
+        var frame = new RenderTexture(512, 288, 16);
+        var pixels = new Texture2D(frame.width, frame.height, TextureFormat.RGB24, false);
+        var original = RenderTexture.active;
+        try
+        {
+            var caster = new GameObject("Character Hand").transform;
+            var target = new GameObject("Captive").transform;
+            caster.SetParent(stage.transform);
+            target.SetParent(stage.transform);
+            caster.position = new Vector3(-2f, .5f, 0f);
+            target.position = new Vector3(2f, .7f, 0f);
+            var camera = new GameObject("Evidence Camera").AddComponent<Camera>();
+            camera.transform.SetParent(stage.transform);
+            camera.transform.position = new Vector3(.45f, 1f, -8f);
+            camera.orthographic = true;
+            camera.orthographicSize = 2.8f;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(.02f, .025f, .04f);
+            camera.cullingMask = 1 << previewLayer;
+            camera.targetTexture = frame;
+
+            var effect = stage.AddComponent<S4BaneLightning>();
+            effect.Play(caster, target, material);
+            effect.Sample(.15f);
+            var bolt = stage.GetComponentsInChildren<LineRenderer>().Where(line => line.enabled).ToArray();
+            var spine = bolt.First(line => line.positionCount == 17);
+            if (bolt.Length != 6 || Vector3.Distance(spine.GetPosition(0), caster.position) > Tolerance ||
+                Vector3.Distance(spine.GetPosition(spine.positionCount - 1), target.position) > Tolerance)
+                throw new InvalidOperationException("辟邪神雷未连接发射点和目标");
+            CaptureLightning("lightning-bolt.png", output, camera, frame, pixels);
+
+            target.position += new Vector3(-1.2f, .21f, .1f);
+            effect.Sample(.65f);
+            var loops = stage.GetComponentsInChildren<LineRenderer>().Where(line => line.enabled).ToArray();
+            var radii = loops.SelectMany(line => Enumerable.Range(0, line.positionCount).Select(index =>
+                Vector3.Distance(line.GetPosition(index), target.position))).ToArray();
+            var gold = CaptureLightning("lightning-net.png", output, camera, frame, pixels);
+            effect.Sample(2f);
+            if (loops.Length != 15 || loops.Any(line => !line.loop)
+                || radii.Min() < 1.05f || radii.Max() > 1.27f || gold < 100 || stage.GetComponentsInChildren<LineRenderer>().Any(line => line.enabled))
+                throw new InvalidOperationException("辟邪神雷网未闭合、未跟随或未正确结束");
+            return new LightningResult { branches = bolt.Length - 1, loops = loops.Length,
+                goldPixels = gold, maximumTargetRadius = radii.Max() };
+        }
+        finally
+        {
+            RenderTexture.active = original;
+            UnityEngine.Object.DestroyImmediate(stage);
+            UnityEngine.Object.DestroyImmediate(pixels);
+            UnityEngine.Object.DestroyImmediate(frame);
+            UnityEngine.Object.DestroyImmediate(material);
+        }
+    }
+
+    static int CaptureLightning(string name, string output, Camera camera, RenderTexture frame, Texture2D pixels)
+    {
+        camera.Render();
+        RenderTexture.active = frame;
+        pixels.ReadPixels(new Rect(0, 0, frame.width, frame.height), 0, 0);
+        pixels.Apply();
+        File.WriteAllBytes(Path.Combine(output, name), pixels.EncodeToPNG());
+        return pixels.GetPixels32().Count(color => color.r > 100 && color.g > 55 && color.r > color.b + 30);
     }
 }
