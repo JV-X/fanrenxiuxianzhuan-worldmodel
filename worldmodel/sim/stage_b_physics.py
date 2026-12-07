@@ -276,6 +276,17 @@ def _air_acceleration(entity: Entity, wind: Position, mass: float) -> Position:
     return scale(relative, min(coefficient, 1 / DT))
 
 
+def _water_coefficients(entity: Entity, surface: Surface, mass: float, immersion: float):
+    material = MATERIALS[entity.material]
+    capacity = min(8 * entity.half[0] * entity.half[1] * entity.half[2], mass / material.density)
+    buoyancy = 1000 * capacity * GRAVITY * immersion / mass
+    coupling = immersion * min(9.0, 8_000 / material.density)
+    # The current runs from zero at the bed to the stored surface speed.
+    immersed_center = entity.pos[1] - entity.half[1] * (1 - immersion)
+    flow_fraction = min(1.0, max(0.0, (immersed_center - surface.height) / surface.water_depth))
+    return buoyancy, coupling, flow_fraction
+
+
 def _friction(entity: Entity, surface: Surface) -> float:
     if surface.ice > 0.01:
         return MATERIALS["ice"].friction
@@ -287,8 +298,10 @@ def _friction(entity: Entity, surface: Surface) -> float:
 
 def _floor_velocity(
     entity: Entity, surface: Surface, control: Action | None, acceleration: Position, payload: float,
+    *, grip: float | None = None,
 ) -> Position:
-    grip = _friction(entity, surface)
+    if grip is None:
+        grip = _friction(entity, surface)
     downhill = _unit((surface.normal[0], 0.0, surface.normal[2]))
     slope = acos(min(1.0, surface.normal[1]))
     current = (entity.vel[0], 0.0, entity.vel[2])
@@ -370,7 +383,7 @@ def _flight(entity: Entity, surface: Surface, wind: Position, control: Action | 
 
 def _integrate(
     world: WorldState, entity: Entity, control: Action | None, force: Position,
-    payload: dict[str, float], released: bool, old_immersion: float,
+    payload: dict[str, float], released: bool, old_immersion: float, *, response=None,
 ) -> None:
     mass = _mass_in_motion(entity, payload)
     surface = world.surface(entity.pos[0], entity.pos[2])
@@ -405,21 +418,25 @@ def _integrate(
             _actor(entity) and surface.water_depth > 1.4 and old_immersion > 0.0
             and floor == surface.height and not jumps
         )
-        acceleration = ZERO_VECTOR if released else _air_acceleration(entity, wind, mass)
-        acceleration = add(acceleration, scale(force, 1 / mass))
+        contact_surface = surface
+        if entity.support_parent is not None:
+            parent = world.entities[entity.support_parent]
+            contact_surface = Surface(surface.height, (0.0, 1.0, 0.0), 0.0, (0.0, 0.0), 0.0, 0.0, parent.material)
+        immersion = old_immersion if floor == surface.height else 0.
+        grip = None
         flow = ZERO_VECTOR
-        if old_immersion > 0 and floor == surface.height:
-            material = MATERIALS[entity.material]
-            capacity = min(8 * entity.half[0] * entity.half[1] * entity.half[2], mass / material.density)
-            buoyancy = 1000 * capacity * GRAVITY * old_immersion / mass
-            coupling = old_immersion * min(9.0, 8_000 / material.density)
-            # Approximate the current from zero at the bed to the stored
-            # surface speed, sampling at the center of the immersed portion.
-            immersed_center = entity.pos[1] - entity.half[1] * (1 - old_immersion)
-            flow_fraction = min(1.0, max(0.0, (immersed_center - surface.height) / surface.water_depth))
-            flow = (surface.water_flow[0] * flow_fraction, 0.0, surface.water_flow[1] * flow_fraction)
-            acceleration = add(acceleration, scale(subtract(flow, entity.vel), coupling))
-            acceleration = add(acceleration, (0.0, buoyancy, 0.0))
+        if response is None:
+            acceleration = ZERO_VECTOR if released else _air_acceleration(entity, wind, mass)
+            acceleration = add(acceleration, scale(force, 1 / mass))
+            if immersion > 0.:
+                buoyancy, coupling, flow_fraction = _water_coefficients(entity, surface, mass, immersion)
+                flow = (surface.water_flow[0] * flow_fraction, 0.0, surface.water_flow[1] * flow_fraction)
+                acceleration = add(acceleration, scale(subtract(flow, entity.vel), coupling))
+                acceleration = add(acceleration, (0.0, buoyancy, 0.0))
+        else:
+            prediction = response(entity, surface, contact_surface, wind, mass, immersion, released)
+            flow, grip = prediction.flow, prediction.grip
+            acceleration = add(add(prediction.air, scale(force, 1 / mass)), prediction.water)
         if swimming:
             entity.support_parent = None
             entity.stance = "swimming"
@@ -431,11 +448,9 @@ def _integrate(
             lift = max(-25.0, min(25.0, (desired_y - entity.pos[1]) * 12 - entity.vel[1] * 6))
             entity.vel = (planar[0], entity.vel[1] + lift * DT, planar[2])
         elif supported and acceleration[1] <= GRAVITY:
-            contact_surface = surface
-            if entity.support_parent is not None:
-                parent = world.entities[entity.support_parent]
-                contact_surface = Surface(surface.height, (0.0, 1.0, 0.0), 0.0, (0.0, 0.0), 0.0, 0.0, parent.material)
-            entity.vel = _floor_velocity(entity, contact_surface, control, acceleration, payload.get(entity.id, 0.0))
+            entity.vel = _floor_velocity(
+                entity, contact_surface, control, acceleration, payload.get(entity.id, 0.0), grip=grip,
+            )
             if _actor(entity):
                 entity.stance = "crouching" if mode == "crouch" else "ground"
         else:
@@ -749,7 +764,7 @@ def _fire(world: WorldState, ctx: StepContext, action: Action, destroyed: set[st
     ctx.heat_sources.setdefault(target.id, []).append(dose)
 
 
-def step(world: WorldState, ctx: StepContext) -> None:
+def step(world: WorldState, ctx: StepContext, *, response=None) -> None:
     entities = sorted(world.entities.values(), key=lambda entity: entity.id)
     previous = {entity.id: entity.pos for entity in entities}
     _release_orphans(world, entities)
@@ -765,7 +780,7 @@ def step(world: WorldState, ctx: StepContext) -> None:
             continue
         _integrate(
             world, entity, controls.get(entity.id), forces.get(entity.id, ZERO_VECTOR),
-            payload, entity.id in released, prior_immersion[entity.id],
+            payload, entity.id in released, prior_immersion[entity.id], response=response,
         )
     _advance_swept(world, ctx, entities, payload, destroyed)
     _sync_associations(world, entities, previous)

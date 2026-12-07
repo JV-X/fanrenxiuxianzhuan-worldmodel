@@ -1,0 +1,232 @@
+"""从教师样本学习流速、地表失水、结冰和积水温度。"""
+
+from pathlib import Path
+
+import numpy as np
+from safetensors import SafetensorError, safe_open
+
+from worldmodel.ml.moe_layers import SparseMoE
+from worldmodel.schema.units import DT, SURFACE_CELL_M, TICK_RATE
+from worldmodel.sim.stage_c_water import (
+    MIN_DEPTH, _DIRECTIONS, _STREAMED_RAIN_EXPOSURE_SECONDS, _surface_grid, _surface_rain, move_water,
+)
+
+FORMAT = "s2-surface-matter-v1"
+COMPACT_FORMAT = "s2-surface-matter-compact-v1"
+FLOW_DIM = 4
+SURFACE_DIM = 11
+SURFACE_SCALE = np.array([1e-4, 1e-3, 1e-3, .1], dtype=np.float32)
+
+
+def flow_features(water, mobile, drop):
+    return np.column_stack((
+        np.log(np.maximum(water, MIN_DEPTH)),
+        np.log(np.maximum(mobile, MIN_DEPTH)),
+        np.log(np.maximum(drop, MIN_DEPTH)),
+        np.log(np.maximum(drop, MIN_DEPTH) / np.maximum(mobile, MIN_DEPTH)),
+    )).astype(np.float32)
+
+
+def surface_features(water, base, ice, speed, soil, temp, rain, water_temp, still_speed):
+    return np.column_stack((
+        np.log1p(water), np.log1p(base), np.log1p(ice), np.log1p(speed), soil, temp, rain, water_temp,
+        np.log1p(np.maximum(water - base, 0.)), (speed < still_speed), (water > MIN_DEPTH),
+    )).astype(np.float32)
+
+
+class SurfaceMatterModel:
+    def __init__(self, flow, surface, flow_memory, still_speed):
+        self.flow = flow
+        self.surface = surface
+        self.flow_memory = flow_memory
+        self.still_speed = still_speed
+
+    @classmethod
+    def zero(cls):
+        return cls(None, None, 1., 0.)
+
+    @staticmethod
+    def _network(data, weights, dimensions):
+        if weights is None:
+            return np.zeros((len(data), dimensions), dtype=np.float32)
+        mean, scale, network = weights
+        return SparseMoE.predict_cpu((data - mean) / scale, network)
+
+    def _flow_prediction(self, features):
+        return self._network(features, self.flow, 2)
+
+    def _surface_prediction(self, features):
+        return self._network(features, self.surface, len(SURFACE_SCALE))
+
+    def _flow_updates(self, water, mobile, drop):
+        return self._flow_prediction(flow_features(water, mobile, drop))
+
+    def _surface_updates(self, water, base, ice, speed, soil, temp, rain, water_temp):
+        features = surface_features(water, base, ice, speed, soil, temp, rain, water_temp, self.still_speed)
+        return self._surface_prediction(features) * SURFACE_SCALE
+
+    def _dry_soil_wetting(self, rain, temperature):
+        dry = np.zeros_like(rain)
+        return self._surface_updates(dry, dry, dry, dry, dry, temperature, rain, dry)[:, 2]
+
+    def initialize_streamed(self, chunk):
+        """新区域沿用等效淋雨时长，由学到的逐步润湿量估算初始表土含水。"""
+        if not chunk.rain[1].any():
+            return
+        rain = _surface_rain(chunk)
+        exposed = rain > 0.
+        if not exposed.any():
+            return
+        temperature = _surface_grid(chunk.temp[1])
+        step = np.clip(self._dry_soil_wetting(rain[exposed], temperature[exposed]), 0., 1.)
+        # 把每步保留下来的干燥比例连乘。现有湿痕继续走原有记忆。
+        ticks = round(_STREAMED_RAIN_EXPOSURE_SECONDS * TICK_RATE)
+        background = 1. - np.power(1. - step, ticks)
+        chunk.soil_wetness[exposed] = np.maximum(chunk.soil_wetness[exposed], background)
+
+    def outflow(self, chunk, mobile, drop, direction):
+        water = chunk.water_depth
+        active = (direction >= 0) & (mobile > MIN_DEPTH) & (chunk.ice <= .012)
+        amount = np.zeros_like(water)
+        flow = chunk.water_flow
+        flow[chunk.base_water_depth <= MIN_DEPTH] *= self.flow_memory
+        if not active.any():
+            return amount
+        prediction = self._flow_updates(water[active], mobile[active], drop[active])
+        amounts = np.clip(prediction[:, 0], 0., 1.) * mobile[active]
+        speeds = np.clip(prediction[:, 1], 0., 1.) * (SURFACE_CELL_M / DT)
+        amount[active] = amounts
+        selected = direction[active]
+        offsets = np.asarray(_DIRECTIONS)[selected]
+        # 位移轴来自地形选中的下坡邻居，每笔出水随后由共同账本入账。
+        flow[active] += speeds[:, None] * offsets[:, ::-1]
+        return amount
+
+    def evolve(self, chunk, temperature, rain):
+        water = chunk.water_depth
+        base = chunk.base_water_depth
+        ice = chunk.ice
+        flow = chunk.water_flow
+        soil = chunk.soil_wetness
+        water_temp = chunk.water_temp
+        active = (water > MIN_DEPTH) | (soil > 0.) | (rain > 0.)
+        if active.any():
+            speed = np.hypot(flow[..., 0][active], flow[..., 1][active])
+            loss, ice_delta, soil_delta, temperature_delta = self._surface_updates(
+                water[active], base[active], ice[active], speed, soil[active],
+                temperature[active], rain[active], water_temp[active],
+            ).T
+            updated_depth = np.maximum(water[active] - np.maximum(loss, 0.), base[active])
+            updated_depth[updated_depth < MIN_DEPTH] = 0.
+            water[active] = updated_depth
+            local_temperature = temperature[active]
+            ice_delta = np.where(local_temperature < 0., np.maximum(ice_delta, 0.),
+                                 np.where(local_temperature > 0., np.minimum(ice_delta, 0.), 0.))
+            ice[active] = np.clip(ice[active] + ice_delta, 0., updated_depth)
+            wetted = (rain[active] > 0.) | (updated_depth > MIN_DEPTH)
+            soil_delta = np.where(wetted, np.maximum(soil_delta, 0.), np.minimum(soil_delta, 0.))
+            soil[active] = np.clip(soil[active] + soil_delta, 0., 1.)
+            difference = local_temperature - water_temp[active]
+            temperature_delta = np.clip(temperature_delta, np.minimum(difference, 0.),
+                                        np.maximum(difference, 0.))
+            water_temp[active] += np.where(updated_depth > MIN_DEPTH, temperature_delta, 0.)
+        dry = water <= MIN_DEPTH
+        ice[dry] = 0.
+        flow[dry] = 0.
+
+    def move_water(self, world, ctx):
+        move_water(world, ctx, outflow=self.outflow, evolve=self.evolve)
+
+    @classmethod
+    def load(cls, path: Path):
+        try:
+            with safe_open(str(path), framework="numpy") as source:
+                metadata = source.metadata() or {}
+                if "learned_rates" in metadata:
+                    raise ValueError("地表模型不接受关闭学习通道")
+                if metadata.get("format") == COMPACT_FORMAT:
+                    return CompactSurfaceModel.load_tensors({name: source.get_tensor(name) for name in source.keys()})
+                if metadata.get("format") != FORMAT:
+                    raise ValueError("地表模型权重格式无效")
+                width = int(metadata["width"])
+                experts = int(metadata["experts"])
+                if not 1 <= width <= 128 or not 2 <= experts <= 8:
+                    raise ValueError("地表专家网络尺寸无效")
+                data = {name: source.get_tensor(name) for name in source.keys()}
+        except (KeyError, SafetensorError) as error:
+            raise ValueError("地表模型权重文件不完整") from error
+
+        def network(prefix, inputs, outputs):
+            shapes = {
+                "router.weight": (experts, inputs), "router.bias": (experts,),
+                "encode.weight": (experts, inputs, width), "encode.bias": (experts, width),
+                "hidden.weight": (experts, width, width), "hidden.bias": (experts, width),
+                "decode.weight": (experts, width, outputs), "decode.bias": (experts, outputs),
+                "mean": (inputs,), "scale": (inputs,),
+            }
+            values = {key: data.pop(f"{prefix}.{key}", None) for key in shapes}
+            if any(value is None or value.shape != shapes[key] or not np.isfinite(value).all()
+                   for key, value in values.items()):
+                raise ValueError(f"地表模型 {prefix} 权重形状无效")
+            mean, scale = values.pop("mean"), values.pop("scale")
+            if (scale <= 0.).any() or any(value.dtype != np.float16 for value in values.values()):
+                raise ValueError(f"地表模型 {prefix} 权重范围无效")
+            return mean, scale, {key: value.astype(np.float32) for key, value in values.items()}
+
+        flow = network("flow", FLOW_DIM, 2)
+        surface = network("surface", SURFACE_DIM, len(SURFACE_SCALE))
+        if data.keys() != {"flow_memory", "still_speed"}:
+            raise ValueError("地表模型常量字段无效")
+        memory, still_speed = float(data["flow_memory"].item()), float(data["still_speed"].item())
+        if not 0. <= memory <= 1. or not np.isfinite(still_speed) or still_speed < 0.:
+            raise ValueError("地表模型定标无效")
+        return cls(flow, surface, memory, still_speed)
+
+
+_CURVES = ("flux", "velocity", "loss", "freeze", "thaw", "dry_soil", "rain_soil", "puddle_soil", "water_temp")
+
+
+class CompactSurfaceModel(SurfaceMatterModel):
+    """使用从训练样本拟合的分段响应，减少整片地表逐格推理的开销。"""
+
+    def __init__(self, curves, flow_memory, still_speed):
+        super().__init__(None, None, flow_memory, still_speed)
+        self.curves = curves
+
+    def _curve(self, name, features):
+        return np.interp(features, *self.curves[name])
+
+    def _flow_updates(self, water, mobile, drop):
+        ratio = np.log(drop / mobile)
+        flux = self._curve("flux", ratio)
+        velocity = self._curve("velocity", ratio) * mobile / water
+        return np.column_stack((flux, velocity))
+
+    def _dry_soil_wetting(self, rain, temperature):
+        return rain * self._curve("rain_soil", rain)
+
+    def _surface_updates(self, water, base, ice, speed, soil, temp, rain, water_temp):
+        wet = water > MIN_DEPTH
+        loss = self._curve("loss", temp)
+        frozen = (wet & (speed < self.still_speed)) * self._curve("freeze", temp)
+        thawed = self._curve("thaw", temp)
+        wetted = self._dry_soil_wetting(rain, temp) + self._curve("puddle_soil", water)
+        soil_delta = np.where(wet | (rain > 0.), (1. - soil) * wetted, self._curve("dry_soil", temp))
+        water_delta = wet * self._curve("water_temp", temp - water_temp)
+        return np.column_stack((loss, frozen + thawed, soil_delta, water_delta))
+
+    @classmethod
+    def load_tensors(cls, data):
+        expected = {"flow_memory", "still_speed"} | {f"{name}.{key}" for name in _CURVES for key in ("x", "y")}
+        if data.keys() != expected or any(not np.isfinite(value).all() for value in data.values()):
+            raise ValueError("地表分段权重字段无效")
+        curves = {}
+        for name in _CURVES:
+            x, y = data[f"{name}.x"], data[f"{name}.y"]
+            if x.ndim != 1 or y.shape != x.shape or len(x) < 2 or np.any(np.diff(x) <= 0.):
+                raise ValueError(f"地表分段网络节点无效：{name}")
+            curves[name] = x, y
+        memory, speed = float(data["flow_memory"].item()), float(data["still_speed"].item())
+        if not 0. <= memory <= 1. or speed < 0.:
+            raise ValueError("地表模型定标无效")
+        return cls(curves, memory, speed)
