@@ -149,6 +149,31 @@ class EpisodeReviewTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "未返回"):
             catalog_s4_review.parse_review(reply, [], allow_empty=True)
 
+    def test_bad_single_row_retries_individual_cells_with_their_original_timecodes(self):
+        from PIL import Image
+        from tools.asset_pipeline.contact_sheet import FRAME_HEIGHT, FRAME_WIDTH, LABEL_HEIGHT
+
+        frames = [{"cell": "Q", "seconds": 42.750}, {"cell": "R", "seconds": 43.250}]
+        with tempfile.TemporaryDirectory() as folder:
+            sheet = Path(folder) / "scout.jpg"
+            with Image.new("RGB", (4 * FRAME_WIDTH, FRAME_HEIGHT + LABEL_HEIGHT)) as image:
+                image.paste((245, 0, 0), (0, 0, FRAME_WIDTH, image.height))
+                image.paste((0, 245, 0), (FRAME_WIDTH, 0, 2 * FRAME_WIDTH, image.height))
+                image.save(sheet)
+
+            def recognize(path, subset):
+                if len(subset) != 1:
+                    raise catalog_s4_review.ReviewFormatError("模型没有按格号回复")
+                with Image.open(path) as cropped:
+                    channel = 0 if subset[0]["cell"] == "Q" else 1
+                    self.assertGreater(cropped.getpixel((50, 50))[channel], 230)
+                reply = {"finish_reason": "stop", "message": {"content": "器物｜石碟"}}
+                return catalog_s4_review.parse_review(reply, subset, allow_empty=True)
+
+            found = catalog_s4_review.review_split_sheet(sheet, frames, recognize, rows_per_part=1)
+            self.assertEqual([(row["cell"], row["seconds"]) for row in found],
+                             [("Q", 42.750), ("R", 43.250)])
+
     def test_batch_review_budget_requests_a_shortlist_with_original_labels(self):
         frames = [{"cell": chr(65 + n), "seconds": n} for n in range(24)]
         prompt, budget = catalog_s4_review.review_prompt(frames, short=False)

@@ -145,13 +145,15 @@ def parse_review(choice, frames, *, allow_empty=False):
         raise ReviewTruncated("Qwen 回复截断")
     require(choice["finish_reason"] == "stop", "Qwen 回复未正常结束")
     content = (choice["message"]["content"] or "").strip()
-    if allow_empty and content.strip("。.!！") == NO_CANDIDATES:
+    if allow_empty and content.strip("。.!！ *`") == NO_CANDIDATES:
         return []
     slots = {frame["cell"]: frame["seconds"] for frame in frames}
     rows = []
     for line in content.splitlines():
         cleaned = line.strip().removeprefix("- ").replace("｜", "|").strip("|")
         fields = [field.strip().strip("*`").strip() for field in cleaned.split("|", 2)]
+        if len(slots) == 1 and len(fields) == 2 and fields[0] in CATEGORIES:
+            fields.insert(0, next(iter(slots)))
         if len(fields) == 3 and fields[0] in slots and fields[1] in CATEGORIES and fields[2]:
             cell, category, observed = fields
             rows.append({"cell": cell, "seconds": slots[cell], "category": category, "observed": observed})
@@ -162,7 +164,7 @@ def parse_review(choice, frames, *, allow_empty=False):
 
 def review_split_sheet(image, frames, recognize, *, rows_per_part=2):
     from PIL import Image
-    from .contact_sheet import COLUMNS, FRAME_HEIGHT, LABEL_HEIGHT
+    from .contact_sheet import COLUMNS, FRAME_HEIGHT, FRAME_WIDTH, LABEL_HEIGHT
 
     height = FRAME_HEIGHT + LABEL_HEIGHT
     chunk_size = COLUMNS * rows_per_part
@@ -179,9 +181,15 @@ def review_split_sheet(image, frames, recognize, *, rows_per_part=2):
             try:
                 result.extend(recognize(part, subset))
             except (ReviewTruncated, ReviewFormatError):
-                if rows_per_part == 1:
-                    raise
-                result.extend(review_split_sheet(part, subset, recognize, rows_per_part=1))
+                if rows_per_part > 1:
+                    result.extend(review_split_sheet(part, subset, recognize, rows_per_part=1))
+                else:
+                    for index, frame in enumerate(subset):
+                        left = index * FRAME_WIDTH
+                        cell = Path(folder) / f"part-{start}-cell-{index}.jpg"
+                        with original.crop((left, top, left + FRAME_WIDTH, bottom)) as single:
+                            single.save(cell, quality=94)
+                        result.extend(recognize(cell, [frame]))
     return result
 
 
@@ -264,9 +272,10 @@ def request_short_review(image, frames):
 def review_prompt(frames, short):
     cells = "、".join(frame["cell"] for frame in frames)
     count = min(3 if short else 6, len(frames))
+    line_format = "类别|画面观察" if len(frames) == 1 else "格号|类别|画面观察"
     prompt = (
         f"为 3D 资产取证选动漫镜头。可用格号 {cells}。最多 {count} 条，每格描述不超过 24 字，"
-        "优先轮廓和场地清晰、具有不同用途的格子。每行格式：格号|类别|画面观察。"
+        f"优先轮廓和场地清晰、具有不同用途的格子。每行格式：{line_format}。"
         "类别：地点、角色、妖兽、器物、事件。只写可见内容，忽略片头片尾和身份猜测。"
         f"没有可用格时只输出 {NO_CANDIDATES}。"
     )

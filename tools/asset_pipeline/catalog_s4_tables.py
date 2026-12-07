@@ -125,11 +125,16 @@ def main():
     parser.add_argument("command", choices=("verify", "export"))
     args = parser.parse_args()
     try:
+        if args.require_full:
+            episodes = status(args.root)
+            recorded = {row["episode"] for row in episodes if row["has_whitelist_entry"]}
+            missing = {label: numbers for label, numbers in coverage_gaps(episodes, recorded).items() if numbers}
+            require(not missing, f"核片仍缺 {json.dumps(missing, ensure_ascii=False)}")
         records, new_counts = verified_records(args.root, args.reextract)
         tables = build_tables(records)
         verified_episodes = {row["episode"] for row in records}
         if args.require_full:
-            gaps = coverage_gaps(status(args.root), verified_episodes)
+            gaps = coverage_gaps(episodes, verified_episodes)
             missing = {label: episodes for label, episodes in gaps.items() if episodes}
             require(not missing, f"核片仍缺 {json.dumps(missing, ensure_ascii=False)}")
         if args.command == "export":
