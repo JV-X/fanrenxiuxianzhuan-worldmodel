@@ -2,6 +2,8 @@
 
 import argparse
 import json
+from functools import partial
+from math import isfinite
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -34,44 +36,70 @@ def _normalized_error(values, steam, expected, target_steam):
     return discrepancy + .18 * mx.where(false_vapor, steam / CHANNEL_SCALE[-1], 0.)
 
 
-def _one_step(model, environment, prior, target, steam, air_delta, weight):
-    future, vapor, _, balance, air = model.forward(environment, prior, training=True)
+def _world_route_penalty(logits, indices, active):
+    experts = logits.shape[-1]
+    selected = (indices[..., None] == mx.arange(experts)).mean(axis=1)
+    soft = mx.softmax(logits, axis=1)
+    # 前向衡量实际选中的专家，反向用软概率给欠用专家提供学习信号。
+    assignment = soft + mx.stop_gradient(selected - soft)
+    use = (assignment * active[:, None]).sum(axis=0) / mx.maximum(active.sum(), 1)
+    return experts * (use - 1. / experts).square().sum() * (active.sum() > 0)
+
+
+def _routing_loss(model, environment, state, indices, active):
+    features = (_features(environment, state, mx) - model.mean) / model.scale
+    return _world_route_penalty(model.network.router(features), indices, active)
+
+
+def _one_step(model, environment, prior, target, steam, air_delta, weight, world, *, world_balance):
+    future, vapor, indices, balance, air = model.forward(environment, prior, training=True)
     errors = _normalized_error(future, vapor, target, steam)
     errors += .55 * mx.abs(air - air_delta)
-    return (errors * weight).sum() / weight.sum() + .01 * balance
+    loss = (errors * weight).sum() / weight.sum() + .01 * balance
+    if world_balance:
+        loss += world_balance * _routing_loss(model, environment, prior, indices, world)
+    return loss
 
 
-def _rollout(model, environment, prior, target, steam, air_delta, mask, weight):
+def _rollout(model, environment, prior, target, steam, air_delta, mask, weight, world, *, world_balance):
     state = prior[:, 0]
     losses = mx.zeros((len(state),))
     for tick in range(environment.shape[1]):
-        future, vapor, _, balance, _ = model.forward(
+        future, vapor, indices, balance, _ = model.forward(
             environment[:, tick], state, training=True, mask=mask[:, tick],
         )
         errors = _normalized_error(future, vapor, target[:, tick], steam[:, tick])
         # 保持单体对空气换热的监督，避免连续训练为了追温度抵消热交换的两部分。
         _, _, _, _, air = model.forward(environment[:, tick], prior[:, tick], training=True)
         errors += .55 * mx.abs(air - air_delta[:, tick])
-        losses += (errors + .012 * balance) * mask[:, tick]
+        regularizer = .012 * balance
+        if world_balance:
+            regularizer += world_balance * _routing_loss(
+                model, environment[:, tick], state, indices, mask[:, tick] & world,
+            )
+        losses += (errors + regularizer) * mask[:, tick]
         if tick + 1 < environment.shape[1]:
             # 只反馈此子模块负责的状态误差，火线等其余阶段变化从老师轨迹取得。
             state = prior[:, tick + 1] + (future - target[:, tick])
     return (losses * weight).sum() / (mask * weight[:, None]).sum()
 
 
-def _train_epoch(model, optimizer, traces: ContactTraces, indices, *, rolled):
+def _train_epoch(model, optimizer, traces: ContactTraces, indices, *, rolled, world_rows, world_balance):
     fields = _fields(traces)
     width = WINDOW_BATCH if rolled else STEP_BATCH
-    loss = nn.value_and_grad(model.network, _rollout if rolled else _one_step)
+    objective = partial(_rollout if rolled else _one_step, world_balance=world_balance)
+    loss = nn.value_and_grad(model.network, objective)
     total = 0.
     for offset in range(0, len(indices), width):
         selection = indices[offset:offset + width]
         if rolled:
             batch = tuple(mx.array(values[selection]) for values in (*fields, traces.valid, traces.weight))
+            world = selection < world_rows
         else:
             rows, ticks = selection.T
             batch = (*[mx.array(values[rows, ticks]) for values in fields], mx.array(traces.weight[rows]))
-        value, gradients = loss(model, *batch)
+            world = rows < world_rows
+        value, gradients = loss(model, *batch, mx.array(world))
         optimizer.update(model.network, gradients)
         mx.eval(value, model.network.parameters(), optimizer.state)
         total += value.item() * len(selection)
@@ -169,11 +197,17 @@ def _combine(left, right):
     )
 
 
-def train(manifests, output, *, epochs, rollout_epochs, width, device, seed, bench_count):
+def train(manifests, output, *, epochs, rollout_epochs, width, device, seed, bench_count,
+          initialize_from=None, world_balance=0.):
     if output.exists():
         raise FileExistsError(f"训练输出目录已存在：{output}")
     if min(epochs, rollout_epochs, width, bench_count) < 1:
         raise ValueError("训练轮数、回卷轮数和专家宽度都必须为正数")
+    if not isfinite(world_balance) or world_balance < 0.:
+        raise ValueError("路由均衡强度必须是非负有限值")
+    source = ContactModel.load(initialize_from, device=mx.cpu) if initialize_from is not None else None
+    if source is not None and source.width != width:
+        raise ValueError("初始权重与指定专家宽度不一致")
     dataset = AuditedDataset(manifests)
     print(json.dumps(dataset.audit, ensure_ascii=False), flush=True)
     training = contact_traces(dataset, "training")
@@ -184,12 +218,17 @@ def train(manifests, output, *, epochs, rollout_epochs, width, device, seed, ben
     print(json.dumps({"supplemental_audit": audit, "formal_sequences": len(training.valid)}, ensure_ascii=False),
           flush=True)
     fitting = _combine(training, bench["training"])
-    mean, scale = fit_normalizer(_features(fitting.environment[fitting.valid], fitting.prior[fitting.valid], np))
+    if source is None:
+        mean, scale = fit_normalizer(_features(fitting.environment[fitting.valid], fitting.prior[fitting.valid], np))
+    else:
+        mean, scale = np.array(source.mean), np.array(source.scale)
     rng = np.random.default_rng(seed)
     output.mkdir(parents=True)
     with mx.stream(device):
         mx.random.seed(seed)
         model = ContactModel(mean, scale, width=width, device=device)
+        if source is not None:
+            model.network.update(source.network.parameters())
         baseline = assess(model, development, baseline="identity")
         replay_baseline = assess(model, development, baseline="identity", rolled=True)
         print(json.dumps({"control": "identity", "baseline": baseline["mae"],
@@ -207,13 +246,18 @@ def train(manifests, output, *, epochs, rollout_epochs, width, device, seed, ben
                 save_checkpoint(model, output / "contact-c-single.safetensors")
                 optimizer = optim.AdamW(learning_rate=7e-5)
             indices = rollout_rows if rolled else single_indices
-            loss = _train_epoch(model, optimizer, fitting, rng.permutation(indices), rolled=rolled)
+            loss = _train_epoch(model, optimizer, fitting, rng.permutation(indices), rolled=rolled,
+                                world_rows=len(training.valid), world_balance=world_balance)
             assessment = assess(model, development, rolled=rolled)
             bench_score = assess(model, bench["development"], rolled=rolled)["normalized_mae"]
-            score = .6 * assessment["normalized_mae"] + .4 * bench_score
+            counts = np.sum(list(assessment["routes"].values()), axis=0)
+            shares = counts / counts.sum()
+            spread = float(shares.max() - shares.min())
+            score = .6 * assessment["normalized_mae"] + .4 * bench_score + world_balance * spread
             entry = {"epoch": epoch + 1, "mode": "rollout" if rolled else "single",
                      "train_loss": loss, "development": score,
-                     "world": assessment["normalized_mae"], "bench": bench_score}
+                     "world": assessment["normalized_mae"], "bench": bench_score,
+                     "world_route_shares": shares.tolist()}
             history.append(entry)
             print(json.dumps(entry), flush=True)
             if not rolled and score < best_single:
@@ -233,6 +277,8 @@ def train(manifests, output, *, epochs, rollout_epochs, width, device, seed, ben
             "seed": seed,
             "width": width,
             "format": MODEL_FORMAT,
+            "initialize_from": str(initialize_from) if initialize_from is not None else None,
+            "world_balance": world_balance,
             "baseline_type": "identity",
             "supplemental_audit": audit,
             "bench_training_sequences": len(bench["training"].valid),
@@ -272,10 +318,14 @@ def main():
     parser.add_argument("--width", type=int, default=64)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--bench-count", type=int, default=28_000)
+    parser.add_argument("--initialize-from", type=Path, help="从已有同结构接触模型继续训练")
+    parser.add_argument("--world-balance", type=float, default=0.,
+                        help="真实世界训练轨迹的附加路由均衡强度")
     parser.add_argument("--device", choices=("cpu", "gpu"), default="gpu")
     args = parser.parse_args()
     train(args.manifests, args.output, epochs=args.epochs, rollout_epochs=args.rollout_epochs,
-          width=args.width, device=getattr(mx, args.device), seed=args.seed, bench_count=args.bench_count)
+          width=args.width, device=getattr(mx, args.device), seed=args.seed, bench_count=args.bench_count,
+          initialize_from=args.initialize_from, world_balance=args.world_balance)
 
 
 if __name__ == "__main__":

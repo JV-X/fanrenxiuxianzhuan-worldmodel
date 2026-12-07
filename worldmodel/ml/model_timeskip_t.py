@@ -22,6 +22,7 @@ SURFACE_SCALES = np.array([.4, .2, 9.], dtype=np.float32)
 ENTITY_CONDITION = 13
 SURFACE_CONDITION = 5
 _MAX_SEGMENT_TICKS = 120 * TICK_RATE
+_HEAT_SETTLING_TICKS = 24 * TICK_RATE
 _NEAR_INTERACTION_M = 4 * AIR_CELL_M
 _FIRE_HYSTERESIS_C = 24.
 _TEMPERATURE_MAX_C = 1200.
@@ -132,9 +133,10 @@ def climate_features(chunk):
 class TimeSkipModel:
     components = ("offline_entity_thermal", "offline_fire_and_char", "offline_surface_phase")
 
-    def __init__(self, entities, surfaces, climate=None):
+    def __init__(self, entities, surfaces, climate=None, *, heat_tail=_HEAT_SETTLING_TICKS):
         self.entities, self.surfaces = entities, surfaces
         self.climate = climate
+        self.heat_tail = heat_tail
         self.parameters = entities.parameters + surfaces.parameters + (0 if climate is None else climate.size)
         self.statistics = dict(learned_ticks=0, scheduler_ticks=0, segments=0, learned_entities=0)
 
@@ -181,7 +183,8 @@ class TimeSkipModel:
             self.statistics["scheduler_ticks"] += 1
             run_tick(replay, context)
 
-        return restore(world, records, coord, exact, advance_gap=self.advance_gap)
+        return restore(world, records, coord, exact, advance_gap=self.advance_gap,
+                       settle_before_heat=self.heat_tail)
 
     def advance_gap(self, world, records, requested_end):
         elapsed = self._eligible_duration(world, records, requested_end)
