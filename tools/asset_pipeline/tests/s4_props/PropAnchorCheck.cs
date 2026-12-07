@@ -13,6 +13,7 @@ public static class PropAnchorCheck
     const string Swords = "bamboo-cloud-swords-ep087";
     const string Furnace = "high-grade-alchemy-furnace-ep029";
     const string Ice = "blue-flame-ice-lotus-ep116";
+    const string GoldenBlades = "golden-mother-child-blades-ep011";
 
     [Serializable]
     sealed class Anchor
@@ -85,6 +86,7 @@ public static class PropAnchorCheck
         public List<SwordResult> swordFormations = new();
         public List<LidResult> furnaceLids = new();
         public List<IceResult> iceFlames = new();
+        public List<BladeSetResult> motherChildBlades = new();
         public LightningResult lightning;
     }
 
@@ -126,6 +128,17 @@ public static class PropAnchorCheck
         public float liftM;
         public float movementErrorM;
         public float stationaryErrorM;
+    }
+
+    [Serializable]
+    sealed class BladeSetResult
+    {
+        public int lod;
+        public int movingChildren;
+        public int movingMeshes;
+        public float shortestTravelM;
+        public float returnErrorM;
+        public float motherMovementM;
     }
 
     [Serializable]
@@ -172,6 +185,8 @@ public static class PropAnchorCheck
                         report.follow.Add(CheckMovingEffect(instance, model, baseline[model.effectAnchor]));
                     if (model.asset == Ice)
                         report.iceFlames.Add(CheckIceFlame(instance, model.lod));
+                    if (model.asset == GoldenBlades)
+                        report.motherChildBlades.Add(CheckBladeSet(instance, model.lod));
                 }
                 finally
                 {
@@ -186,7 +201,8 @@ public static class PropAnchorCheck
             && report.wingPivots.Count == inputs.models.Count(model => model.asset == Wings)
             && report.swordFormations.Count == inputs.models.Count(model => model.asset == Swords)
             && report.furnaceLids.Count == inputs.models.Count(model => model.asset == Furnace)
-            && report.iceFlames.Count == inputs.models.Count(model => model.asset == Ice);
+            && report.iceFlames.Count == inputs.models.Count(model => model.asset == Ice)
+            && report.motherChildBlades.Count == inputs.models.Count(model => model.asset == GoldenBlades);
         File.WriteAllText(output, JsonUtility.ToJson(report, true));
         if (!report.passed)
             throw new InvalidOperationException("道具档位、挂点或粒子随行验收数量不符");
@@ -252,6 +268,37 @@ public static class PropAnchorCheck
             });
         }
         return level;
+    }
+
+    static BladeSetResult CheckBladeSet(GameObject instance, int lod)
+    {
+        var grip = FindAnchor(instance,"MotherGrip");
+        grip.SetPositionAndRotation(new Vector3(2,1,3), Quaternion.Euler(14,26,51));
+        var children = Enumerable.Range(1,8).Select(i => FindAnchor(instance,$"ChildBlade{i:00}")).ToArray();
+        var moving = children.SelectMany(child => child.GetComponentsInChildren<MeshFilter>(true))
+            .Select(filter => filter.transform).ToArray();
+        var fixedParts = grip.GetComponentsInChildren<MeshFilter>(true).Select(filter => filter.transform)
+            .Except(moving).ToArray();
+        if (children.Any(child => child.parent != grip || child.GetComponentsInChildren<MeshFilter>().Length != 3)
+            || fixedParts.Length == 0)
+            throw new InvalidOperationException("金蚨子母刃缺少直属子刃或母件");
+        var controller = instance.AddComponent<S4MotherChildBlades>();
+        controller.Bind(grip);
+        var rest = moving.Select(part => part.position).ToArray();
+        var motherRest = fixedParts.Select(part => part.position).ToArray();
+        controller.SetDeployed(true);
+        for (var frame=0; frame<30; frame++)
+            controller.Advance(1f/60f);
+        var shortest = moving.Select((part,i) => Vector3.Distance(part.position,rest[i])).Min();
+        var motherMovement = fixedParts.Select((part,i) => Vector3.Distance(part.position,motherRest[i])).Max();
+        controller.SetDeployed(false);
+        for (var frame=0; frame<30; frame++)
+            controller.Advance(1f/60f);
+        var error = moving.Select((part,i) => Vector3.Distance(part.position,rest[i])).Max();
+        if (shortest < .19f || error > Tolerance || motherMovement > Tolerance)
+            throw new InvalidOperationException($"子刃展开或收回验证失败：{shortest}/{error}/{motherMovement}");
+        return new BladeSetResult { lod=lod, movingChildren=children.Length, movingMeshes=moving.Length,
+            shortestTravelM=shortest, returnErrorM=error, motherMovementM=motherMovement };
     }
 
     static LidResult CheckFurnaceLid(GameObject instance, int lod)

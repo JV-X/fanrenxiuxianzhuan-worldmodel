@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from blender_s4_props import make_prop
 
 for asset_id, wanted in (
+    ("golden-mother-child-blades-ep011", {"SetPlacement", "MotherGrip", *(f"ChildBlade{i:02}" for i in range(1,9))}),
     ("huanglong-beam-tower-ep193", {"TowerFoot", "BeamEmitter"}),
     ("qianyin-array-disc-ep193", {"DiscGrip", "DiscFocus"}),
     ("blue-flame-ice-lotus-ep116", {"FlameBase", "FlameCore", "FlameCrown"}),
@@ -25,6 +26,11 @@ for asset_id, wanted in (
     bpy.ops.wm.read_factory_settings(use_empty=True)
     objects = make_prop(asset_id, 24)
     assert {item.name for item in objects if item.type == "EMPTY"} == wanted
+    if asset_id == "golden-mother-child-blades-ep011":
+        mother=bpy.data.objects["MotherGrip"]
+        for i in range(1,9):
+            node=bpy.data.objects[f"ChildBlade{i:02}"]
+            assert node.parent==mother and len(node.children)==3
     for obj in (item for item in objects if item.type == "MESH"):
         if asset_id == "blue-flame-ice-lotus-ep116":
             assert obj.parent.name == ("FlameBase" if obj.name.startswith("IcePetal") else "FlameCore")

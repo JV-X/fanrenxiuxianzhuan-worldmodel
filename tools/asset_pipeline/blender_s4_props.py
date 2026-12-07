@@ -18,6 +18,8 @@ from blender_s4_fracture import image_texture
 
 
 PROPS = {
+    "golden-mother-child-blades-ep011": (
+        "SetPlacement", "MotherGrip", *(f"ChildBlade{i:02}" for i in range(1, 9))),
     "huanglong-beam-tower-ep193": ("TowerFoot", "BeamEmitter"),
     "qianyin-array-disc-ep193": ("DiscGrip", "DiscFocus"),
     "blue-flame-ice-lotus-ep116": ("FlameBase", "FlameCore", "FlameCrown"),
@@ -122,6 +124,13 @@ def prop_material(name, color, metallic, roughness, motif):
         trim = ((np.abs(circ-.444)<.006) | (np.abs(circ-.405)<.005) |
                 ((np.abs(circ-.422)<.011) & (np.cos(28*np.arctan2(y,x))>.45)))
         albedo = np.where((ink | trim)[...,None], shading[...,None]*np.array((.45,.34,.18)), albedo)
+    if motif == "mother_blade":
+        # 第11集盒内俯视：近柄金色卷纹较密，远端转为数条流线。
+        scroll = np.abs(np.sin(28*u + 3*np.sin(9*v+10*u)) + .64*np.cos(16*v-12*u))
+        lines = np.abs(np.sin(13*v+7*np.sin(6*u)))
+        relief = ((u < .61) & (scroll < .32)) | ((u >= .61) & (lines < .28) & (v > .23))
+        albedo = np.where(relief[...,None], shading[...,None]*np.array((.80,.52,.19)), albedo)
+        albedo = np.where((v < .090)[...,None],shading[...,None]*np.array((.58,.54,.44)),albedo)
     if motif == "flag":
         # UV 对应展开的旗面，保持阴阳鱼在实体布幅上的圆形比例。
         x, y = (u - .28) / .19, (v - .50) * (1. - .985 * u) / .30
@@ -653,7 +662,71 @@ def make_qianyin_disc(segments):
     return [*pieces,anchor("DiscGrip",(0,0,.003)),anchor("DiscFocus",(0,0,.019))]
 
 
+def make_golden_blade_set(segments):
+    bronze = prop_material("Dark Gilded Blade", (.31,.242,.14), .62,.38,"mother_blade")
+    copper = prop_material("Worked Golden Fittings", (.62,.40,.15), .58,.42,"tripod")
+    grip = prop_material("Russet Mother Grip", (.22,.073,.043), .12,.58,"wood")
+    pearl = prop_material("Pale Pommel Stone", (.54,.68,.50), .21,.29,"vial")
+    leaf = prop_material("Bright Child Facets", (.66,.56,.40), .64,.36,"feather")
+    handle = anchor("MotherGrip",(-.275,0,.022))
+    pieces=[handle,anchor("SetPlacement",(0,0,0))]
+    def shaft(name,profile,material):
+        obj=lathe(name,profile,max(8,segments//2),material)
+        for vertex in obj.data.vertices:
+            x,y,t=vertex.co
+            bend=.045*math.sin(t*math.pi*.85)-.034
+            vertex.co=(t*.36-.20, y+bend, -x*.76)
+        obj.parent=handle
+        pieces.append(obj)
+    shaft("MotherHandle",[(.009,0),(.021,.036),(.024,.11),(.015,.17),(.016,.31),
+                          (.016,.58),(.017,.81),(.020,.92),(.017,1.)],grip)
+    for j,t in enumerate((.12,.43,.85,.98)):
+        shaft(f"MotherCollar{j}",[(.016,t-.03),(.023,t-.017),(.023,t+.01),(.017,t+.029)],copper)
+    stone=lathe("MotherPommelJewel",[(.011,0),(.017,.007),(.015,.014),(.002,.018)],segments//2,pearl)
+    stone.parent=handle
+    stone.location=(-.183,-.029,.006)
+    pieces.append(stone)
+    samples=[(0,.051),(.05,.067),(.21,.060),(.42,.048),(.63,.055),(.80,.048),(.91,.036),(1.,.002)]
+    def mother_point(u,v,depth,h):
+        return (.153+.572*u, .034*u-.049*math.sin(math.pi*u)+.039*u**6 + (1-2*v)*h/2,
+                .004*depth)
+    blade=shaped_panel("MotherBlade",segments,lambda u: float(np.interp(u,*zip(*samples))),
+                       mother_point,bronze)
+    blade.parent=handle
+    pieces.append(blade)
+    # 子刃按展示盒的三上五下布置。每件保持独立局部原点，分合时无需改网格。
+    positions=[(-.093,.054,121),(-.056,.058,113),(-.020,.065,108),
+               (.001,-.048,-142),(.048,-.054,-125),(.089,-.056,-116),
+               (.138,-.060,-110),(.207,-.065,-101)]
+    for i,(x,y,angle) in enumerate(positions,1):
+        socket=anchor(f"ChildBlade{i:02}",Vector((x,y,.009))-handle.location)
+        socket.parent=handle
+        pieces.append(socket)
+        curve=furnace_strut(f"ChildStem{i:02}",[(0,0,0),(.012,-.004,0),(.024,-.004,0),(.040,.001,0)],
+                            [.002,.0023,.0023,.0033],max(5,segments//8),copper)
+        def child_point(u,v,depth,h):
+            return (.031+.049*u,.002+.004*math.sin(math.pi*u)+(1-2*v)*h/2,.0022*depth)
+        small=shaped_panel(f"ChildLeaf{i:02}",max(5,segments//4),
+                           lambda u: float(np.interp(u,[0,.12,.34,.72,1.],[.008,.016,.020,.013,.001])),
+                           child_point,leaf)
+        stud=lathe(f"ChildStud{i:02}",[(.003,0),(.004,.002),(.002,.004)],
+                   max(6,segments//4),copper)
+        radians=math.radians(angle)
+        stud.location=(.038*math.cos(radians),.038*math.sin(radians),.002)
+        for part in (curve,small,stud):
+            part.parent=socket
+            part.rotation_euler.z=radians
+            pieces.append(part)
+    # 小柄尾下方保留落地接触，父挂点在全部细节档一致。
+    heel=lathe("MotherPommelSeat",[(.009,0),(.015,.004),(.012,.011)],max(8,segments//2),copper)
+    heel.parent=handle
+    heel.location=(-.183,-.029,-.022)
+    return [*pieces,heel]
+
+
 def make_prop(asset_id, segments):
+    if asset_id == "golden-mother-child-blades-ep011":
+        return make_golden_blade_set(segments)
     if asset_id == "huanglong-beam-tower-ep193":
         return make_huanglong_tower(segments)
     if asset_id == "qianyin-array-disc-ep193":
@@ -777,6 +850,15 @@ def verify_export(asset_id, path):
     }
     if set(anchors) != set(PROPS[asset_id]):
         raise ValueError(f"{path.name} 缺少挂点")
+    if asset_id == "golden-mother-child-blades-ep011":
+        mother = bpy.data.objects["MotherGrip"]
+        for name in PROPS[asset_id]:
+            obj=bpy.data.objects[name]
+            if name.startswith("ChildBlade") and (obj.parent != mother or len(obj.children)!=3 or
+                                          any(child.type!="MESH" for child in obj.children)):
+                raise ValueError(f"{path.name} 子刃部件挂接错误：{name}")
+            pos=obj.matrix_world.translation
+            anchors[name]=[pos.x,pos.z,-pos.y]
     if asset_id == "blue-flame-ice-lotus-ep116":
         materials = {material["name"]: material for material in gltf["materials"]}
         if (materials["Cobalt Flame Shell"].get("alphaMode") != "BLEND" or

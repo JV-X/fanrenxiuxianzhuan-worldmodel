@@ -10,6 +10,7 @@ cp "$root"/unity-client/Packages/{manifest.json,packages-lock.json} "$project/Pa
 cp "$root/unity-client/ProjectSettings/ProjectVersion.txt" "$project/ProjectSettings/"
 cp "$root/tools/asset_pipeline/tests/s4_props/PropAnchorCheck.cs" "$project/Assets/Editor/"
 cp "$root/unity-client/Assets/Scripts/S4SwordFormation.cs" "$project/Assets/"
+cp "$root/unity-client/Assets/Scripts/S4MotherChildBlades.cs" "$project/Assets/"
 cp "$root/unity-client/Assets/Scripts/S4IceFlameMotion.cs" "$project/Assets/"
 cp "$root/unity-client/Assets/Scripts/"S4BaneLightning.{cs,shader} "$project/Assets/"
 
@@ -23,6 +24,7 @@ from pathlib import Path
 
 props, project, output = map(Path, sys.argv[1:])
 assets = {
+    "golden-mother-child-blades-ep011": ("SetPlacement", "MotherGrip", *(f"ChildBlade{i:02}" for i in range(1,9))),
     "huanglong-beam-tower-ep193": ("TowerFoot", "BeamEmitter"),
     "qianyin-array-disc-ep193": ("DiscGrip", "DiscFocus"),
     "ep003-green-vial": ("VialGrip", "VialMouth"),
@@ -113,6 +115,8 @@ if (not report["passed"] or actual != checks
         or {row["lod"] for row in report["swordFormations"]} != {0, 1, 2}
         or {row["lod"] for row in report["furnaceLids"]} != {0, 1, 2}
         or {row["lod"] for row in report["iceFlames"]} != {0, 1, 2}
+        or {row["lod"] for row in report["motherChildBlades"] if row["movingChildren"] == 8
+            and row["movingMeshes"] == 24 and row["returnErrorM"] < 0.0001} != {0, 1, 2}
         or report["lightning"]["goldPixels"] < 100
         or report["manifestSha256"] != hashlib.sha256(manifest.read_bytes()).hexdigest()):
     raise SystemExit("Unity 道具挂点验收未通过或报告输入指纹不符")
