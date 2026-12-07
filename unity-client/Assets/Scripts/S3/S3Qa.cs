@@ -14,6 +14,7 @@ namespace S3
         readonly bool flight;
         readonly S3ExamRoute exam;
         readonly StreamWriter frames, events;
+        readonly FrameTiming[] timings = new FrameTiming[1];
         readonly double start = Time.realtimeSinceStartupAsDouble;
         Vector3 origin, far, destination;
         float minimumClearance = float.PositiveInfinity, maximumSpeed;
@@ -44,7 +45,7 @@ namespace S3
             Directory.CreateDirectory(output);
             frames = new StreamWriter(Path.Combine(output, "frames.csv"));
             events = new StreamWriter(Path.Combine(output, "events.ndjson"));
-            frames.WriteLine("seconds,frame_ms,tick,loaded_chunks,pump_ms,view_sync_ms,player_render_ms");
+            frames.WriteLine("seconds,frame_ms,tick,loaded_chunks,pump_ms,view_sync_ms,player_render_ms,cpu_ms,main_thread_ms,present_wait_ms,gpu_ms");
             Application.logMessageReceived += Log;
             if (group8)
             {
@@ -171,7 +172,9 @@ namespace S3
             if (!world.Ready) return;
             if (measuredAt == 0) measuredAt = now;
             frameCount++;
-            frames.WriteLine(FormattableString.Invariant($"{now - measuredAt:F6},{Time.unscaledDeltaTime * 1000:F4},{tick},{world.LoadedChunks},{pumpMs:F3},{syncMs:F3},{playerMs:F3}"));
+            FrameTimingManager.CaptureFrameTimings();
+            var timing = FrameTimingManager.GetLatestTimings(1, timings) > 0 ? timings[0] : default;
+            frames.WriteLine(FormattableString.Invariant($"{now - measuredAt:F6},{Time.unscaledDeltaTime * 1000:F4},{tick},{world.LoadedChunks},{pumpMs:F3},{syncMs:F3},{playerMs:F3},{timing.cpuFrameTime:F3},{timing.cpuMainThreadFrameTime:F3},{timing.cpuMainThreadPresentWaitTime:F3},{timing.gpuFrameTime:F3}"));
             if (!screenshot && world.LoadedChunks >= 9 && now - measuredAt > 4)
             {
                 ScreenCapture.CaptureScreenshot(Path.Combine(output, "view.png"));

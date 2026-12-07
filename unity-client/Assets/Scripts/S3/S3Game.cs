@@ -41,7 +41,7 @@ namespace S3
             previousVsync = QualitySettings.vSyncCount;
             previousBackground = Application.runInBackground;
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = 120;
+            Application.targetFrameRate = -1;
             var cameraData = sceneCamera.GetUniversalAdditionalCameraData();
             cameraData.requiresDepthTexture = false;
             cameraData.requiresColorTexture = false;
