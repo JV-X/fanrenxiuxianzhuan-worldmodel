@@ -39,6 +39,7 @@ import sys
 
 source, project, manifest = map(Path, sys.argv[1:])
 report = json.loads((source / 'beast-report.json').read_text(encoding='utf-8'))
+combat_clip = report.get('combat', {}).get('clip', '')
 rows = []
 for lod in range(3):
     row = report['levels'][f'LOD{lod}']
@@ -51,7 +52,8 @@ for lod in range(3):
     destination = project / relative
     if not destination.exists() or destination.read_bytes() != data:
         destination.write_bytes(data)
-    rows.append({'lod': lod, 'path': relative, 'sha256': sha, 'triangles': row['triangles'], 'boneCount': 23})
+    rows.append({'lod': lod, 'path': relative, 'sha256': sha, 'triangles': row['triangles'],
+                 'boneCount': 23, 'combatClip': combat_clip})
 manifest.write_text(json.dumps({'levels': rows}, indent=2) + '\n', encoding='utf-8')
 PY
 fi
@@ -64,7 +66,7 @@ if (( play_player )); then
     shots="$output/player"
     mkdir -p "$shots"
     report="$shots/unity-player.json"
-    rm -f "$report" "$shots"/{rest,guard,tail}-metal.png
+    rm -f "$report" "$shots"/{rest,guard,tail}-metal.png "$shots"/combat-*-metal.png
     executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
     python3 - "$app/Contents/MacOS/$executable" "$shots" "$report" <<'PYPLAYER'
 import subprocess
@@ -79,7 +81,7 @@ PYPLAYER
 else
     rm -f "$report"
     if [[ "$mode" == -soulCapture ]]; then
-        rm -f "$output"/{rest,guard,tail}-metal.png
+        rm -f "$output"/{rest,guard,tail}-metal.png "$output"/combat-*-metal.png
     fi
     unity run "$project" --timeout 330 --log-file "$output/$prefix.log" --no-tail -- "$mode" \
         -executeMethod CryingSoulCheck.Run -soulInputs "$manifest" -soulReport "$report"
@@ -99,7 +101,17 @@ if sys.argv[3] == '1' and not (result['standalone'] and result['graphics'] == 'M
     raise SystemExit('结果不是独立 Metal Player 实测')
 for level in result['levels']:
     print(f'LOD{level["lod"]}：{level["boneCount"]} 骨，双动作、贴地及碰撞通过')
+    expected = manifest['levels'][level['lod']].get('combatClip')
+    if expected:
+        combat = level.get('combat')
+        if not combat or combat['name'] != expected:
+            raise SystemExit(f'LOD{level["lod"]} 缺少 {expected} 的实测回执')
+        print(f'LOD{level["lod"]}：参战转身 {combat["turnDeg"]:.1f}°、俯冲 {combat["diveLeanDeg"]:.1f}°、'
+              f'前移 {combat["travelM"]:.3f} 米、手部碰撞采样 {combat["handProbeHits"]}/10')
     for capture in level['captures']:
+        if capture['file'].startswith('combat-'):
+            print(f'{capture["file"]}：同机位参战画面')
+            continue
         print(f'{capture["file"]}：金色、蓝色和红色像素达标')
         if capture['changedPixelsFromRest']:
             print(f'同机位抬手与休止画面差异：{capture["changedPixelsFromRest"]} 像素')

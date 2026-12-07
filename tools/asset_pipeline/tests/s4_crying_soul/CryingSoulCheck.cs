@@ -19,7 +19,7 @@ public sealed class CryingSoulCheck : MonoBehaviour
     [Serializable] sealed class Input
     {
         public int lod, boneCount, triangles;
-        public string path, sha256;
+        public string path, sha256, combatClip;
         public GameObject prefab;
         public AnimationClip[] clips;
     }
@@ -41,6 +41,7 @@ public sealed class CryingSoulCheck : MonoBehaviour
         public float restFloorM;
         public float rigidBodyReboundMS;
         public List<ActionResult> actions = new();
+        public CombatResult combat;
         public List<Capture> captures = new();
     }
     [Serializable] sealed class ActionResult
@@ -54,6 +55,13 @@ public sealed class CryingSoulCheck : MonoBehaviour
         public string file;
         public int goldPixels, bluePixels, redPixels, changedPixelsFromRest;
         public float maxVertexTravelM;
+    }
+    [Serializable] sealed class CombatResult
+    {
+        public string name;
+        public int steps, handProbeHits;
+        public float peakFloorM, lowestFloorM, landingFloorM, finalFloorM;
+        public float travelM, turnDeg, diveLeanDeg, settledDriftM;
     }
 
     void Start()
@@ -178,6 +186,12 @@ public sealed class CryingSoulCheck : MonoBehaviour
                 level.captures.Add(PhotographPose(skin, cooked, animator, clips["tail-sweep"], joints["TailTuft"],
                     directory, "tail-metal.png", new Vector3(1.72f, .64f, -.37f), true));
             }
+            if (!string.IsNullOrEmpty(input.combatClip))
+            {
+                Require(clips.ContainsKey(input.combatClip), $"未能读取参战动作 {input.combatClip}");
+                level.combat = PlayCombat(model, skin, animator, clips[input.combatClip], joints["Hips"],
+                    joints["Chest"], palm, cooked, directory, capture && input.lod == 0 ? level.captures : null);
+            }
             return level;
         }
         finally
@@ -270,6 +284,79 @@ public sealed class CryingSoulCheck : MonoBehaviour
         finally { timeline.Destroy(); }
     }
 
+    static CombatResult PlayCombat(GameObject model, SkinnedMeshRenderer skin, Animator animator, AnimationClip clip,
+                                   Transform hips, Transform chest, SphereCollider palm, Mesh cooked,
+                                   string directory, List<Capture> captures)
+    {
+        Require(Mathf.Abs(clip.length - 2.5f) < .009f, $"参战动作时长错误：{clip.length:F3} 秒");
+        clip.SampleAnimation(model, 0);
+        var initialPosition = hips.position;
+        var initialRotation = hips.rotation;
+        var initialTorso = chest.position - hips.position;
+        var focus = initialPosition;
+        if (captures != null)
+        {
+            clip.SampleAnimation(model, clip.length - .001f);
+            focus = (initialPosition + hips.position) / 2 + Vector3.up * .33f;
+            clip.SampleAnimation(model, 0);
+        }
+        var graph = PlayableGraph.Create(clip.name);
+        try
+        {
+            graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+            var output = AnimationPlayableOutput.Create(graph, "Soul Combat", animator);
+            output.SetSourcePlayable(AnimationClipPlayable.Create(graph, clip));
+            graph.Play();
+            graph.Evaluate(0);
+            var startMesh = WorldVertices(skin, cooked);
+            var row = new CombatResult { name = clip.name, lowestFloorM = startMesh.Min(point => point.y) };
+            var settled = initialPosition;
+            var camera = focus + new Vector3(2, .78f, 1.45f);
+            Color32[] startPixels = null;
+            if (captures != null)
+                captures.Add(Photograph(skin, cooked, directory, "combat-start-metal.png", camera, false,
+                    out startPixels, lookTarget: focus, zoom: .76f, requirePalette: false));
+            for (int frame = 1; frame <= 60; frame++)
+            {
+                // 即使资源被导入为循环，最后采样仍停在末端姿态。
+                graph.Evaluate(frame == 60 ? 1f / 24 - .0001f : 1f / 24);
+                row.steps++;
+                var posed = WorldVertices(skin, cooked);
+                var floor = posed.Min(point => point.y);
+                row.lowestFloorM = Mathf.Min(row.lowestFloorM, floor);
+                row.peakFloorM = Mathf.Max(row.peakFloorM, floor);
+                if (frame == 27) row.turnDeg = Quaternion.Angle(initialRotation, hips.rotation);
+                if (frame == 34) row.diveLeanDeg = Vector3.Angle(initialTorso, chest.position - hips.position);
+                if (frame == 44) row.landingFloorM = floor;
+                if (frame == 57) settled = hips.position;
+                if (frame == 60) row.finalFloorM = floor;
+                if (frame % 6 == 0)
+                {
+                    Physics.SyncTransforms();
+                    var center = palm.transform.TransformPoint(palm.center);
+                    if (palm.Raycast(new Ray(center + Vector3.back * .48f, Vector3.forward), out _, 1))
+                        row.handProbeHits++;
+                }
+                if (captures == null || frame != 9 && frame != 27 && frame != 34 && frame != 47 && frame != 60)
+                    continue;
+                var photo = Photograph(skin, cooked, directory, $"combat-{frame + 1:00}-metal.png", camera, false,
+                    out _, startPixels, lookTarget: focus, zoom: .76f, requirePalette: false);
+                photo.maxVertexTravelM = posed.Zip(startMesh, Vector3.Distance).Max();
+                captures.Add(photo);
+            }
+            row.travelM = Vector3.ProjectOnPlane(hips.position - initialPosition, Vector3.up).magnitude;
+            row.settledDriftM = Vector3.Distance(hips.position, settled);
+            Require(row.steps == 60 && row.handProbeHits == 10 && row.peakFloorM > .4f && row.lowestFloorM > -.004f
+                && Mathf.Abs(row.landingFloorM) < .004f && Mathf.Abs(row.finalFloorM) < .004f
+                && row.travelM > .60f && row.turnDeg > 45 && row.diveLeanDeg > 35 && row.settledDriftM < .003f,
+                $"参战动作复验失败：最高 {row.peakFloorM:F3}、最低 {row.lowestFloorM:F3}、落地 {row.landingFloorM:F3}、"
+                + $"结束 {row.finalFloorM:F3}、前移 {row.travelM:F3}、末端漂移 {row.settledDriftM:F4} 米，"
+                + $"转身 {row.turnDeg:F1}°、俯冲 {row.diveLeanDeg:F1}°、手部碰撞 {row.handProbeHits}/10");
+            return row;
+        }
+        finally { graph.Destroy(); }
+    }
+
     static float FireProbe(SphereCollider chest, PhysicsMaterial material)
     {
         var previousSimulation = Physics.simulationMode;
@@ -301,7 +388,8 @@ public sealed class CryingSoulCheck : MonoBehaviour
     }
 
     static Capture Photograph(SkinnedMeshRenderer skin, Mesh cooked, string directory, string filename,
-                              Vector3 position, bool tail, out Color32[] buffer, Color32[] restPixels = null)
+                              Vector3 position, bool tail, out Color32[] buffer, Color32[] restPixels = null,
+                              Vector3? lookTarget = null, float zoom = .437f, bool requirePalette = true)
     {
         // 编辑器直接渲染可能使用上一次蒙皮结果，让镜头拍摄这次验收用的同一份烘焙网格。
         var snapshot = new GameObject("Crying Soul Pose");
@@ -318,11 +406,11 @@ public sealed class CryingSoulCheck : MonoBehaviour
         {
             skin.enabled = false;
             camera.transform.position = position;
-            camera.transform.LookAt(new Vector3(0, .379f, tail ? -.09f : -.033f));
+            camera.transform.LookAt(lookTarget ?? new Vector3(0, .379f, tail ? -.09f : -.033f));
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(.135f, .149f, .175f);
             camera.orthographic = true;
-            camera.orthographicSize = .437f;
+            camera.orthographicSize = zoom;
             camera.targetTexture = frame;
             camera.Render();
             RenderTexture.active = frame;
@@ -343,7 +431,7 @@ public sealed class CryingSoulCheck : MonoBehaviour
                 Require(result.changedPixelsFromRest > 200,
                     $"{filename} 的同机位可见变化只有 {result.changedPixelsFromRest} 像素");
             }
-            Require(result.goldPixels > 1200 && result.bluePixels > 100 && result.redPixels > 30,
+            Require(!requirePalette || result.goldPixels > 1200 && result.bluePixels > 100 && result.redPixels > 30,
                 $"{filename} 缺少金毛、蓝脸或红尾：{result.goldPixels}/{result.bluePixels}/{result.redPixels}");
             File.WriteAllBytes(Path.Combine(directory, filename), pixels.EncodeToPNG());
             return result;
