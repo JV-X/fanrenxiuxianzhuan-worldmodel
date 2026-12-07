@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from safetensors import SafetensorError, safe_open
 
+from worldmodel.ml.timeskip_burn import SteadyBurn
 from worldmodel.ml.timeskip_passive import PassiveAir, contact_delta, safe_air
 from worldmodel.ml.wet_offline_head import ImmersedContact, immersion_delta, safe_immersion
 from worldmodel.schema.materials import MATERIALS
@@ -151,18 +152,21 @@ class TimeSkipModel:
     components = ("offline_entity_thermal", "offline_fire_and_char", "offline_surface_phase")
 
     def __init__(self, entities, surfaces, climate=None, *, heat_tail=_HEAT_SETTLING_TICKS, passive=None, immersion=None,
-                 warm_ice_guard=False):
+                 warm_ice_guard=False, burn=None):
         self.entities, self.surfaces = entities, surfaces
         self.climate = climate
         self.heat_tail = heat_tail
         self.passive = passive
         self.immersion = immersion
         self.warm_ice_guard = warm_ice_guard
+        self.burn = burn
         self.parameters = entities.parameters + surfaces.parameters + (0 if climate is None else climate.size)
         if passive is not None:
             self.parameters += passive.parameters
         if immersion is not None:
             self.parameters += immersion.parameters
+        if burn is not None:
+            self.parameters += burn.parameters
         self.statistics = dict(learned_ticks=0, scheduler_ticks=0, segments=0, learned_entities=0)
 
     @classmethod
@@ -200,12 +204,13 @@ class TimeSkipModel:
             climate = tensors.pop("climate")
             passive = PassiveAir.load_tensors(tensors) if "passive.mean" in tensors else None
             immersion = ImmersedContact.load_tensors(tensors) if "wet.mean" in tensors else None
+            burn = SteadyBurn.load_tensors(tensors) if "burn.clock" in tensors else None
             if tensors or climate.shape != (85,) or climate.dtype != np.float16 or not np.isfinite(climate).all():
                 raise ValueError("TimeSkip-T 权重包含无效的环境系数")
         except (KeyError, SafetensorError) as error:
             raise ValueError("TimeSkip-T 权重不完整") from error
         return cls(entities, surfaces, climate.astype(np.float32), passive=passive, immersion=immersion,
-                   warm_ice_guard=metadata.get("surface_ice_guard") == "warm")
+                   warm_ice_guard=metadata.get("surface_ice_guard") == "warm", burn=burn)
 
     def __call__(self, world, records, coord, run_tick):
         def exact(replay, context):
@@ -298,7 +303,10 @@ class TimeSkipModel:
                 rows = np.flatnonzero(submerged)
                 delta[np.ix_(rows, (0, 1, 5))] = immersion_delta(contact.state, contact.condition, liquid, prediction, np)
                 immersion_end = (water_end, submerged)
-        return project(raw.state, raw.condition, delta, raw.ticks, "entity", np, immersion_end=immersion_end)
+        predicted = project(raw.state, raw.condition, delta, raw.ticks, "entity", np, immersion_end=immersion_end)
+        if self.burn is not None:
+            self.burn.apply(predicted, raw)
+        return predicted
 
     def _water_end(self, world, raw, entities, thermal):
         if self.immersion is None:

@@ -34,7 +34,7 @@ class Predictor(nn.Module):
 def _initialize_capacity(tensors, *, surface_only=False):
     return {name: tensor for name, tensor in tensors.items()
             if name == "climate" or name.startswith(("passive.", "wet."))
-            or (surface_only and name.startswith("entity."))}
+            or (surface_only and name.startswith(("entity.", "burn.")))}
 
 
 def _inherit(net, source, kind):
