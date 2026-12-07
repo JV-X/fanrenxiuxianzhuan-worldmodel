@@ -4,12 +4,15 @@ from math import hypot
 from pathlib import Path
 
 import mlx.core as mx
+import mlx.nn as nn
 import numpy as np
 
 from worldmodel.ml.moe_layers import SparseMoE
 from worldmodel.sim import stage_c_matter as matter
 
 MODEL_FORMAT = "s2-contact-c-direct-v1"
+DRYING_FORMAT = "s2-contact-c-direct-drying-v2"
+DRYING_SCALE = .001
 ENV_DIM = 13
 STATE_FIELDS = ("wetness", "temp", "fire_intensity", "surface_ice")
 STATE_DIM = len(STATE_FIELDS)
@@ -56,7 +59,7 @@ def _contact_terms(environment, state, output, xp):
     return wet_change, air_change, water_change, fire_change, ice_change, steam
 
 
-def _project(environment, state, output, xp, *, straight_through=False):
+def _project(environment, state, output, xp, *, drying=None, straight_through=False):
     # 正负方向和可达范围来自状态边界。变化幅度全部来自六个网络输出。
     def constrain(value, lower, upper):
         bounded = xp.clip(value, lower, upper)
@@ -64,6 +67,8 @@ def _project(environment, state, output, xp, *, straight_through=False):
 
     usable = constrain(output, 0., xp.array([1., 100., 1., 1., 1., float("inf")], dtype=output.dtype))
     wet, air, water, fire, ice, steam = _contact_terms(environment, state, usable, xp)
+    if drying is not None:
+        wet = xp.where(xp.any(environment[:, 4:7] > 0., axis=1), wet, -drying)
     can_burn = (environment[:, 11] > 0.) & (environment[:, 12] > 0.) & (environment[:, 5] < 1.)
     after_air = state[:, 1] + air
     # 空气换热不能越过环境温度，液体降温不能低于接触液体。
@@ -79,6 +84,61 @@ def _project(environment, state, output, xp, *, straight_through=False):
     return future, steam, air
 
 
+
+class _DryingNetwork(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.hidden = nn.Linear(ENV_DIM + STATE_DIM + 2, 32)
+        self.output = nn.Linear(32, 1)
+
+    def __call__(self, features):
+        return nn.softplus(self.output(nn.silu(self.hidden(features)))[:, 0]) * DRYING_SCALE
+
+
+class DryingHead:
+    def __init__(self, mean, scale):
+        mean, scale = np.asarray(mean, dtype=np.float32), np.asarray(scale, dtype=np.float32)
+        if (mean.shape != (ENV_DIM + STATE_DIM + 2,) or scale.shape != mean.shape
+                or not np.isfinite(mean).all() or not np.isfinite(scale).all() or (scale <= 0).any()):
+            raise ValueError("晾干模型标准化参数无效")
+        self.mean, self.scale = mean, scale
+        self.network = _DryingNetwork()
+        self.cpu_weights = None
+
+    def forward(self, features):
+        return self.network((features - mx.array(self.mean)) / mx.array(self.scale))
+
+    def predict_cpu(self, features):
+        hidden, hidden_bias, output, output_bias = self.cpu_weights
+        standardized = (features - self.mean) / self.scale
+        values = standardized @ hidden.T + hidden_bias
+        values /= 1. + np.exp(-np.clip(values, -80., 80.))
+        return np.logaddexp(0., (values @ output.T + output_bias)[:, 0]) * DRYING_SCALE
+
+    def snapshot(self):
+        from mlx.utils import tree_flatten
+        return {
+            "dry.mean": self.mean, "dry.scale": self.scale,
+            **{f"dry.{name}": np.array(value.astype(mx.float16))
+               for name, value in tree_flatten(self.network.parameters())},
+        }
+
+    @classmethod
+    def load(cls, weights):
+        model = cls(weights.pop("dry.mean"), weights.pop("dry.scale"))
+        fields = ("hidden.weight", "hidden.bias", "output.weight", "output.bias")
+        shapes = ((32, len(model.mean)), (32,), (1, 32), (1,))
+        values = [weights.pop(f"dry.{field}") for field in fields]
+        if any(value.shape != shape or value.dtype != np.float16 or not np.isfinite(value).all()
+               for value, shape in zip(values, shapes, strict=True)):
+            raise ValueError("晾干模型权重无效")
+        model.cpu_weights = [value.astype(np.float32) for value in values]
+        model.network.load_weights([
+            (name, mx.array(value)) for name, value in zip(fields, model.cpu_weights, strict=True)
+        ])
+        return model
+
+
 class ContactModel:
     def __init__(self, mean, scale, *, width=64, device=mx.gpu):
         mean, scale = np.asarray(mean), np.asarray(scale)
@@ -92,29 +152,37 @@ class ContactModel:
         self.width = width
         self.network = SparseMoE(len(mean), OUTPUT_DIM, width=width)
         self._cpu_weights = None
+        self.drying = None
 
     def apply_prediction(self, environment, state, output):
         future, steam, _ = _project(environment, state, output, mx)
         return future, steam
 
     def forward(self, environment, state, *, training=False, mask=None):
-        data = ((_features(environment, state, mx) - self.mean)
-                / self.scale).astype(self.network.router.weight.dtype)
+        features = _features(environment, state, mx)
+        data = ((features - self.mean) / self.scale).astype(self.network.router.weight.dtype)
         if training:
             output, indices, balance = self.network(data, mask=mask)
         else:
             output, indices, _ = self.network.route(data)
             balance = None
+        drying = self.drying.forward(features) if self.drying is not None else None
         future, steam, air = _project(environment, state, output.astype(mx.float32), mx,
-                                      straight_through=training)
+                                      drying=drying, straight_through=training)
         return future, steam, indices, balance, air
 
     def predict(self, environment, state):
         if self._cpu_weights is not None:
             mean, scale, weights = self._cpu_weights
-            features = (_features(environment, state, np) - mean) / scale
-            raw = self.network.predict_cpu(features, weights)
-            future, steam, _ = _project(environment, state, raw, np)
+            features = _features(environment, state, np)
+            raw = self.network.predict_cpu((features - mean) / scale, weights)
+            drying = None
+            if self.drying is not None:
+                exposed = (~np.any(environment[:, 4:7] > 0., axis=1)) & (state[:, 0] > 0.)
+                drying = np.zeros(len(state), np.float32)
+                if exposed.any():
+                    drying[exposed] = self.drying.predict_cpu(features[exposed])
+            future, steam, _ = _project(environment, state, raw, np, drying=drying)
             return future, steam
         with mx.stream(self.device):
             future, steam, _, _, _ = self.forward(mx.array(environment), mx.array(state))
@@ -128,7 +196,7 @@ class ContactModel:
         try:
             with safe_open(str(file), framework="numpy") as source:
                 metadata = source.metadata() or {}
-                if metadata.get("format") != MODEL_FORMAT:
+                if metadata.get("format") not in (MODEL_FORMAT, DRYING_FORMAT):
                     raise ValueError("旧版阶段 C 权重已停用，须重新训练直接预测模型")
                 if "learned_rates" in metadata:
                     raise ValueError("直接预测模型不允许关闭学习通道")
@@ -140,6 +208,11 @@ class ContactModel:
         scale = weights.pop("input_scale")
         with mx.stream(device):
             model = cls(mean, scale, width=width, device=device)
+            if metadata["format"] == DRYING_FORMAT:
+                try:
+                    model.drying = DryingHead.load(weights)
+                except KeyError as error:
+                    raise ValueError("晾干模型权重字段不完整") from error
             spec = tree_flatten(model.network.parameters())
             if weights.keys() != {name for name, _ in spec}:
                 raise ValueError("阶段 C 权重字段不完整或包含未知字段")
