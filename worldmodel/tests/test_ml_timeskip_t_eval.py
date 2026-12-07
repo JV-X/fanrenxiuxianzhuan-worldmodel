@@ -75,3 +75,40 @@ class PassiveContactTests(unittest.TestCase):
         broken = SimpleNamespace(parameters=0, predict=lambda _values: invalid)
         with self.assertRaisesRegex(ValueError, "离屏 entity 输出"):
             TimeSkipModel(broken, motion, passive=passive)._predict_entity(raw)
+
+
+class ImmersedContactTests(unittest.TestCase):
+    def test_immersed_entity_sees_the_learned_water_temperature_at_interval_end(self):
+        from worldmodel.ml.model_timeskip_t import TimeSkipModel
+        from worldmodel.schema.world_state import Entity, WorldKey, WorldState
+        from worldmodel.sim.engine import Simulator
+
+        world = WorldState(WorldKey(85), flat_ground=0.)
+        world.tick = 10
+        world.weather.wind_target = world.weather.wind
+        chunk = world.chunk((0, 0))
+        chunk.base_water_depth[2, 2] = chunk.water_depth[2, 2] = 1.
+        chunk.water_temp[2, 2] = 9.
+        world.add(Entity('wet-rock', 'rock', (10., .8, 10.), static=True, temp=-4., wetness=.5))
+        world.add(Entity('dry-rock', 'rock', (30., .8, 30.), static=True, temp=-3.))
+        zero = SimpleNamespace(parameters=0, predict=lambda raw: np.zeros_like(raw.state))
+        surface = SimpleNamespace(parameters=0, predict=lambda raw: np.tile([0., 0., 2.], (len(raw.state), 1)))
+        seen = []
+
+        def predict(raw, water_end):
+            seen.extend(water_end.tolist())
+            return np.tile([-100., -100., -100., 100., 1., .4], (len(raw.state), 1))
+
+        immersion = SimpleNamespace(parameters=18, predict=predict)
+        sim = Simulator(world, time_skip=TimeSkipModel(zero, surface, immersion=immersion))
+        sim.unload((0, 0))
+        world.tick = 80
+        sim.restore((0, 0))
+
+        wet = world.entities['wet-rock']
+        self.assertEqual(seen, [11.])
+        self.assertEqual(wet.temp, 11.)
+        self.assertEqual(wet.wetness, 1.)
+        self.assertEqual(wet.surface_ice, 0.)
+        self.assertEqual(world.entities['dry-rock'].temp, -3.)
+        self.assertEqual(sim.time_skip.statistics['learned_ticks'], 70)

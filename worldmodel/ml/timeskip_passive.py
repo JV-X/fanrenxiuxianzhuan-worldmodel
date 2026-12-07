@@ -28,13 +28,13 @@ def contact_delta(state, condition, predicted, xp, *, training=False):
     return xp.stack((thermal, -dry_amount), axis=1)
 
 
-class PassiveAir:
+class ContactHead:
     def __init__(self, mean, scale, layers):
         self.mean, self.scale, self.layers = mean, scale, layers
         self.parameters = sum(weight.size + bias.size for weight, bias in layers)
 
-    def predict(self, raw):
-        data = (features(raw.condition, raw.ticks) - self.mean) / self.scale
+    def _predict(self, features):
+        data = (features - self.mean) / self.scale
         for index, (weight, bias) in enumerate(self.layers):
             data = data @ weight.T + bias
             if index < len(self.layers) - 1:
@@ -43,21 +43,31 @@ class PassiveAir:
 
     @classmethod
     def load_tensors(cls, tensors):
-        mean = tensors.pop("passive.mean")
-        scale = tensors.pop("passive.scale")
-        if (mean.shape != (9,) or scale.shape != mean.shape or not np.isfinite(mean).all()
+        prefix = cls.prefix
+        mean = tensors.pop(f"{prefix}.mean")
+        scale = tensors.pop(f"{prefix}.scale")
+        if (mean.shape != (cls.inputs,) or scale.shape != mean.shape or not np.isfinite(mean).all()
                 or not np.isfinite(scale).all() or (scale <= 0.).any()):
-            raise ValueError("离屏被动接触的输入权重无效")
+            raise ValueError(f"离屏接触输入权重无效：{prefix}")
         inputs = len(mean)
         layers = []
         for index in range(3):
-            weight = tensors.pop(f"passive.{index}.weight")
-            bias = tensors.pop(f"passive.{index}.bias")
+            weight = tensors.pop(f"{prefix}.{index}.weight")
+            bias = tensors.pop(f"{prefix}.{index}.bias")
             if (weight.ndim != 2 or weight.shape[1] != inputs or not 1 <= weight.shape[0] <= 128
-                    or bias.shape != (weight.shape[0],) or (index == 2 and len(bias) != 3)
+                    or bias.shape != (weight.shape[0],) or (index == 2 and len(bias) != cls.outputs)
                     or weight.dtype != np.float16 or bias.dtype != np.float16
                     or not np.isfinite(weight).all() or not np.isfinite(bias).all()):
-                raise ValueError("离屏被动接触的网络权重无效")
+                raise ValueError(f"离屏接触网络权重无效：{prefix}")
             layers.append((weight.astype(np.float32), bias.astype(np.float32)))
             inputs = len(bias)
         return cls(mean, scale, layers)
+
+
+class PassiveAir(ContactHead):
+    prefix = "passive"
+    inputs = 9
+    outputs = 3
+
+    def predict(self, raw):
+        return self._predict(features(raw.condition, raw.ticks))

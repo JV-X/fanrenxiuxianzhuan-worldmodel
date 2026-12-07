@@ -47,15 +47,20 @@ def _water_budget(world, records):
 
 def scene(seed, case, ticks, mode, model):
     world = WorldState(WorldKey(seed), flat_ground=0.)
-    target_region = (1, 0) if case == "cross_wind" else (-2, 2)
+    target_region = {"cross_wind": (1, 0), "cooling_pond": (3, -2)}.get(case, (-2, 2))
     origin = target_region[0] * 128., target_region[1] * 128.
     chunk = world.chunk(target_region)
-    chunk.base_temp = -8. if case == "cold_pond" else 17.
+    chunk.base_temp = {"cold_pond": -8., "cooling_pond": 4.}.get(case, 17.)
     x, z = origin
     if case == "cold_pond":
         chunk.water_depth[10:15, 10:15] = chunk.base_water_depth[10:15, 10:15] = .35
         chunk.ice[10:15, 10:15] = .032
         entity = Entity("subject", "rock", (x + 50., .75, z + 50.), static=True, wetness=.64, temp=65.)
+    elif case == "cooling_pond":
+        world.tick = world.day_ticks // 2
+        chunk.water_depth[6:12, 9:15] = chunk.base_water_depth[6:12, 9:15] = .29
+        chunk.water_temp[6:12, 9:15] = 11.
+        entity = Entity("subject", "rock", (x + 47., .73, z + 36.), static=True, wetness=.5, temp=10.)
     elif case == "isolated_burn":
         entity = Entity("subject", "live_wood", (x + 80., .5, z + 76.), static=True, temp=465.,
                         fire_intensity=.78, burning=True, fuel=.18, char_level=.82)
@@ -69,6 +74,7 @@ def scene(seed, case, ticks, mode, model):
     sim = Simulator(world, time_skip=model)
     target_ids = sorted(world.entities)
     sim.step((Action("push", target="relocated", vector=(.5, 0., 0.)),) if case == "cross_wind" else ())
+    initial_air = float(world.ambient(entity.pos).temp)
     if mode != "present":
         sim.unload(target_region)
     restore_times = []
@@ -104,6 +110,7 @@ def scene(seed, case, ticks, mode, model):
              if event.target == subject.id and event.kind in ("ignition", "extinguish", "burnout")]
     states["edges"] = sorted(edges)
     states["identity"] = sorted(world.entities) == target_ids
+    states["air_temp_c"] = [initial_air, float(world.ambient(subject.pos).temp)]
     states["crate_pos"] = world.entities["relocated"].pos if "relocated" in world.entities else None
     states["surface_wetness"] = float(world.chunks[target_region].soil_wetness.mean())
     states["surface_ice_max"] = float(world.chunks[target_region].ice.max())
@@ -116,12 +123,18 @@ def scene(seed, case, ticks, mode, model):
     return states
 
 
-def evaluate(model, seconds):
+def evaluate(model, seconds, *, include_cooling_pond=False):
     cases = ("cold_pond", "isolated_burn", "cross_wind")
-    train_marker = {"seed": seed_for(SeedPool.TRAINING, 4_370_000), "split": "training",
-                    "layout_family": "timeskip-thermal-canopy-training-0"}
+    training_markers = [{"seed": seed_for(SeedPool.TRAINING, 4_370_000), "split": "training",
+                         "layout_family": "timeskip-thermal-canopy-training-0"}]
+    if model.immersion is not None:
+        training_markers.append({"seed": seed_for(SeedPool.TRAINING, 4_385_000), "split": "training",
+                                 "layout_family": "timeskip-water-contact-training-0"})
     seeds = [seed_for(SeedPool.DEVELOPMENT, 4_400_000 + index) for index in range(len(cases))]
-    audit = audit_against_frozen([train_marker, *(
+    if include_cooling_pond:
+        cases = (*cases, "cooling_pond")
+        seeds.append(seed_for(SeedPool.DEVELOPMENT, 4_413_300))
+    audit = audit_against_frozen([*training_markers, *(
         {"seed": seed, "split": "development", "layout_family": f"timeskip-route-{case}"}
         for seed, case in zip(seeds, cases, strict=True)
     )])
@@ -239,7 +252,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="验证 TimeSkip-T 的独立回访开发题")
     parser.add_argument("weight", type=Path)
     parser.add_argument("--seconds", type=int, default=600)
-    parser.add_argument("--late-heat", action="store_true")
+    scenarios = parser.add_mutually_exclusive_group()
+    scenarios.add_argument("--late-heat", action="store_true")
+    scenarios.add_argument("--cooling-pond", action="store_true", help="补充从午后开始降温的池塘场景")
     parser.add_argument("--stage-a", type=Path)
     parser.add_argument("--stage-b", type=Path)
     parser.add_argument("--stage-c", type=Path)
@@ -264,7 +279,7 @@ def main() -> int:
                        for stage in "ABCD")
         result = evaluate_late_heat(model, stages)
     else:
-        result = evaluate(model, args.seconds)
+        result = evaluate(model, args.seconds, include_cooling_pond=args.cooling_pond)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return int(args.late_heat and not result["passed"])
 
