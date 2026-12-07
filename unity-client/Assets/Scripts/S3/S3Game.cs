@@ -83,6 +83,9 @@ namespace S3
             {
                 loop.SnapshotReceived += qa.Observe;
                 loop.StepSent += qa.Action;
+                loop.ControlReceived += qa.ControlResult;
+                qa.ViewProbe = views.Evidence;
+                qa.Control = loop.Enqueue;
             }
             inputs.Clear();
             flying = false;

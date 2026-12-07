@@ -27,6 +27,22 @@ namespace S3
         const string Crate = "0:0:crate:trial:16:14";
         const string Rock = "0:0:trial_rock:trial:14:15";
         public const string Pine = "0:0:pine:trial:18:13";
+        public const string BreakPine = "0:0:pine:trial:15:13";
+        const string NeighborPine = "0:0:pine:trial:14:13";
+        const string RockFuel = "0:0:rock_fuel:trial:14:15";
+        readonly int destruction;
+        readonly Func<string, JObject> viewProbe;
+        readonly Action saveAndLoad;
+        readonly Dictionary<string, Vector3> memory = new();
+        readonly Dictionary<string, Vector3> initialFragments = new();
+        bool remember;
+
+        public S3ExamRoute(int destruction = 0, Func<string, JObject> viewProbe = null, Action saveAndLoad = null)
+        {
+            this.destruction = destruction;
+            this.viewProbe = viewProbe;
+            this.saveAndLoad = saveAndLoad;
+        }
 
         sealed class Leg
         {
@@ -136,6 +152,85 @@ namespace S3
         }
 
         void Check(string key, bool pass) => checks[key] = pass;
+
+        bool Visual(string id, int visualState, bool solid, bool visible)
+        {
+            var proof = viewProbe?.Invoke(id);
+            return proof != null && proof.Value<int>("state") == visualState &&
+                proof.Value<bool>("collider") == solid && proof.Value<bool>("visible") == visible;
+        }
+
+        bool Fragments(string id, bool hot)
+        {
+            var children = state["entities"].Where(e => e.Value<string>("id").StartsWith(id + ":debris:") &&
+                e.Value<string>("kind").EndsWith("_fragment")).ToArray();
+            return children.Length == 3 && children.All(e =>
+            {
+                var child = e.Value<string>("id");
+                var burning = id == Rock ? Burning(child + ":fuel") : Burning(child);
+                return burning == hot && e.Value<bool>("solid") && Visual(child, hot ? 1 : 0, true, true);
+            });
+        }
+
+        void BuildDestruction()
+        {
+            bool hot = destruction == 1;
+            origin = Pos;
+            var pineNear = EntityPos(BreakPine) + Vector3.up * 5 + Vector3.back * 4;
+            var rockNear = EntityPos(RockFuel) + Vector3.up * 5 + Vector3.back * 4;
+            Check("initial_pine_and_rock", Visual(BreakPine, 0, true, true) && Visual(Rock, 0, true, true));
+            FlyTo(1, "接近松树", () => pineNear, 12, 180);
+            if (hot)
+            {
+                Timed(1, "点燃整株松树", 18, () => ticks == 0 ? Fire(BreakPine) : Actions(),
+                    () => Check("pine_burning_view", Burning(BreakPine) && Visual(BreakPine, 1, true, true)));
+            }
+            Timed(2, "重击松树并分离碎木", 1, () => Actions(Target("impact", BreakPine, amount: 80000)), () =>
+            {
+                Check("pine_collision_removed", Visual(BreakPine, hot ? 3 : 2, false, false));
+                Check("pine_fragment_view", Fragments(BreakPine, hot));
+                if (hot) Check("neighbor_not_yet_ignited", !Burning(NeighborPine));
+                foreach (var e in state["entities"].Where(e => e.Value<string>("kind") == "pine_fragment"))
+                    initialFragments[e.Value<string>("id")] = S3Wire.ToUnity(e["pos"]);
+            });
+            Timed(2, "观察碎木下落与邻树", 60, () => Actions(), () =>
+            {
+                Check("pine_fragments_moved", initialFragments.Count == 3 && initialFragments.All(e =>
+                    Entity(e.Key) != null && Vector3.Distance(e.Value, EntityPos(e.Key)) > .05f));
+                if (hot) Check("neighbor_ignited", Burning(NeighborPine));
+            });
+            FlyTo(3, "接近巨石", () => rockNear, 12, 180);
+            if (hot)
+                Timed(3, "点燃巨石表面引火物", 18, () => ticks == 0 ? Fire(RockFuel) : Actions(),
+                    () => Check("rock_burning_view", Burning(RockFuel) && Visual(Rock, 1, true, true)));
+            Timed(4, "重击巨石并分离碎石", 1, () => Actions(Target("impact", Rock, amount: 80000)), () =>
+            {
+                Check("rock_collision_removed", Visual(Rock, hot ? 3 : 2, false, false));
+                Check("rock_fragment_view", Fragments(Rock, hot));
+            });
+            Timed(4, "观察碎石滚落", 60, () => Actions());
+            if (hot)
+                Timed(4, "泼水熄灭剩余火焰", 120, () => ticks % 24 == 0 ? new JArray(state["entities"]
+                    .Where(e => e.Value<bool>("burning") && Vector3.Distance(S3Wire.ToUnity(e["pos"]), Pos) < 45)
+                    .Select(e => At("water", S3Wire.ToUnity(e["pos"]), 24))) : Actions());
+            Timed(4, "碎块静置", 240, () => Actions(), () => remember = true);
+            FlyTo(5, "升空远离试验区", () => origin + Vector3.up * 95, 35, 240);
+            FlyTo(5, "飞行超过两公里", () => origin + new Vector3(2150, 95, 0), 55, 1500);
+            Timed(5, "远处保存并重新载入", 24, () => Actions(), () =>
+            {
+                Check("origin_unloaded", Entity(BreakPine) == null && viewProbe(BreakPine) == null);
+                saveAndLoad?.Invoke();
+            });
+            FlyTo(6, "飞回试验区上空", () => origin + Vector3.up * 95, 55, 1500);
+            FlyTo(6, "下降观察碎块和焦痕", () => pineNear, 25, 240);
+            Timed(6, "复查回访账本", 24, () => Actions(), () =>
+            {
+                Check("persisted_fragment_positions", memory.Count >= 8 && memory.All(e =>
+                    Entity(e.Key) != null && Vector3.Distance(e.Value, EntityPos(e.Key)) < .05f));
+                Check("persisted_collisions", EntityValue(BreakPine, "integrity") == 0 && EntityValue(Rock, "integrity") == 0 &&
+                    Visual(BreakPine, hot ? 3 : 2, false, false) && Visual(Rock, hot ? 3 : 2, false, false));
+            });
+        }
 
         void Build()
         {
@@ -258,16 +353,27 @@ namespace S3
 
         public void Observe(JObject snapshot)
         {
+            if (destruction != 0 && started && state.Value<long>("tick") == snapshot.Value<long>("tick")) return;
             state = snapshot;
             if (!started)
             {
-                Build();
+                if (destruction != 0) BuildDestruction(); else Build();
                 started = true;
                 minimumClearance = float.PositiveInfinity;
                 Milestone?.Invoke(Group, Label);
                 return;
             }
             if (Complete) return;
+            if (destruction != 0)
+            {
+                if (remember)
+                    foreach (var e in state["entities"].Where(e => e.Value<string>("id") == BreakPine ||
+                        e.Value<string>("id") == Rock || e.Value<string>("kind") is "pine_fragment" or "trial_rock_fragment"))
+                        memory[e.Value<string>("id")] = S3Wire.ToUnity(e["pos"]);
+                if (Label == "飞行超过两公里" && Entity(BreakPine) == null) remember = false;
+                Advance();
+                return;
+            }
             var leg = legs[index];
             foreach (var ev in state["events"])
             {
@@ -312,6 +418,12 @@ namespace S3
                 sawWindChange |= Vector3.Dot(initialFireWind, S3Wire.ToUnity(pineRender["wind"])) < 0;
             sawRipple |= Stance == "flying" && state["render"]["player"].Value<float>("wake") > .01f;
 
+            Advance();
+        }
+
+        void Advance()
+        {
+            var leg = legs[index];
             ticks++;
             if (leg.Done != null && !leg.Done() && ticks < leg.Limit) return;
             if (leg.Done == null && ticks < leg.Limit) return;

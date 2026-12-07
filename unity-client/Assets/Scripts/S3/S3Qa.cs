@@ -12,6 +12,7 @@ namespace S3
     {
         readonly string output;
         readonly bool flight;
+        readonly int destruction;
         readonly S3ExamRoute exam;
         readonly StreamWriter frames, events;
         readonly FrameTiming[] timings = new FrameTiming[1];
@@ -27,6 +28,9 @@ namespace S3
         float distance, returnError;
         Vector2Int initialChunk;
         int chunksSeen;
+        bool saved, loaded;
+        public Func<string, JObject> ViewProbe { get; set; }
+        public Action<JObject> Control { get; set; }
         readonly System.Collections.Generic.HashSet<Vector2Int> visited = new();
 
         public static S3Qa FromArguments()
@@ -35,21 +39,32 @@ namespace S3
             var flag = Array.IndexOf(args, "-s3Qa");
             if (flag < 0 || flag + 1 >= args.Length) return null;
             return new S3Qa(Path.GetFullPath(args[flag + 1]), Array.IndexOf(args, "-s3QaFlight") >= 0,
-                Array.IndexOf(args, "-s3QaExam") >= 0);
+                Array.IndexOf(args, "-s3QaExam") >= 0, Array.IndexOf(args, "-s3QaDestruction") >= 0 ? 1 :
+                Array.IndexOf(args, "-s3QaColdDestruction") >= 0 ? 2 : 0);
         }
 
-        S3Qa(string output, bool flight, bool group8)
+        S3Qa(string output, bool flight, bool group8, int destruction)
         {
             this.output = output;
             this.flight = flight;
+            this.destruction = destruction;
             Directory.CreateDirectory(output);
             frames = new StreamWriter(Path.Combine(output, "frames.csv"));
             events = new StreamWriter(Path.Combine(output, "events.ndjson"));
             frames.WriteLine("seconds,frame_ms,tick,loaded_chunks,pump_ms,view_sync_ms,player_render_ms,cpu_ms,main_thread_ms,present_wait_ms,gpu_ms");
             Application.logMessageReceived += Log;
-            if (group8)
+            if (group8 || destruction != 0)
             {
-                exam = new S3ExamRoute();
+                exam = new S3ExamRoute(destruction, id => ViewProbe(id), () =>
+                {
+                    var path = Path.Combine(output, "回访存档.json");
+                    foreach (var op in new[] { "save", "load" })
+                    {
+                        var command = new JObject { ["op"] = op, ["path"] = path };
+                        Record(new JObject { ["type"] = "control", ["tick"] = tick, ["data"] = command });
+                        Control(command);
+                    }
+                });
                 int milestone = 0;
                 exam.Milestone += (group, name) =>
                 {
@@ -73,6 +88,14 @@ namespace S3
         void Record(JObject data) => events.WriteLine(data.ToString(Formatting.None));
         public void Action(JObject input) => Record(new JObject { ["type"] = "input", ["tick"] = tick + 1, ["data"] = input });
 
+        public void ControlResult(string op, bool ok)
+        {
+            if (destruction == 0) return;
+            Record(new JObject { ["type"] = "control_result", ["tick"] = tick, ["op"] = op, ["ok"] = ok });
+            if (op == "save") saved = ok;
+            if (op == "load") loaded = ok;
+        }
+
         public void Observe(JObject state)
         {
             var next = state.Value<long>("tick");
@@ -94,6 +117,10 @@ namespace S3
                     ["player_render"] = state["render"]["player"], ["pine_render"] = state["render"][S3ExamRoute.Pine],
                     ["pine"] = state["entities"].FirstOrDefault(e => e.Value<string>("id") == S3ExamRoute.Pine),
                     ["transients"] = state["transients"].Count(),
+                    ["destruction"] = destruction == 0 ? null : new JArray(state["entities"]
+                        .Where(e => e.Value<string>("id").Contains(":trial:") &&
+                            e.Value<string>("kind") is "pine" or "trial_rock" or "pine_fragment" or "trial_rock_fragment" or "ember")
+                        .Select(e => new JObject { ["entity"] = e, ["view"] = ViewProbe(e.Value<string>("id")) })),
                 });
                 return;
             }
@@ -145,6 +172,20 @@ namespace S3
         {
             if (exam == null || exam.Complete) return;
             var label = exam.Label;
+            if (destruction != 0)
+            {
+                if (exam.Group is 1 or 2 or 3 or 4 || label.Contains("观察") || label.Contains("账本"))
+                {
+                    var id = exam.Group is 3 or 4 ? "0:0:trial_rock:trial:14:15" : S3ExamRoute.BreakPine;
+                    var target = state["entities"].FirstOrDefault(e => e.Value<string>("id") == id);
+                    if (target != null)
+                    {
+                        var offset = S3Wire.ToUnity(target["pos"]) - S3Wire.ToUnity(state["player"]["pos"]);
+                        camera.FrameExam(Mathf.Atan2(offset.x, offset.z) * Mathf.Rad2Deg, 40, 4, dt);
+                    }
+                }
+                return;
+            }
             if (exam.Group == 4 || label.Contains("松木") || label.Contains("烟柱") || label.Contains("焦痕"))
             {
                 var pine = state["entities"].FirstOrDefault(e => e.Value<string>("id") == S3ExamRoute.Pine);
@@ -189,6 +230,7 @@ namespace S3
             if (exam != null)
                 pass &= exam.Complete && exam.Checks.Properties().All(property => property.Value.Value<bool>())
                     && transientCount == 0 && invalidCollisions == 0 && outOfOrder == 0;
+            if (destruction != 0) pass &= saved && loaded;
             Finish(pass, lastError, transientCount);
         }
 
@@ -199,7 +241,7 @@ namespace S3
             events.Flush();
             var summary = new JObject
             {
-                ["passed"] = pass, ["mode"] = exam != null ? "group8" : flight ? "flight" : "smoke",
+                ["passed"] = pass, ["mode"] = destruction == 1 ? "hot_destruction" : destruction == 2 ? "cold_destruction" : exam != null ? "group8" : flight ? "flight" : "smoke",
                 ["engine"] = Application.unityVersion,
                 ["environment"] = Application.isEditor ? "editor" : "player",
                 ["graphics"] = SystemInfo.graphicsDeviceName,
@@ -218,6 +260,7 @@ namespace S3
                 summary["route_complete"] = exam.Complete;
                 summary["last_action"] = exam.Label;
             }
+            if (destruction != 0) { summary["saved"] = saved; summary["loaded"] = loaded; }
             File.WriteAllText(Path.Combine(output, "summary.json"), summary.ToString(Formatting.Indented));
             Debug.Log(pass ? "S3_QA_PASS" : "S3_QA_FAIL");
 #if UNITY_EDITOR
