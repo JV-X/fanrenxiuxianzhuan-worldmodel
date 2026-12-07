@@ -14,6 +14,7 @@ public static class PropAnchorCheck
     const string Furnace = "high-grade-alchemy-furnace-ep029";
     const string Ice = "blue-flame-ice-lotus-ep116";
     const string GoldenBlades = "golden-mother-child-blades-ep011";
+    const string Transport = "outer-sea-transport-dais-ep121";
 
     [Serializable]
     sealed class Anchor
@@ -87,6 +88,7 @@ public static class PropAnchorCheck
         public List<LidResult> furnaceLids = new();
         public List<IceResult> iceFlames = new();
         public List<BladeSetResult> motherChildBlades = new();
+        public List<TransportResult> transportDais = new();
         public LightningResult lightning;
     }
 
@@ -142,6 +144,17 @@ public static class PropAnchorCheck
     }
 
     [Serializable]
+    sealed class TransportResult
+    {
+        public int lod;
+        public int lightMeshes;
+        public float minimumRingRotation;
+        public float returnErrorDegrees;
+        public float arrivalDriftM;
+        public int beamBluePixels;
+    }
+
+    [Serializable]
     sealed class IceResult
     {
         public int lod;
@@ -181,6 +194,8 @@ public static class PropAnchorCheck
                         report.swordFormations.Add(CheckSwordFormation(instance, model.lod, inputs.formationRig));
                     if (model.asset == Furnace)
                         report.furnaceLids.Add(CheckFurnaceLid(instance, model.lod));
+                    if (model.asset == Transport)
+                        report.transportDais.Add(CheckTransport(instance, model.lod, Path.GetDirectoryName(output)));
                     if (!string.IsNullOrEmpty(model.effectAnchor))
                         report.follow.Add(CheckMovingEffect(instance, model, baseline[model.effectAnchor]));
                     if (model.asset == Ice)
@@ -202,6 +217,7 @@ public static class PropAnchorCheck
             && report.swordFormations.Count == inputs.models.Count(model => model.asset == Swords)
             && report.furnaceLids.Count == inputs.models.Count(model => model.asset == Furnace)
             && report.iceFlames.Count == inputs.models.Count(model => model.asset == Ice)
+            && report.transportDais.Count == inputs.models.Count(model => model.asset == Transport)
             && report.motherChildBlades.Count == inputs.models.Count(model => model.asset == GoldenBlades);
         File.WriteAllText(output, JsonUtility.ToJson(report, true));
         if (!report.passed)
@@ -320,6 +336,100 @@ public static class PropAnchorCheck
             throw new InvalidOperationException($"高阶炼丹炉开盖未分离：LOD{lod}");
         return new LidResult { lod = lod, movingMeshes = moving.Length, liftM = lift,
             movementErrorM = moveError, stationaryErrorM = fixedError };
+    }
+
+    static TransportResult CheckTransport(GameObject instance, int lod, string output)
+    {
+        var effect = instance.AddComponent<S4OuterSeaTransport>();
+        effect.Bind();
+        var beam = FindAnchor(instance, "BeamOrigin");
+        var lights = beam.GetComponentsInChildren<MeshRenderer>(true);
+        var bands = new[] { "OuterRingPivot", "MiddleRingPivot", "InnerRingPivot" }
+            .Select(label => FindAnchor(instance, label).GetComponentsInChildren<MeshFilter>().Single().transform).ToArray();
+        var rest = bands.Select(band => band.rotation).ToArray();
+        var arrival = effect.ArrivalPoint.position;
+        if (lights.Length != 2 || lights.Any(light => light.enabled) || effect.IsActive)
+            throw new InvalidOperationException("传送阵台待机时的光柱状态错误");
+        effect.Activate();
+        for (var i = 0; i < 72; i++)
+            effect.Advance(1f / 60f);
+        var result = new TransportResult {
+            lod = lod, lightMeshes = lights.Count(light => light.enabled),
+            arrivalDriftM = Vector3.Distance(arrival, effect.ArrivalPoint.position),
+            minimumRingRotation = bands.Select((band, i) => Quaternion.Angle(rest[i], band.rotation)).Min()
+        };
+        if (result.lightMeshes != 2 || result.minimumRingRotation < 10f || result.arrivalDriftM > Tolerance)
+            throw new InvalidOperationException($"悬环、光柱或落点的启阵状态错误：LOD{lod}");
+        effect.Activate();
+        if (bands.Select((band, i) => Quaternion.Angle(rest[i], band.rotation)).Max() > .05f)
+            throw new InvalidOperationException("传送阵二次触发时悬环初始姿态错误");
+        effect.Advance(S4OuterSeaTransport.Duration);
+        result.returnErrorDegrees = bands.Select((band, i) => Quaternion.Angle(rest[i], band.rotation)).Max();
+        if (effect.IsActive || lights.Any(light => light.enabled) || result.returnErrorDegrees > .05f)
+            throw new InvalidOperationException("传送阵结束后没有回到待机状态");
+        if (lod == 0)
+            result.beamBluePixels = CaptureTransport(instance, effect, lights, output);
+        return result;
+    }
+
+    static int CaptureTransport(GameObject instance, S4OuterSeaTransport effect, MeshRenderer[] lights, string output)
+    {
+        const int baseLayer = 27, beamLayer = 28;
+        foreach (var mesh in instance.GetComponentsInChildren<MeshRenderer>(true))
+            mesh.gameObject.layer = baseLayer;
+        foreach (var mesh in lights)
+            mesh.gameObject.layer = beamLayer;
+        var rig = new GameObject("悬环阵台验收摄影");
+        var camera = rig.AddComponent<Camera>();
+        var frame = new RenderTexture(400, 400, 24);
+        var pixels = new Texture2D(400, 400, TextureFormat.RGB24, false);
+        var previous = RenderTexture.active;
+        try
+        {
+            var aim = instance.transform.TransformPoint(new Vector3(0, 1.65f, 0));
+            camera.transform.position = aim + new Vector3(4f, 2.5f, -7f);
+            camera.transform.LookAt(aim);
+            camera.orthographic = true;
+            camera.orthographicSize = 2.8f;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(.025f, .025f, .025f);
+            camera.targetTexture = frame;
+            var lamp = new GameObject("阵台验收侧光").AddComponent<Light>();
+            lamp.transform.SetParent(rig.transform, false);
+            lamp.transform.rotation = Quaternion.Euler(50f, -34f, 0f);
+            lamp.type = LightType.Directional;
+            lamp.intensity = 1.25f;
+            lamp.cullingMask = (1 << baseLayer) | (1 << beamLayer);
+            int Capture(bool beamOnly, string file)
+            {
+                camera.cullingMask = beamOnly ? 1 << beamLayer : lamp.cullingMask;
+                camera.Render();
+                RenderTexture.active = frame;
+                pixels.ReadPixels(new Rect(0, 0, frame.width, frame.height), 0, 0);
+                pixels.Apply();
+                if (file != null)
+                    File.WriteAllBytes(Path.Combine(output, file), pixels.EncodeToPNG());
+                return pixels.GetPixels32().Count(p => p.b > 72 && p.b > p.r + 20 && p.g > p.r + 8);
+            }
+            Capture(false, "transport-standby.png");
+            var idle = Capture(true, null);
+            effect.Activate();
+            effect.Advance(S4OuterSeaTransport.Duration / 2f);
+            Capture(false, "transport-active.png");
+            var lit = Capture(true, null);
+            effect.StopEffect();
+            if (idle != 0 || lit < 100 || lights.Any(light => light.enabled))
+                throw new InvalidOperationException($"实拍启阵蓝光像素不足或未熄灭：{idle}/{lit}");
+            return lit;
+        }
+        finally
+        {
+            camera.targetTexture = null;
+            RenderTexture.active = previous;
+            UnityEngine.Object.DestroyImmediate(rig);
+            UnityEngine.Object.DestroyImmediate(pixels);
+            UnityEngine.Object.DestroyImmediate(frame);
+        }
     }
 
     static IceResult CheckIceFlame(GameObject instance, int lod)

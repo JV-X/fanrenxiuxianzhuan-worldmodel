@@ -6,13 +6,15 @@ output="$area/unity-beasts"
 mode=both
 tiger_armor=0
 spider_shape=0
-usage() { printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_beasts.sh [--tiger-armor] [--spider-shape] [--build-only|--play-only] [--output 本地目录]'; }
+blood_jade=0
+usage() { printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_beasts.sh [--tiger-armor] [--spider-shape] [--blood-jade] [--build-only|--play-only] [--output 本地目录]'; }
 while (( $# )); do
     case "$1" in
         --build-only) mode=build; shift ;;
         --play-only) mode=play; shift ;;
         --tiger-armor) tiger_armor=1; shift ;;
         --spider-shape) spider_shape=1; shift ;;
+        --blood-jade) blood_jade=1; shift ;;
         --output) (( $# >= 2 )) || { usage >&2; exit 2; }; output="$2"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
@@ -50,7 +52,7 @@ if [[ "$mode" != play ]]; then
     for file in "$src/Assets/Scripts"/S0MoJiaoMotion.cs{,.meta} "$src/Assets/Scripts"/S0Ragdoll.cs{,.meta}; do
         install -m 0644 "$file" "$project/Assets/Scripts/"
     done
-    python3 - "$root" "$output" "$tiger_armor" "$spider_shape" <<'PY'
+    python3 - "$root" "$output" "$tiger_armor" "$spider_shape" "$blood_jade" <<'PY'
 import hashlib
 import json
 import sys
@@ -59,14 +61,20 @@ from pathlib import Path
 root, output = (Path(value) for value in sys.argv[1:3])
 tiger_armor = sys.argv[3] == "1"
 spider_shape = sys.argv[4] == "1"
+blood_jade = sys.argv[5] == "1"
 imports = output / "project/Assets/S4BeastsGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 beast_dir = root / "assets/production/s4_batch1_tiannan/beasts"
 entries = []
-for key in ("tiger-puppet", "mountain-crow", "cave-spider"):
+keys = ["tiger-puppet", "mountain-crow", "cave-spider"]
+if blood_jade:
+    keys.append("blood-jade-spider")
+for key in keys:
     folder = beast_dir / "armor-candidates" / key if tiger_armor and key == "tiger-puppet" else beast_dir / key
     if spider_shape and key == "cave-spider":
         folder = beast_dir / "shape-candidates" / key
+    if key == "blood-jade-spider":
+        folder = root / "assets/production/s4_batch2_xinghai/beasts" / key
     report = json.loads((folder / "rig_prototype_report.json").read_text())
     lod = report["levels"]["LOD0"]
     model = folder / lod["file"]
@@ -106,17 +114,21 @@ PY
         -- -executeMethod S4BeastLab.Build -s4BeastPlayer "$app"
 fi
 if [[ "$mode" == build ]]; then
-    printf '已构建四类非人形验收程序 %s\n' "$app"
+    printf '已构建非人形验收程序 %s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Beasts" "$output" <<'PY'
+python3 - "$app/Contents/MacOS/S4Beasts" "$output" "$blood_jade" <<'PY'
 import hashlib
 import json
 import subprocess
 import sys
 from pathlib import Path
 
-app, output = map(Path, sys.argv[1:])
+app, output = map(Path, sys.argv[1:3])
+inputs = (output / "inputs.json").read_bytes()
+expected = [entry["id"] for entry in json.loads(inputs)["beasts"]]
+if sys.argv[3] == "1" and "blood-jade-spider" not in expected:
+    raise SystemExit("独立程序未包含血玉蜘蛛，请重新构建")
 report = output / "unity-report.json"
 log = output / "unity-player.log"
 report.unlink(missing_ok=True)
@@ -124,12 +136,14 @@ try:
     result = subprocess.run([str(app), "-screen-fullscreen", "0", "-screen-width", "1280", "-screen-height", "720",
                              "-logFile", str(log), "-s4BeastOutput", str(output)], timeout=230)
 except subprocess.TimeoutExpired:
-    raise SystemExit(f"四类非人形实机超时：{log}")
+    raise SystemExit(f"非人形实机超时：{log}")
 if not report.is_file():
     raise SystemExit(f"Unity 未生成报告：{log}")
 verdict = json.loads(report.read_text())
-if verdict["inputsSha256"] != hashlib.sha256((output / "inputs.json").read_bytes()).hexdigest():
+if verdict["inputsSha256"] != hashlib.sha256(inputs).hexdigest():
     raise SystemExit("独立程序与输入指纹不符，请重新构建")
-print(f"Unity 四类非人形 {verdict['status']}。{report}")
+if verdict["status"] == "PASS" and [entry["id"] for entry in verdict["beasts"]] != expected:
+    raise SystemExit("实机报告缺少输入清单中的妖兽")
+print(f"Unity 非人形验收 {verdict['status']}。{report}")
 sys.exit(0 if result.returncode == 0 and verdict["status"] == "PASS" else 1)
 PY

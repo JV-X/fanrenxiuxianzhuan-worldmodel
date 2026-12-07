@@ -18,6 +18,7 @@ from blender_s4_fracture import image_texture
 
 
 PROPS = {
+    "outer-sea-transport-dais-ep121": ("ArrivalPoint", "BeamOrigin", "OuterRingPivot", "MiddleRingPivot", "InnerRingPivot"),
     "golden-mother-child-blades-ep011": (
         "SetPlacement", "MotherGrip", *(f"ChildBlade{i:02}" for i in range(1, 9))),
     "huanglong-beam-tower-ep193": ("TowerFoot", "BeamEmitter"),
@@ -131,6 +132,19 @@ def prop_material(name, color, metallic, roughness, motif):
         relief = ((u < .61) & (scroll < .32)) | ((u >= .61) & (lines < .28) & (v > .23))
         albedo = np.where(relief[...,None], shading[...,None]*np.array((.80,.52,.19)), albedo)
         albedo = np.where((v < .090)[...,None],shading[...,None]*np.array((.58,.54,.44)),albedo)
+    if motif == "transport_ring":
+        # 逐段排列的抽象发光纹，不把画面中不可辨识的小符号当文字转录。
+        cell = (u * 24) % 1 - .5
+        row = (v * 2) % 1 - .5
+        glyph = (np.abs(cell + .09*np.sin(row*8)) < .048) & (np.abs(row)<.31)
+        glyph |= (np.abs(row-.39*cell)<.066) & (np.abs(cell)<.27)
+        albedo = np.where(glyph[...,None], np.array((.26,.86,.98)), albedo)
+    if motif == "transport_floor":
+        x, y = u-.5, v-.5
+        radius, phase = np.hypot(x,y), np.arctan2(y,x)
+        outlines = np.minimum.reduce([np.abs(radius-r) for r in (.103,.121,.253,.268,.436,.466)])
+        radial = (np.abs(np.sin(4*phase))<.023) & (radius>.25) & (radius<.44)
+        albedo = np.where(((outlines<.005) | radial)[...,None], (.23,.185,.113), albedo)
     if motif == "flag":
         # UV 对应展开的旗面，保持阴阳鱼在实体布幅上的圆形比例。
         x, y = (u - .28) / .19, (v - .50) * (1. - .985 * u) / .30
@@ -172,25 +186,28 @@ def prop_material(name, color, metallic, roughness, motif):
     return material
 
 
-def lathe(name, profile, segments, material, *, angle_uv=True):
-    """从底部沿外壁到顶部或内壁底面。首尾以圆盘闭合。"""
+def lathe(name, profile, segments, material, *, angle_uv=True, annular=False):
+    """旋转截面。实心件封端，环件把内侧截面接回外侧。"""
     vertices = [
         (radius * math.cos(angle * math.tau / segments), radius * math.sin(angle * math.tau / segments), height)
         for radius, height in profile for angle in range(segments)
     ]
     faces = []
     uvs = []
-    for ring in range(len(profile) - 1):
+    strips = len(profile) if annular else len(profile)-1
+    for ring in range(strips):
+        upper = (ring+1) % len(profile)
         for index in range(segments):
             following = (index + 1) % segments
             faces.append((ring * segments + index, ring * segments + following,
-                          (ring + 1) * segments + following, (ring + 1) * segments + index))
+                          upper * segments + following, upper * segments + index))
             u, next_u = index / segments, (index + 1) / segments
-            v, next_v = ring / (len(profile) - 1), (ring + 1) / (len(profile) - 1)
+            v, next_v = ring / strips, (ring+1) / strips
             uvs.append(((u, v), (next_u, v), (next_u, next_v), (u, next_v)))
 
-    faces.extend((tuple(reversed(range(segments))), tuple(range(len(vertices) - segments, len(vertices)))))
-    for face in faces[-2:]:
+    caps = [] if annular else [tuple(reversed(range(segments))), tuple(range(len(vertices)-segments,len(vertices)))]
+    faces.extend(caps)
+    for face in caps:
         uvs.append(tuple((.5 + .49 * math.cos(index * math.tau / segments),
                           .5 + .49 * math.sin(index * math.tau / segments)) for index in face))
     mesh = bpy.data.meshes.new(name)
@@ -724,7 +741,56 @@ def make_golden_blade_set(segments):
     return [*pieces,heel]
 
 
+def make_outer_sea_dais(segments):
+    stone = prop_material("Pale Transport Dais",(.61,.64,.67),.26,.47,"transport_floor")
+    alloy = prop_material("Storm Blue Dais Bands",(.20,.29,.36),.66,.38,"stone")
+    ring = prop_material("Azure Ring Marks",(.22,.32,.39),.57,.35,"transport_ring")
+    jade = prop_material("Green Dais Inlays",(.08,.70,.35),.21,.35,"vial")
+    glow = prop_material("Transport Axis Glow",(.16,.71,.97),.02,.23,"ice")
+    for m, strength, opacity in ((jade,.40,1.), (glow,2.4,.20)):
+        shader=m.node_tree.nodes.get("Principled BSDF")
+        shader.inputs["Emission Color"].default_value=m.diffuse_color
+        shader.inputs["Emission Strength"].default_value=strength
+        shader.inputs["Alpha"].default_value=opacity
+    base=lathe("TransportDrum",[(2.03,0),(2.17,.075),(2.19,.13),(2.11,.16),
+              (2.11,.34),(2.19,.38),(2.20,.42),(2.11,.46)],segments,alloy)
+    surface=lathe("SegmentedPlatform",[(2.10,.43),(2.15,.45),(2.12,.48)],segments,stone,angle_uv=False)
+    origin=anchor("BeamOrigin",(0,0,.487))
+    pieces=[base,surface,origin,anchor("ArrivalPoint",(0,0,.48))]
+    for i in range(4):
+        a=math.tau*i/4
+        sub=lathe(f"RimStation{i}",[(.24,.38),(.29,.405),(.30,.45),(.28,.47),(.26,.486)],
+                  max(10,segments//2),stone,angle_uv=False)
+        sub.location=(2.02*math.cos(a),2.02*math.sin(a),0)
+        pieces.append(sub)
+    for i in range(8):
+        a=math.tau*i/8
+        radius=1.13 if i%2==0 else 1.87
+        gem=lathe(f"JadeInlay{i}",[(.089,.471),(.115,.484),(.086,.52),(.036,.538)],4,jade)
+        gem.location=(radius*math.cos(a),radius*math.sin(a),0)
+        gem.rotation_euler.z=a
+        pieces.append(gem)
+    pivot_height=2.63
+    for name,radius,tilt,bearing in (("Outer",1.48,.39,.24),("Middle",1.22,1.07,-.55),
+                                      ("Inner",.91,1.46,.72)):
+        pivot=anchor(name+"RingPivot",(0,0,pivot_height))
+        band=lathe(name+"RuneBand",[(radius,-.064),(radius+.027,-.044),(radius+.027,.044),
+                   (radius,.064),(radius-.146,.064),(radius-.169,.039),(radius-.169,-.039),
+                   (radius-.146,-.064)],segments,ring,annular=True)
+        band.rotation_euler=(tilt,bearing*.3,bearing)
+        band.parent=pivot
+        pieces.extend((pivot,band))
+    core=lathe("TransportLightCore",[(.11,0),(.20,.09),(.10,.22),(.084,1.9),(.02,2.15)],
+               max(8,segments//3),glow)
+    halo=lathe("TransportLightMantle",[(.24,0),(.32,.08),(.23,.28),(.18,1.95),(.05,2.15)],
+               max(8,segments//3),glow)
+    core.parent=halo.parent=origin
+    return [*pieces,core,halo]
+
+
 def make_prop(asset_id, segments):
+    if asset_id == "outer-sea-transport-dais-ep121":
+        return make_outer_sea_dais(segments)
     if asset_id == "golden-mother-child-blades-ep011":
         return make_golden_blade_set(segments)
     if asset_id == "huanglong-beam-tower-ep193":
@@ -850,6 +916,16 @@ def verify_export(asset_id, path):
     }
     if set(anchors) != set(PROPS[asset_id]):
         raise ValueError(f"{path.name} 缺少挂点")
+    if asset_id == "outer-sea-transport-dais-ep121":
+        glow = next(material for material in gltf["materials"] if material["name"] == "Transport Axis Glow")
+        if glow.get("alphaMode") != "BLEND" or not any(glow.get("emissiveFactor", [])):
+            raise ValueError(f"{path.name} 阵台光柱的透明或发光材质导出错误")
+        for prefix in ("Outer", "Middle", "Inner"):
+            band = bpy.data.objects[prefix + "RuneBand"]
+            if band.parent != bpy.data.objects[prefix + "RingPivot"]:
+                raise ValueError(f"{path.name} 悬环未归到自己的转轴：{prefix}")
+        if {obj.name for obj in bpy.data.objects["BeamOrigin"].children} != {"TransportLightCore", "TransportLightMantle"}:
+            raise ValueError(f"{path.name} 竖光的光芯与外层挂接错误")
     if asset_id == "golden-mother-child-blades-ep011":
         mother = bpy.data.objects["MotherGrip"]
         for name in PROPS[asset_id]:
@@ -922,6 +998,9 @@ def main():
         }
         if record.get("holdout", {}).get("frames"):
             result["holdout_for_validation_only"] = record["holdout"]["frames"]
+        if asset_id == "outer-sea-transport-dais-ep121":
+            result["parent_asset_id"] = "outer-sea-transport-hall-ep121"
+            result["scope"] = "第121集传送厅中央阵台、悬环与启阵光柱。环数、尺寸、启停时长按游戏制作。"
         if asset_id == "blue-flame-ice-lotus-ep116":
             result["scope"] = "乾蓝冰焰静态定位模型。三处挂点标出底部、焰心和焰顶；动态火焰与飞石待制作。"
         (destination / "asset_report.json").write_text(

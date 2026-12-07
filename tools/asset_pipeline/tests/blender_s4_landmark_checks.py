@@ -10,6 +10,7 @@ from blender_s4_landmarks import BIOMES, SACRED_MOUNTAIN, TIANNAN_CORE_LANDMARKS
 from blender_s4_landmarks import pbr_material, ravine_crossing, sacred_walkway, terrain, terrain_height
 from blender_s4_landmarks import verify_core_route, verify_flight, verify_walkability
 from blender_s4_landmarks import XUTIAN_PALACE, xutian_palace
+from blender_s4_landmarks import LUOYUN_BREAKTHROUGH, luoyun_breakthrough
 
 
 assert len(BIOMES) == 8
@@ -134,4 +135,28 @@ except ValueError as error:
 else:
     raise AssertionError("移除环坑通道后仍判定能经过取鼎台")
 
-print(f"{bpy.app.version_string}：拼图边界、核心路线、弯屋顶、环山过木、圣山步道和虚天殿环坑通过")
+bpy.ops.wm.read_factory_settings(use_empty=True)
+luoyun, = LUOYUN_BREAKTHROUGH
+scene = TileScene(luoyun)
+terrain(scene)
+luoyun_breakthrough(scene)
+scene.finish()
+ground = bpy.context.scene.objects["Solid_Terrain"]
+solids = [obj for obj in bpy.context.scene.objects if obj.name.startswith("Solid_")]
+walk = verify_walkability(ground, solids, luoyun.route)
+assert boundary_heights(luoyun.id) == heights[0]
+assert set(luoyun.required_route_support) <= set(walk["core_route_support"])
+assert walk["core_route_max_step_m"] <= .17
+by_name = {obj.name: obj for obj in bpy.context.scene.objects}
+assert by_name["Solid_LuoyunRoof"].type == "MESH"
+assert {"Breakthrough_Dais", "Breakthrough_Soul", "Breakthrough_SkyOrigin"} <= by_name.keys()
+assert by_name["Breakthrough_Soul"].location.y < by_name["Breakthrough_Dais"].location.y
+assert by_name["Breakthrough_SkyOrigin"].location.z > 10
+try:
+    verify_core_route([obj for obj in solids if obj.name != "Solid_CaveAccessSteppingStones"], luoyun.route)
+except ValueError as error:
+    assert "可走地面" in str(error) or "台阶过高" in str(error)
+else:
+    raise AssertionError("移除过水踏石后仍判定能登上圆台")
+
+print(f"{bpy.app.version_string}：拼图边界、核心路线、弯屋顶、环山过木、圣山步道、虚天殿和落云宗通过")

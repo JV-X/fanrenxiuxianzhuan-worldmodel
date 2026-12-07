@@ -146,17 +146,27 @@ public sealed class S4BeastActor : MonoBehaviour
         foreach (var foot in feet)
         {
             var tip = Toe(foot);
-            if (!Physics.Raycast(tip + Vector3.up * .48f, Vector3.down, out var ground, .95f, 1 << S4BeastTrial.FloorLayer))
+            var upper = foot.bones[0];
+            var middle = foot.bones[1];
+            var lower = foot.bones[2];
+            var maxLift = .36f;
+            if (feet.Length == 8)
+            {
+                var legSpan = Vector3.Distance(upper.position, middle.position) +
+                    Vector3.Distance(middle.position, lower.position);
+                maxLift = Mathf.Clamp(legSpan * .48f, .36f, .84f);
+            }
+            var rayOrigin = tip + Vector3.up * (maxLift + .12f);
+            if (!Physics.Raycast(rayOrigin, Vector3.down, out var ground, maxLift + .59f, 1 << S4BeastTrial.FloorLayer))
                 continue;
             var gap = tip.y - ground.point.y;
             // 保留明显离地的摆动脚，只修正接近坡面的脚。
             if (gap > .16f)
                 continue;
-            var correction = Mathf.Clamp(.015f - gap, -.18f, .36f);
+            var correction = Mathf.Clamp(.015f - gap, -.18f, maxLift);
             if (Mathf.Abs(correction) < .005f)
                 continue;
-            var lower = foot.bones[2];
-            Solve(foot.bones[0], foot.bones[1], lower, lower.position + Vector3.up * correction);
+            Solve(upper, middle, lower, lower.position + Vector3.up * correction);
             MaxIkShift = Mathf.Max(MaxIkShift, Vector3.Distance(tip, Toe(foot)));
             FootCorrections++;
         }

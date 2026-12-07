@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_qc import file_sha256, glb_document, inspect_loaded_asset, load_glb, object_mesh_report, profile_values
 from blender_rig import add_chains, add_deformer, measure_deformation, mesh_bounds, mesh_snapshot, new_armature, rotate_bone, select_active
 from blender_s4_fracture import image_texture
+from blender_s4_blood_jade import BLOOD_JADE_SPIDER, JADE_PALETTE, add_jade_shell
 from blender_s4_spider_shape import add_spider_aura, carapace, fang, ground_shape, spider_leg, unity_aura_contract
 from blender_s4_tiger_armor import tiger_back_armor, tiger_face_armor
 
@@ -44,6 +45,11 @@ ARCHETYPES = {
         "limits": "前部抬足、橙红外形取自第 026 集。中性材质、腹背细节及四对步足比例为试制。",
         "moves": ("交替爬行", "伏地抬足"),
     },
+    BLOOD_JADE_SPIDER: {
+        "name": "血玉蜘蛛", "record": "blood-jade-spider-ep112",
+        "limits": "第 112 集给出灰白鼓腹、黑眼和外展钩足。中性底色、尺度与遮挡腹面按自由视角补全。",
+        "moves": ("交替爬行", "伏地抬足"),
+    },
 }
 
 PALETTE = {
@@ -60,6 +66,7 @@ PALETTE = {
     "wing-light": ((.16, .25, .29), .09, .47),
     "spider": ((.36, .045, .02), .13, .44),
     "spider-light": ((.56, .107, .031), .14, .52),
+    **JADE_PALETTE,
 }
 
 
@@ -114,6 +121,9 @@ def texture_beast_materials(materials, kind):
     if kind == "cave-spider":
         relief = spider_veins(u, v)
         wear = np.zeros_like(relief)
+    elif kind == BLOOD_JADE_SPIDER:
+        relief = np.maximum(0, .61 * grain + .39 * mottling) ** 3
+        wear = np.zeros_like(relief)
     else:
         bend = .42 * np.sin(angle * 3 * u) + .26 * np.sin(angle * 6 * u)
         relief = np.exp(-15 * np.abs(np.sin(angle * (v * 2) + bend)))
@@ -134,6 +144,11 @@ def texture_beast_materials(materials, kind):
             height = .007 * grain + .023 * contour
             if name == "glow":
                 emission = (.62 + .26 * mottling)[..., None] * np.array((.47, .19, .018))
+        elif kind == BLOOD_JADE_SPIDER:
+            contour = relief if name != "jade-eye" else np.zeros_like(relief)
+            finish = .93 + .17 * mottling + .08 * contour
+            base = finish[..., None] * np.array(color)
+            height = .004 * grain + .012 * contour if name != "jade-eye" else .0005 * grain
         else:
             contour = relief if name in {"spider", "spider-light", "dark-red"} else relief * .15
             finish = .88 + .27 * mottling
@@ -438,7 +453,15 @@ def spider(resolution, *, reshaped=False):
     return q
 
 
-BUILDERS = {"tiger-puppet": tiger, "mountain-crow": crow, "cave-spider": spider}
+def blood_jade_spider(resolution):
+    design = Beast(resolution)
+    add_jade_shell(design, SIDES)
+    ground_shape(design)
+    return design
+
+
+BUILDERS = {"tiger-puppet": tiger, "mountain-crow": crow, "cave-spider": spider,
+            BLOOD_JADE_SPIDER: blood_jade_spider}
 
 
 def build_beast(kind, lod, *, textured=False, tiger_armor=False, spider_shape=False):
@@ -820,13 +843,14 @@ def verify_spider_revision(source, candidate):
 
 def produce(kind, output, record, render, *, baseline=None, tiger_armor=False, spider_shape=False):
     archetype = ARCHETYPES[kind]
-    textured = baseline is not None
+    is_blood_jade = kind == BLOOD_JADE_SPIDER
+    textured = baseline is not None or is_blood_jade
     result = {"kind": kind, "display_name": archetype["name"], "quality_scope": "关节活动开发件，未经正式盲测和 Unity 验收",
               "source_record": archetype["record"], "limits": archetype["limits"], "levels": {}}
     if archetype["record"]:
         result["official_reference"] = record["evidence_layers"]["原片实证"]["frames"]
         result["episode"] = record["episode"]
-    if textured:
+    if baseline is not None:
         if kind not in PBR_BEASTS:
             raise ValueError(f"没有可用于制作 {kind} 材质的已核原片证据")
         source_report = json.loads((baseline / "rig_prototype_report.json").read_text(encoding="utf-8"))
@@ -839,6 +863,9 @@ def produce(kind, output, record, render, *, baseline=None, tiger_armor=False, s
         if spider_shape:
             result["quality_scope"] = "赤蛛外形复核候选，重做头胸、弯钩前足与独立红色雾焰，待独立留验与实机复核"
             result["limits"] = "中性底色、不可见腹背、可动比例与雾焰密度按游戏需求补全。GLB 自发光与 Blender 雾焰分别交付。"
+    if is_blood_jade:
+        result["quality_scope"] = "第 112 集造型与可动候选，待独立留验与 Unity 实机复核"
+    if textured:
         result["texture_resolution_px"] = TEXTURE_RESOLUTION
         result["holdout_reference"] = record["holdout"]["frames"]
         repo = Path(__file__).resolve().parents[2]
@@ -867,41 +894,26 @@ def produce(kind, output, record, render, *, baseline=None, tiger_armor=False, s
         names_in_export = {f"{kind}-{i:02}" for i, _ in enumerate(archetype["moves"], 1)}
         row = verify_export(path, names, names_in_export)
         if textured:
-            source_level = source_report["levels"][path.stem]
-            source = baseline / source_level["file"]
-            if file_sha256(source) != source_level["sha256"]:
-                raise ValueError(f"原型模型指纹与档案不符：{source}")
-            if not (tiger_armor or spider_shape) and row["triangles"] != source_level["triangles"]:
-                raise ValueError(f"原型模型指纹或纹理版面数与档案不符：{source}")
-            if spider_shape:
-                verify_spider_revision(source, path)
-            else:
-                verify_material_upgrade(source, path, armor_replacement=tiger_armor)
-            measure = {"input_sha256": source_level["sha256"]}
-            if tiger_armor:
-                measure["same_rig_and_animation"] = True
+            measure = {}
+            baseline_floor = None
+            if is_blood_jade:
                 profile = profile_values({
                     "max_components": check["topology"]["face_components"],
-                    "dimensions_min_m": [1.35, 3.15, 2.60], "dimensions_max_m": [1.65, 3.45, 3.10],
-                })
-            elif spider_shape:
-                measure["same_bone_names_and_parents"] = True
-                profile = profile_values({
-                    "max_components": check["topology"]["face_components"],
-                    "dimensions_min_m": [3.0, 2.5, 1.60], "dimensions_max_m": [3.8, 3.4, 1.94],
+                    "dimensions_min_m": [4.4, 2.8, 1.65], "dimensions_max_m": [5.1, 3.5, 2.12],
                 })
             else:
-                measure["same_triangles_skin_and_animation"] = True
-                profile = profile_values({"max_components": source_level["qc"]["topology"]["face_components"]})
+                measure, profile, baseline_floor = inspect_prototype_change(
+                    kind, baseline, source_report, path, row, check, tiger_armor, spider_shape)
             gate_a = inspect_loaded_asset(path, 1e-6, profile, None, "production")
             gate_a.pop("meshes")
-            row.update(gate_a=gate_a, baseline=measure)
+            row["gate_a"] = gate_a
             failures = {key for key, value in gate_a["checks"].items() if value["status"] == "FAIL"}
             floor = gate_a["checks"]["ground"]["blender_min_z_m"]
-            baseline_floor = source_level["qc"]["topology"]["world_bounds_xyz"]["min"][2]
-            if "ground" in failures and math.isclose(floor, baseline_floor, abs_tol=1e-5):
+            if baseline_floor is not None and "ground" in failures and math.isclose(floor, baseline_floor, abs_tol=1e-5):
                 failures.remove("ground")
                 measure["ground_failure_preserved_from_baseline_m"] = baseline_floor
+            if baseline is not None:
+                row["baseline"] = measure
             if failures:
                 raise ValueError(f"{path} 未通过关卡 A：{sorted(failures)}")
             model = next(obj for obj in bpy.context.scene.objects if obj.type == "MESH")
@@ -931,6 +943,36 @@ def produce(kind, output, record, render, *, baseline=None, tiger_armor=False, s
     return result
 
 
+def inspect_prototype_change(kind, baseline, source_report, path, row, check, tiger_armor, spider_shape):
+    source_level = source_report["levels"][path.stem]
+    source = baseline / source_level["file"]
+    if file_sha256(source) != source_level["sha256"]:
+        raise ValueError(f"原型模型指纹与档案不符：{source}")
+    if not (tiger_armor or spider_shape) and row["triangles"] != source_level["triangles"]:
+        raise ValueError(f"{kind} 纹理版面数与原型档案不符：{source}")
+    if spider_shape:
+        verify_spider_revision(source, path)
+    else:
+        verify_material_upgrade(source, path, armor_replacement=tiger_armor)
+    measure = {"input_sha256": source_level["sha256"]}
+    if tiger_armor:
+        measure["same_rig_and_animation"] = True
+        profile = profile_values({
+            "max_components": check["topology"]["face_components"],
+            "dimensions_min_m": [1.35, 3.15, 2.60], "dimensions_max_m": [1.65, 3.45, 3.10],
+        })
+    elif spider_shape:
+        measure["same_bone_names_and_parents"] = True
+        profile = profile_values({
+            "max_components": check["topology"]["face_components"],
+            "dimensions_min_m": [3.0, 2.5, 1.60], "dimensions_max_m": [3.8, 3.4, 1.94],
+        })
+    else:
+        measure["same_triangles_skin_and_animation"] = True
+        profile = profile_values({"max_components": source_level["qc"]["topology"]["face_components"]})
+    return measure, profile, source_level["qc"]["topology"]["world_bounds_xyz"]["min"][2]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -948,8 +990,13 @@ def main():
         parser.error("--tiger-armor 仅支持 tiger-puppet")
     if args.spider_shape and args.kind and args.kind != ["cave-spider"]:
         parser.error("--spider-shape 仅支持 cave-spider")
+    if args.kind and BLOOD_JADE_SPIDER in args.kind and (
+        args.textured or args.tiger_armor or args.spider_shape
+    ):
+        parser.error("血玉蜘蛛使用 --kind blood-jade-spider 直接输出 PBR 模型")
     kinds = ("tiger-puppet",) if args.tiger_armor else (
-        args.kind or [kind for kind in ARCHETYPES if not args.textured or kind in PBR_BEASTS]
+        args.kind or [kind for kind in ARCHETYPES if kind != BLOOD_JADE_SPIDER and
+                      (not args.textured or kind in PBR_BEASTS)]
     )
     if args.spider_shape:
         kinds = ("cave-spider",)

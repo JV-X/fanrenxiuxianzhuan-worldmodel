@@ -29,6 +29,8 @@ SACRED_MOUNTAIN_EVIDENCE = SACRED_MOUNTAIN_PATH / "evidence.json"
 XUTIAN_PALACE_PATH = STAR_SEA_PATH / "xutian-palace"
 XUTIAN_PALACE_EVIDENCE = XUTIAN_PALACE_PATH / "evidence.json"
 MULAN_PATH = ROOT / "assets/production/s4_batch3_mulan/landmarks"
+LUOYUN_BREAKTHROUGH_PATH = MULAN_PATH / "luoyun-breakthrough"
+LUOYUN_BREAKTHROUGH_EVIDENCE = LUOYUN_BREAKTHROUGH_PATH / "evidence.json"
 BENCHMARKS = ROOT / "assets/production/s0_benchmarks/qc/scene"
 CATALOG = ROOT / "assets/catalog/ep001_202/whitelist_reviewed.json"
 PILOT_CATALOG = ROOT / "assets/catalog/s0_pilot/whitelist_ep001_017.json"
@@ -136,6 +138,14 @@ MULAN_LANDMARKS = (
            "阴绿色山地雾、多个金色圆形阵点和橙红火路",
            "阵点数量、火路走势与通行路线为试制布局，阵法玩法及战斗过程留到实机验证"),
 )
+LUOYUN_BREAKTHROUGH = (
+    Layout("luoyun-breakthrough", "落云宗药园结婴洞府", "luoyun-earth", ("ep156-luoyun-breakthrough",),
+           "第 156 集的药垄和木庐、岩拱与双水帘、环水刻纹石台、青柱横环及向上开散的青绿光枝、小元婴。",
+           "不同分镜用步道相连，洞口朝向、踏石、绝对尺度、触发操作和独立回放机位为自由补全。",
+           ((0, -28, 0), (0, -20, .03), (0, -13, .05), (0, -6, .06), (0, -1.0, .06),
+            (0, 1.1, .19), (0, 4.4, .35), (0, 6.2, .472), (0, 8.5, .472), (0, 10.4, .472)),
+           ("Solid_LuoyunGardenPath", "Solid_CaveAccessSteppingStones", "Solid_MeditationDais")),
+)
 GROUPS = (
     ("biomes", BIOMES, KIT_PATH, "biomes"),
     ("landmarks", LANDMARKS, LANDMARK_PATH, "landmarks"),
@@ -145,6 +155,7 @@ GROUPS = (
     ("sacred-mountain", SACRED_MOUNTAIN, SACRED_MOUNTAIN_PATH, "landmarks"),
     ("xutian-palace", XUTIAN_PALACE, XUTIAN_PALACE_PATH, "landmarks"),
     ("mulan", MULAN_LANDMARKS, MULAN_PATH, "landmarks"),
+    ("luoyun-breakthrough", LUOYUN_BREAKTHROUGH, LUOYUN_BREAKTHROUGH_PATH, "landmarks"),
 )
 PALETTE = {
     "moss": ((.20, .27, .12), .86, "earth"), "earth": ((.28, .21, .15), .93, "earth"),
@@ -189,10 +200,15 @@ PALETTE = {
     "palace-crystal": ((.13, .59, .83), .31, "ice"),
     "palace-trim": ((.27, .49, .55), .61, "stone"),
     "palace-cracks": ((.048, .091, .15), .84, "shale"),
+    "luoyun-earth": ((.16, .23, .14), .92, "earth"),
+    "luoyun-wet-rock": ((.14, .19, .21), .74, "shale"),
+    "luoyun-moss": ((.24, .35, .16), .89, "earth"),
+    "luoyun-forage": ((.35, .43, .13), .91, "earth"),
+    "luoyun-thatch": ((.43, .30, .13), .91, "shale"),
 }
 SEEDS = {layout.id: 903 + index * 791 for index, layout in enumerate(
     (*BIOMES, *LANDMARKS, *STAR_SEA_LANDMARKS, *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS,
-     *SACRED_MOUNTAIN, *XUTIAN_PALACE))}
+     *SACRED_MOUNTAIN, *XUTIAN_PALACE, *LUOYUN_BREAKTHROUGH))}
 EMISSION = {"lantern": .85, "lava": 1.5, "glow": .30, "coldlight": 1.75,
             "lightstream": 1.8, "formation": .98, "ember": 2.5, "paper-window": .67, "violet-herbs": .28,
             "palace-crystal": .68}
@@ -226,7 +242,7 @@ def terrain_height(tile, x, y):
     elif tile in ("forbidden-swamp", "nether-wastes"):
         rolling -= .6 + .45 * math.sin(y * .17)
     elevation = rolling * lane_width
-    if tile == "luoyun-seclusion-cave":
+    if tile in ("luoyun-seclusion-cave", "luoyun-breakthrough"):
         basin = math.hypot(x, y - 10.4)
         elevation -= 1.04 * max(0, min(1, (12 - basin) / 2.7))
     if tile in ("coastal-mountain-port", "celestial-city-watergate", "celestial-sacred-mountain"):
@@ -1017,14 +1033,24 @@ def spirit_abyss(scene):
 
 
 def luoyun_cave(scene):
-    road(scene, length=24)
+    expanded = scene.layout.id == "luoyun-breakthrough"
+    if not expanded:
+        road(scene, length=24)
     center = (0, 10.4)
     paving = scene.batch("MeditationDais", "stage")
     carvings = scene.batch("DaisIncisions", "carving", solid=False)
     pool = scene.batch("CavePool", "water", solid=False)
     curb = scene.batch("PoolBasinRim", "basalt")
     pool.cylinder((*center, -.38), 10.4, .061, 64)
-    annulus(curb, (*center, -.19), 10.46, .38, .40, 52)
+    if expanded:
+        for index in range(1, 52):
+            angle = -math.pi / 2 + index * math.tau / 52
+            if abs(math.cos(angle) * 10.46) < 1.50 and math.sin(angle) < 0:
+                continue
+            curb.box((center[0] + 10.46 * math.cos(angle), center[1] + 10.46 * math.sin(angle), -.02),
+                     (1.31, .38, .36), angle + math.pi / 2)
+    else:
+        annulus(curb, (*center, -.19), 10.46, .38, .40, 52)
     paving.cylinder((*center, -.55), 4.78, .97, 64)
     paving.cylinder((*center, .415), 4.66, .057, 64, .017)
     for radius, width in ((4.38, .067), (4.14, .052), (3.42, .080), (3.31, .042)):
@@ -1039,17 +1065,22 @@ def luoyun_cave(scene):
     access = scene.batch("CaveAccessSteppingStones", "stage")
     for index in range(12):
         y = -.72 + .56 * index
-        h = .05 + .031 * index
+        h = (.085 + .035 * index) if expanded else (.05 + .031 * index)
         access.box((0, y, (h - .78) / 2), (2.18, .587, h + .78))
     rockwall = scene.batch("CaveChamberRock", "basalt")
-    rocks(scene, [(-15, -1, 2.30, 3.81), (14, -.4, 2.19, 3.94), (-11, 8, 1.46, 5.55),
-                  (11.7, 11, 1.73, 5.31), (-16, 16, 2.30, 5.51), (16, 16.9, 2.32, 5.81)])
+    outcrops = [(-15, -1, 2.30, 3.81), (14, -.4, 2.19, 3.94), (-11, 8, 1.46, 5.55),
+                (11.7, 11, 1.73, 5.31), (-16, 16, 2.30, 5.51), (16, 16.9, 2.32, 5.81)]
+    if expanded:
+        for x, y, width, height in outcrops:
+            jagged_pillar(scene, rockwall, x, y, width, height, lean=.65 * math.sin(x))
+    else:
+        rocks(scene, outcrops)
     for i in range(13):
         x = -24 + 4.04 * i
         y = 24.4 + 1.87 * math.cos(i * .91)
         jagged_pillar(scene, rockwall, x, y, scene.random.uniform(2.44, 3.38),
                       scene.random.uniform(6.34, 13.5), lean=scene.random.uniform(-.92, 1.5))
-    for x, y, height in ((-7.6, 8.47, 6.23), (7.9, 14.42, 7.66)):
+    for x, y, height in ((-7.6, 8.47, 6.23), (7.9, 14.42, 7.66)) if not expanded else ():
         flow = scene.batch("CurtainWaterfalls", "frost", solid=False)
         for i in range(9):
             offset = .128 * (i - 4)
@@ -1068,6 +1099,8 @@ def luoyun_cave(scene):
         x, y = radius * math.cos(angle), center[1] + radius * math.sin(angle)
         z = scene.level(x, y)
         reeds.beam((x, y, z), (x + .13, y - .052, z + scene.random.uniform(.34, .77)), .047, .049)
+    if expanded:
+        return
     rays = scene.batch("SeparateSkyOmen", "lightstream", solid=False)
     plume = (19.2, 18.7, 8.6)
     rays.beam((plume[0], plume[1], 1.0), (plume[0] + .19, plume[1]-.21, 17.42), .19, .22)
@@ -1077,6 +1110,134 @@ def luoyun_cave(scene):
         end = (plume[0] + 5.9 * math.cos(angle + .20), plume[1] + 5.9 * math.sin(angle + .20), 12.4 + .62 * (i % 4))
         rays.beam(plume, fork, .090, .069)
         rays.beam(fork, end, .039, .040)
+
+
+def luoyun_garden(scene):
+    path = scene.batch("LuoyunGardenPath", "pavers")
+    path.loft([[(x - 1.36, y, z - .21), (x - 1.36, y, z), (x + 1.36, y, z), (x + 1.36, y, z - .21)]
+               for x, y, z in scene.layout.route[:5]])
+    plots = scene.batch("LuoyunGardenBeds", "herbsoil")
+    plants = scene.batch("LuoyunMedicinalRows", "luoyun-forage", solid=False)
+    moss = scene.batch("LuoyunVegetatedLedges", "luoyun-moss", solid=False)
+    paving = scene.batch("LuoyunWetPathFlags", "riverstone", solid=False)
+    for index in range(33):
+        y = -27.5 + index * .79
+        paving.box((.12 * math.sin(index), y, .043), (2.42 - .25 * math.sin(index * 2), .71, .099),
+                   .048 * math.cos(index))
+    for side in (-1, 1):
+        for row in range(6):
+            x = side * (2.35 + row * .9)
+            for span in (-21.9, -15.5):
+                plots.box((x, span, scene.level(x, span) + .13), (.53, 5.18, .27), .012 * side)
+                for index in range(17):
+                    y = span - 2.37 + index * .29
+                    base = scene.level(x, span) + .265
+                    phase = scene.random.uniform(-.2, .2)
+                    for direction in (-1, 1):
+                        fork = (x + direction * (.13 + .045 * math.sin(index)), y + phase, base + .19 + .07 * row / 6)
+                        plants.beam((x, y, base - .015), fork, .075, .039)
+        for index in range(16):
+            y = -25 + 1.45 * index
+            x = side * (7.6 + 1.7 * math.sin(index * .61))
+            z = scene.level(x, y)
+            violet_flowers(scene, (x, y), .49, 6, ground=z)
+            moss.cylinder((x, y, z - .027), .70, .13, 7, index * .35)
+
+    x, y = -11.0, -19.8
+    base = scene.level(x, y)
+    cabin = scene.batch("LuoyunHerbHouse", "wood")
+    thatch = scene.batch("LuoyunHerbHouseThatch", "luoyun-thatch")
+    timber = scene.batch("LuoyunHerbHouseBraces", "fallen-bark", solid=False)
+    cabin.box((x, y, base + .43), (6.8, 5.05, .77), .015)
+    cabin.box((x, y + .46, base + 1.59), (6.25, 3.48, 2.17), .015)
+    for offset in (-2.85, -1.13, 1.14, 2.85):
+        cabin.box((x + offset, y - 2.13, base + 1.66), (.18, .20, 2.38))
+        timber.beam((x + offset, y - 2.13, base + 2.20), (x + offset * .87, y - 2.13, base + 2.54), .09, .105)
+    for index in range(5):
+        top = base + (index + 1) * .16
+        cabin.box((x, y - 4.25 + .42 * index, (base + top) / 2), (2.34, .45, top - base))
+    thatch.roof((x, y, base + 2.82), 7.4, 5.9, 1.21)
+    for side in (-1, 1):
+        for strip in range(25):
+            px = x + 6.63 * (strip / 24 - .50)
+            timber.beam((px, y + side * 2.70, base + 3.17), (px, y + side * .35, base + 3.80),
+                        .037 + .025 * math.sin(strip) ** 2, .049)
+
+
+def luoyun_rock_chamber(scene):
+    rock = scene.batch("LuoyunRoof", "luoyun-wet-rock")
+    sections = []
+    for index in range(23):
+        y = -1.0 + index * 1.39
+        span = 11.5 + 2.70 * math.sin(index * math.pi / 22) + .53 * math.sin(index * .63)
+        height = 5.35 + 4.30 * math.sin(index * math.pi / 30)
+        profile = []
+        for j in range(23):
+            angle = j * math.pi / 22
+            x = span * math.cos(angle) + .39 * math.sin(index * .84 + j * .79)
+            z = -.73 + height * math.sin(angle) ** .67 + .40 * math.sin(index * .61 + j * .91)
+            profile.append((x, y + .32 * math.cos(index * .81 + j * .37), z))
+        shell = [(x * 1.14, y, z + 2.15 + .34 * math.cos(j * .69 + index * .44))
+                 for j, (x, y, z) in enumerate(profile)]
+        sections.append(profile + shell[::-1])
+    rock.loft(sections)
+
+    formations = scene.batch("LuoyunStalactites", "luoyun-wet-rock")
+    fern = scene.batch("LuoyunCaveEdgeFerns", "luoyun-moss", solid=False)
+    back = scene.batch("LuoyunChamberRearWall", "luoyun-wet-rock")
+    for index in range(6):
+        x = -12.9 + index * 5.1
+        y = 27.3 + .66 * math.cos(index * 2.2)
+        z = -.28 + .16 * math.sin(index)
+        back.box((x, y, z + 4.8), (6.5, 3.2, 10.2 + .77 * math.sin(index * 2.7)),
+                 .12 * math.cos(index * 1.13), .062 * math.sin(index * 1.64))
+    for index in range(47):
+        x = scene.random.uniform(-11, 11)
+        y = scene.random.uniform(.3, 26)
+        angle = math.acos(max(-1, min(1, x / 13)))
+        top = (5.25 + 4.13 * math.sin((y + 1) * math.pi / 41)) * math.sin(angle) ** .67 - .58
+        span = scene.random.uniform(.12, .65)
+        depth = scene.random.uniform(.67, 2.26)
+        if abs(x) < 2.1 and y < 4.2:
+            depth *= .50
+        ring = [(math.cos(j * math.tau / 7), math.sin(j * math.tau / 7)) for j in range(7)]
+        formations.loft([[(x + a * span * radius, y + b * span * radius, top - d * depth) for a, b in ring]
+                         for radius, d in ((.075, 1), (.37, .48), (1, -.36))])
+    for center in ((-9.8, 5.1), (-11.1, 13.2), (10.4, 7.5), (8.4, 17.2), (-7.5, 21.2), (4.7, 21.5)):
+        for index in range(12):
+            x = center[0] + .52 * math.sin(index * 3.36)
+            y = center[1] + .63 * math.cos(index * 2.8)
+            z = scene.level(x, y)
+            for side in (-1, 1):
+                fern.beam((x, y, z + .04), (x + side * .35, y + .39, z + .45 + .28 * math.cos(index)), .081, .055)
+
+    ridges = scene.batch("LuoyunPeakSilhouettes", "luoyun-wet-rock")
+    leaves = scene.batch("LuoyunRidgeVegetation", "luoyun-moss", solid=False)
+    peaks = ((-24, 17, 4.7, 19.8), (22, 16, 5.3, 22.6), (-20.1, 25.7, 4.03, 23.92),
+             (18.9, 27.2, 3.4, 18.48), (10.2, 27.4, 3.1, 16.05), (-4.7, 27.5, 3.17, 15.6),
+             (-18.1, 2.5, 3.6, 14.7), (20.5, 2.1, 3.14, 13.3))
+    for index, (x, y, width, height) in enumerate(peaks):
+        jagged_pillar(scene, ridges, x, y, width, height, lean=1.7 * math.sin(index * 2))
+        for part in range(15):
+            angle = part * .77
+            level = .44 + .50 * (part / 14)
+            spread = max(.25, 1.2 - level)
+            p = (x + width * spread * math.cos(angle), y + width * spread * math.sin(angle), height * level)
+            leaves.cylinder(p, .6 + .49 * math.sin(part + index) ** 2, .52, 8, .15)
+
+
+LUOYUN_MARKERS = {"Breakthrough_Dais": (0, 10.4, .472), "Breakthrough_Soul": (0, 9.19, .64),
+                 "Breakthrough_SkyOrigin": (0, 10.4, 11.6)}
+
+
+def luoyun_breakthrough(scene):
+    luoyun_garden(scene)
+    luoyun_cave(scene)
+    luoyun_rock_chamber(scene)
+    for name, position in LUOYUN_MARKERS.items():
+        anchor = bpy.data.objects.new(name, None)
+        anchor.location = position
+        bpy.context.collection.objects.link(anchor)
 
 
 def huanglong_formation(scene):
@@ -1902,11 +2063,12 @@ XUTIAN_MARKERS = {"Mechanism_IceFlame": (0, 1.6, -2.19), "Mechanism_DingRest": (
 
 ASSEMBLERS = dict(zip((layout.id for layout in (*BIOMES, *LANDMARKS, *STAR_SEA_LANDMARKS,
                                                *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS,
-                                               *SACRED_MOUNTAIN, *XUTIAN_PALACE)),
+                                               *SACRED_MOUNTAIN, *XUTIAN_PALACE, *LUOYUN_BREAKTHROUGH)),
                       (pine_valley, fortress, swamp, battlefield, sea, holy_mountain, ice_fire, nether,
                        fortress, herb_garden, yellow_maple, ice_fire_trial, spirit_abyss, luoyun_cave,
                        huanglong_formation, coastal_mountain_port, celestial_watergate, tainan_market,
-                       shenshou_valley, bloody_forbidden_ring, celestial_sacred_mountain, xutian_palace), strict=True))
+                       shenshou_valley, bloody_forbidden_ring, celestial_sacred_mountain, xutian_palace,
+                       luoyun_breakthrough), strict=True))
 
 
 def gltf_coordinates(point):
@@ -1931,12 +2093,15 @@ def evidence_frames(layout, catalog):
     return result
 
 
-def xutian_mechanism_anchors():
+LANDMARK_MARKERS = {"xutian-inner-hall": XUTIAN_MARKERS, "luoyun-breakthrough": LUOYUN_MARKERS}
+
+
+def landmark_mechanism_anchors(layout):
     positions = {}
-    for name, expected in XUTIAN_MARKERS.items():
+    for name, expected in LANDMARK_MARKERS[layout.id].items():
         anchor = bpy.context.scene.objects.get(name)
         if not anchor or anchor.type != "EMPTY" or (anchor.matrix_world.translation - Vector(expected)).length > .001:
-            raise ValueError(f"虚天殿 GLB 机关定位节点缺失或变位：{name}")
+            raise ValueError(f"{layout.title} GLB 定位节点缺失或变位：{name}")
         positions[name] = gltf_coordinates(expected)
     return positions
 
@@ -1963,7 +2128,7 @@ def export_tile(layout, directory, catalog):
             "procedural_scope": layout.procedural_scope or "原型地貌、道路与布景全部为程序化试制",
             "reused_lod2": {key: str((BENCHMARKS / key / "lods/LOD2.glb").relative_to(ROOT)) for key in scene.sources},
             **({"flight_gltf": [gltf_coordinates(point) for point in layout.flight]} if layout.flight else {}),
-            **({"mechanism_anchors_gltf": xutian_mechanism_anchors()} if layout.id == "xutian-inner-hall" else {}),
+            **({"mechanism_anchors_gltf": landmark_mechanism_anchors(layout)} if layout.id in LANDMARK_MARKERS else {}),
             "verification": checked}
 
 
@@ -2166,7 +2331,7 @@ def verify_manifest(directory, name, layouts, catalog):
         if entry.get("flight_gltf", []) != [gltf_coordinates(point) for point in layout.flight]:
             raise ValueError(f"图块清单航线与 Blender 验收航线不一致：{entry['id']}")
         result = verify_export(path, layout.route, layout.required_route_support, layout.flight)
-        if layout.id == "xutian-inner-hall" and entry.get("mechanism_anchors_gltf") != xutian_mechanism_anchors():
+        if layout.id in LANDMARK_MARKERS and entry.get("mechanism_anchors_gltf") != landmark_mechanism_anchors(layout):
             raise ValueError(f"机关清单与 Blender 重导入节点不一致：{entry['id']}")
         print(f"{entry['id']} {json.dumps(result, ensure_ascii=False)}", flush=True)
 
@@ -2218,6 +2383,7 @@ def render_previews(layout, directory):
         "bloody-forbidden-ring": ((1.04, -22.4, 2.36), (3.1, -2.8, 2.5)),
         "celestial-sacred-mountain": ((-3.57, -25.4, 3.22), (4.61, 11.13, 6.07)),
         "xutian-inner-hall": ((-2.7, -22.8, 4.49), (0, 11.4, 5.75)),
+        "luoyun-breakthrough": ((1.3, -5.7, 2.5), (0, 10.4, 1.54)),
     }
     views = [("overview", (34, -42, 49), (0, 4, 1), 37)]
     if layout.id in approach:
@@ -2232,6 +2398,12 @@ def render_previews(layout, directory):
         views.extend((("ring-pit", (11.2, -11, 8.9), (0, 2.7, -.4), 28),
                       ("broken-pillars", (-11.4, 4.1, 3.3), (3.8, 17, 8.2), 32)))
         preview_lamp(scene, (0, 2.4, 1.6), (.25, .73, 1), 960, 2.2)
+    if layout.id == "luoyun-breakthrough":
+        views.extend((("garden", (4.4, -28.5, 7.3), (-4.2, -17.9, 1.3), 30),
+                      ("water-court", (2.1, .92, 3.3), (0, 10.4, 1.5), 29)))
+        preview_lamp(scene, (-3.2, 8.4, 4.6), (.30, .61, 1), 1640, 4.8)
+        preview_lamp(scene, (6.7, 12.2, 3.3), (.44, .77, 1), 760, 2.6)
+        preview_lamp(scene, (-5.4, 15.3, 1.7), (1, .58, .27), 240, .75)
     if layout.id == "luoyun-seclusion-cave":
         views.append(("omen", (29.5, -3.8, 5.55), (18.1, 18.7, 8.93), 34))
     if layout.id == "celestial-city-watergate":
@@ -2354,7 +2526,8 @@ def main():
     if args.verify and args.only:
         parser.error("--verify 按 --set 核验整套清单")
     catalogs = [PILOT_CATALOG, CATALOG]
-    for local_catalog in (TIANNAN_CORE_EVIDENCE, SACRED_MOUNTAIN_EVIDENCE, XUTIAN_PALACE_EVIDENCE):
+    for local_catalog in (TIANNAN_CORE_EVIDENCE, SACRED_MOUNTAIN_EVIDENCE, XUTIAN_PALACE_EVIDENCE,
+                          LUOYUN_BREAKTHROUGH_EVIDENCE):
         if local_catalog.is_file():
             catalogs.insert(0, local_catalog)
     catalog = {asset["asset_id"]: asset for path in catalogs

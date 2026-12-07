@@ -155,7 +155,7 @@ public sealed class S4BeastTrial : MonoBehaviour
             if (!string.IsNullOrEmpty(report.error))
                 break;
         }
-        if (report.standalone && report.graphicsDevice == "Metal" && report.beasts.Count == 4
+        if (report.standalone && report.graphicsDevice == "Metal" && beasts.Length >= 4 && report.beasts.Count == beasts.Length
             && report.beasts.All(row => row.pass))
             report.status = "PASS";
         File.WriteAllText(Path.Combine(output, "unity-report.json"), JsonUtility.ToJson(report, true));

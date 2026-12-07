@@ -22,6 +22,8 @@ public sealed class S4BeastPhysics
         var sections = MeasureSections(actor, scratch);
         var bodies = new Dictionary<Transform, Rigidbody>();
         var shapes = new List<Collider>();
+        // 蛛类脚尖细长。沿骨轴缩短碰撞盒会让脚尖先进入坡面，尤其在躯干侧倒时。
+        var colliderFit = actor.feet.Length == 8 ? .98f : .82f;
         var bones = actor.model.GetComponentsInChildren<Transform>().Where(sections.ContainsKey);
         foreach (var bone in bones)
         {
@@ -33,7 +35,7 @@ public sealed class S4BeastPhysics
                 bounds.Encapsulate(point);
             var box = bone.gameObject.AddComponent<BoxCollider>();
             box.center = bounds.center;
-            box.size = Vector3.Max(bounds.size * .82f, Vector3.one * .045f);
+            box.size = Vector3.Max(bounds.size * colliderFit, Vector3.one * .045f);
             shapes.Add(box);
 
             var body = bone.gameObject.AddComponent<Rigidbody>();
