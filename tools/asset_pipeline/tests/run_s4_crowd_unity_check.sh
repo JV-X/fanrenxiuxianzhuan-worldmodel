@@ -6,8 +6,8 @@ output="${S4_CROWD_OUTPUT:-$root/assets/production/s4_common_kit/crowd}"
 project="$output/UnityCheck"
 mode="${1:-}"
 case "$mode" in
-    ''|--motion|--build-player-only|--play-only) ;;
-    *) printf '%s\n' '用法：run_s4_crowd_unity_check.sh [--motion|--build-player-only|--play-only]' >&2; exit 2 ;;
+    ''|--motion|--build-player-only|--play-only|--library) ;;
+    *) printf '%s\n' '用法：run_s4_crowd_unity_check.sh [--motion|--build-player-only|--play-only|--library]' >&2; exit 2 ;;
 esac
 app="$output/S4Crowd.app"
 prepare_project() {
@@ -38,6 +38,8 @@ prepare_project() {
             cp "$motion_source/$motion.fbx" "$project/Assets/Motions/"
         done
     fi
+}
+prepare_samples() {
     python3 - "$output" "$project" <<'PY'
 import hashlib
 import json
@@ -67,8 +69,96 @@ for row in samples:
         destination.write_bytes(payload)
 PY
 }
+if [[ "$mode" == "--library" ]]; then
+    evidence="$output/unity-library-check"
+    mkdir -p "$evidence"
+    evidence="$(cd "$evidence" && pwd)"
+    lock="$evidence/.run-lock"
+    mkdir "$lock" || { printf '%s\n' '群演全库验收正在运行' >&2; exit 2; }
+    project=""
+    trap 'if [[ -n "$project" ]]; then rm -rf "$project"; fi; rmdir "$lock"' EXIT
+    project="$(mktemp -d "$evidence/project.XXXXXX")"
+    prepare_project
+    python3 -u - "$output" "$project" "$evidence" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+output, project, evidence = (Path(value).resolve() for value in sys.argv[1:])
+combined = evidence / "unity-library-check.json"
+levels = ("LOD0", "LOD1", "LOD2")
+combined.unlink(missing_ok=True)
+for lod in levels:
+    (evidence / f"{lod}.json").unlink(missing_ok=True)
+handoff_bytes = (output / "crowd-report.json").read_bytes()
+handoff = json.loads(handoff_bytes)
+variants = {row["recipe"]["key"]: row["levels"] for row in handoff["variants"]}
+if handoff["count"] != 120 or len(handoff["variants"]) != 120 or len(variants) != 120:
+    raise SystemExit("全库 Blender 交接须包含 120 套不同群演")
+for asset, entries in variants.items():
+    if (not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", asset)
+            or [row["file"] for row in entries] != [f"variants/{asset}/{lod}.glb" for lod in levels]):
+        raise SystemExit(f"群演三档输入缺失或路径错误：{asset}")
+
+imports = project / "Assets/Pilot"
+results = []
+for index, lod in enumerate(levels):
+    expected = {asset: entries[index] for asset, entries in variants.items()}
+    for asset, row in expected.items():
+        source = (output / row["file"]).resolve(strict=True)
+        if not source.is_relative_to(output):
+            raise SystemExit(f"群演素材目录不符：{source}")
+        payload = source.read_bytes()
+        if hashlib.sha256(payload).hexdigest() != row["sha256"]:
+            raise SystemExit(f"群演 GLB 与 Blender 交接指纹不符：{source}")
+        (imports / f"{asset}.glb").write_bytes(payload)
+
+    report_path = evidence / f"{lod}.json"
+    log_path = evidence / f"{lod}.log"
+    run = subprocess.run(["unity", "run", str(project), "--timeout", "600",
+                          "--log-file", str(log_path), "--no-tail", "--", "-nographics",
+                          "-executeMethod", "CrowdAvatarCheck.Run", "-s4CrowdLibrary", lod,
+                          "-s4CrowdReport", str(report_path)])
+    if not report_path.is_file():
+        raise SystemExit(f"{lod} 未生成 Unity 回执（退出码 {run.returncode}），日志 {log_path}")
+    report = json.loads(report_path.read_bytes())
+    actual = {row["asset"]: row for row in report["rows"]}
+    if report["lod"] != lod or len(report["rows"]) != 120 or actual.keys() != expected.keys():
+        raise SystemExit(f"{lod} 的 Unity 回执须逐件覆盖 120 套输入")
+    for asset, row in actual.items():
+        source = expected[asset]
+        if row["sourceSha256"] != source["sha256"]:
+            raise SystemExit(f"{lod} Unity 实测文件与 Blender 交接指纹不符：{asset}")
+        if row["triangles"] != source["triangles"]:
+            row["passed"] = False
+            row["error"] = (row.get("error") or
+                            f"导入三角面 {row['triangles']}，Blender 交接 {source['triangles']}")
+    passed = sum(row["passed"] for row in actual.values())
+    if run.returncode and report["passed"]:
+        raise SystemExit(f"{lod} Unity 异常退出（退出码 {run.returncode}），日志 {log_path}")
+    report["passed"] = report["passed"] and passed == 120
+    report["passedCount"] = passed
+    results.append(report)
+    print(f"Unity {report['unity']} {lod} 基础蒙皮验收 {passed}/120")
+
+passed = sum(report["passedCount"] for report in results)
+result = {"passed": all(report["passed"] for report in results), "tested": 360,
+          "passedCount": passed, "blenderReportSha256": hashlib.sha256(handoff_bytes).hexdigest(),
+          "levels": results}
+combined.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+print(f"群演全库验收 {passed}/360，回执 {combined}")
+if not result["passed"]:
+    raise SystemExit("群演全库验收有未通过项")
+PY
+    exit 0
+fi
+
 if [[ "$mode" != "--play-only" ]]; then
     prepare_project
+    prepare_samples
 fi
 
 if [[ "$mode" == "--build-player-only" ]]; then
