@@ -12,6 +12,7 @@ from blender_s4_landmarks import verify_core_route, verify_flight, verify_walkab
 from blender_s4_landmarks import XUTIAN_PALACE, xutian_palace
 from blender_s4_landmarks import LUOYUN_BREAKTHROUGH, luoyun_breakthrough
 from blender_s4_landmarks import HUANGLONG_DEFENSE, huanglong_defense
+from blender_s4_landmarks import YAN_FORTRESS_ROUTE, yan_fortress_route
 
 
 assert len(BIOMES) == 8
@@ -182,4 +183,26 @@ except ValueError as error:
 else:
     raise AssertionError("移除峡谷长桥后仍判定能跨谷")
 
-print(f"{bpy.app.version_string}：拼图边界、核心路线、弯屋顶、环山过木、圣山步道、虚天殿、落云宗和黄龙山通过")
+bpy.ops.wm.read_factory_settings(use_empty=True)
+yan, = YAN_FORTRESS_ROUTE
+scene = TileScene(yan)
+terrain(scene)
+yan_fortress_route(scene)
+scene.finish()
+ground = bpy.context.scene.objects["Solid_Terrain"]
+solids = [obj for obj in bpy.context.scene.objects if obj.name.startswith("Solid_")]
+walk = verify_walkability(ground, solids, yan.route)
+assert boundary_heights(yan.id) == heights[0]
+assert terrain_height(yan.id, 0, -5) < -2
+assert set(yan.required_route_support) <= set(walk["core_route_support"])
+assert walk["core_route_max_step_m"] <= .13
+scene_names = {obj.name for obj in bpy.context.scene.objects}
+assert {"Yan_Gate", "Yan_River", "Yan_Market", "YanLanternGlass", "Solid_YanBridgeRails"} <= scene_names
+try:
+    verify_core_route([obj for obj in solids if obj.name != "Solid_YanTimberBridge"], yan.route)
+except ValueError as error:
+    assert "可走地面" in str(error) or "台阶过高" in str(error)
+else:
+    raise AssertionError("移除燕家堡木桥后仍判定能跨越河沟")
+
+print(f"{bpy.app.version_string}：拼图边界、核心路线、弯屋顶、环山过木、圣山步道、虚天殿、落云宗、黄龙山和燕家堡通过")

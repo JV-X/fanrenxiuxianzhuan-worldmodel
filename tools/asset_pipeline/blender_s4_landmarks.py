@@ -23,6 +23,7 @@ KIT_PATH = ROOT / "assets/production/s4_common_kit/landmark-kit"
 LANDMARK_PATH = ROOT / "assets/production/s4_batch1_tiannan/landmarks"
 TIANNAN_CORE_PATH = LANDMARK_PATH / "core-region"
 TIANNAN_CORE_EVIDENCE = TIANNAN_CORE_PATH / "evidence.json"
+YAN_FORTRESS_PATH = LANDMARK_PATH / "yan-fortress-route"
 STAR_SEA_PATH = ROOT / "assets/production/s4_batch2_xinghai/landmarks"
 SACRED_MOUNTAIN_PATH = STAR_SEA_PATH / "ports/sacred-mountain"
 SACRED_MOUNTAIN_EVIDENCE = SACRED_MOUNTAIN_PATH / "evidence.json"
@@ -158,6 +159,16 @@ HUANGLONG_DEFENSE = (
             (1.9, -.4, .65), (0, 1.5, .65), (0, 6.5, .65), (0, 12.6, .65), (0, 21, .65)),
            ("Solid_HuanglongApproach", "Solid_HuanglongBridge", "Solid_HuanglongCourt")),
 )
+YAN_FORTRESS_ROUTE = (
+    Layout("yan-fortress-route", "燕家堡城门临河坊市", "yan-earth",
+           ("yan-clan-fortress-ep018", "yan-fortress-day-market-ep020"),
+           "第 018 集灯笼摊街、临水木桥、层叠楼阁和高墙城楼；第 020 集开阔石板坊市、青瓦、棚屋、垛口及红帷。",
+           "夜景与日景使用同一可走地块。完整路序、门内外关系、河道位置、后巷进深、桥面坡度与绝对尺寸按自由补全。",
+           ((0, -28, 0), (0, -23, .12), (0, -18, .31), (0, -13, .48), (0, -10, .61),
+            (0, -7, 1.02), (0, -4, 1.19), (0, -1, 1.05), (0, 2, .78), (0, 6, .78),
+            (0, 11, .78), (3.4, 14, .78), (3.4, 19, .78), (0, 20.8, .78)),
+           ("Solid_YanGateRoad", "Solid_YanTimberBridge", "Solid_YanMarketCourt")),
+)
 GROUPS = (
     ("biomes", BIOMES, KIT_PATH, "biomes"),
     ("landmarks", LANDMARKS, LANDMARK_PATH, "landmarks"),
@@ -169,6 +180,7 @@ GROUPS = (
     ("mulan", MULAN_LANDMARKS, MULAN_PATH, "landmarks"),
     ("luoyun-breakthrough", LUOYUN_BREAKTHROUGH, LUOYUN_BREAKTHROUGH_PATH, "landmarks"),
     ("huanglong-defense", HUANGLONG_DEFENSE, HUANGLONG_DEFENSE_PATH, "landmarks"),
+    ("yan-fortress-route", YAN_FORTRESS_ROUTE, YAN_FORTRESS_PATH, "landmarks"),
 )
 PALETTE = {
     "moss": ((.20, .27, .12), .86, "earth"), "earth": ((.28, .21, .15), .93, "earth"),
@@ -223,10 +235,15 @@ PALETTE = {
     "border-slate": ((.21, .29, .31), .72, "stone"),
     "border-carved": ((.27, .36, .36), .78, "stone"),
     "border-bronze": ((.47, .35, .18), .62, "wood"),
+    "yan-earth": ((.27, .24, .19), .91, "earth"),
+    "yan-ashlar": ((.38, .35, .30), .87, "brick"),
+    "yan-slate": ((.29, .29, .25), .78, "stone"),
+    "yan-river": ((.095, .25, .28), .27, "water"),
+    "yan-lamp-glass": ((.93, .64, .25), .68, "plain"),
 }
 SEEDS = {layout.id: 903 + index * 791 for index, layout in enumerate(
     (*BIOMES, *LANDMARKS, *STAR_SEA_LANDMARKS, *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS,
-     *SACRED_MOUNTAIN, *XUTIAN_PALACE, *LUOYUN_BREAKTHROUGH, *HUANGLONG_DEFENSE))}
+     *SACRED_MOUNTAIN, *XUTIAN_PALACE, *LUOYUN_BREAKTHROUGH, *HUANGLONG_DEFENSE, *YAN_FORTRESS_ROUTE))}
 EMISSION = {"lantern": .85, "lava": 1.5, "glow": .30, "coldlight": 1.75,
             "lightstream": 1.8, "formation": .98, "ember": 2.5, "paper-window": .67, "violet-herbs": .28,
             "palace-crystal": .68}
@@ -255,6 +272,10 @@ def terrain_height(tile, x, y):
         ravine = 5.3 * math.exp(-((y + 11.2 + .11 * x) / 4.06) ** 4)
         sides = .64 * math.sin(x * .79 + y * .48) * min(1, max(0, (abs(x) - 2.3) / 7))
         return (sides - ravine) * fade_x * fade_y
+    if tile == "yan-fortress-route":
+        canal = 2.75 * math.exp(-((y + 4.75 - .05 * x) / 4.0) ** 4)
+        rise = .34 * math.sin(x * .54 + y * .27) * min(1, max(0, (abs(x) - 3) / 5.3))
+        return (rise - canal) * fade_x * fade_y
     lane_width = max(0, min(1, (abs(x) - 2.7) / 4.5))
     rolling = .27 * math.sin(x * .28 + y * .15) + .23 * math.cos(y * .29 - x * .12)
     if tile in ("pine-valley", "hundred-herb-garden", "holy-mountain", "yellow-maple-terrace"):
@@ -2190,14 +2211,152 @@ def huanglong_defense(scene):
         bpy.context.collection.objects.link(anchor)
 
 
+YAN_FORTRESS_MARKERS = {"Yan_Gate": (0, -18, .31), "Yan_River": (0, -4, 1.19), "Yan_Market": (0, 11, .78)}
+
+
+def yan_fortress_route(scene):
+    route = scene.layout.route
+    bridge_specs = (("YanGateRoad", "yan-slate", route[:5], 2.72),
+                    ("YanTimberBridge", "wood", route[4:9], 2.26))
+    for label, material, points, width in bridge_specs:
+        walk = scene.batch(label, material)
+        walk.loft([[(x - width, y, z - .38), (x - width, y, z), (x + width, y, z),
+                    (x + width, y, z - .38)] for x, y, z in points])
+    market_floor = scene.batch("YanMarketCourt", "yan-slate")
+    market_floor.box((0, 13.3, .40), (39.9, 22.75, .76))
+    pavers = scene.batch("YanStreetPaving", "pavers", solid=False)
+    for row in range(15):
+        y = 2.87 + row * 1.47
+        for index in range(23):
+            x = (index - 11) * 1.67 + .22 * (row % 2)
+            if abs(x) > 18.7:
+                continue
+            size = 1.53 + .064 * math.cos(row * 1.76 + index * 1.98)
+            pavers.box((x, y, .782 + .006 * math.sin(index * 8 + row)), (size, 1.39, .035),
+                       .015 * math.sin(row + index * 3))
+
+    river = scene.batch("YanRiverWater", "yan-river", solid=False)
+    river.box((0, -4.78, -.49), (58, 7.06, .054), .057)
+    quay = scene.batch("YanRiversideStones", "yan-ashlar")
+    piers = scene.batch("YanTimberPiles", "fallen-bark")
+    plank = scene.batch("YanBridgePlanks", "auburn", solid=False)
+    rails = scene.batch("YanBridgeRails", "red")
+    for side in (-1, 1):
+        for segment in range(17):
+            x = (segment - 8) * 3.1
+            if side == 1 and abs(x) < 3.5:
+                continue
+            y = -4.78 + .05 * x + side * 4.01
+            quarry_z = -.58 + .059 * math.sin(segment * 2.9)
+            quay.box((x, y, quarry_z), (3.04, .73, 1.24), .05)
+        for y in (-8.36, -4.25, -.61):
+            x = side * 1.87
+            piers.box((x, y, -.15), (.56, .68, 1.91))
+            piers.beam((x, y - .82, -.53), (x, y + .27, .82), .24, .22)
+        for first, last in zip(route[4:8], route[5:9], strict=True):
+            a, b = Vector(first), Vector(last)
+            for level in (.35, .83):
+                offset = Vector((side * 2.19, 0, level))
+                rails.beam(tuple(a + offset), tuple(b + offset), .161, .173)
+            for section in range(3):
+                point = a.lerp(b, section / 3) + Vector((side * 2.19, 0, .48))
+                rails.box(tuple(point), (.23, .24, 1.01))
+                rails.box(tuple(point + Vector((0, 0, .53))), (.29, .27, .12))
+    for index in range(37):
+        y = -9.89 + index * .323
+        pair = next((a, b) for a, b in zip(route[4:8], route[5:9], strict=True) if a[1] <= y <= b[1])
+        a, b = pair
+        z = a[2] + (b[2] - a[2]) * (y - a[1]) / (b[1] - a[1])
+        plank.box((0, y, z + .013), (4.27, .30, .048), .008 * math.sin(index))
+
+    wall = scene.batch("YanGateWalls", "yan-ashlar")
+    dark = scene.batch("YanGateCornice", "yan-slate", solid=False)
+    gate_y = -18.34
+    for side in (-1, 1):
+        wall.box((side * 11.33, gate_y, 2.19), (17.02, 3.08, 4.98))
+        wall.box((side * 3.19, gate_y, 2.28), (1.12, 3.56, 5.17))
+        for index in range(8):
+            x = side * (4.18 + index * 2.01)
+            wall.box((x, gate_y + 1.05, 5.25), (1.13, .72, 1.22))
+            dark.box((x, gate_y + 1.05, 5.83), (1.29, .82, .19))
+        hall(scene, side * 17.7, gate_y + .58, 4.68, 4.83, 4.49, 1, enclosure=False)
+    wall.box((0, gate_y, 4.67), (5.92, 3.08, .96))
+    dark.box((0, gate_y, 5.32), (7.88, 3.65, .40))
+    hall(scene, 0, gate_y + .03, 5.56, 7.91, 5.33, 2, enclosure=False)
+    curtain = scene.batch("YanGateDrapery", "wine-cloth", solid=False)
+    for side in (-1, 1):
+        for strip in range(13):
+            x = side * (2.27 + (strip / 12) * 2.21)
+            y = gate_y - 1.71 + .07 * math.cos(strip * 2.41)
+            upper = 5.26 + .13 * math.cos(strip * .41)
+            lower = 2.53 + .44 * math.sin(strip * .53)
+            curtain.beam((x, y, upper), (x + .20 * side, y + .12, lower), .195, .057)
+
+    lamps = scene.batch("YanLanternGlass", "yan-lamp-glass", solid=False)
+    frame = scene.batch("YanLanternFrames", "red", solid=False)
+    for side in (-1, 1):
+        for i, y in enumerate((-15.2, -10.5, -7.2, -3.3, 1.58, 5.37, 9.3, 14.75, 18.9, 22.11)):
+            x = side * (2.66 if 1 <= i <= 4 else 4.50)
+            floor = .50 if y < -10 else .82
+            if -7.5 <= y <= -3:
+                floor = 1.13
+            frame.box((x, y, floor + 1.28), (.16, .18, 2.8))
+            end = x - .58 * side
+            frame.beam((x, y, floor + 2.69), (end, y, floor + 2.69), .12, .13)
+            frame.beam((end, y, floor + 2.69), (end, y, floor + 2.47), .042, .044)
+            lamps.cylinder((end, y, floor + 2.15), .145, .34, 10, .10)
+            for top in (floor + 2.14, floor + 2.49):
+                frame.cylinder((end, y, top), .172, .037, 10, .10)
+    for x in (-2, -1.2, -.4, .4, 1.2, 2):
+        drop = .34 * (1 - abs(x) / 2.5)
+        lamps.cylinder((x, gate_y + 1.78, 4.04 - drop), .146, .31, 10)
+        frame.beam((x, gate_y + 1.75, 4.99), (x, gate_y + 1.75, 4.35 - drop), .044, .049)
+
+    terrace = scene.batch("YanMarketTerraces", "yan-ashlar")
+    paper = scene.batch("YanPaperWindows", "yan-lamp-glass", solid=False)
+    lattice = scene.batch("YanWindowLattice", "auburn", solid=False)
+    for side in (-1, 1):
+        for index, y in enumerate((5.5, 9.4, 13.3, 17.34, 21.4)):
+            market_stall(scene, side * (6.5 + .43 * math.sin(index * 2.2)), y, .78, side, index + (side > 0))
+        for x0, y, width, depth, height in ((10.3, 4.1, 5.0, 4.7, 1.05), (14.3, 10.2, 5.95, 6.1, 1.78),
+                                            (14.5, 17.62, 6.8, 6.9, 2.64), (10.74, 23.69, 5.8, 4.81, 2.88),
+                                            (20.5, 19.9, 6.36, 6.01, 3.21)):
+            x = side * x0
+            terrace.box((x, y, height / 2), (width + .31, depth + .34, height))
+            hall(scene, x, y, height, width, depth, 2)
+            for floor in range(2):
+                frontage = y - depth * .42 * .84 ** floor
+                sill = height + 1.39 + floor * 2.72
+                for window in (-1, 0, 1):
+                    px = x + window * width * .24 * .81 ** floor
+                    paper.box((px, frontage, sill), (.79, .084, 1.11))
+                    for bar in (-.26, 0, .26):
+                        lattice.box((px + bar, frontage - .06, sill), (.053, .044, 1.16))
+                    for bar in (-.47, 0, .47):
+                        lattice.box((px, frontage - .06, sill + bar), (.85, .044, .056))
+        hall(scene, side * 9.6, -10.8, .56, 5.6, 4.7, 2)
+        hall(scene, side * 17.8, -2.24, .71, 5.7, 5.3, 2, enclosure=False)
+        hall(scene, side * 6.35, 27.16, 3.03, 5.49, 4.62, 2, enclosure=False)
+    terrace.box((0, 27.78, 1.5), (20.8, 4.72, 3.12))
+    for index in range(12):
+        rise = .78 + (index + 1) * .184
+        terrace.box((0, 21.6 + index * .38, rise / 2), (3.70, .40, rise))
+    hall(scene, 0, 27.8, 3.12, 6.7, 4.53, 2, enclosure=False)
+    for name, point in YAN_FORTRESS_MARKERS.items():
+        node = bpy.data.objects.new(name, None)
+        node.location = point
+        bpy.context.collection.objects.link(node)
+
+
 ASSEMBLERS = dict(zip((layout.id for layout in (*BIOMES, *LANDMARKS, *STAR_SEA_LANDMARKS,
                                                *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS,
-                                               *SACRED_MOUNTAIN, *XUTIAN_PALACE, *LUOYUN_BREAKTHROUGH, *HUANGLONG_DEFENSE)),
+                                               *SACRED_MOUNTAIN, *XUTIAN_PALACE, *LUOYUN_BREAKTHROUGH, *HUANGLONG_DEFENSE,
+                                               *YAN_FORTRESS_ROUTE)),
                       (pine_valley, fortress, swamp, battlefield, sea, holy_mountain, ice_fire, nether,
                        fortress, herb_garden, yellow_maple, ice_fire_trial, spirit_abyss, luoyun_cave,
                        huanglong_formation, coastal_mountain_port, celestial_watergate, tainan_market,
                        shenshou_valley, bloody_forbidden_ring, celestial_sacred_mountain, xutian_palace,
-                       luoyun_breakthrough, huanglong_defense), strict=True))
+                       luoyun_breakthrough, huanglong_defense, yan_fortress_route), strict=True))
 
 
 def gltf_coordinates(point):
@@ -2223,7 +2382,7 @@ def evidence_frames(layout, catalog):
 
 
 LANDMARK_MARKERS = {"xutian-inner-hall": XUTIAN_MARKERS, "luoyun-breakthrough": LUOYUN_MARKERS,
-                    "huanglong-defense": HUANGLONG_MARKERS}
+                    "huanglong-defense": HUANGLONG_MARKERS, "yan-fortress-route": YAN_FORTRESS_MARKERS}
 
 
 def landmark_mechanism_anchors(layout):
@@ -2515,6 +2674,7 @@ def render_previews(layout, directory):
         "xutian-inner-hall": ((-2.7, -22.8, 4.49), (0, 11.4, 5.75)),
         "luoyun-breakthrough": ((1.3, -5.7, 2.5), (0, 10.4, 1.54)),
         "huanglong-defense": ((-3.85, -17.8, 3.95), (0, 3.6, 2.1)),
+        "yan-fortress-route": ((-3.4, -15.4, 4.25), (0, -3.86, 1.18)),
     }
     views = [("overview", (34, -42, 49), (0, 4, 1), 37)]
     if layout.id in approach:
@@ -2538,6 +2698,9 @@ def render_previews(layout, directory):
     if layout.id == "huanglong-defense":
         views.append(("frontline", (-10.4, 27.42, 15.2), (0, 5.1, 1.1), 35))
         preview_lamp(scene, (1.4, 3.4, 3.3), (.26, .64, 1), 1620, 3.2)
+    if layout.id == "yan-fortress-route":
+        views.extend((("market", (6.2, 2.7, 6.82), (0, 15.1, 2.20), 29),
+                      ("gate", (5.63, -27.4, 5.54), (0, -18.20, 5.01), 31)))
     if layout.id == "luoyun-seclusion-cave":
         views.append(("omen", (29.5, -3.8, 5.55), (18.1, 18.7, 8.93), 34))
     if layout.id == "celestial-city-watergate":

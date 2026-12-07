@@ -15,8 +15,9 @@ combined=0
 xutian=0
 luoyun=0
 huanglong=0
+yan=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense] [--build-only|--play-only]'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--build-only|--play-only]'
 }
 while (( $# )); do
     case "$1" in
@@ -29,6 +30,7 @@ while (( $# )); do
         --xutian-palace) xutian=1; shift ;;
         --luoyun-breakthrough) luoyun=1; shift ;;
         --huanglong-defense) huanglong=1; shift ;;
+        --yan-fortress) yan=1; shift ;;
         --build-only) mode=build; shift ;;
         --play-only) mode=play; shift ;;
         --input|--landmarks|--output)
@@ -43,7 +45,7 @@ while (( $# )); do
         *) usage >&2; exit 2 ;;
     esac
 done
-single_modes=$((xutian + luoyun + huanglong))
+single_modes=$((xutian + luoyun + huanglong + yan))
 if (( (baseline && extended) || (single_modes && (baseline || extended)) || single_modes > 1 )); then
     usage >&2; exit 2
 fi
@@ -57,6 +59,7 @@ if [[ -z "$output" ]]; then
     if (( xutian )); then output="$area/unity-landmarks-xutian-palace"; fi
     if (( luoyun )); then output="$area/unity-landmarks-luoyun-breakthrough"; fi
     if (( huanglong )); then output="$area/unity-landmarks-huanglong-defense"; fi
+    if (( yan )); then output="$area/unity-landmarks-yan-fortress"; fi
 fi
 output="$(python3 - "$area" "$output" <<'PY'
 import sys
@@ -93,7 +96,7 @@ if [[ "$mode" != play ]]; then
     for file in "$src/Assets/Scripts"/S4IceFlameMotion.cs{,.meta}; do
         install -m 0644 "$file" "$project/Assets/Scripts/"
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" <<'PY'
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" <<'PY'
 import hashlib
 import json
 import math
@@ -111,6 +114,7 @@ combined = sys.argv[10] == "1"
 xutian = sys.argv[11] == "1"
 luoyun = sys.argv[12] == "1"
 huanglong = sys.argv[13] == "1"
+yan = sys.argv[14] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -157,7 +161,10 @@ def append_models(folder, group, expected):
         raise SystemExit(f"{group} 编号与约定不符：{sorted(seen)}")
     return sorted(entries, key=lambda entry: list(expected).index(entry["id"]))
 
-if huanglong:
+if yan:
+    biomes = append_models(Path(sys.argv[5]).resolve() / "yan-fortress-route", "landmarks", ("yan-fortress-route",))
+    landmark_count = 1
+elif huanglong:
     defense = root / "assets/production/s4_batch3_mulan/landmarks/huanglong-defense"
     biomes = append_models(defense, "landmarks", ("huanglong-defense",))
     landmark_count = 1
@@ -198,7 +205,9 @@ auxiliary = {}
 manifest = {"baseline": baseline, "landmarkCount": landmark_count, "biomes": biomes, "auxiliary": auxiliary}
 if combined:
     manifest["combined"] = True
-if luoyun:
+if yan:
+    manifest["yanFortress"] = True
+elif luoyun:
     manifest["luoyunBreakthrough"] = True
     source = root / "assets/production/s4_batch1_tiannan/han-li/formal"
     report = json.loads((source / "A-report.json").read_text(encoding="utf-8"))
@@ -254,7 +263,7 @@ if [[ "$mode" == build ]]; then
     printf '已构建群系巡游程序：%s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" <<'PY'
+python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" <<'PY'
 import hashlib
 import json
 import subprocess
@@ -272,6 +281,8 @@ if sys.argv[5] == "1" and not manifest.get("luoyunBreakthrough"):
     raise SystemExit("当前输出目录没有落云宗结婴洞府构建结果。")
 if sys.argv[6] == "1" and not manifest.get("huanglongDefense"):
     raise SystemExit("当前输出目录没有黄龙山边关阵区构建结果。")
+if sys.argv[7] == "1" and not manifest.get("yanFortress"):
+    raise SystemExit("当前输出目录没有燕家堡城门临河坊市构建结果。")
 scene_count = len(manifest["biomes"])
 report = output / "unity-report.json"
 report.unlink(missing_ok=True)
@@ -296,7 +307,10 @@ if manifest.get("luoyunBreakthrough") and verdict.get("mode") != "luoyun-breakth
     raise SystemExit("Unity 程序未运行落云宗结婴洞府验收。")
 if manifest.get("huanglongDefense") and verdict.get("mode") != "huanglong-defense":
     raise SystemExit("Unity 程序未运行黄龙山边关阵区验收。")
-name = next((label for key, label in (("huanglongDefense", "Unity 黄龙山边关阵区"), ("luoyunBreakthrough", "Unity 落云宗结婴洞府"),
+if manifest.get("yanFortress") and verdict.get("mode") != "yan-fortress":
+    raise SystemExit("Unity 程序未运行燕家堡城门临河坊市验收。")
+name = next((label for key, label in (("yanFortress", "Unity 燕家堡"),
+             ("huanglongDefense", "Unity 黄龙山边关阵区"), ("luoyunBreakthrough", "Unity 落云宗结婴洞府"),
              ("xutianPalace", "Unity 虚天殿取鼎台"), ("combined", "Unity 21 地块合体"))
              if manifest.get(key)), "Unity 八群系巡游")
 print(f"{name} {verdict['status']}。报告 {report}")
