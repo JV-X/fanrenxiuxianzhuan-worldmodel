@@ -102,15 +102,22 @@ def _weather_actions(world, context):
             weather.wind_sources[name] = (action.vector, until)
 
 
-def _update_weather(weather, tick, climate, parent=None):
+def _update_weather(
+    weather, tick, climate, parent=None, *,
+    rain_update=None, storm_update=None, wind_update=None,
+):
     until = weather.weather_until
     if until and tick >= until:
         weather.weather_until = None
     if weather.weather_until is None:
         weather.rain_target = parent.rain if parent else 0.0
         weather.storm_target = parent.storm if parent else 0.0
-    weather.rain = _approach(weather.rain, weather.rain_target, RAIN_RATE)
-    weather.storm = _approach(weather.storm, weather.storm_target, STORM_RATE)
+    weather.rain = rain_update(weather.rain, weather.rain_target) if rain_update is not None else _approach(
+        weather.rain, weather.rain_target, RAIN_RATE,
+    )
+    weather.storm = storm_update(weather.storm, weather.storm_target) if storm_update is not None else _approach(
+        weather.storm, weather.storm_target, STORM_RATE,
+    )
 
     sources = weather.wind_sources
     for name, (_, until) in tuple(sources.items()):
@@ -129,7 +136,8 @@ def _update_weather(weather, tick, climate, parent=None):
         target = parent.wind if parent else tuple(component * (1 + 4 * weather.storm) for component in climate)
         weather.wind_until = 0
     weather.wind_target = target
-    weather.wind = _wind_approach(weather.wind, target, WIND_RISE if sources else WIND_RETURN)
+    weather.wind = (wind_update(weather.wind, target, bool(sources)) if wind_update is not None
+                    else _wind_approach(weather.wind, target, WIND_RISE if sources else WIND_RETURN))
 
 
 def _weather_fields(world, coord):
@@ -243,7 +251,25 @@ def _lightning(world, chunk, coord, ctx):
         ctx.lightning.append((float(x), float(chunk.height[iy, ix]), float(z)))
 
 
-def _transport(world, field, diffuse=0.0, buoyancy=False):
+def _horizontal_flux(density, wind, diffuse):
+    return tuple(density * (diffuse + DT / AIR_CELL_M * np.maximum(0, wind[..., axis] * sign))
+                 for axis, sign in ((0, -1), (0, 1), (2, -1), (2, 1)))
+
+
+def _vertical_flux(density, wind, roof):
+    rise = wind[..., 1] + (2.2 + 1.4 * density) * (1.0 - roof)
+    return (density * DT * np.maximum(0, rise) / LAYER_GAPS_UP,
+            density * DT * np.maximum(0, -rise) / LAYER_GAPS_DOWN)
+
+
+def _smoke_remaining(rain):
+    return 1.0 - DT * (0.045 + 0.46 * rain)
+
+
+def _transport(
+    world, field, diffuse=0.0, buoyancy=False, *,
+    horizontal=_horizontal_flux, vertical=_vertical_flux, remaining=_smoke_remaining,
+):
     incoming = {coord: np.zeros_like(getattr(chunk, field)) for coord, chunk in world.chunks.items()}
     geometry = geometry_for(world)
     for (cx, cz), chunk in world.chunks.items():
@@ -252,10 +278,7 @@ def _transport(world, field, diffuse=0.0, buoyancy=False):
             continue
         dest = incoming[cx, cz]
         wind = chunk.wind
-        west = density * (diffuse + DT / AIR_CELL_M * np.maximum(0, -wind[..., 0]))
-        east = density * (diffuse + DT / AIR_CELL_M * np.maximum(0, wind[..., 0]))
-        south = density * (diffuse + DT / AIR_CELL_M * np.maximum(0, -wind[..., 2]))
-        north = density * (diffuse + DT / AIR_CELL_M * np.maximum(0, wind[..., 2]))
+        west, east, south, north = horizontal(density, wind, diffuse)
         faces = geometry.faces_at(world, (cx, cz)) if buoyancy else None
         if faces is not None:
             east *= faces.east
@@ -283,9 +306,7 @@ def _transport(world, field, diffuse=0.0, buoyancy=False):
         if (cx, cz + 1) in incoming:
             incoming[cx, cz + 1][:, 0, :] += north[:, -1, :]
         if buoyancy:
-            rise = wind[..., 1] + (2.2 + 1.4 * density) * (1.0 - chunk.roof)
-            up = density * DT * np.maximum(0, rise) / LAYER_GAPS_UP
-            down = density * DT * np.maximum(0, -rise) / LAYER_GAPS_DOWN
+            up, down = vertical(density, wind, chunk.roof)
             if faces is not None:
                 up *= faces.up
                 down[1:] *= faces.up[:-1]
@@ -296,7 +317,7 @@ def _transport(world, field, diffuse=0.0, buoyancy=False):
         density = getattr(chunk, field)
         density[:] = incoming[coord]
         if buoyancy:
-            density *= 1.0 - DT * (0.045 + 0.46 * chunk.rain)
+            density *= remaining(chunk.rain)
         np.clip(density, 0.0, 1.0, out=density)
         density[density < 1e-8] = 0.0
 
@@ -338,21 +359,30 @@ def sound_level(world: WorldState, start, listener, strength: float, *, source: 
     return max(0.0, strength) * shielding / (1.0 + (distance / 8.0)**2)
 
 
-def step(world: WorldState, ctx: StepContext) -> None:
+def _publish_fields(world, geometry, sun, warmth):
+    fog = False
+    for coord, chunk in sorted(world.chunks.items()):
+        fog |= _publish_weather(world, geometry, chunk, coord, sun, warmth)
+    return fog
+
+
+def step(
+    world: WorldState, ctx: StepContext, *, publish=_publish_fields, transport=_transport, update=_update_weather,
+) -> None:
     _weather_actions(world, ctx)
     climate = _macro_wind(world.key.seed)
-    _update_weather(world.weather, world.tick, climate)
+    update(world.weather, world.tick, climate)
     for weather in world.local_weather.values():
-        _update_weather(weather, world.tick, climate, world.weather)
+        update(weather, world.tick, climate, world.weather)
     sun, warmth = _sun_and_moon(world.tick, world.day_ticks)
     geometry = geometry_for(world)
     geometry.sync(world)
-    drift_fog = smoke = False
+    drift_fog = publish(world, geometry, sun, warmth)
+    smoke = False
     for coord, chunk in sorted(world.chunks.items()):
-        drift_fog |= _publish_weather(world, geometry, chunk, coord, sun, warmth)
         smoke |= bool(chunk.smoke.any())
         _lightning(world, chunk, coord, ctx)
     if drift_fog:
-        _transport(world, 'fog')
+        transport(world, 'fog')
     if smoke:
-        _transport(world, 'smoke', diffuse=0.018 * DT, buoyancy=True)
+        transport(world, 'smoke', diffuse=0.018 * DT, buoyancy=True)

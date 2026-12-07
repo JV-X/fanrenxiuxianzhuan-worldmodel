@@ -66,7 +66,7 @@ def _put_water(world, ctx, entities):
 
 
 def _contact(world, ctx, entity, splash):
-    air = world.ambient(entity.pos)
+    air, nearest_roof = world.ambient_with_roof(entity.pos)
     x, y, z = entity.pos
     chunk, row, col = world.surface_cell(x, z)
     depth = chunk.water_depth[row, col]
@@ -75,8 +75,7 @@ def _contact(world, ctx, entity, splash):
         ground, _ = chunk.ground(x, z)
         immersion = max(immersion, (ground + depth - y + entity.half[1]) / (2. * entity.half[1]))
     container = world.entities.get(entity.container_id)
-    shelter, layer, air_row, air_col = world.ambient_cell(entity.pos)
-    rain = air.rain if shelter.roof[layer, air_row, air_col] < 1. else 0.
+    rain = air.rain if nearest_roof < 1. else 0.
     if container is not None and container.sealed:
         rain, immersion = 0., 0.
     return Contact(air, MATERIALS[entity.material], rain, _bound(immersion), splash,
@@ -356,11 +355,11 @@ def _effects(world, entity, contact, was_burning, ctx):
         add_smoke(world, plume, .007)
 
 
-def prepare_contacts(world: WorldState, ctx: StepContext):
+def prepare_contacts(world: WorldState, ctx: StepContext, *, move=move_water):
     entities = tuple(sorted(world.entities.values(), key=lambda item: item.id))
     broken_ice = break_ice(world, entities, ctx)
     splashes = _put_water(world, ctx, entities)
-    move_water(world, ctx)
+    move(world, ctx)
     for chunk, row, col in broken_ice:
         chunk.ice[row, col] = 0.
     _impacts(world, entities, ctx)
@@ -376,20 +375,20 @@ def settle_contacts(entities, contacts):
 
 def step(
     world: WorldState, ctx: StepContext, *, settle=settle_contacts, spread=_spread_fire,
-    conduct=_conduct_heat, spend=_spend_heat,
+    conduct=_conduct_heat, spend=_spend_heat, burn=_burn, move=move_water, electric=apply_lightning,
 ) -> None:
-    entities, contacts = prepare_contacts(world, ctx)
+    entities, contacts = prepare_contacts(world, ctx, move=move)
     settle(entities, contacts)
     doses = _heat_doses(ctx)
     spread(world, entities, contacts, doses, ctx)
     conduct(world, entities, doses, ctx)
     if ctx.lightning or any(action.kind == "lightning" for action in ctx.actions):
-        apply_lightning(world, entities, contacts, doses, ctx)
+        electric(world, entities, contacts, doses, ctx)
     for entity in entities:
         contact = contacts[entity.id]
         was_burning = entity.burning
         gain = spend(world, entity, contact, doses.get(entity.id, ()))
-        exhausted = _burn(entity, contact)
+        exhausted = burn(entity, contact)
         entity.heat_energy = max(0., (entity.temp - contact.air.temp) / gain)
         _effects(world, entity, contact, was_burning, ctx)
         if exhausted:

@@ -1,0 +1,120 @@
+import unittest
+
+import numpy as np
+
+from worldmodel.schema.protocol import StepContext
+from worldmodel.schema.world_state import WorldKey, WorldState
+from worldmodel.sim import stage_a_environment as reference
+
+
+class StageAModelTests(unittest.TestCase):
+    def test_candidate_uses_predictions_and_retains_zero_storm_boundary(self):
+        from worldmodel.ml.model_stage_a import StageAModel
+
+        def fields(inputs):
+            result = np.zeros((len(inputs), 9), dtype=np.float32)
+            result[:, 0] = 17.
+            result[:, 1] = .3
+            result[:, 2] = .7
+            result[:, 3] = .8
+            result[:, 4] = .02
+            result[:, 5] = .03
+            return result
+
+        world = WorldState(WorldKey(41), flat_ground=0.)
+        chunk = world.chunk((0, 0))
+        world.weather.rain = world.weather.rain_target = .65
+        world.weather.weather_until = 0
+        context = StepContext()
+        StageAModel(fields)(world, context)
+        np.testing.assert_allclose(chunk.temp, 17.)
+        self.assertEqual(chunk.storm.max(), 0.)
+        self.assertFalse(context.lightning)
+        self.assertEqual(chunk.rain[0].max(), 0.)
+        self.assertGreater(chunk.rain[1].max(), 0.)
+
+    def test_reference_publisher_remains_default(self):
+        from worldmodel.ml.model_stage_a import StageAModel
+
+        world = WorldState(WorldKey(41), flat_ground=0.)
+        world.chunk((0, 0))
+        expected = WorldState(WorldKey(41), flat_ground=0.)
+        expected.chunk((0, 0))
+        reference.step(world, StepContext())
+        reference.step(expected, StepContext(), publish=reference._publish_fields)
+        np.testing.assert_array_equal(world.chunks[(0, 0)].wind, expected.chunks[(0, 0)].wind)
+
+    def test_weather_and_smoke_weights_can_override_the_reference(self):
+        from worldmodel.ml.model_stage_a import SmokeModel, WeatherTransition
+
+        smoke = SmokeModel(np.zeros(2), np.zeros(5), np.zeros(2))
+        density = np.ones((4, 1, 1))
+        wind = np.ones((*density.shape, 3))
+        for transfer in smoke.horizontal(density, wind, .1):
+            np.testing.assert_array_equal(transfer, 0.)
+        for transfer in smoke.vertical(density, wind, np.zeros_like(density)):
+            np.testing.assert_array_equal(transfer, 0.)
+        weather = WeatherTransition(np.zeros(5))
+        self.assertEqual(weather.rain(.4, .9), .4)
+        self.assertEqual(weather.storm(.1, 0.), .1)
+        self.assertEqual(weather.wind((3., 0., 0.), (0., 3., 0.), True), (3., 0., 0.))
+
+    def test_refresh_only_updates_listed_chunks_and_keeps_world_time(self):
+        from worldmodel.ml.model_stage_a import StageAModel
+
+        world = WorldState(WorldKey(41), flat_ground=0.)
+        chunks = [world.chunk((0, 0)), world.chunk((1, 0))]
+        world.tick = 90
+        result = np.zeros((len(chunks[1].temp.ravel()), 9))
+        result[:, 0] = 35.
+        StageAModel(lambda rows: result.copy()).refresh(world, [(1, 0)])
+        self.assertEqual(world.tick, 90)
+        self.assertNotEqual(chunks[0].temp.max(), 35.)
+        self.assertEqual(chunks[1].temp.max(), 35.)
+
+    def test_metal_and_cpu_predict_the_same_six_learned_fields(self):
+        try:
+            import mlx.core as mx
+        except ImportError:
+            self.skipTest("本机没有 MLX")
+        if not mx.metal.is_available():
+            self.skipTest("本机没有 Metal")
+        from worldmodel.ml.model_stage_a import FieldNetwork, INPUTS, LEARNED_FIELDS
+        from worldmodel.ml.stage_a_gpu import MetalFieldNetwork
+
+        rng = np.random.default_rng(0)
+        w, d = 8, len(LEARNED_FIELDS)
+        tensors = {
+            "mean": (INPUTS,), "scale": (INPUTS,), "router.weight": (6, INPUTS), "router.bias": (6,),
+            "encode.weight": (6, INPUTS, w), "encode.bias": (6, w),
+            "hidden.weight": (6, w, w), "hidden.bias": (6, w),
+            "decode.weight": (6, w, d), "decode.bias": (6, d),
+            "linear_rain": (4,), "linear_storm": (4,), "linear_light": (10,), "light_floor": (1,),
+        }
+        parameters = {key: rng.normal(0., .2, size=shape).astype(np.float32) for key, shape in tensors.items()}
+        parameters["scale"].fill(1.)
+        rows = rng.normal(size=(2064, INPUTS)).astype(np.float32)
+        cpu = FieldNetwork(parameters)(rows)[:, LEARNED_FIELDS]
+        gpu = MetalFieldNetwork(parameters)(rows)
+        np.testing.assert_allclose(cpu, gpu, rtol=5e-5, atol=5e-6)
+
+    def test_spatial_batching_keeps_abrupt_geometry_at_full_resolution(self):
+        from worldmodel.ml.model_stage_a import FIELD_SHAPE, INPUTS, pooled_features
+
+        rows = np.zeros((1, *FIELD_SHAPE, INPUTS), dtype=np.float32)
+        rows[0, 1, 2, 2, 8] = 1.
+        reduced, restore = pooled_features(rows)
+        self.assertEqual(len(reduced), np.prod(FIELD_SHAPE) // 4 + 3)
+        observed = reduced[:, 8][restore].reshape(1, *FIELD_SHAPE)
+        np.testing.assert_array_equal(observed, rows[..., 8])
+
+    def test_light_respects_the_exact_public_floor(self):
+        from worldmodel.ml.model_stage_a import StageAModel
+
+        world = WorldState(WorldKey(62), flat_ground=0.)
+        chunk = world.chunk((0, 0))
+        result = np.zeros((chunk.light.size, 9), dtype=np.float32)
+        result[:, 0] = 19.
+        result[:, 3] = np.float32(.05)
+        StageAModel(lambda rows: result)(world, StepContext())
+        self.assertEqual(world.ambient((60., 2., 68.)).light, .05)

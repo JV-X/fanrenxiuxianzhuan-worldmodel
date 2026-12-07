@@ -244,6 +244,23 @@ class RuntimeProtocolTests(unittest.TestCase):
             self.assertEqual(reopened["modules"]["G"], "reference")
             self.assertEqual(reopened["surface"], original["surface"])
 
+    def test_saved_stage_selection_survives_runtime_restart(self):
+        backend = "B:marker=worldmodel.tests.test_service:marker_stage"
+        process = self.launch("--backend", backend)
+        self.request(process, "start", seed=757, flat_ground=0, active_radius=0)
+        self.request(process, "switch_module", stage="B", backend="marker")
+        with TemporaryDirectory() as directory:
+            path = str(Path(directory) / "后端配置.json")
+            self.request(process, "save", path=path)
+            restarted = self.launch("--backend", backend)
+            loaded = self.request(restarted, "load", path=path, active_radius=0)
+            self.assertEqual(loaded["modules"]["B"], "marker")
+            self.assertEqual(self.request(restarted, "step")["player"]["health"], 42.)
+            unavailable = self.launch()
+            original = self.request(unavailable, "start", seed=27, flat_ground=0, active_radius=0)
+            self.assertFalse(self.send(unavailable, "load", path=path)["ok"])
+            self.assertEqual(self.request(unavailable, "snapshot"), original)
+
     def test_time_skip_switch_runs_selected_backend_on_next_restore(self):
         process = self.launch(
             "--backend", "T:marker=worldmodel.tests.test_service:marker_time_skip"

@@ -2,7 +2,7 @@
 
 import argparse
 import json
-from math import ceil
+from math import ceil, dist
 from pathlib import Path
 import platform
 import subprocess
@@ -57,14 +57,22 @@ def _percentile(sorted_samples, percentile):
     return sorted_samples[ceil(percentile * len(sorted_samples)) - 1]
 
 
-def _exercise(process, save_path, *, stage_c=None):
-    start = _request(process, "start", seed=SEED)
+def _start_configured(process, modules, **fields):
+    if "G" in modules:
+        fields["generator_backend"] = modules["G"]
+    snapshot = _request(process, "start", **fields)
+    for stage, backend in sorted(modules.items()):
+        if stage != "G":
+            snapshot = _request(process, "switch_module", stage=stage, backend=backend)
+    if any(snapshot["modules"].get(stage) != backend for stage, backend in modules.items()):
+        raise RuntimeError("运行服务未切入指定候选")
+    return snapshot
+
+
+def _exercise(process, save_path, *, modules):
+    start = _start_configured(process, modules, seed=SEED)
     if start["tick"] != 0 or start["tick_rate"] != TICK_RATE or len(start["active_chunks"]) != 25:
         raise RuntimeError("开局未就绪或未进入默认精算窗口")
-    if stage_c:
-        switched = _request(process, "switch_module", stage="C", backend=stage_c)
-        if switched["modules"]["C"] != stage_c:
-            raise RuntimeError("阶段 C 未切入指定候选")
     elapsed = []
     crossings = []
     entities = []
@@ -111,7 +119,8 @@ def _exercise(process, save_path, *, stage_c=None):
         "rain_observed": round(observed_rain, 3),
         "p50_ms": round(_percentile(elapsed, .50), 3),
         "p95_ms": round(_percentile(elapsed, .95), 3),
-        "p99_ms": round(p99_ms, 3),
+        "p99_ms": round(p99_ms, 6),
+        "p99_under_3_ms": p99_ms < 3.,
         "max_ms": round(elapsed[-1], 3),
         "budget_ms": round(budget_ms, 3),
         "over_budget": sum(sample > budget_ms for sample in elapsed),
@@ -120,9 +129,9 @@ def _exercise(process, save_path, *, stage_c=None):
     }
 
 
-def _exercise_exploration(process, save_path, *, rain=0.):
+def _exercise_exploration(process, save_path, *, modules, rain=0.):
     origin = [64., 100., 64.]
-    start = _request(process, "start", seed=SEED, position=origin)
+    start = _start_configured(process, modules, seed=SEED, position=origin)
     initial_window = set(map(tuple, start["active_chunks"]))
     _request(process, "save", path=str(save_path))
     initial_bytes = save_path.stat().st_size
@@ -185,6 +194,49 @@ def _exercise_exploration(process, save_path, *, rain=0.):
     }
 
 
+def _return_distance(meters, speed, tick_rate):
+    return ceil(meters * tick_rate / speed)
+
+
+def _exercise_long_return(process, save_path, modules):
+    origin = [64., 100., 64.]
+    start = _start_configured(process, modules, seed=SEED, position=origin)
+    speed = 55.
+    steps = _return_distance(5_000., speed, start["tick_rate"])
+    p99, farthest, crossings, collision_misses = [], 0., 0, 0
+    current = start["current_chunk"]
+    for heading in (1., -1.):
+        timings = []
+        for _ in range(steps):
+            before = perf_counter()
+            state = _request(process, "step", actions=[
+                {"kind": "waypoint", "target": "player", "vector": [heading, 0., 0.], "amount": speed},
+            ])
+            timings.append(1000 * (perf_counter() - before))
+            collision_misses += not state["collision_prefetched"]
+            crossings += state["current_chunk"] != current
+            current = state["current_chunk"]
+        p99.append(_percentile(sorted(timings), .99))
+        if heading > 0.:
+            farthest = dist(origin, state["player"]["pos"])
+            _request(process, "save", path=str(save_path))
+            loaded = _request(process, "load", path=str(save_path))
+            if any(loaded[key] != state[key] for key in ("tick", "player", "modules")):
+                raise RuntimeError("掉头前读档未恢复位置、时钟与后端配置")
+    home_error = dist(origin, state["player"]["pos"])
+    return {
+        "steps": steps * 2,
+        "outbound_m": round(farthest, 6),
+        "return_error_m": round(home_error, 6),
+        "boundary_crossings": crossings,
+        "collision_prefetch_misses": collision_misses,
+        "outbound_p99_ms": round(p99[0], 6),
+        "return_p99_ms": round(p99[1], 6),
+        "p99_under_3_ms": max(p99) < 3.,
+        "passed": farthest >= 5_000. and home_error < .01 and crossings > 0 and collision_misses == 0,
+    }
+
+
 def _streaming_records(save_path):
     records = json.loads(save_path.read_text(encoding="utf-8"))["records"]
     return {field: len(records[field]) for field in ("offscreen", "replay_neighbors", "actions")}
@@ -193,14 +245,27 @@ def _streaming_records(save_path):
 def main():
     parser = argparse.ArgumentParser(description="实测世界服务的单步延迟")
     parser.add_argument("--stage-c-checkpoint", type=Path)
+    parser.add_argument("--checkpoint", action="append", default=[], metavar="STAGE:NAME=FILE")
+    parser.add_argument("--environment-device", choices=("cpu", "gpu"))
     parser.add_argument("--route-only", action="store_true")
+    parser.add_argument("--return-five-km", action="store_true")
     parser.add_argument("--require-p99-under-3", action="store_true",
                         help="单步 P99 达到或超过 3 毫秒时返回失败")
     args = parser.parse_args()
-    stage_c = "measured" if args.stage_c_checkpoint else None
+    checkpoints = [*args.checkpoint]
+    if args.stage_c_checkpoint:
+        checkpoints.append(f"C:measured={args.stage_c_checkpoint}")
+    modules = {}
     command = [sys.executable, "-m", "worldmodel.runtime.service"]
-    if stage_c:
-        command.extend(("--checkpoint", f"C:{stage_c}={args.stage_c_checkpoint}", "--checkpoint-device", "cpu"))
+    if args.environment_device is not None:
+        command.extend(("--environment-device", args.environment_device))
+    for checkpoint in checkpoints:
+        public, valid, _ = checkpoint.partition("=")
+        stage, splitter, name = public.partition(":")
+        if not valid or not splitter or not name or stage not in ("A", "B", "C", "G", "T") or stage in modules:
+            parser.error("每个阶段指定一份权重，使用 STAGE:NAME=FILE 格式")
+        command.extend(("--checkpoint", checkpoint))
+        modules[stage] = name
     with TemporaryDirectory() as directory, subprocess.Popen(
         command,
         stdin=subprocess.PIPE,
@@ -208,12 +273,17 @@ def main():
         encoding="utf-8",
     ) as process:
         try:
-            report = _exercise(process, Path(directory) / "世界存档.json", stage_c=stage_c)
-            report["stage_c"] = stage_c or "reference"
-            report["p99_under_3_ms"] = report["p99_ms"] < 3.
+            report = _exercise(process, Path(directory) / "世界存档.json", modules=modules)
+            report["selected_modules"] = modules
+            report["stage_c"] = modules.get("C", "reference")
+            if args.return_five_km:
+                long_return = _exercise_long_return(process, Path(directory) / "远程存档.json", modules)
+                report["return_five_km"] = long_return
+                report["passed"] = report["passed"] and long_return["passed"]
+                report["p99_under_3_ms"] = report["p99_under_3_ms"] and long_return["p99_under_3_ms"]
             if not args.route_only:
-                exploration = _exercise_exploration(process, Path(directory) / "探索存档.json")
-                rainy = _exercise_exploration(process, Path(directory) / "雨天探索存档.json", rain=.6)
+                exploration = _exercise_exploration(process, Path(directory) / "探索存档.json", modules=modules)
+                rainy = _exercise_exploration(process, Path(directory) / "雨天探索存档.json", modules=modules, rain=.6)
                 report["exploration"] = exploration
                 report["rainy_exploration"] = rainy
                 report["passed"] = report["passed"] and exploration["passed"] and rainy["passed"]

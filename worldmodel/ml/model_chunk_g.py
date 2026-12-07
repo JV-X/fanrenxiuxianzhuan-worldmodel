@@ -168,6 +168,8 @@ def decode_fields(inputs, land, hydro):
 
 
 class ChunkGenerator:
+    components = ("interior_terrain_height", "interior_water_depth", "interior_water_flow", "interior_biomes")
+
     def __init__(self, land: Predictor, hydro: Predictor):
         self.land = land
         self.hydro = hydro

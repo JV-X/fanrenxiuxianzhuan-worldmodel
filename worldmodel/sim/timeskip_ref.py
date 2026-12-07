@@ -82,7 +82,9 @@ def _pristine_for_streaming(
     return True
 
 
-def refresh_chunk_weather(world: WorldState, coords: Iterable[ChunkCoord]) -> None:
+def refresh_chunk_weather(
+    world: WorldState, coords: Iterable[ChunkCoord], *, initialize=initialize_streamed_soil_wetness,
+) -> None:
     """为刚生成的区块投影当前天气。刷新不推进时钟，也不产生事件。"""
     from worldmodel.sim.environment_geometry import geometry_for
     from worldmodel.sim.stage_a_environment import _publish_weather, _sun_and_moon
@@ -96,7 +98,7 @@ def refresh_chunk_weather(world: WorldState, coords: Iterable[ChunkCoord]) -> No
     for coord in coords:
         chunk = world.chunks[coord]
         _publish_weather(world, geometry, chunk, coord, sun, warmth)
-        initialize_streamed_soil_wetness(chunk)
+        initialize(chunk)
 
 
 def _capture_neighbors(world: WorldState, records: WorldRecords, coord: ChunkCoord) -> tuple[ChunkCoord, ...]:
@@ -237,6 +239,8 @@ def restore(
     records: WorldRecords,
     coord: ChunkCoord,
     run_tick: Callable[[WorldState, StepContext], None],
+    *,
+    advance_gap: Callable[[WorldState, WorldRecords, int], bool] | None = None,
 ) -> ChunkState:
     saved = records.offscreen.get(coord)
     if saved is None:
@@ -247,7 +251,7 @@ def restore(
     crossings = _crossings_by_tick(records, coord, replayed, saved.tick, world.tick)
     delivered: dict[CrossingKey, int] = {}
 
-    for tick in range(saved.tick + 1, world.tick + 1):
+    def replay_tick(tick):
         context = StepContext(tuple(
             action for action in records.actions_by_tick.get(tick, ())
             if _action_applies(action, replayed, replay.entities)
@@ -266,6 +270,27 @@ def restore(
         for event, at_start in incoming:
             if not at_start and event.kind == 'entity':
                 _add_crossing(replay, context, event)
+
+    if advance_gap is None:
+        for tick in range(saved.tick + 1, world.tick + 1):
+            replay_tick(tick)
+    else:
+        boundaries = set(crossings)
+        boundaries.update(tick for tick in records.actions_by_tick if saved.tick < tick <= world.tick)
+        # 仅合并连续的空档。作用和越界的前后顺序由同一流水保留。
+        for boundary in sorted(boundaries | {world.tick + 1}):
+            end = boundary - 1
+            while replay.tick < end:
+                start = replay.tick
+                if advance_gap(replay, replay_records, end):
+                    if not start < replay.tick <= end:
+                        raise ValueError('time skip advanced outside an event-free interval')
+                else:
+                    if replay.tick != start:
+                        raise ValueError('time skip rejected an interval after advancing its clock')
+                    replay_tick(start + 1)
+            if boundary <= world.tick:
+                replay_tick(boundary)
 
     returning = {entity_id: entity for entity_id, entity in replay.entities.items() if _region(entity.pos) == coord}
     duplicates = returning.keys() & world.entities.keys()

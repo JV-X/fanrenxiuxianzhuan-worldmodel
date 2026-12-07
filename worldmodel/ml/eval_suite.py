@@ -115,6 +115,7 @@ def main() -> int:
     parser.add_argument("--backend", action="append", default=[], metavar="STAGE:NAME=MODULE:CALLABLE")
     parser.add_argument("--checkpoint", action="append", default=[], metavar="STAGE:NAME=FILE")
     parser.add_argument("--checkpoint-device", choices=("cpu", "gpu"), default="cpu")
+    parser.add_argument("--environment-device", choices=("cpu", "gpu"))
     parser.add_argument("--group", action="append", type=int, choices=range(1, 8))
     parser.add_argument("--compare-reference", action="store_true")
     parser.add_argument("--measure-ticks", action="store_true", help="量测每个世界步内 A 到 D 的全部阶段")
@@ -122,7 +123,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         registrations = register_checkpoints(args.checkpoint, _load_backends(args.backend),
-                                             device=args.checkpoint_device)
+                                             device=args.checkpoint_device, environment_device=args.environment_device)
         if any(len(operators) != 1 for operators in registrations.values()):
             raise ValueError("每个阶段请指定一个候选后端")
         report = evaluate(
