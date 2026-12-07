@@ -90,13 +90,14 @@ def breakage(root):
 
 
 def props(root):
-    output = root / 'transport-evidence'
+    output = root / 'ice-eruption-evidence'
     inputs = output / 'unity-inputs.json'
     checked = read(output / 'unity-results.json')
     require(checked['passed'] and checked['manifestSha256'] == digest(inputs), '法宝 Unity 回执失败或输入有变化。')
+    manifest = read(inputs)
     def key(row):
         return row['asset'], row['lod']
-    unity_inputs = indexed(read(inputs)['models'], key, '法宝 Unity 输入')
+    unity_inputs = indexed(manifest['models'], key, '法宝 Unity 输入')
     unity_results = indexed(checked['levels'], key, '法宝 Unity 回执')
     models = {}
     for receipt in sorted(root.glob('*/asset_report.json')):
@@ -121,7 +122,19 @@ def props(root):
         for row in report.get('lods') or (report,):
             check_file(root / asset, row)
         outside.append(asset)
-    return {'道具园通过件数': len(checked_assets), '通过档数': len(expected), '另有回执但未在本道具园复验': outside}
+
+    formation_id = 'dageng-sword-array-ep159'
+    formation = manifest['formationRig']
+    anchor = models[formation_id]
+    require(formation['path'] == f"Assets/Props/{formation_id}/{anchor['file']}"
+            and formation['sourceSha256'] == anchor['sha256'], '大庚剑阵挂点与 Unity 输入不符。')
+    formations = indexed(checked['swordFormations'], lambda row: row['lod'], '飞剑实机')
+    require(set(formations) == set(range(len(LEVELS))) and all(
+        row['instances'] == row['relocatedSwords'] == 72 and row['maximumPlacementErrorM'] < .001
+        for row in formations.values()), '大庚剑阵三档须完整驱动 72 柄飞剑。')
+    outside.remove(formation_id)
+    return {'道具园通过件数': len(checked_assets), '通过档数': len(expected), '飞剑阵挂点': 1,
+            '另有模型回执未与道具园绑定': outside}
 
 
 def main():
