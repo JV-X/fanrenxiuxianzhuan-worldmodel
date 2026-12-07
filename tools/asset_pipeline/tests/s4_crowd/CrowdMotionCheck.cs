@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Unity.Collections;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
@@ -13,7 +12,7 @@ public static class CrowdMotionCheck
     const float PhysicsStep = .01f;
     const float GroundTolerance = .03f;
     const float SupportHoverLimit = .040f;
-    static readonly string[] ClipNames = { "walk", "run", "jump", "sword-swing", "hit-reaction" };
+    public static readonly string[] ClipNames = { "walk", "run", "jump", "sword-swing", "hit-reaction" };
 
     [Serializable]
     public sealed class ActorResult
@@ -43,6 +42,8 @@ public static class CrowdMotionCheck
         public float highestSupportGapAfterM;
         public float maxBakedShoeMovementM;
         public float maxRootCorrectionM;
+        public int maxCorrectedHemVertices;
+        public float maxHemCorrectionM;
         public int hoveredSupportFramesAfter;
         public int airborneFramesAfter;
         public CrowdClothProbe.Counts cloth;
@@ -72,30 +73,6 @@ public static class CrowdMotionCheck
         public float shoulderMotionM;
     }
 
-    public static Dictionary<string, AnimationClip> LoadClips()
-    {
-        var result = new Dictionary<string, AnimationClip>();
-        foreach (var name in ClipNames)
-        {
-            var path = $"Assets/Motions/{name}.fbx";
-            if (AssetImporter.GetAtPath(path) is not ModelImporter importer)
-                throw new InvalidOperationException($"缺 S0 原动作 {path}");
-            if (importer.animationType != ModelImporterAnimationType.Human || importer.optimizeGameObjects)
-            {
-                importer.animationType = ModelImporterAnimationType.Human;
-                importer.optimizeGameObjects = false;
-                importer.SaveAndReimport();
-            }
-            var clips = AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>()
-                .Where(clip => !clip.name.StartsWith("__preview__", StringComparison.Ordinal) &&
-                    clip.humanMotion && clip.length > .08f).ToArray();
-            if (clips.Length != 1)
-                throw new InvalidOperationException($"需要恰好一条有效 Humanoid 动作：{path}，实得 {clips.Length}");
-            result.Add(name, clips[0]);
-        }
-        return result;
-    }
-
     public static Action BindPose(Animator animator)
     {
         var bones = animator.GetComponentsInChildren<Transform>();
@@ -110,7 +87,7 @@ public static class CrowdMotionCheck
     }
 
     public static ActorResult Measure(Transform actor, Animator animator, SkinnedMeshRenderer baseMesh,
-        SkinnedMeshRenderer robe, Dictionary<string, AnimationClip> clips, Action bind)
+        SkinnedMeshRenderer robe, Dictionary<string, AnimationClip> clips, Action bind, Action<string, Transform, Collider> preview = null)
     {
         const float slopeDegrees = 13f;
         var ramp = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -130,9 +107,12 @@ public static class CrowdMotionCheck
             bind();
             var feet = new CrowdClothProbe.FootSamples(animator, baseMesh, scratch);
             var cloth = new CrowdClothProbe(animator, robe, scratch);
+            var clearance = robe.gameObject.AddComponent<S4CrowdHemClearance>();
+            clearance.Configure(animator, robe);
+            clearance.Prepare();
             var result = new ActorResult { slopeDegrees = slopeDegrees, clothRest = cloth.Sample() };
             foreach (var action in ClipNames.Where(name => name != "hit-reaction"))
-                result.clips.Add(MeasureClip(actor, animator, action, clips[action], ground, feet, cloth, bind, result.clothRest));
+                result.clips.Add(MeasureClip(actor, animator, action, clips[action], ground, feet, cloth, clearance, bind, result.clothRest, preview));
             result.fall = MeasureFall(actor, animator, clips["hit-reaction"], ground, feet, bind, scratch);
             result.clothIssues = result.clips.Sum(clip => clip.cloth.overThresholdFrames);
             result.passed = result.clips.All(clip => clip.passed) && result.fall.passed && result.clothIssues == 0;
@@ -149,8 +129,8 @@ public static class CrowdMotionCheck
     }
 
     static ClipResult MeasureClip(Transform actor, Animator animator, string action, AnimationClip clip,
-        Collider ground, CrowdClothProbe.FootSamples feet, CrowdClothProbe cloth, Action bind,
-        CrowdClothProbe.Counts clothRest)
+        Collider ground, CrowdClothProbe.FootSamples feet, CrowdClothProbe cloth, S4CrowdHemClearance clearance, Action bind,
+        CrowdClothProbe.Counts clothRest, Action<string, Transform, Collider> preview)
     {
         var walking = action == "walk" || action == "run";
         var jump = action == "jump";
@@ -237,7 +217,12 @@ public static class CrowdMotionCheck
                         row.airborneFramesAfter += minimum > .065f ? 1 : 0;
                         row.maxRootCorrectionM = Mathf.Max(row.maxRootCorrectionM, Mathf.Abs(correction));
                         row.maxBakedShoeMovementM = Mathf.Max(row.maxBakedShoeMovementM, Vector3.Distance(first, toePosition));
+                        clearance.Correct();
+                        row.maxCorrectedHemVertices = Mathf.Max(row.maxCorrectedHemVertices, clearance.CorrectedVertices);
+                        row.maxHemCorrectionM = Mathf.Max(row.maxHemCorrectionM, clearance.MaximumDisplacement);
                         row.cloth.Include(cloth.Sample(), clothRest, frame, seconds);
+                        if ((action == "run" || action == "jump") && frame == (jump ? count / 2 : count - 1))
+                            preview?.Invoke(action, actor, ground);
                     }
                     last = seconds;
                 }
@@ -246,6 +231,7 @@ public static class CrowdMotionCheck
             {
                 graph.Destroy();
                 animator.applyRootMotion = false;
+                clearance.RestoreMesh();
                 bind();
             }
         }
