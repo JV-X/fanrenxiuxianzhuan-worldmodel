@@ -25,7 +25,7 @@ namespace S3
         public static void Prepare()
         {
             ImportAssets();
-            Assemble();
+            if (!File.Exists(ScenePath)) Assemble();
         }
 
         public static void Assemble()
@@ -82,6 +82,12 @@ namespace S3
                 EditorSceneManager.OpenScene(ScenePath);
         }
 
+        public static void FullBuild()
+        {
+            Prepare();
+            Build();
+        }
+
         public static void Build()
         {
             if (!AssetDatabase.LoadAssetAtPath<S3Assets>(ResourcePath))
@@ -97,6 +103,7 @@ namespace S3
             var oldHeight = PlayerSettings.defaultScreenHeight;
             var oldMode = PlayerSettings.fullScreenMode;
             var oldArch = PlayerSettings.GetArchitecture(NamedBuildTarget.Standalone);
+            var oldIdentifier = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Standalone);
             try
             {
                 GraphicsSettings.defaultRenderPipeline = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(PcPipeline);
@@ -105,6 +112,7 @@ namespace S3
                 PlayerSettings.defaultScreenWidth = 1920;
                 PlayerSettings.defaultScreenHeight = 1080;
                 PlayerSettings.SetArchitecture(NamedBuildTarget.Standalone, 1);
+                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.fanren.m1shansea");
                 var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, target, BuildTarget.StandaloneOSX, BuildOptions.None);
                 if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
                     throw new InvalidOperationException($"S3 打包失败，错误 {report.summary.totalErrors} 项");
@@ -118,6 +126,7 @@ namespace S3
                 PlayerSettings.defaultScreenHeight = oldHeight;
                 PlayerSettings.fullScreenMode = oldMode;
                 PlayerSettings.SetArchitecture(NamedBuildTarget.Standalone, oldArch);
+                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, oldIdentifier);
             }
         }
 
@@ -140,19 +149,21 @@ namespace S3
 
             var existing = AssetDatabase.LoadAssetAtPath<S3Assets>(ResourcePath);
             var settings = existing ? existing : ScriptableObject.CreateInstance<S3Assets>();
-            settings.hanLi = PreparePlayer(hanLi, motions);
-            settings.sword = Model(sword);
-            settings.pines = Lods(pine);
-            settings.rocks = Lods(rock);
-            settings.pineStates = pineStates.Select(Model).ToArray();
-            settings.rockStates = rockStates.Select(Model).ToArray();
+            var packed = new S3PackedVisuals();
+            GameObject Pack(string path) => packed.SaveModel(Model(path), Path.GetFileNameWithoutExtension(path));
+            settings.hanLi = PreparePlayer(hanLi, motions, packed);
+            settings.sword = Pack(sword);
+            settings.pines = Lods(pine, Pack);
+            settings.rocks = Lods(rock, Pack);
+            settings.pineStates = pineStates.Select(Pack).ToArray();
+            settings.rockStates = rockStates.Select(Pack).ToArray();
             if (!existing) AssetDatabase.CreateAsset(settings, ResourcePath);
             EditorUtility.SetDirty(settings);
             AssetDatabase.SaveAssets();
         }
 
-        static S3Assets.Detail[] Lods(string[][] variants) =>
-            variants.Select(paths => new S3Assets.Detail { levels = paths.Select(Model).ToArray() }).ToArray();
+        static S3Assets.Detail[] Lods(string[][] variants, Func<string, GameObject> model) =>
+            variants.Select(paths => new S3Assets.Detail { levels = paths.Select(model).ToArray() }).ToArray();
 
         static string[][] CopyLods(string s0, string name) => Enumerable.Range(1, 5)
             .Select(variant => Enumerable.Range(0, 3).Select(level =>
@@ -187,7 +198,7 @@ namespace S3
             return model;
         }
 
-        static GameObject PreparePlayer(string file, string[] motions)
+        static GameObject PreparePlayer(string file, string[] motions, S3PackedVisuals packed)
         {
             var root = new GameObject("Han Li");
             try
@@ -227,6 +238,7 @@ namespace S3
                 animator.runtimeAnimatorController = controller;
                 var skin = model.GetComponentsInChildren<SkinnedMeshRenderer>().OrderByDescending(r => r.sharedMesh.vertexCount).First();
                 root.AddComponent<S4HanLiClothClearance>().Configure(animator, skin, true);
+                packed.PackMaterials(root, "HanLi", 2048);
                 var bottom = model.GetComponentsInChildren<Renderer>().Min(renderer => renderer.bounds.min.y);
                 model.transform.localPosition -= Vector3.up * bottom;
                 return PrefabUtility.SaveAsPrefabAsset(root, Generated + "/HanLi.prefab");

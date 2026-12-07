@@ -14,13 +14,22 @@ namespace S3
     {
         readonly object gate = new();
         readonly Queue<string> diagnostics = new();
-        readonly CancellationTokenSource lifetime = new();
+        readonly AutoResetEvent wake = new(false);
         readonly ProcessStartInfo options;
         Process process;
-        Task<JObject> pending;
+        Job pending;
         long requestId;
         bool disposed;
         bool failed;
+
+        sealed class Job
+        {
+            public readonly JObject Command;
+            public readonly TaskCompletionSource<JObject> Reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public volatile bool TimedOut;
+
+            public Job(JObject command) => Command = command;
+        }
 
         S3WorldProcess(string root, string python, string weights, bool reference)
         {
@@ -45,6 +54,8 @@ namespace S3
 
             options.EnvironmentVariables.Remove("PYTHONPATH");
             options.EnvironmentVariables.Remove("PYTHONHOME");
+            var worker = new Thread(Work) { IsBackground = true, Name = "S3 World I/O" };
+            worker.Start();
         }
 
         public static S3WorldProcess Open(string root, bool reference = false)
@@ -61,47 +72,80 @@ namespace S3
             lock (gate)
             {
                 if (disposed) throw new ObjectDisposedException(nameof(S3WorldProcess));
-                if (pending != null && !pending.IsCompleted)
-                    throw new InvalidOperationException("上一条世界请求仍在处理");
+                if (pending != null) throw new InvalidOperationException("上一条世界请求仍在处理");
                 var command = (JObject)request.DeepClone();
-                var id = ++requestId;
-                command["id"] = id;
-                pending = Task.Run(() => Exchange(command, id));
-                return pending;
+                command["id"] = ++requestId;
+                pending = new Job(command);
+                wake.Set();
+                return pending.Reply.Task;
             }
         }
 
-        async Task<JObject> Exchange(JObject command, long id)
+        void Work()
+        {
+            try
+            {
+                while (true)
+                {
+                    wake.WaitOne();
+                    Job job;
+                    lock (gate)
+                    {
+                        job = pending;
+                        if (disposed)
+                        {
+                            job?.Reply.TrySetCanceled();
+                            return;
+                        }
+                    }
+                    if (job == null) continue;
+
+                    JObject reply = null;
+                    Exception error = null;
+                    try { reply = Exchange(job); }
+                    catch (Exception trouble) { error = trouble; }
+
+                    lock (gate)
+                    {
+                        pending = null;
+                        if (disposed) job.Reply.TrySetCanceled();
+                        else if (error != null) job.Reply.TrySetException(error);
+                        else job.Reply.TrySetResult(reply);
+                        if (disposed) return;
+                    }
+                }
+            }
+            finally
+            {
+                StopProcess(graceful: true);
+                wake.Dispose();
+            }
+        }
+
+        JObject Exchange(Job job)
         {
             if (failed) throw new IOException("世界服务已经中断，请重新启动试玩");
             try
             {
-                lifetime.Token.ThrowIfCancellationRequested();
                 if (process == null) StartProcess();
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-                var response = ReadReply(command);
-                var timeout = Task.Delay(TimeSpan.FromSeconds(20), deadline.Token);
-                if (await Task.WhenAny(response, timeout).ConfigureAwait(false) != response)
-                {
-                    _ = response.ContinueWith(task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted);
-                    lifetime.Token.ThrowIfCancellationRequested();
-                    throw new TimeoutException("世界服务 20 秒内未回复");
-                }
-                deadline.Cancel();
-                var line = await response.ConfigureAwait(false);
+                lock (gate)
+                    if (disposed) return null;
+                using var deadline = new Timer(_ => Abort(job, timeout: true), null, 20000, Timeout.Infinite);
+                var command = job.Command;
+                process.StandardInput.WriteLine(command.ToString(Formatting.None));
+                process.StandardInput.Flush();
+                var line = process.StandardOutput.ReadLine();
                 if (line == null)
                 {
+                    if (job.TimedOut) throw new TimeoutException("世界服务 20 秒内未回复");
                     process.WaitForExit(200);
                     throw new EndOfStreamException("世界服务提前退出");
                 }
                 var reply = JObject.Parse(line);
-                if (reply.Value<long?>("id") != id || reply.Value<string>("op") != command.Value<string>("op"))
+                if (reply.Value<long?>("id") != command.Value<long>("id") ||
+                    reply.Value<string>("op") != command.Value<string>("op"))
                     throw new InvalidDataException("世界服务回复与请求不匹配");
                 return reply;
-            }
-            catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
-            {
-                throw;
             }
             catch (Exception error)
             {
@@ -110,6 +154,18 @@ namespace S3
                 string details;
                 lock (diagnostics) details = string.Join("\n", diagnostics);
                 throw new IOException(error.Message + (details.Length == 0 ? "" : "\n" + details), error);
+            }
+        }
+
+        void Abort(Job job, bool timeout)
+        {
+            lock (gate)
+            {
+                if (pending != job || process == null) return;
+                job.TimedOut = timeout;
+                try { if (!process.HasExited) process.Kill(); }
+                catch (InvalidOperationException) { }
+                catch (System.ComponentModel.Win32Exception) { }
             }
         }
 
@@ -128,7 +184,7 @@ namespace S3
             try
             {
                 if (!child.Start()) throw new IOException("无法启动世界服务");
-                process = child;
+                lock (gate) process = child;
                 child.BeginErrorReadLine();
             }
             catch
@@ -138,18 +194,14 @@ namespace S3
             }
         }
 
-        async Task<string> ReadReply(JObject command)
-        {
-            var input = process.StandardInput;
-            await input.WriteLineAsync(command.ToString(Formatting.None)).ConfigureAwait(false);
-            await input.FlushAsync().ConfigureAwait(false);
-            return await process.StandardOutput.ReadLineAsync().ConfigureAwait(false);
-        }
-
         void StopProcess(bool graceful)
         {
-            var child = process;
-            process = null;
+            Process child;
+            lock (gate)
+            {
+                child = process;
+                process = null;
+            }
             if (child == null) return;
             try
             {
@@ -163,29 +215,21 @@ namespace S3
                 child.WaitForExit(1500);
             }
             catch (InvalidOperationException) when (child.HasExited) { }
+            catch (System.ComponentModel.Win32Exception) { }
             finally { child.Dispose(); }
         }
 
         public void Dispose()
         {
-            Task<JObject> last;
+            Job active;
             lock (gate)
             {
                 if (disposed) return;
                 disposed = true;
-                lifetime.Cancel();
-                last = pending;
+                active = pending;
+                wake.Set();
             }
-            _ = Task.Run(async () =>
-            {
-                try { if (last != null) await last.ConfigureAwait(false); }
-                catch (Exception) when (last.IsFaulted || last.IsCanceled) { }
-                finally
-                {
-                    StopProcess(graceful: true);
-                    lifetime.Dispose();
-                }
-            });
+            if (active != null) ThreadPool.QueueUserWorkItem(_ => Abort(active, timeout: false));
         }
     }
 }

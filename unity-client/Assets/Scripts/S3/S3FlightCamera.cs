@@ -6,7 +6,7 @@ namespace S3
     {
         readonly Camera camera;
         readonly RaycastHit[] hits = new RaycastHit[32];
-        float yaw = 215, pitch = 18, distance = 5.5f;
+        float yaw = 67, pitch = 14, distance = 5.5f;
 
         public Vector3 Forward => Quaternion.Euler(0, yaw, 0) * Vector3.forward;
 

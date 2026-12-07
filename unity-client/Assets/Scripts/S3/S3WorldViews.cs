@@ -21,6 +21,8 @@ namespace S3
         readonly HashSet<string> present = new();
         readonly List<string> removed = new();
         string pose;
+        float previousHealth = 100;
+        S0Ragdoll ragdoll;
         bool warned;
 
         public string Carried { get; private set; }
@@ -79,6 +81,9 @@ namespace S3
                 var id = entity.Value<string>("id");
                 if (id == "player") continue;
                 var kind = entity.Value<string>("kind");
+                var position = S3Wire.ToUnity(entity["pos"]);
+                var difference = position - anchor;
+                if (difference.x * difference.x + difference.z * difference.z > 300 * 300) continue;
                 present.Add(id);
                 var part = entity.Value<string>("attached_to");
                 if (part == "player") Carried = id;
@@ -88,7 +93,9 @@ namespace S3
                     objects.Add(id, view);
                     targets.Add(view.Collider, id);
                 }
-                view.Apply(entity, anchor);
+                var coating = kind == "trial_rock" ? FindEntity(snapshot,
+                    id.Replace(":trial_rock:", ":rock_fuel:")) : null;
+                view.Apply(entity, anchor, coating);
             }
             removed.Clear();
             foreach (var id in objects.Keys)
@@ -103,6 +110,13 @@ namespace S3
             }
         }
 
+        static JToken FindEntity(JObject snapshot, string id)
+        {
+            foreach (var entity in snapshot["entities"])
+                if (entity.Value<string>("id") == id) return entity;
+            return null;
+        }
+
         View Create(string id, string kind, JToken entity)
         {
             var value = new GameObject(id);
@@ -112,22 +126,33 @@ namespace S3
             collider.size = 2 * half;
             var pine = kind == "pine";
             var rock = kind is "rock" or "trial_rock";
+            var stoneShape = rock || kind.StartsWith("shelter_", StringComparison.Ordinal);
+            var fragment = kind is "pine_fragment" or "trial_rock_fragment";
             var variants = !assets ? null : pine ? assets.pines : rock ? assets.rocks : null;
             var details = variants != null && variants.Length > 0
                 ? variants[(int)(StableHash(id) % variants.Length)].levels : null;
             var states = !assets ? null : pine ? assets.pineStates : rock ? assets.rockStates : null;
             var visualSize = pine ? new Vector3(3.7f, 4.7f, 3.7f) : 2 * half;
-            var intact = details != null && details.Length > 0
-                ? Detail(value.transform, details, visualSize)
-                : Shape(rock ? PrimitiveType.Sphere : PrimitiveType.Cube, value.transform, rock ? stone : pine ? leaf : wood);
-            if (details == null || details.Length == 0)
+            GameObject intact;
+            if (details != null && details.Length > 0)
+                intact = Detail(value.transform, details, visualSize);
+            else if (fragment && assets)
+            {
+                var parts = kind == "pine_fragment" ? assets.pineStates : assets.rockStates;
+                var model = parts[entity.Value<bool>("burning") || entity.Value<float>("char_level") > .02f ? 3 : 2];
+                intact = Fragment(value.transform, model, id, visualSize);
+            }
+            else
+            {
+                intact = Shape(rock ? PrimitiveType.Sphere : PrimitiveType.Cube, value.transform, stoneShape ? stone : pine ? leaf : wood);
                 intact.transform.localScale = visualSize;
+            }
             if (pine) intact.transform.localPosition = Vector3.zero;
             var render = new GameObject[4];
             render[0] = intact;
             if (states != null)
             {
-                for (var i = 1; i < Mathf.Min(states.Length, render.Length); i++)
+                for (var i = 1; i < Mathf.Min(states.Length, 2); i++)
                 {
                     if (!states[i]) continue;
                     render[i] = Object.Instantiate(states[i], value.transform);
@@ -136,6 +161,20 @@ namespace S3
                 }
             }
             return new View(value, collider, render);
+        }
+
+        static GameObject Fragment(Transform parent, GameObject meshSet, string id, Vector3 size)
+        {
+            var meshes = meshSet.GetComponentsInChildren<MeshFilter>();
+            Array.Sort(meshes, (a, b) => string.CompareOrdinal(a.name, b.name));
+            var index = int.Parse(id[(id.LastIndexOf(':') + 1)..]);
+            var mesh = meshes[index % meshes.Length];
+            var chunk = new GameObject(mesh.name);
+            chunk.transform.SetParent(parent, false);
+            chunk.AddComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
+            chunk.AddComponent<MeshRenderer>().sharedMaterials = mesh.GetComponent<MeshRenderer>().sharedMaterials;
+            Fit(chunk, size);
+            return chunk;
         }
 
         static GameObject Detail(Transform parent, GameObject[] levels, Vector3 size)
@@ -192,12 +231,29 @@ namespace S3
             player.SetActive(true);
             var stance = state.Value<string>("stance");
             var flying = stance == "flying";
+            var ducking = stance is "crouch" or "crouching";
+            var health = state.Value<float>("health");
+            if (health > 0 && ragdoll != null)
+            {
+                ragdoll.Dispose();
+                ragdoll = null;
+            }
+            if (ragdoll != null) return;
             var half = Extents(state["half"]);
             var horizontal = Vector3.ProjectOnPlane(velocity, Vector3.up);
             var facing = player.transform.rotation;
             if (horizontal.sqrMagnitude > .22f)
                 facing = Quaternion.Slerp(facing, Quaternion.LookRotation(horizontal), 1 - Mathf.Exp(-14 * Time.deltaTime));
-            player.transform.SetPositionAndRotation(animator ? position - Vector3.up * half.y : position, facing);
+            var visualFeet = position - Vector3.up * (half.y + (ducking ? .16f : 0));
+            player.transform.SetPositionAndRotation(animator ? visualFeet : position, facing);
+            if (health <= 0 && animator)
+            {
+                sword.SetActive(false);
+                ragdoll = S0Ragdoll.Create(player.transform, longChain: false);
+                if (ragdoll != null)
+                    foreach (var body in ragdoll.bodies) body.linearVelocity = velocity;
+                return;
+            }
             sword.SetActive(flying);
             if (flying)
             {
@@ -215,13 +271,15 @@ namespace S3
                     "crouch" or "crouching" => horizontal.magnitude > .25f ? "walk" : "idle",
                     _ => horizontal.magnitude > 3.2f ? "run" : horizontal.magnitude > .25f ? "walk" : "idle",
                 };
+                if (health + 7 < previousHealth && !flying) next = "hit-reaction";
+                previousHealth = health;
                 if (pose != next && animator.HasState(0, Animator.StringToHash("Base Layer." + next)))
                 {
                     animator.CrossFadeInFixedTime(next, .13f);
                     pose = next;
                 }
-                animator.speed = stance is "crouch" or "crouching" ? .65f : 1;
-                if (stance == "ground") feet?.Place();
+                animator.speed = ducking ? .65f : 1;
+                if (stance == "ground" || ducking) feet?.Place();
                 if (flying) feet?.PlaceOnSword(sword.transform.position.y + .075f);
                 cloth?.Apply((float)now, wind - S3Wire.ToUnity(state["acc"]) * .20f);
             }
@@ -234,6 +292,7 @@ namespace S3
 
         public void Dispose()
         {
+            ragdoll?.Dispose();
             S3ChunkStream.Release(root.gameObject);
             foreach (var material in new[] { stone, wood, leaf, fallback }) S3ChunkStream.Release(material);
         }
@@ -246,6 +305,7 @@ namespace S3
             readonly MeshRenderer[] basic;
             readonly MaterialPropertyBlock block = new();
             int current;
+            float previousWetness = -1, previousChar = -1;
 
             public View(GameObject root, Collider collider, GameObject[] states)
             {
@@ -255,13 +315,14 @@ namespace S3
                 basic = root.GetComponentsInChildren<MeshRenderer>(true);
             }
 
-            public void Apply(JToken entity, Vector3 anchor)
+            public void Apply(JToken entity, Vector3 anchor, JToken coating)
             {
                 var pos = S3Wire.ToUnity(entity["pos"]);
-                Root.transform.position = pos;
+                if ((Root.transform.position - pos).sqrMagnitude > .00000004f)
+                    Root.transform.position = pos;
                 var broken = entity.Value<float>("integrity") <= 0f;
-                var burning = entity.Value<bool>("burning");
-                var charred = entity.Value<float>("char_level");
+                var burning = entity.Value<bool>("burning") || (coating?.Value<bool>("burning") ?? false);
+                var charred = Mathf.Max(entity.Value<float>("char_level"), coating?.Value<float>("char_level") ?? 0);
                 var state = (broken ? 2 : 0) + (burning || charred > .10f ? 1 : 0);
                 if (state != current)
                 {
@@ -270,17 +331,23 @@ namespace S3
                     if (!states[state] && !broken) states[0].SetActive(true);
                     current = state;
                 }
-                Collider.enabled = entity.Value<bool>("solid") && !broken;
+                var solid = entity.Value<bool>("solid") && !broken;
+                if (Collider.enabled != solid) Collider.enabled = solid;
                 if ((pos - anchor).sqrMagnitude > 7200) return;
                 var wet = entity.Value<float>("wetness");
-                if (wet > 0 || charred > 0)
-                    foreach (var renderer in basic)
-                    {
-                        var mat = renderer.sharedMaterial;
-                        if (!mat || !mat.HasProperty("_BaseColor")) continue;
-                        block.SetColor("_BaseColor", mat.GetColor("_BaseColor") * (1 - wet * .20f - charred * .47f));
-                        renderer.SetPropertyBlock(block);
-                    }
+                if (Mathf.Abs(wet - previousWetness) < .02f && Mathf.Abs(charred - previousChar) < .02f)
+                    return;
+                previousWetness = wet;
+                previousChar = charred;
+                foreach (var renderer in basic)
+                {
+                    var mat = renderer.sharedMaterial;
+                    if (!mat || !mat.HasProperty("_BaseColor")) continue;
+                    var color = mat.GetColor("_BaseColor");
+                    var shade = 1 - wet * .20f - charred * .47f;
+                    block.SetColor("_BaseColor", new Color(color.r * shade, color.g * shade, color.b * shade, color.a));
+                    renderer.SetPropertyBlock(block);
+                }
             }
         }
     }

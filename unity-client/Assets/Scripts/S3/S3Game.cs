@@ -26,12 +26,17 @@ namespace S3
         bool flying, boost, crouch, run, panel, reposition = true, referenceOnly;
         Vector3 movement;
         string seedText = InitialSeed.ToString(CultureInfo.InvariantCulture);
-        string savePath;
+        string savePath, status = "";
+        int previousVsync;
+        bool previousBackground;
         Font font;
         GUIStyle title, body, button, field;
 
         void Awake()
         {
+            previousVsync = QualitySettings.vSyncCount;
+            previousBackground = Application.runInBackground;
+            QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 120;
             savePath = Path.Combine(Application.persistentDataPath, "山海存档.json");
             ground = new Material(groundShader);
@@ -39,6 +44,7 @@ namespace S3
             cameraRig = new S3FlightCamera(sceneCamera);
             referenceOnly = Array.IndexOf(Environment.GetCommandLineArgs(), "-s3Reference") >= 0;
             qa = S3Qa.FromArguments();
+            if (qa != null) Application.runInBackground = true;
             Begin(InitialSeed);
         }
 
@@ -103,7 +109,7 @@ namespace S3
                 if (targeted && keyboard.xKey.wasPressedThisFrame) Queue("water", position: aim, amount: 18);
                 if (targeted && keyboard.tKey.wasPressedThisFrame) Queue("lightning", position: aim);
                 if (keyboard.rKey.wasPressedThisFrame && views.TargetUnderCrosshair(sceneCamera, out var strike))
-                    Queue("impact", strike, amount: 80000, source: "player");
+                    Queue("impact", strike.Replace(":rock_fuel:", ":trial_rock:"), amount: 80000, source: "player");
                 if (keyboard.eKey.wasPressedThisFrame)
                 {
                     var carried = views.Carried;
@@ -190,6 +196,8 @@ namespace S3
         {
             views.Sync(state);
             effects.Sync(state);
+            var speed = S3Wire.ToUnity(state["player"]["vel"]).magnitude;
+            status = $"{speed:F1} m/s";
             var air = state["ambient"];
             var light = air.Value<float>("light");
             sun.intensity = Mathf.Lerp(.20f, 1.2f, light);
@@ -228,6 +236,7 @@ namespace S3
 
         void OnGUI()
         {
+            if (!panel && Event.current.type != EventType.Repaint) return;
             if (title == null)
             {
                 font = Font.CreateDynamicFontFromOSFont("Arial Unicode MS", 18);
@@ -242,8 +251,7 @@ namespace S3
             GUI.Label(new Rect(26, 116, 540, 28), "1 晴  2 雨  3 雷暴  T 引雷  G／H 转风  左键 火流  X 泼水  R 重击", body);
             if (loop.Ready)
             {
-                var speed = S3Wire.ToUnity(loop.Clock.Latest["player"]["vel"]).magnitude;
-                GUI.Label(new Rect(26, 145, 430, 28), $"{speed:F1} m/s   区块 {loop.LoadedChunks}   {loop.Notice}", body);
+                GUI.Label(new Rect(26, 145, 430, 28), $"{status}   区块 {loop.LoadedChunks}   {loop.Notice}", body);
                 GUI.Label(new Rect(Screen.width * .5f - 4, Screen.height * .5f - 10, 20, 20), "·", body);
             }
             else GUI.Label(new Rect(26, 145, 430, 28), "正在载入脚下区块…", body);
@@ -279,6 +287,8 @@ namespace S3
 
         void OnDestroy()
         {
+            QualitySettings.vSyncCount = previousVsync;
+            Application.runInBackground = previousBackground;
             loop?.Dispose();
             stream?.Dispose();
             views?.Dispose();

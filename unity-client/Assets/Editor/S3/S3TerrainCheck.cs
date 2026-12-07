@@ -46,6 +46,7 @@ namespace S3
                 S3BridgeCheck.Require(!center.activeSelf && !east.activeSelf, "卸载后仍有旧区块碰撞");
                 var recycled = Add(bridge, stream, stream.Next().Value);
                 S3BridgeCheck.Require(recycled == center || recycled == east, "地形对象未从池中复用");
+                VerifyCamera(host.transform);
                 Debug.Log("S3_TERRAIN_PASS");
             }
             finally
@@ -53,6 +54,27 @@ namespace S3
                 Object.DestroyImmediate(host);
                 Object.DestroyImmediate(material);
             }
+        }
+
+        static void VerifyCamera(Transform parent)
+        {
+            var camera = new GameObject("Camera probe").AddComponent<Camera>();
+            camera.transform.SetParent(parent, false);
+            var pivot = new Vector3(0, 310, 0);
+            var rig = new S3FlightCamera(camera);
+            rig.Follow(pivot, 1, true);
+            var wall = new GameObject("Solid camera blocker");
+            wall.transform.SetParent(parent, false);
+            wall.transform.position = Vector3.Lerp(pivot + Vector3.up * .43f, camera.transform.position, .5f);
+            wall.AddComponent<BoxCollider>().size = Vector3.one;
+            var original = camera.transform.position;
+            Physics.SyncTransforms();
+            rig.Follow(pivot, 1, false);
+            S3BridgeCheck.Require((camera.transform.position - pivot).sqrMagnitude < 9, "镜头未在实体墙前缩近");
+            wall.SetActive(false);
+            Physics.SyncTransforms();
+            rig.Follow(pivot, 1, false);
+            S3BridgeCheck.Require(Vector3.Distance(original, camera.transform.position) < .02f, "镜头避障后未恢复距离");
         }
 
         static GameObject Add(S3WorldProcess bridge, S3ChunkStream stream, Vector2Int coord) =>

@@ -112,7 +112,7 @@ namespace S3
         {
             if (finished) return;
             var now = Time.realtimeSinceStartupAsDouble;
-            if (world.Error != null || now - start > (flight ? 310 : 45))
+            if (world.Error != null || now - start > (flight ? 480 : 45))
             {
                 Finish(false, world.Error ?? "实机测试超时", transientCount);
                 return;

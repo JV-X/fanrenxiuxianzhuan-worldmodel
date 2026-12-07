@@ -33,7 +33,7 @@ def populate(key, terrain):
 
     if terrain.coord == (0, 0):
         for kind, x, z in (
-            ("pine", 15, 13), ("pine", 13, 13), ("crate", 16, 14), ("trial_rock", 14, 15),
+            ("pine", 15, 13), ("pine", 14, 13), ("pine", 18, 13), ("pine", 20, 17), ("crate", 16, 14), ("trial_rock", 14, 15),
             ("rock_fuel", 14, 15), ("shelter_roof", 12, 17), ("shelter_wall", 11, 17),
         ):
             _place(objects, height, cx, cz, x, z, kind, "trial")
