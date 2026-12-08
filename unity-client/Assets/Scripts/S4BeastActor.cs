@@ -31,6 +31,8 @@ public sealed class S4BeastActor : MonoBehaviour
     public SkinnedMeshRenderer[] Skins { get; private set; }
     public Transform[] Bones { get; private set; }
     public bool FootIkEnabled { get; set; }
+    public string MainBoneName { get; set; }
+    public bool AutomaticMotionPlayback { get; set; } = true;
     public float MotionTime { get; private set; }
     public float MotionLength { get; private set; }
     public Transform MainBone { get; private set; }
@@ -55,7 +57,8 @@ public sealed class S4BeastActor : MonoBehaviour
         if (Bones.Length != expectedBones)
             throw new InvalidOperationException($"{id} 骨骼计数 {Bones.Length} != {expectedBones}");
         var names = Bones.ToLookup(bone => bone.name);
-        MainBone = names[id == "mo-jiao" ? "Spine_13" : "Trunk"].Single();
+        var main = string.IsNullOrEmpty(MainBoneName) ? (id == "mo-jiao" ? "Spine_13" : "Trunk") : MainBoneName;
+        MainBone = names[main].Single();
         foreach (var foot in feet)
         {
             foot.bones = foot.chain.Select(name => names[name].Single()).ToArray();
@@ -93,6 +96,15 @@ public sealed class S4BeastActor : MonoBehaviour
         graph.Evaluate(0);
     }
 
+    public void SampleEmbedded(float seconds)
+    {
+        if (!graph.IsValid() || dragonContract)
+            throw new InvalidOperationException("当前妖兽尚未播放 GLB 动作。");
+        MotionTime = Mathf.Clamp(seconds, 0f, MotionLength);
+        playable.SetTime(MotionTime);
+        graph.Evaluate(0);
+    }
+
     void PrepareDragon()
     {
         var status = S0MoJiaoMotion.Prepare(model.transform, dragonContract, out dragon);
@@ -127,7 +139,7 @@ public sealed class S4BeastActor : MonoBehaviour
 
     void Update()
     {
-        if (motionIndex < 0)
+        if (motionIndex < 0 || !AutomaticMotionPlayback)
             return;
         MotionTime += Time.deltaTime;
         if (dragon != null)
