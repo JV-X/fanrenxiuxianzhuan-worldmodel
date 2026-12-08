@@ -19,6 +19,7 @@ public sealed partial class S4LandmarkCombined
         public int steps, hitCount, contacts, healthBefore, healthAfter;
         public float restContact, gripTime, gripDepth, hitTime, releaseTime, followError;
         public float heldTravel, postReleaseGap, targetTravel, targetSpeed, landingClearance;
+        public float minTargetActorDistance, minHammerHeadActorDistance;
         public string landingGround;
         public Vector3 targetStart;
         public List<string> screenshots = new();
@@ -60,6 +61,8 @@ public sealed partial class S4LandmarkCombined
             row.healthBefore = target.Health;
             row.restContact = hammer.ContactDepth;
             row.targetStart = target.Body.position;
+            row.minTargetActorDistance = Flat(row.targetStart - actor.transform.position).magnitude;
+            row.minHammerHeadActorDistance = float.MaxValue;
             var focus = (cryingSoul.transform.position + row.targetStart) / 2f + Vector3.up * .34f;
             cameraView.fieldOfView = 49f;
             Show(focus + new Vector3(.94f, 1.05f, 1.46f), focus);
@@ -87,6 +90,10 @@ public sealed partial class S4LandmarkCombined
                     row.postReleaseGap = Mathf.Max(row.postReleaseGap, Vector3.Distance(hammer.GripPoint, level.hand.TransformPoint(localGrip)));
                 row.targetTravel = Mathf.Max(row.targetTravel, Vector3.Distance(row.targetStart, target.Body.position));
                 row.targetSpeed = Mathf.Max(row.targetSpeed, target.Body.linearVelocity.magnitude);
+                row.minTargetActorDistance = Mathf.Min(row.minTargetActorDistance,
+                    Flat(target.Body.position - actor.transform.position).magnitude);
+                row.minHammerHeadActorDistance = Mathf.Min(row.minHammerHeadActorDistance,
+                    Flat(hammer.HeadPoint - actor.transform.position).magnitude);
                 row.steps++;
                 if ((!earlyRelease && frame is (12 or 37)) || (earlyRelease && frame == 35))
                 {
@@ -117,6 +124,8 @@ public sealed partial class S4LandmarkCombined
                 && row.gripTime is > .30f and < .67f && row.gripDepth > 0 && row.followError < .002f
                 && !row.heldAtEnd && row.hammerDynamic && row.postReleaseGap > .07f
                 && row.landingGround == "Solid_ArrivalLookout" && Mathf.Abs(row.landingClearance) < .006f;
+            if (hanLiDisplay)
+                completed &= row.minTargetActorDistance > .66f && row.minHammerHeadActorDistance > .65f;
             row.pass = completed && (earlyRelease
                 ? row.releaseRequested && row.releaseTime is > .76f and < .91f && row.hitCount == 0
                     && row.healthAfter == row.healthBefore && row.targetTravel < .001f && row.heldTravel > .10f

@@ -37,6 +37,8 @@ public static partial class S4LandmarkLab
         combined.cameraView = camera;
         combined.followCamera = avoid;
         combined.actor = actor;
+        if (inputs.hanLiDisplay is { bones: > 0 })
+            combined.hanLiDisplay = CreateHanLiDisplay(actor.transform, inputs.hanLiDisplay);
         combined.inputsSha = fingerprint;
         combined.coverageShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Scripts/S4LandmarkCoverage.shader");
         if (!combined.coverageShader)
@@ -140,7 +142,8 @@ public static partial class S4LandmarkLab
         combined.transport = S4OuterSeaTransportBuild.CreateSite(transportRoot.transform, true);
         combined.transport.actor = actor;
         if (inputs.cryingSoul is { Length: > 0 })
-            combined.cryingSoul = CreateCryingSoul(inputs.cryingSoul, combined.transport, inputs.cryingSoulHammer);
+            combined.cryingSoul = CreateCryingSoul(inputs.cryingSoul, combined.transport, inputs.cryingSoulHammer,
+                combined.hanLiDisplay && inputs.cryingSoulHammer ? inputs.hanLiDisplay.hammerYaw : -48f);
         var transportJunction = new Vector3(transportCenter.x, 0, CombinedRoadZ);
         var transportSeam = transportCenter + Vector3.back * 18.15f;
         const float branchEndZ = 54.13f;
@@ -170,6 +173,45 @@ public static partial class S4LandmarkLab
         camera.farClipPlane = 920f;
     }
 
+    static S4LandmarkHanLiDisplay CreateHanLiDisplay(Transform actor, HanLiDisplayInput input)
+    {
+        const string id = "luoyun-hanli";
+        using var digest = SHA256.Create();
+        var sha = BitConverter.ToString(digest.ComputeHash(File.ReadAllBytes($"{Root}/Imports/{id}.glb")))
+            .Replace("-", "").ToLowerInvariant();
+        if (sha != input.sha256)
+            throw new InvalidOperationException("韩立展示模型与交付清单指纹不一致。");
+        var node = new GameObject("Han Li display direction");
+        node.transform.SetParent(actor, false);
+        var model = Fixture(Load(id), node.transform, Vector3.zero);
+        model.name = "Han Li formal LOD0";
+        var skin = model.GetComponentsInChildren<SkinnedMeshRenderer>().Single();
+        var triangles = Enumerable.Range(0, skin.sharedMesh.subMeshCount)
+            .Sum(index => (int)skin.sharedMesh.GetIndexCount(index) / 3);
+        if (skin.bones.Length != input.bones || triangles != input.triangles || model.GetComponentInChildren<Collider>())
+            throw new InvalidOperationException("韩立展示模型的蒙皮、三角面或碰撞隔离未通过。");
+        var foot = skin.bones.Single(bone => bone.name == "Right_Foot");
+        var toe = skin.bones.Single(bone => bone.name == "Right_Toes");
+        var rightLeg = skin.bones.Single(bone => bone.name == "Right_UpperLeg");
+        var leftLeg = skin.bones.Single(bone => bone.name == "Left_UpperLeg");
+        var forward = Vector3.Cross(Vector3.up, rightLeg.position - leftLeg.position).normalized;
+        if (Vector3.Dot(toe.position - foot.position, forward) < 0)
+            forward = -forward;
+        model.transform.rotation = Quaternion.FromToRotation(forward, node.transform.forward) * model.transform.rotation;
+        var baked = new Mesh();
+        try
+        {
+            skin.BakeMesh(baked);
+            var points = baked.vertices.Select(skin.transform.TransformPoint).ToArray();
+            model.transform.position -= Vector3.up * (points.Min(point => point.y) - actor.position.y);
+        }
+        finally { UnityEngine.Object.DestroyImmediate(baked); }
+        var display = node.AddComponent<S4LandmarkHanLiDisplay>();
+        display.skin = skin;
+        display.sha256 = sha;
+        return display;
+    }
+
     static void CreateBreakageSites(S4LandmarkCombined combined, Transform links)
     {
         var assembly = new S4BreakageAssembly();
@@ -196,7 +238,7 @@ public static partial class S4LandmarkLab
         }).ToArray();
     }
 
-    static S4LandmarkCryingSoul CreateCryingSoul(CryingSoulInput[] inputs, S4OuterSeaTransportRoute transport, bool withHammer)
+    static S4LandmarkCryingSoul CreateCryingSoul(CryingSoulInput[] inputs, S4OuterSeaTransportRoute transport, bool withHammer, float yaw)
     {
         if (inputs.Length != 3 || !inputs.Select(level => level.lod).SequenceEqual(new[] { 0, 1, 2 }))
             throw new InvalidOperationException("啼魂合体场需要按序的三档参战模型。");
@@ -208,7 +250,7 @@ public static partial class S4LandmarkLab
         if (!Physics.Raycast(at + Vector3.up, Vector3.down, out var ground, 2f, 1 << SolidLayer)
             || !ground.collider.transform.IsChildOf(transport.transform))
             throw new InvalidOperationException("啼魂出场点没有传送落脚区石面。");
-        node.transform.SetPositionAndRotation(ground.point, Quaternion.Euler(0f, -48f, 0f));
+        node.transform.SetPositionAndRotation(ground.point, Quaternion.Euler(0f, yaw, 0f));
 
         var soul = node.AddComponent<S4LandmarkCryingSoul>();
         soul.hammerEnabled = withHammer;

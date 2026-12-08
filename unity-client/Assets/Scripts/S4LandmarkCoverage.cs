@@ -17,6 +17,7 @@ public static class S4LandmarkCoverage
         var previous = RenderTexture.active;
         var image = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false, true);
         var material = new Material(shader);
+        Mesh actorMesh = null;
         using var commands = new CommandBuffer { name = "S4 Opaque Screen Coverage" };
         try
         {
@@ -29,6 +30,13 @@ public static class S4LandmarkCoverage
             var properties = new MaterialPropertyBlock();
             Draw(structures, -1);
             Draw(actor, -1);
+            var skin = actor.GetComponentInChildren<SkinnedMeshRenderer>();
+            if (skin && Eligible(skin))
+            {
+                actorMesh = new Mesh();
+                skin.BakeMesh(actorMesh);
+                DrawMesh(skin, actorMesh, -1);
+            }
             for (var index = 0; index < roots.Length; index++)
                 Draw(roots[index].transform, index);
             Graphics.ExecuteCommandBuffer(commands);
@@ -59,21 +67,26 @@ public static class S4LandmarkCoverage
             {
                 foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
                 {
-                    if (!renderer.enabled || renderer.forceRenderingOff || !GeometryUtility.TestPlanesAABB(frustum, renderer.bounds)
-                        || (camera.cullingMask & (1 << renderer.gameObject.layer)) == 0
-                        || !renderer.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh)
+                    if (!Eligible(renderer) || !renderer.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh)
                         continue;
-                    var mesh = filter.sharedMesh;
-                    var materials = renderer.sharedMaterials;
-                    var id = groups.Count;
-                    groups.Add(tile);
-                    var value = new Vector4((id & 255) / 255f, ((id >> 8) & 255) / 255f, ((id >> 16) & 255) / 255f, 1);
-                    properties.SetVector(CoverageId, value);
-                    properties.SetMatrix(CoverageTransform, viewProjection * renderer.localToWorldMatrix);
-                    for (var submesh = 0; submesh < mesh.subMeshCount && submesh < materials.Length; submesh++)
-                        if (materials[submesh] && materials[submesh].renderQueue <= (int)RenderQueue.GeometryLast)
-                            commands.DrawMesh(mesh, renderer.localToWorldMatrix, material, submesh, 0, properties);
+                    DrawMesh(renderer, filter.sharedMesh, tile);
                 }
+            }
+
+            bool Eligible(Renderer renderer) => renderer.enabled && !renderer.forceRenderingOff
+                && GeometryUtility.TestPlanesAABB(frustum, renderer.bounds) && (camera.cullingMask & (1 << renderer.gameObject.layer)) != 0;
+
+            void DrawMesh(Renderer renderer, Mesh mesh, int tile)
+            {
+                var materials = renderer.sharedMaterials;
+                var id = groups.Count;
+                groups.Add(tile);
+                var value = new Vector4((id & 255) / 255f, ((id >> 8) & 255) / 255f, ((id >> 16) & 255) / 255f, 1);
+                properties.SetVector(CoverageId, value);
+                properties.SetMatrix(CoverageTransform, viewProjection * renderer.localToWorldMatrix);
+                for (var submesh = 0; submesh < mesh.subMeshCount && submesh < materials.Length; submesh++)
+                    if (materials[submesh] && materials[submesh].renderQueue <= (int)RenderQueue.GeometryLast)
+                        commands.DrawMesh(mesh, renderer.localToWorldMatrix, material, submesh, 0, properties);
             }
         }
         finally
@@ -82,6 +95,8 @@ public static class S4LandmarkCoverage
             RenderTexture.ReleaseTemporary(target);
             Object.Destroy(material);
             Object.Destroy(image);
+            if (actorMesh)
+                Object.Destroy(actorMesh);
         }
     }
 }

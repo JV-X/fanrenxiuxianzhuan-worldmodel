@@ -82,6 +82,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public int transportCount, transportLitLods;
         public float transportLandingDriftMeters, transportLandingGapMeters;
         public CryingSoulAudit cryingSoul;
+        public HanLiDisplayAudit hanLiDisplay;
         public List<BreakageAudit> breakage = new();
         public List<MapPoint> map = new();
         public List<Walk> walks = new();
@@ -104,6 +105,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     public S4LandmarkXutian palace;
     public S4OuterSeaTransportRoute transport;
     public S4LandmarkCryingSoul cryingSoul;
+    public S4LandmarkHanLiDisplay hanLiDisplay;
 
     const float WalkSpeed = 7f;
     const float TestSpeed = 15f;
@@ -229,6 +231,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && report.views.Count == 3 && report.views.All(view => view.pass)
             && report.lanternsPass && report.wardPass && report.breakthroughPass && report.cauldronPass
             && report.transportPass && (!cryingSoul || report.cryingSoul is { pass: true })
+            && (!hanLiDisplay || report.hanLiDisplay is { pass: true })
             && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
 
@@ -274,6 +277,9 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             };
         foreach (var instruction in CheckTransport(report, output, draws))
             yield return instruction;
+        if (hanLiDisplay && report.transportPass)
+            foreach (var instruction in CheckHanLiDisplay(report, output))
+                yield return instruction;
         if (cryingSoul)
             foreach (var instruction in CheckCryingSoul(report, output))
                 yield return instruction;
@@ -662,6 +668,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
 
     void Follow(Vector3 direction)
     {
+        if (hanLiDisplay)
+            hanLiDisplay.Face(direction);
         var pivot = actor.transform.position + Vector3.up * 1.4f;
         followCamera.Follow(pivot, pivot - 4.65f * direction + Vector3.up * 1.55f);
     }

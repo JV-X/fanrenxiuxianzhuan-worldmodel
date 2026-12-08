@@ -4,9 +4,12 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
+using UnityEngine.Rendering;
 
 public static class WangChanAvatarCheck
 {
@@ -24,6 +27,7 @@ public static class WangChanAvatarCheck
         public bool valid;
         public bool humanoid;
         public bool requiredBones;
+        public bool realtimeRequested;
         public int mappedBones;
         public int skinnedParts;
         public float maximumArmAlignmentErrorDegrees;
@@ -89,6 +93,9 @@ public static class WangChanAvatarCheck
         public int edgeFailureFrames;
         public int maxStretchedEdges;
         public int maxCompressedEdges;
+        public int realtimeFramesWithCorrection;
+        public int peakCorrectedVertices;
+        public float peakRealtimeDisplacementM;
     }
 
     public static void Run()
@@ -98,6 +105,7 @@ public static class WangChanAvatarCheck
         if (reportArg < 0 || reportArg + 1 >= args.Length)
             throw new InvalidOperationException("缺少 -s4WangChanReport");
         var geometryArg = Array.IndexOf(args, "-s4WangChanGeometry");
+        var playerArg = Array.IndexOf(args, "-s4WangChanPlayer");
         var clipArg = Array.IndexOf(args, "-s4WangChanRobeClips");
         var sourceGeometryArg = Array.IndexOf(args, "-s4WangChanRobeSourceGeometry");
         if ((clipArg >= 0) != (sourceGeometryArg >= 0))
@@ -108,12 +116,25 @@ public static class WangChanAvatarCheck
         var rigReportPath = Path.Combine(Path.GetDirectoryName(args[reportArg + 1]), "rig-report.json");
         var evidence = JsonUtility.FromJson<RigReport>(File.ReadAllText(rigReportPath));
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        if (playerArg >= 0)
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var pipeline = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>("Assets/Settings/PC_RPAsset.asset");
+            if (!pipeline)
+                throw new InvalidOperationException("独立场缺少 URP 管线");
+            GraphicsSettings.defaultRenderPipeline = pipeline;
+            QualitySettings.renderPipeline = pipeline;
+            AssetDatabase.ImportAsset(ModelPath, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+        }
         var source = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
         if (!source)
             throw new InvalidOperationException("王蝉 GLB 未导入为 Unity 对象");
         var model = (GameObject)PrefabUtility.InstantiatePrefab(source);
         var report = new Report { unity = Application.unityVersion,
+            realtimeRequested = args.Contains("-s4WangChanRealtime"),
             sourceSha256 = Fingerprint(ModelPath) };
+        if (report.realtimeRequested && clipArg >= 0)
+            throw new InvalidOperationException("运行时修正与离线位移包须分别验收");
         var motionFingerprints = Actions.ToDictionary(action => action,
             action => Fingerprint(MotionPath(action)), StringComparer.Ordinal);
         Avatar avatar = null;
@@ -179,6 +200,17 @@ public static class WangChanAvatarCheck
                     clipData, report.sourceSha256, report.robeSourceGeometrySha256, motionFingerprints);
                 using var geometry = MotionGeometry.Open(args, parts);
                 var midpoints = args.Contains("-s4WangChanMidpoints");
+                S4HanLiClothClearance realtime = null;
+                if (report.realtimeRequested || playerArg >= 0)
+                {
+                    realtime = root.gameObject.AddComponent<S4HanLiClothClearance>();
+                    realtime.ConfigureLimbWeightedRobe(animator, robe);
+                }
+                if (playerArg >= 0)
+                {
+                    BuildPlayer(model, animator, realtime, report.sourceSha256, args[playerArg + 1]);
+                    return;
+                }
 
                 foreach (var replay in evidence.unityReplays ?? Array.Empty<Replay>())
                 {
@@ -188,7 +220,7 @@ public static class WangChanAvatarCheck
                 foreach (var action in Actions)
                 {
                     Restore();
-                    var motion = MeasureMotion(animator, robe, action, neutral, robeEdges, geometry, playback, midpoints);
+                    var motion = MeasureMotion(animator, robe, action, neutral, robeEdges, geometry, playback, realtime, midpoints);
                     motion.inputSha256 = motionFingerprints[action];
                     report.motions.Add(motion);
                 }
@@ -207,7 +239,7 @@ public static class WangChanAvatarCheck
         }
         finally
         {
-            if (avatar)
+            if (avatar && !AssetDatabase.Contains(avatar))
                 UnityEngine.Object.DestroyImmediate(avatar);
             UnityEngine.Object.DestroyImmediate(model);
         }
@@ -219,9 +251,56 @@ public static class WangChanAvatarCheck
             throw new InvalidOperationException("王蝉 Unity 冷验有未达标项目");
         if (evidence.unityReplays?.Length > 0 && (report.robeReplays.Count != 4 || report.robeReplays.Any(row => !row.passed)))
             throw new InvalidOperationException("王蝉衣袍修正关键姿态未通过边长门槛");
+        if (report.realtimeRequested && report.motions.All(motion => motion.realtimeFramesWithCorrection == 0))
+            throw new InvalidOperationException("王蝉运行时模式未修正任何实测顶点");
     }
 
     static string MotionPath(string action) => $"Assets/Motions/{action}.fbx";
+
+    static void BuildPlayer(GameObject model, Animator animator, S4HanLiClothClearance clearance, string fingerprint,
+        string path)
+    {
+        Directory.CreateDirectory("Assets/Realtime");
+        const string avatarPath = "Assets/Realtime/WangChanAvatar.asset";
+        AssetDatabase.DeleteAsset(avatarPath);
+        AssetDatabase.CreateAsset(animator.avatar, avatarPath);
+        var harness = model.AddComponent<WangChanRealtimePlayer>();
+        harness.animator = animator;
+        harness.clearance = clearance;
+        harness.clips = Actions.Select(LoadMotion).ToArray();
+        harness.actionNames = Actions;
+        harness.sourceSha256 = fingerprint;
+        var camera = new GameObject("Main Camera").AddComponent<Camera>();
+        camera.tag = "MainCamera";
+        camera.transform.position = new Vector3(1.1f, 1.23f, -3.2f);
+        camera.transform.LookAt(new Vector3(0, .91f, 0));
+        camera.fieldOfView = 41f;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = new Color(.19f, .23f, .28f);
+        var light = new GameObject("Key").AddComponent<Light>();
+        light.type = LightType.Directional;
+        light.transform.rotation = Quaternion.Euler(39f, -36f, 0f);
+        light.intensity = 1.45f;
+        RenderSettings.ambientMode = AmbientMode.Flat;
+        RenderSettings.ambientLight = new Color(.53f, .53f, .55f);
+        var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
+        floor.transform.position = Vector3.down * .025f;
+        var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        material.SetColor("_BaseColor", new Color(.19f, .22f, .24f));
+        AssetDatabase.DeleteAsset("Assets/Realtime/Floor.mat");
+        AssetDatabase.CreateAsset(material, "Assets/Realtime/Floor.mat");
+        floor.GetComponent<Renderer>().sharedMaterial = material;
+        const string scenePath = "Assets/Realtime/WangChan.unity";
+        EditorSceneManager.SaveScene(model.scene, scenePath);
+        PlayerSettings.productName = "S4WangChan";
+        PlayerSettings.runInBackground = true;
+        var build = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+            scenes = new[] { scenePath }, locationPathName = path,
+            target = BuildTarget.StandaloneOSX, options = BuildOptions.Development
+        });
+        if (build.summary.result != BuildResult.Succeeded)
+            throw new InvalidOperationException($"王蝉 Metal 场构建失败：{build.summary.result}");
+    }
 
     static string Hex(byte[] hash) => string.Concat(hash.Select(value => value.ToString("x2")));
 
@@ -361,8 +440,7 @@ public static class WangChanAvatarCheck
             movementM = samples.Max(index => Vector3.Distance(initial[index], moved[index])) };
     }
 
-    static Motion MeasureMotion(Animator animator, SkinnedMeshRenderer robe, string action,
-        Vector3[] neutral, HashSet<(int first, int second)> edges, MotionGeometry geometry, WangChanRobePlayback playback, bool midpoints)
+    static AnimationClip LoadMotion(string action)
     {
         var path = MotionPath(action);
         var importer = (ModelImporter)AssetImporter.GetAtPath(path);
@@ -372,8 +450,15 @@ public static class WangChanAvatarCheck
             importer.optimizeGameObjects = false;
             importer.SaveAndReimport();
         }
-        var clip = AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>()
+        return AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>()
             .Single(item => !item.name.StartsWith("__preview__", StringComparison.Ordinal) && item.humanMotion && item.length > .08f);
+    }
+
+    static Motion MeasureMotion(Animator animator, SkinnedMeshRenderer robe, string action,
+        Vector3[] neutral, HashSet<(int first, int second)> edges, MotionGeometry geometry,
+        WangChanRobePlayback playback, S4HanLiClothClearance realtime, bool midpoints)
+    {
+        var clip = LoadMotion(action);
         animator.Rebind();
         var knee = animator.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
         var graph = PlayableGraph.Create("王蝉重定向");
@@ -395,6 +480,14 @@ public static class WangChanAvatarCheck
                 var time = clip.length * i / (row.frames - 1);
                 playable.SetTime(time);
                 graph.Evaluate(0);
+                if (realtime)
+                {
+                    realtime.Correct();
+                    if (realtime.CorrectedVertices > 0)
+                        row.realtimeFramesWithCorrection++;
+                    row.peakCorrectedVertices = Mathf.Max(row.peakCorrectedVertices, realtime.CorrectedVertices);
+                    row.peakRealtimeDisplacementM = Mathf.Max(row.peakRealtimeDisplacementM, realtime.MaxDisplacement);
+                }
                 var posed = playback == null ? Bake(robe) : playback.Apply(action, time, clip.length).vertices;
                 geometry?.Sample(action, time, posed);
                 var (measured, stretch, compression) = MeasureEdges(neutral, posed, edges);
@@ -411,6 +504,8 @@ public static class WangChanAvatarCheck
         finally
         {
             playback?.Clear();
+            if (realtime)
+                realtime.RestoreMesh();
             graph.Destroy();
         }
     }

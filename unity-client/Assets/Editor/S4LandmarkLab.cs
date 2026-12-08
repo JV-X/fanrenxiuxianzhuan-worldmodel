@@ -27,6 +27,7 @@ public static partial class S4LandmarkLab
         public Entry[] biomes;
         public CryingSoulInput[] cryingSoul;
         public bool cryingSoulHammer;
+        public HanLiDisplayInput hanLiDisplay;
     }
 
     [Serializable]
@@ -34,6 +35,14 @@ public static partial class S4LandmarkLab
     {
         public int lod, triangles, bones;
         public string model, sha256;
+    }
+
+    [Serializable]
+    sealed class HanLiDisplayInput
+    {
+        public string sha256;
+        public int triangles, bones;
+        public float hammerYaw;
     }
 
     [Serializable]
@@ -82,7 +91,8 @@ public static partial class S4LandmarkLab
         light.shadows = LightShadows.Hard;
         RenderSettings.ambientMode = AmbientMode.Flat;
         RenderSettings.ambientLight = new Color(.48f, .49f, .53f);
-        var rig = CreateActor("Character", new Color(.78f, .38f, .11f));
+        var rig = inputs.hanLiDisplay is not { bones: > 0 } ? CreateActor("Character", new Color(.78f, .38f, .11f))
+            : new GameObject("Han Li character controller");
         rig.layer = 2;
         var collision = rig.AddComponent<CharacterController>();
         collision.center = Vector3.up * .92f;

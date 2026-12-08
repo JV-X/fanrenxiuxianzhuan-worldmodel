@@ -12,6 +12,8 @@ public sealed class S4HanLiClothClearance : MonoBehaviour
     [SerializeField] Animator body;
     [SerializeField] SkinnedMeshRenderer skin;
     [SerializeField] bool applyClearance = true;
+    [SerializeField] bool selectClothFromLimbWeights;
+    [SerializeField, Min(0)] float displacementLimit;
 
     enum Region { Hem, Sleeve }
 
@@ -39,14 +41,16 @@ public sealed class S4HanLiClothClearance : MonoBehaviour
         public readonly BoneWeight weights;
         public readonly Vector3 localOutward;
         public readonly Vector4 restDepth;
+        public readonly float influence;
 
-        public Sample(int index, Region region, BoneWeight weights, Vector3 localOutward, Vector4 restDepth)
+        public Sample(int index, Region region, BoneWeight weights, Vector3 localOutward, Vector4 restDepth, float influence)
         {
             this.index = index;
             this.region = region;
             this.weights = weights;
             this.localOutward = localOutward;
             this.restDepth = restDepth;
+            this.influence = influence;
         }
     }
 
@@ -110,6 +114,13 @@ public sealed class S4HanLiClothClearance : MonoBehaviour
         Initialize();
     }
 
+    public void ConfigureLimbWeightedRobe(Animator animator, SkinnedMeshRenderer renderer)
+    {
+        selectClothFromLimbWeights = true;
+        displacementLimit = .055f;
+        Configure(animator, renderer, true);
+    }
+
     void Awake()
     {
         if (body && skin)
@@ -142,10 +153,19 @@ public sealed class S4HanLiClothClearance : MonoBehaviour
             var weight = weights[index];
             var hem = Weight(weight, "hem_");
             var sleeve = Weight(weight, "sleeve_");
-            if (Mathf.Max(hem, sleeve) < .23f)
+            if (selectClothFromLimbWeights)
+            {
+                hem = Weight(weight, "Left_UpperLeg") + Weight(weight, "Right_UpperLeg")
+                    + Weight(weight, "Left_LowerLeg") + Weight(weight, "Right_LowerLeg");
+                sleeve = Weight(weight, "Left_Sleeve") + Weight(weight, "Right_Sleeve")
+                    + Weight(weight, "Left_LowerArm") * .75f + Weight(weight, "Right_LowerArm") * .75f;
+            }
+            var classified = Mathf.Max(hem, sleeve);
+            if (classified < .23f)
                 continue;
             var region = hem > sleeve ? Region.Hem : Region.Sleeve;
             var world = Blend(weight).MultiplyPoint3x4(rest[index]);
+            var influence = selectClothFromLimbWeights ? Mathf.SmoothStep(0f, 1f, (classified - .23f) / .52f) : 1f;
             var proxies = Proxies(region);
             var nearest = proxies[0].Nearest(world);
             var referenceDepth = Vector4.zero;
@@ -158,11 +178,11 @@ public sealed class S4HanLiClothClearance : MonoBehaviour
                     nearest = candidate;
             }
             var radial = bones[weight.boneIndex0].InverseTransformDirection((world - nearest).normalized);
-            cloth.Add(new Sample(index, region, weight, radial, referenceDepth));
+            cloth.Add(new Sample(index, region, weight, radial, referenceDepth, influence));
         }
         if (cloth.Count(sample => sample.region == Region.Hem) < 100 ||
             cloth.Count(sample => sample.region == Region.Sleeve) < 100)
-            throw new InvalidOperationException("韩立合批衣物的副骨蒙皮取样不足。");
+            throw new InvalidOperationException("宽袍的衣摆或衣袖蒙皮取样不足。");
         samples = cloth.ToArray();
     }
 
@@ -199,7 +219,11 @@ public sealed class S4HanLiClothClearance : MonoBehaviour
                 if ((previous - current).sqrMagnitude < 1e-8f)
                     break;
             }
-            var travel = Vector3.Distance(initial, current);
+            var displacement = (current - initial) * sample.influence;
+            if (displacementLimit > 0)
+                displacement = Vector3.ClampMagnitude(displacement, displacementLimit);
+            current = initial + displacement;
+            var travel = displacement.magnitude;
             targets[sample.index] = travel <= .0001f ? rest[sample.index] : matrix.inverse.MultiplyPoint3x4(current);
             if (travel > .0001f)
             {
