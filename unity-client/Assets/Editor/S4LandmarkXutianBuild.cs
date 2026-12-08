@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using UnityEditor;
 using UnityEngine;
 
 public static partial class S4LandmarkLab
@@ -49,9 +50,13 @@ public static partial class S4LandmarkLab
         scene.flameCore = Anchor(scene.flame.gameObject, "FlameCore");
         scene.flameCrown = Anchor(scene.flame.gameObject, "FlameCrown");
         scene.tripod = Fixture(Load("xutian-tripod-ep116"), root.transform, scene.dingRest.position).transform;
-        scene.bindingMaterial = Surface("Purple restraining fire", new Color(.30f, .075f, .52f));
-        scene.bindingMaterial.EnableKeyword("_EMISSION");
-        scene.bindingMaterial.SetColor("_EmissionColor", new Color(.29f, .064f, .63f) * 1.8f);
+        var iceShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Scripts/S4LandmarkXutianIce.shader");
+        if (!iceShader)
+            throw new InvalidOperationException("虚天殿缺少冰屑与冷焰着色器。");
+        scene.iceMaterial = new Material(iceShader);
+        AssetDatabase.CreateAsset(scene.iceMaterial, Root + "/Generated/Xutian flowing ice.mat");
+        scene.iceEffect = new GameObject("Xutian ice and flowing fire").AddComponent<S4LandmarkXutianIce>();
+        scene.iceEffect.transform.SetParent(scene.flamePoint, false);
 
         Box("Connection to ice terrace", root.transform, new Vector3(0, -.31f, 36.4f),
             new Vector3(7f, .6f, 8.8f),

@@ -14,7 +14,8 @@ public sealed class S4LandmarkXutian : MonoBehaviour
     public Transform modelRoot, flamePoint, dingRest, dingRaised, dingHeld, flame, tripod, flameCore, flameCrown;
     public Transform receivingPalm;
     public S4IceFlameMotion flameMotion;
-    public Material bindingMaterial;
+    public Material iceMaterial;
+    public S4LandmarkXutianIce iceEffect;
     public Light coldLight, tripodLight;
     public Vector3[] route;
     public TextAsset inputsSha;
@@ -28,6 +29,7 @@ public sealed class S4LandmarkXutian : MonoBehaviour
         public float seconds, dingScale, flameScale;
         public Vector3 dingPosition;
         public bool bindingVisible, dingVisible;
+        public int iceShards;
     }
 
     [Serializable]
@@ -36,10 +38,13 @@ public sealed class S4LandmarkXutian : MonoBehaviour
         public string mode = "xutian-palace";
         public string status = "FAIL";
         public string unityVersion, graphicsDevice, inputsSha256, error;
-        public bool standalonePlayer, rejectsRemoteTrigger, seamPass, routePass, mechanismPass, resetPass;
+        public bool standalonePlayer, rejectsRemoteTrigger, seamPass, routePass, mechanismPass, resetPass, effectArtPass;
+        public bool clockPass;
         public int width, height, importedSolidColliders, waypointsReached, cameraOverlaps, cameraCorrections, groundMisses, frames;
+        public int restrainingLineRenderers, coldFxPixels, movingFxPixels;
         public float walkedMeters, averageFps, p95Milliseconds, p99Milliseconds;
-        public float dingRiseMeters, dingScaleRatio, heldPalmErrorMeters, maxGroundGapMeters;
+        public float dingRiseMeters, liveDingRiseMeters, dingScaleRatio, heldPalmErrorMeters, maxGroundGapMeters;
+        public float stallWallSeconds, stallAdvanceSeconds, pausedAdvanceSeconds, replayHeldPalmErrorMeters;
         public string[] walkedMeshNodes;
         public Stage[] stages;
     }
@@ -53,11 +58,9 @@ public sealed class S4LandmarkXutian : MonoBehaviour
     const float RiseEnd = 3.26f;
     const float HeldStart = 4.03f;
     const float SequenceEnd = 5.58f;
-    const int BindingSegments = 60;
-    readonly Vector3[] bindingPoints = new Vector3[BindingSegments + 1];
-    LineRenderer[] binding;
     float sequenceTime = -1f;
-    bool automated;
+    double sequenceTick;
+    bool automated, captureLocked;
     Vector3 facing = Vector3.back;
 
     void Start()
@@ -66,20 +69,7 @@ public sealed class S4LandmarkXutian : MonoBehaviour
         Application.targetFrameRate = -1;
         Application.runInBackground = true;
         flameMotion.Bind(flameCore, flameCrown);
-        binding = Enumerable.Range(0, 3).Select(index =>
-        {
-            var band = new GameObject($"Restraining arc {index + 1}").AddComponent<LineRenderer>();
-            band.transform.SetParent(transform, false);
-            band.sharedMaterial = bindingMaterial;
-            band.useWorldSpace = true;
-            band.positionCount = bindingPoints.Length;
-            band.widthMultiplier = .05f;
-            band.widthCurve = new AnimationCurve(new Keyframe(0, .68f), new Keyframe(.33f, 1.0f),
-                new Keyframe(.61f, .53f), new Keyframe(1, .68f));
-            band.numCornerVertices = 2;
-            band.generateLightingData = true;
-            return band;
-        }).ToArray();
+        iceEffect.Initialize(iceMaterial);
         ResetSequence();
         if (embedded)
             return;
@@ -94,9 +84,14 @@ public sealed class S4LandmarkXutian : MonoBehaviour
 
     void Update()
     {
+        if (captureLocked)
+            return;
         if (sequenceTime >= 0 && sequenceTime < SequenceEnd)
         {
-            sequenceTime = Mathf.Min(SequenceEnd, sequenceTime + Time.deltaTime);
+            var now = Time.realtimeSinceStartupAsDouble;
+            var advance = (float)(now - sequenceTick) * Time.timeScale;
+            sequenceTick = now;
+            sequenceTime = Mathf.Min(SequenceEnd, sequenceTime + advance);
             DrawSequence(sequenceTime);
         }
         else if (sequenceTime >= SequenceEnd)
@@ -153,6 +148,7 @@ public sealed class S4LandmarkXutian : MonoBehaviour
         if (!CanStart())
             return false;
         sequenceTime = 0f;
+        sequenceTick = Time.realtimeSinceStartupAsDouble;
         DrawSequence(sequenceTime);
         return true;
     }
@@ -168,7 +164,6 @@ public sealed class S4LandmarkXutian : MonoBehaviour
         var confinement = Smooth(seconds / BindingDuration);
         var rise = Smooth((seconds - BindingDuration) / (RiseEnd - BindingDuration));
         var pull = Smooth((seconds - HeldStart) / (SequenceEnd - HeldStart));
-        var release = Smooth((seconds - RiseEnd) / (HeldStart - RiseEnd));
         var burningScale = FlameFullScale * (1 - .62f * confinement);
         flame.localScale = Vector3.one * burningScale;
         flame.position = flamePoint.position;
@@ -183,24 +178,8 @@ public sealed class S4LandmarkXutian : MonoBehaviour
         tripodLight.intensity = Mathf.Lerp(0, 5.4f, rise) * (1 - .51f * pull);
         tripodLight.transform.position = tripod.position + Vector3.Lerp(new Vector3(1.8f, 2.5f, -2.4f),
             new Vector3(.17f, .48f, -.38f), pull);
-        for (var index = 0; index < binding.Length; index++)
-        {
-            var band = binding[index];
-            band.enabled = seconds >= 0 && seconds < HeldStart;
-            if (!band.enabled)
-                continue;
-            band.widthMultiplier = Mathf.Lerp(.03f, .12f, confinement) * (1f - .90f * release);
-            var radius = Mathf.Lerp(3.64f, 1.36f, confinement) - .28f * index;
-            var height = Mathf.Lerp(.57f, .83f, confinement) + index * .39f;
-            for (var part = 0; part < bindingPoints.Length; part++)
-            {
-                var angle = (part / (float)BindingSegments) * Mathf.PI * 2f + seconds * (.6f + index * .16f);
-                var radial = radius + .11f * Mathf.Sin(angle * 5 + seconds * 8);
-                bindingPoints[part] = flamePoint.position + new Vector3(Mathf.Cos(angle) * radial,
-                    height + .18f * Mathf.Sin(angle * 3 + seconds * 6 - index), Mathf.Sin(angle) * radial);
-            }
-            band.SetPositions(bindingPoints);
-        }
+        iceEffect.Draw(seconds >= 0 && seconds < HeldStart, seconds, confinement, rise,
+            Smooth((seconds - RiseEnd) / (HeldStart - RiseEnd)), tripod.position);
     }
 
     IEnumerator Accept(string output)
@@ -230,7 +209,8 @@ public sealed class S4LandmarkXutian : MonoBehaviour
             yield return wait;
         }
         if (result.standalonePlayer && result.graphicsDevice == "Metal" && result.seamPass && result.routePass
-            && result.mechanismPass && result.resetPass && result.rejectsRemoteTrigger && string.IsNullOrEmpty(result.error))
+            && result.mechanismPass && result.resetPass && result.rejectsRemoteTrigger && result.effectArtPass && result.clockPass
+            && string.IsNullOrEmpty(result.error))
             result.status = "PASS";
         File.WriteAllText(Path.Combine(output, "unity-report.json"), JsonUtility.ToJson(result, true));
         Debug.Log($"S4 虚天殿取鼎台验收 {result.status}。");
@@ -252,7 +232,8 @@ public sealed class S4LandmarkXutian : MonoBehaviour
         var carry = 0f;
         var goal = 1;
         var triedNear = false;
-        var palmAtRelease = Vector3.zero;
+        var triggerPosition = Vector3.zero;
+        var naturalBinding = false;
         var stages = new List<Stage>();
         result.stages = Array.Empty<Stage>();
         while (goal < route.Length && Time.realtimeSinceStartupAsDouble - started < 35)
@@ -292,27 +273,21 @@ public sealed class S4LandmarkXutian : MonoBehaviour
             if (!triedNear && CanStart())
             {
                 triedNear = true;
+                triggerPosition = actor.transform.position;
                 Show(new Vector3(-7.2f, 7.8f, 10.6f), new Vector3(0, 1.5f, -1.6f));
                 yield return new WaitForEndOfFrame();
-                stages.Add(Capture(output, "01-ice-flame"));
+                stages.Add(Capture(output, "01-ice-flame", -1f));
                 if (!BeginSequence())
                     throw new InvalidOperationException("角色抵达取鼎位但未能触发取鼎。");
-                while (sequenceTime < 1.04f)
-                    yield return null;
-                yield return new WaitForEndOfFrame();
-                stages.Add(Capture(output, "02-ice-flame-restrained"));
-                while (sequenceTime < RiseEnd + .12f)
-                    yield return null;
-                Show(new Vector3(-6.7f, 7.5f, 10.8f), new Vector3(0, 4.4f, -2f));
-                yield return new WaitForEndOfFrame();
-                stages.Add(Capture(output, "03-tripod-raised"));
                 while (sequenceTime < SequenceEnd)
+                {
+                    naturalBinding |= iceEffect.Visible && !tripod.gameObject.activeSelf;
+                    result.liveDingRiseMeters = Mathf.Max(result.liveDingRiseMeters, tripod.position.y - dingRest.position.y);
                     yield return null;
-                palmAtRelease = receivingPalm.position;
-                Show(palmAtRelease + new Vector3(-2.42f, .94f, -3.07f),
-                    Vector3.Lerp(palmAtRelease, actor.transform.position + Vector3.up * 1.18f, .47f));
-                yield return new WaitForEndOfFrame();
-                stages.Add(Capture(output, "04-tripod-held"));
+                }
+                result.heldPalmErrorMeters = Vector3.Distance(tripod.position, receivingPalm.position + Vector3.up * .08f);
+                foreach (var delay in CaptureSequence(output, stages, result))
+                    yield return delay;
                 time = Time.realtimeSinceStartupAsDouble;
             }
         }
@@ -336,36 +311,133 @@ public sealed class S4LandmarkXutian : MonoBehaviour
         {
             result.dingRiseMeters = stages[2].dingPosition.y - dingRest.position.y;
             result.dingScaleRatio = stages[3].dingScale / stages[2].dingScale;
-            result.heldPalmErrorMeters = Vector3.Distance(stages[3].dingPosition, palmAtRelease + Vector3.up * .08f);
             result.mechanismPass = !stages[0].dingVisible && !stages[0].bindingVisible && stages[1].bindingVisible
+                && !stages[1].dingVisible && stages[2].bindingVisible && naturalBinding && result.liveDingRiseMeters >= 8f
                 && stages[1].flameScale < .68f * stages[0].flameScale && stages[2].dingVisible && stages[3].dingVisible
                 && !stages[3].bindingVisible && result.dingRiseMeters >= 8f && result.dingScaleRatio < .20f
                 && result.heldPalmErrorMeters < .005f;
             ResetSequence();
-            result.resetPass = !tripod.gameObject.activeSelf && binding.All(band => !band.enabled)
+            result.resetPass = !tripod.gameObject.activeSelf && !iceEffect.Visible
                 && Mathf.Abs(flame.localScale.x - FlameFullScale) < .001f
                 && Vector3.Distance(tripod.position, dingRest.position) < .001f;
+            foreach (var delay in CheckSequenceClock(triggerPosition, result))
+                yield return delay;
         }
     }
 
-    Stage Capture(string folder, string name)
+    Stage Capture(string folder, string name, float seconds)
     {
         var path = name + ".png";
+        ReadFrame(folder, path, false);
+        return new Stage
+        {
+            name = name, screenshot = path, seconds = seconds, dingPosition = tripod.position,
+            dingScale = tripod.localScale.x, flameScale = flame.localScale.x,
+            dingVisible = tripod.gameObject.activeInHierarchy, bindingVisible = iceEffect.Visible,
+            iceShards = iceEffect.VisibleShards
+        };
+    }
+
+    IEnumerable<YieldInstruction> CaptureSequence(string output, List<Stage> stages, Report result)
+    {
+        captureLocked = true;
+        flameMotion.enabled = false;
+        const float confinementSample = 1.04f;
+        DrawSequence(confinementSample);
+        flameMotion.Sample(confinementSample);
+        yield return new WaitForEndOfFrame();
+        stages.Add(Capture(output, "02-ice-flame-restrained", confinementSample));
+        foreach (var delay in CheckVisibleEffects(output, result, confinementSample))
+            yield return delay;
+        const float risingSample = RiseEnd + .12f;
+        DrawSequence(risingSample);
+        flameMotion.Sample(risingSample);
+        Show(new Vector3(-6.7f, 7.5f, 10.8f), new Vector3(0, 4.4f, -2f));
+        yield return new WaitForEndOfFrame();
+        stages.Add(Capture(output, "03-tripod-raised", risingSample));
+        DrawSequence(SequenceEnd);
+        var palm = receivingPalm.position;
+        Show(palm + new Vector3(-2.42f, .94f, -3.07f),
+            Vector3.Lerp(palm, actor.transform.position + Vector3.up * 1.18f, .47f));
+        yield return new WaitForEndOfFrame();
+        stages.Add(Capture(output, "04-tripod-held", SequenceEnd));
+        flameMotion.enabled = true;
+        sequenceTick = Time.realtimeSinceStartupAsDouble;
+        captureLocked = false;
+    }
+
+    IEnumerable<YieldInstruction> CheckVisibleEffects(string output, Report result, float sample)
+    {
+        var lit = ReadFrame(output, "05-ice-effects-on.png");
+        iceEffect.gameObject.SetActive(false);
+        yield return new WaitForEndOfFrame();
+        var clear = ReadFrame(output, "06-ice-effects-off.png");
+        iceEffect.gameObject.SetActive(true);
+        iceEffect.Draw(true, sample + .34f, Smooth(sample / BindingDuration), 0, 0, tripod.position);
+        yield return new WaitForEndOfFrame();
+        var shifted = ReadFrame(output, "07-ice-effects-moving.png");
+        result.restrainingLineRenderers = GetComponentsInChildren<LineRenderer>(true).Length;
+        for (var i = 0; i < lit.Length; i++)
+        {
+            var a = lit[i];
+            var b = clear[i];
+            var c = shifted[i];
+            if (a.b > b.b + 14 && a.g > b.g + 10 && a.g > a.r + 18 && a.b > a.r + 32)
+                result.coldFxPixels++;
+            if (Mathf.Abs(a.r - c.r) + Mathf.Abs(a.g - c.g) + Mathf.Abs(a.b - c.b) >= 37)
+                result.movingFxPixels++;
+        }
+        result.effectArtPass = result.coldFxPixels > 250 && result.movingFxPixels > 180
+            && result.restrainingLineRenderers == 0 && iceEffect.VisibleShards >= 100;
+    }
+
+    IEnumerable<YieldInstruction> CheckSequenceClock(Vector3 triggerPosition, Report result)
+    {
+        Place(triggerPosition);
+        var previousScale = Time.timeScale;
+        Time.timeScale = 0;
+        try
+        {
+            if (!BeginSequence())
+                throw new InvalidOperationException("虚天殿无法在同一落点重播取鼎。");
+            var pauseEnd = Time.realtimeSinceStartupAsDouble + .18;
+            while (Time.realtimeSinceStartupAsDouble < pauseEnd)
+                yield return null;
+            result.pausedAdvanceSeconds = sequenceTime;
+
+            Time.timeScale = 1;
+            var before = Time.realtimeSinceStartupAsDouble;
+            // 故意阻塞一帧，复现合体截图期间的长帧。
+            System.Threading.Thread.Sleep(640);
+            yield return null;
+            result.stallWallSeconds = (float)(Time.realtimeSinceStartupAsDouble - before);
+            result.stallAdvanceSeconds = sequenceTime - result.pausedAdvanceSeconds;
+            while (sequenceTime < SequenceEnd && Time.realtimeSinceStartupAsDouble - before < 8f)
+                yield return null;
+            result.replayHeldPalmErrorMeters = Vector3.Distance(tripod.position, receivingPalm.position + Vector3.up * .08f);
+            result.clockPass = result.pausedAdvanceSeconds < .001f && result.stallAdvanceSeconds > Time.maximumDeltaTime
+                && Mathf.Abs(result.stallAdvanceSeconds - result.stallWallSeconds) < .12f
+                && sequenceTime >= SequenceEnd && receivingPalm.gameObject.activeSelf && result.replayHeldPalmErrorMeters < .005f;
+        }
+        finally
+        {
+            Time.timeScale = previousScale;
+            ResetSequence();
+        }
+    }
+
+    static Color32[] ReadFrame(string folder, string path, bool sample = true)
+    {
         var image = ScreenCapture.CaptureScreenshotAsTexture();
         try
         {
             File.WriteAllBytes(Path.Combine(folder, path), image.EncodeToPNG());
+            return sample ? image.GetPixels32() : null;
         }
         finally
         {
             Destroy(image);
         }
-        return new Stage
-        {
-            name = name, screenshot = path, seconds = sequenceTime, dingPosition = tripod.position,
-            dingScale = tripod.localScale.x, flameScale = flame.localScale.x,
-            dingVisible = tripod.gameObject.activeInHierarchy, bindingVisible = binding.Any(band => band.enabled)
-        };
     }
 
     bool Ground(Vector3 at, out RaycastHit hit) =>
