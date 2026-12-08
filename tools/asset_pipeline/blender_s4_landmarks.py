@@ -240,6 +240,11 @@ PALETTE = {
     "yan-slate": ((.29, .29, .25), .78, "stone"),
     "yan-river": ((.095, .25, .28), .27, "water"),
     "yan-lamp-glass": ((.93, .64, .25), .68, "plain"),
+    "yan-aged-timber": ((.18, .076, .044), .82, "wood"),
+    "yan-lacquer": ((.39, .132, .067), .65, "wood"),
+    "yan-brass": ((.52, .33, .16), .58, "wood"),
+    "yan-lime": ((.40, .36, .29), .89, "stone"),
+    "yan-eaves": ((.105, .225, .235), .53, "roof"),
 }
 SEEDS = {layout.id: 903 + index * 791 for index, layout in enumerate(
     (*BIOMES, *LANDMARKS, *STAR_SEA_LANDMARKS, *MULAN_LANDMARKS, *STAR_SEA_PORTS, *TIANNAN_CORE_LANDMARKS,
@@ -2214,6 +2219,144 @@ def huanglong_defense(scene):
 YAN_FORTRESS_MARKERS = {"Yan_Gate": (0, -18, .31), "Yan_River": (0, -4, 1.19), "Yan_Market": (0, 11, .78)}
 
 
+def yan_eave_detail(tiles, wood, ridge, x, y, z, width, depth, rise):
+    # 瓦当贴在可见檐口，椽头露在瓦当下方，屋脊两端独立起翘。
+    tile_count = max(13, math.ceil(width / .19))
+    for side in (-1, 1):
+        edge_y = y + side * depth * .5
+        for i in range(tile_count):
+            u = (i + .5) / tile_count * 2 - 1
+            flare = .42 * (.23 * min(1, abs(u) / .70) + .77 * max(0, (abs(u) - .70) / .30))
+            px = x + u * width * .5
+            tile_z = z + flare + .046
+            tiles.beam((px, edge_y + side * .10, tile_z),
+                       (px, edge_y - side * .29, tile_z + .080 + rise * .023), .126, .097)
+            wood.beam((px, edge_y + side * .055, tile_z - .166),
+                      (px, edge_y - side * .30, tile_z - .121), .079, .099)
+        for flank in (-1, 1):
+            start = (x + flank * width * .344, edge_y, z + .10)
+            tip = (x + flank * width * .504, edge_y + side * .068, z + .47)
+            ridge.beam(start, tip, .12, .095)
+    for side in (-1, 1):
+        crown = z + rise + .086
+        ridge.beam((x + side * width * .32, y, crown),
+                   (x + side * width * .424, y, crown + .185), .135, .135)
+
+
+def yan_lantern(glass, lattice, caps, x, y, z, radius, height):
+    sides = 12
+    profile = ((0, .67), (.15, .88), (.43, 1), (.68, .99), (.88, .85), (1, .64))
+    rings = [[(x + radius * fraction * math.cos(i * math.tau / sides),
+               y + radius * fraction * math.sin(i * math.tau / sides), z + height * h)
+              for i in range(sides)] for h, fraction in profile]
+    glass.loft(rings)
+    for rib in range(0, sides, 2):
+        angle = rib * math.tau / sides
+        offset = Vector((.013 * math.cos(angle), .013 * math.sin(angle), 0))
+        for a, b in zip(rings, rings[1:]):
+            lattice.beam(tuple(Vector(a[rib]) + offset), tuple(Vector(b[rib]) + offset), .011, .010)
+    for h in (-.018, height + .004):
+        caps.cylinder((x, y, z + h), radius * .73, .027, sides)
+    caps.cylinder((x, y, z - .087), radius * .14, .063, 6)
+
+
+def yan_window(fronts, paper, posts, x, y, z, across, inward):
+    def point(u, depth, height):
+        return (x + u * across[0] + depth * inward[0],
+                y + u * across[1] + depth * inward[1], z + height)
+
+    angle = math.atan2(across[1], across[0])
+    fronts.box(point(0, .005, 0), (1.04, .10, 1.28), angle)
+    paper.box(point(0, -.063, 0), (.79, .037, .98), angle)
+    for u in (-.46, -.24, 0, .24, .46):
+        posts.box(point(u, -.10, 0), (.056 if abs(u) < .45 else .086, .063, 1.16), angle)
+    for h in (-.55, -.34, .065, .40, .55):
+        posts.box(point(0, -.103, h), (.94, .068, .045 if abs(h) < .54 else .078), angle)
+
+
+def yan_decorated_hall(scene, x, y, ground, width, depth, floors=2, enclosure=True):
+    hall(scene, x, y, ground, width, depth, floors, enclosure)
+    tiles = scene.batch("YanRoofEaveTiles", "yan-eaves", solid=False)
+    trim = scene.batch("YanRoofLacquer", "yan-lacquer", solid=False)
+    wood = scene.batch("YanHallJoinery", "yan-aged-timber", solid=False)
+    gilt = scene.batch("YanEaveGilt", "yan-brass", solid=False)
+    fronts = scene.batch("YanHallFronts", "yan-lime", solid=False)
+    paper = scene.batch("YanPaperWindows", "yan-lamp-glass", solid=False)
+    lattice = scene.batch("YanWindowLattice", "yan-aged-timber", solid=False)
+    for level in range(floors):
+        z = ground + .08 + level * 2.72
+        span, run = width * .81 ** level, depth * .84 ** level
+        yan_eave_detail(tiles, trim, gilt, x, y, z + 2.61, span * 1.24, run * 1.43, span * .175)
+        for a in (-.47, -.15, .15, .47):
+            for b in (-.43, .38):
+                px, py = x + span * a, y + run * b
+                wood.box((px, py, z + .17), (.32, .36, .22))
+                for i in range(3):
+                    trim.box((px, py, z + 2.21 + i * .125), (.31 + .12 * i, .39 + .18 * i, .101))
+                gilt.box((px, py, z + 2.16), (.34, .39, .031))
+        for side in (-1, 1):
+            bar_y = y + side * run * .431
+            wood.box((x, bar_y, z + 2.28), (span * 1.05, .32, .10))
+            if not enclosure and level == 0:
+                continue
+            panel_y = y + side * run * .341
+            fronts.box((x, panel_y, z + 1.26), (span * .92, .12, 2.14))
+            for bay in (-1, 0, 1):
+                yan_window(wood, paper, lattice, x + bay * span * .288, panel_y + side * .068,
+                           z + 1.37, (1, 0), (0, -side))
+            if side * x < 0:
+                panel_x = x + side * span * .452
+                for bay in (-1, 0, 1):
+                    yan_window(wood, paper, lattice, panel_x + side * .131, y + bay * run * .232,
+                               z + 1.37, (0, 1), (-side, 0))
+
+
+def yan_bridge_detail(scene, route):
+    wood = scene.batch("YanBridgeJoinery", "yan-aged-timber", solid=False)
+    lacquer = scene.batch("YanBridgeLacquer", "yan-lacquer", solid=False)
+    brass = scene.batch("YanBridgeBrass", "yan-brass", solid=False)
+    light = scene.batch("YanBridgeLighting", "yan-lamp-glass", solid=False)
+    stone = scene.batch("YanBridgeFootings", "yan-ashlar", solid=False)
+    roof = scene.batch("YanBridgeEaveTiles", "yan-eaves", solid=False)
+    for side in (-1, 1):
+        x = side * 2.31
+        for first, last in zip(route[4:8], route[5:9], strict=True):
+            a, b = Vector(first), Vector(last)
+            for elevation in (-.11, -.53):
+                offset = Vector((x, 0, elevation))
+                wood.beam(tuple(a + offset), tuple(b + offset), .28, .24)
+                edge = Vector((side * .151, 0, .056))
+                lacquer.beam(tuple(a + offset + edge), tuple(b + offset + edge), .057, .064)
+            for section in range(1, 5):
+                center = a.lerp(b, section / 5)
+                light.box((x + side * .165, center.y, center.z - .205), (.041, .29, .072))
+        for y, floor in ((-8.44, .82), (-4.16, 1.17), (-.59, .97)):
+            footing = x + side * .146
+            wood.box((footing, y, floor - .15), (.48, .48, 2.44))
+            stone.box((footing, y, -1.09), (.73, .79, .58))
+            lacquer.box((footing, y, floor + .23), (.42, .57, 1.34))
+            brass.box((footing + side * .23, y, floor + .34), (.062, .24, .27))
+            for step in (.18, .48):
+                wood.beam((footing - side * .10, y - .77, floor - .63 + step),
+                          (footing, y + .61, floor - .24 + step), .17, .17)
+        for y in (-6.14, -2.35):
+            post_x = side * 2.48
+            stone.box((post_x, y, 1.05), (.49, .53, .36))
+            lacquer.box((post_x, y, 2.67), (.29, .33, 3.05))
+            for i in range(3):
+                wood.box((post_x, y, 3.88 + i * .13), (.43 + .19 * i, .48 + .16 * i, .12))
+            brass.box((post_x, y, 3.58), (.347, .39, .085))
+            brass.beam((post_x, y, 3.34), (post_x, y - .15, 3.09), .054, .056)
+            yan_lantern(light, wood, brass, post_x, y - .15, 2.83, .125, .28)
+        wood.beam((side * 2.47, -6.57, 4.15), (side * 2.47, -1.91, 4.15), .29, .25)
+    for y in (-6.21, -2.29):
+        lacquer.beam((-2.68, y, 4.01), (2.68, y, 4.01), .31, .27)
+        brass.beam((-2.67, y - .133, 3.98), (2.67, y - .133, 3.98), .074, .059)
+    roof.roof((0, -4.25, 4.24), 6.91, 5.71, 1.12)
+    brass.beam((-2.88, -4.25, 5.405), (2.88, -4.25, 5.405), .16, .148)
+    yan_eave_detail(roof, lacquer, brass, 0, -4.25, 4.24, 6.91, 5.71, 1.12)
+
+
 def yan_fortress_route(scene):
     route = scene.layout.route
     bridge_specs = (("YanGateRoad", "yan-slate", route[:5], 2.72),
@@ -2268,9 +2411,12 @@ def yan_fortress_route(scene):
         a, b = pair
         z = a[2] + (b[2] - a[2]) * (y - a[1]) / (b[1] - a[1])
         plank.box((0, y, z + .013), (4.27, .30, .048), .008 * math.sin(index))
+    yan_bridge_detail(scene, route)
 
     wall = scene.batch("YanGateWalls", "yan-ashlar")
     dark = scene.batch("YanGateCornice", "yan-slate", solid=False)
+    stonework = scene.batch("YanGateStoneBands", "yan-ashlar", solid=False)
+    jamb = scene.batch("YanGateCarvedWood", "yan-lacquer", solid=False)
     gate_y = -18.34
     for side in (-1, 1):
         wall.box((side * 11.33, gate_y, 2.19), (17.02, 3.08, 4.98))
@@ -2279,10 +2425,20 @@ def yan_fortress_route(scene):
             x = side * (4.18 + index * 2.01)
             wall.box((x, gate_y + 1.05, 5.25), (1.13, .72, 1.22))
             dark.box((x, gate_y + 1.05, 5.83), (1.29, .82, .19))
-        hall(scene, side * 17.7, gate_y + .58, 4.68, 4.83, 4.49, 1, enclosure=False)
+        for face in (-1, 1):
+            for elevation, depth in ((.35, .24), (4.55, .36), (4.77, .29)):
+                stonework.box((side * 11.33, gate_y + face * 1.57, elevation), (17.1, depth, .19))
+            for i in range(5):
+                stonework.box((side * (5.20 + 2.58 * i), gate_y + face * 1.565, 3.81), (.61, .20, .22))
+            for i in range(4):
+                jamb.box((side * 2.58, gate_y + face * (1.56 + .019 * i), .74 + .85 * i), (.22, .21, .70))
+        yan_decorated_hall(scene, side * 17.7, gate_y + .58, 4.68, 4.83, 4.49, 1, enclosure=False)
     wall.box((0, gate_y, 4.67), (5.92, 3.08, .96))
     dark.box((0, gate_y, 5.32), (7.88, 3.65, .40))
-    hall(scene, 0, gate_y + .03, 5.56, 7.91, 5.33, 2, enclosure=False)
+    yan_decorated_hall(scene, 0, gate_y + .03, 5.56, 7.91, 5.33, enclosure=False)
+    for face in (-1, 1):
+        jamb.box((0, gate_y + 1.73 * face, 4.16), (5.35, .33, .21))
+        stonework.box((0, gate_y + 1.59 * face, 4.53), (5.84, .29, .26))
     curtain = scene.batch("YanGateDrapery", "wine-cloth", solid=False)
     for side in (-1, 1):
         for strip in range(13):
@@ -2294,6 +2450,8 @@ def yan_fortress_route(scene):
 
     lamps = scene.batch("YanLanternGlass", "yan-lamp-glass", solid=False)
     frame = scene.batch("YanLanternFrames", "red", solid=False)
+    lattice = scene.batch("YanLatticeLanterns", "yan-aged-timber", solid=False)
+    caps = scene.batch("YanLanternCaps", "yan-brass", solid=False)
     for side in (-1, 1):
         for i, y in enumerate((-15.2, -10.5, -7.2, -3.3, 1.58, 5.37, 9.3, 14.75, 18.9, 22.11)):
             x = side * (2.66 if 1 <= i <= 4 else 4.50)
@@ -2304,44 +2462,42 @@ def yan_fortress_route(scene):
             end = x - .58 * side
             frame.beam((x, y, floor + 2.69), (end, y, floor + 2.69), .12, .13)
             frame.beam((end, y, floor + 2.69), (end, y, floor + 2.47), .042, .044)
-            lamps.cylinder((end, y, floor + 2.15), .145, .34, 10, .10)
-            for top in (floor + 2.14, floor + 2.49):
-                frame.cylinder((end, y, top), .172, .037, 10, .10)
+            yan_lantern(lamps, lattice, caps, end, y, floor + 2.12, .178, .38)
     for x in (-2, -1.2, -.4, .4, 1.2, 2):
         drop = .34 * (1 - abs(x) / 2.5)
-        lamps.cylinder((x, gate_y + 1.78, 4.04 - drop), .146, .31, 10)
+        yan_lantern(lamps, lattice, caps, x, gate_y + 1.78, 4.04 - drop, .16, .31)
         frame.beam((x, gate_y + 1.75, 4.99), (x, gate_y + 1.75, 4.35 - drop), .044, .049)
 
     terrace = scene.batch("YanMarketTerraces", "yan-ashlar")
-    paper = scene.batch("YanPaperWindows", "yan-lamp-glass", solid=False)
-    lattice = scene.batch("YanWindowLattice", "auburn", solid=False)
+    valance = scene.batch("YanMarketClothEdges", "wine-cloth", solid=False)
+    crate = scene.batch("YanMarketCrateBattens", "yan-aged-timber", solid=False)
     for side in (-1, 1):
         for index, y in enumerate((5.5, 9.4, 13.3, 17.34, 21.4)):
-            market_stall(scene, side * (6.5 + .43 * math.sin(index * 2.2)), y, .78, side, index + (side > 0))
+            x = side * (6.5 + .43 * math.sin(index * 2.2))
+            market_stall(scene, x, y, .78, side, index + (side > 0))
+            for strip in range(14):
+                px = x - side * (1.46 + .014 * math.cos(strip * 2.27))
+                py = y + (strip - 6.5) * .216
+                valance.box((px, py, 3.25 + .034 * math.cos(strip * 1.72)),
+                            (.071, .226, .26 + .044 * math.sin(strip * 2.87)))
+            for i in range(3):
+                py = y + 1.36 + .31 * i
+                crate.box((x + side * (.61 + .12 * i), py, .97), (.61, .30, .35), .12 * i)
+                packed_jar(scene, x + side * 1.22, py, .79, .13 + .015 * i)
         for x0, y, width, depth, height in ((10.3, 4.1, 5.0, 4.7, 1.05), (14.3, 10.2, 5.95, 6.1, 1.78),
                                             (14.5, 17.62, 6.8, 6.9, 2.64), (10.74, 23.69, 5.8, 4.81, 2.88),
                                             (20.5, 19.9, 6.36, 6.01, 3.21)):
             x = side * x0
             terrace.box((x, y, height / 2), (width + .31, depth + .34, height))
-            hall(scene, x, y, height, width, depth, 2)
-            for floor in range(2):
-                frontage = y - depth * .42 * .84 ** floor
-                sill = height + 1.39 + floor * 2.72
-                for window in (-1, 0, 1):
-                    px = x + window * width * .24 * .81 ** floor
-                    paper.box((px, frontage, sill), (.79, .084, 1.11))
-                    for bar in (-.26, 0, .26):
-                        lattice.box((px + bar, frontage - .06, sill), (.053, .044, 1.16))
-                    for bar in (-.47, 0, .47):
-                        lattice.box((px, frontage - .06, sill + bar), (.85, .044, .056))
-        hall(scene, side * 9.6, -10.8, .56, 5.6, 4.7, 2)
-        hall(scene, side * 17.8, -2.24, .71, 5.7, 5.3, 2, enclosure=False)
-        hall(scene, side * 6.35, 27.16, 3.03, 5.49, 4.62, 2, enclosure=False)
+            yan_decorated_hall(scene, x, y, height, width, depth)
+        yan_decorated_hall(scene, side * 9.6, -10.8, .56, 5.6, 4.7)
+        yan_decorated_hall(scene, side * 17.8, -2.24, .71, 5.7, 5.3, enclosure=False)
+        yan_decorated_hall(scene, side * 6.35, 27.16, 3.03, 5.49, 4.62, enclosure=False)
     terrace.box((0, 27.78, 1.5), (20.8, 4.72, 3.12))
     for index in range(12):
         rise = .78 + (index + 1) * .184
         terrace.box((0, 21.6 + index * .38, rise / 2), (3.70, .40, rise))
-    hall(scene, 0, 27.8, 3.12, 6.7, 4.53, 2, enclosure=False)
+    yan_decorated_hall(scene, 0, 27.8, 3.12, 6.7, 4.53, enclosure=False)
     for name, point in YAN_FORTRESS_MARKERS.items():
         node = bpy.data.objects.new(name, None)
         node.location = point

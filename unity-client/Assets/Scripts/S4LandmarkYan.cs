@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 public sealed class S4LandmarkYan : MonoBehaviour
 {
@@ -13,14 +14,17 @@ public sealed class S4LandmarkYan : MonoBehaviour
     public CharacterController actor;
     public Light sun;
     public Light[] lanterns;
+    public Light[] architectureLights = Array.Empty<Light>();
     public Material dayPaper, nightPaper, river;
     public MeshRenderer[] paper;
+    public MeshRenderer[] mist = Array.Empty<MeshRenderer>();
+    public GameObject nightGlow;
     public Transform map, gate, bridge, market;
     public Collider wall, railing;
     public Vector3[] route;
     public TextAsset inputsSha;
     public int solidNodes;
-    public bool embedded;
+    public bool embedded, artwork;
 
     [Serializable]
     sealed class Walk
@@ -39,7 +43,9 @@ public sealed class S4LandmarkYan : MonoBehaviour
         public string status = "FAIL";
         public string error, graphicsDevice, unityVersion, inputsSha256;
         public bool standalonePlayer, seamPass, wallPass, railingPass, lightingPass, railBodyPass, riverViewClear;
+        public bool artwork, lowBridgeViewClear, artEffectsPass;
         public int width, height, solidNodes, dayLanterns, nightLanterns, changedPixels;
+        public int dayMist, nightMist, nightArchitectureLights, mistPixels, riverMotionPixels;
         public float wallCameraDesired, wallCameraResolved, railCameraDesired, railCameraResolved, railActorDistance;
         public Walk[] walks;
         public List<string> screenshots = new();
@@ -47,6 +53,7 @@ public sealed class S4LandmarkYan : MonoBehaviour
 
     static readonly Vector3 GateEye = new(-7.2f, 6.9f, 34.9f);
     static readonly Vector3 BridgeEye = new(12.95f, 4.72f, 3.76f);
+    static readonly Vector3 BridgeDetailEye = new(10.1f, 2.62f, .92f);
     static readonly Vector3 MarketEye = new(-5.82f, 5.57f, -4.6f);
     const float Speed = 7.6f;
     bool testing;
@@ -99,6 +106,19 @@ public sealed class S4LandmarkYan : MonoBehaviour
             GUI.Box(new Rect(14, 14, 250, 32), "W A S D    N    R");
     }
 
+    void LateUpdate()
+    {
+        if (!night || mist.Length == 0)
+            return;
+        foreach (var cloud in mist)
+        {
+            var towardView = cameraView.transform.position - cloud.transform.position;
+            towardView.y = 0f;
+            if (towardView.sqrMagnitude > .01f)
+                cloud.transform.rotation = Quaternion.LookRotation(towardView);
+        }
+    }
+
     internal bool ToggleLanternsNearby()
     {
         var local = transform.InverseTransformPoint(actor.transform.position);
@@ -121,13 +141,35 @@ public sealed class S4LandmarkYan : MonoBehaviour
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogDensity = night ? .018f : .011f;
             RenderSettings.fogColor = night ? new Color(.075f, .113f, .189f) : new Color(.58f, .67f, .77f);
+            if (artwork)
+            {
+                sun.intensity = night ? .33f : 1.55f;
+                sun.shadows = LightShadows.Soft;
+                RenderSettings.ambientMode = AmbientMode.Trilight;
+                RenderSettings.ambientSkyColor = night ? new Color(.145f, .202f, .30f) : new Color(.53f, .56f, .58f);
+                RenderSettings.ambientEquatorColor = night ? new Color(.112f, .123f, .17f) : new Color(.44f, .44f, .46f);
+                RenderSettings.ambientGroundColor = night ? new Color(.092f, .067f, .065f) : new Color(.31f, .28f, .24f);
+                RenderSettings.fogDensity = night ? .027f : .011f;
+                RenderSettings.fogColor = night ? new Color(.105f, .139f, .203f) : new Color(.58f, .67f, .77f);
+                nightGlow.SetActive(night);
+            }
             cameraView.backgroundColor = RenderSettings.fogColor;
         }
         river.SetFloat("_Night", night ? 1f : 0f);
+        river.SetVector("_StageOrigin", transform.position);
         foreach (var lamp in lanterns)
             lamp.enabled = night;
+        foreach (var accent in architectureLights)
+            accent.enabled = night;
+        SetMist(night);
         foreach (var window in paper)
             window.sharedMaterial = night ? nightPaper : dayPaper;
+    }
+
+    void SetMist(bool visible)
+    {
+        foreach (var cloud in mist)
+            cloud.enabled = visible;
     }
 
     IEnumerator Accept(string output)
@@ -137,7 +179,7 @@ public sealed class S4LandmarkYan : MonoBehaviour
         {
             graphicsDevice = SystemInfo.graphicsDeviceType.ToString(), unityVersion = Application.unityVersion,
             standalonePlayer = !Application.isEditor, width = Screen.width, height = Screen.height,
-            inputsSha256 = inputsSha.text.Trim(), solidNodes = solidNodes,
+            inputsSha256 = inputsSha.text.Trim(), solidNodes = solidNodes, artwork = artwork,
             walks = new[] { new Walk { lighting = "日间" }, new Walk { lighting = "夜间" } }
         };
         using var measure = Measure(output, report).GetEnumerator();
@@ -159,6 +201,7 @@ public sealed class S4LandmarkYan : MonoBehaviour
         }
         if (report.standalonePlayer && report.graphicsDevice == "Metal" && report.seamPass && report.wallPass
             && report.railingPass && report.railBodyPass && report.lightingPass && report.riverViewClear
+            && (!artwork || report.artEffectsPass)
             && report.walks.All(walk => walk.pass)
             && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
@@ -195,6 +238,7 @@ public sealed class S4LandmarkYan : MonoBehaviour
         yield return new WaitForEndOfFrame();
         var dayImage = Capture(output, report, "02-day-market");
         report.dayLanterns = lanterns.Count(lantern => lantern.enabled);
+        report.dayMist = mist.Count(cloud => cloud.enabled);
         foreach (var mesh in avatar)
             mesh.enabled = true;
         foreach (var delay in WalkRoute(route, report.walks[0]))
@@ -202,6 +246,8 @@ public sealed class S4LandmarkYan : MonoBehaviour
 
         SetNight(true);
         report.nightLanterns = lanterns.Count(lantern => lantern.enabled);
+        report.nightMist = mist.Count(cloud => cloud.enabled);
+        report.nightArchitectureLights = architectureLights.Count(light => light.enabled);
         foreach (var mesh in avatar)
             mesh.enabled = false;
         Show(MarketEye, market.position + Vector3.up * 1.65f + Vector3.back * 1.84f);
@@ -214,9 +260,35 @@ public sealed class S4LandmarkYan : MonoBehaviour
             followCamera.blockingLayers, QueryTriggerInteraction.Ignore)
             && !Physics.Linecast(BridgeEye, bridgeTarget, followCamera.blockingLayers, QueryTriggerInteraction.Ignore);
         Show(BridgeEye, bridgeTarget);
+        if (artwork)
+            river.SetFloat("_SampleTime", 2.35f);
         yield return null;
         yield return new WaitForEndOfFrame();
-        Capture(output, report, "04-night-riverside");
+        var riverImage = Capture(output, report, "04-night-riverside");
+        if (artwork)
+        {
+            SetMist(false);
+            yield return new WaitForEndOfFrame();
+            var clearRiver = Capture(output, report, "05-night-riverside-clear");
+            report.mistPixels = ChangedPixels(riverImage, clearRiver, 9);
+            river.SetFloat("_SampleTime", 3.14f);
+            yield return new WaitForEndOfFrame();
+            var movingRiver = Capture(output, report, "06-night-riverside-water-shift");
+            report.riverMotionPixels = ChangedPixels(clearRiver, movingRiver, 6);
+            river.SetFloat("_SampleTime", -1f);
+            SetMist(true);
+            var detailTarget = bridge.position + Vector3.up * 2.26f + Vector3.forward * 2.8f;
+            report.lowBridgeViewClear = !Physics.CheckSphere(BridgeDetailEye, S4LandmarkCamera.Radius,
+                followCamera.blockingLayers, QueryTriggerInteraction.Ignore)
+                && !Physics.Linecast(BridgeDetailEye, detailTarget, followCamera.blockingLayers, QueryTriggerInteraction.Ignore);
+            Show(BridgeDetailEye, detailTarget);
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            Capture(output, report, "07-night-bridge-detail");
+            report.artEffectsPass = report.dayMist == 0 && report.nightMist == mist.Length
+                && report.nightArchitectureLights == architectureLights.Length && report.lowBridgeViewClear
+                && report.mistPixels > 200 && report.riverMotionPixels > 120;
+        }
         report.lightingPass = report.dayLanterns == 0 && report.nightLanterns == lanterns.Length
             && report.nightLanterns >= 12 && report.changedPixels > 35000
             && paper.All(node => node.sharedMaterial == nightPaper) && river.GetFloat("_Night") == 1f;
@@ -294,14 +366,14 @@ public sealed class S4LandmarkYan : MonoBehaviour
             && !Physics.CheckSphere(eye, S4LandmarkCamera.Radius, followCamera.blockingLayers, QueryTriggerInteraction.Ignore);
     }
 
-    static int ChangedPixels(Color32[] day, Color32[] night)
+    static int ChangedPixels(Color32[] day, Color32[] night, int threshold = 42)
     {
         var count = 0;
         for (var i = 0; i < day.Length; i++)
         {
             var a = day[i];
             var b = night[i];
-            if (Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) >= 42)
+            if (Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) >= threshold)
                 count++;
         }
         return count;
