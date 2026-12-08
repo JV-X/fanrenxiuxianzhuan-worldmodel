@@ -1,0 +1,498 @@
+"""导出参考模拟器的 M2 监督轨迹，并在训练前逐片重放和审计。"""
+
+from argparse import ArgumentParser
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
+import gzip
+from hashlib import sha256
+import json
+from math import isfinite
+from pathlib import Path
+from random import Random
+import re
+from tempfile import TemporaryDirectory
+
+import numpy as np
+
+from worldmodel.chunks.m2_geography import M2_BIOMES, geography_at
+from worldmodel.chunks.macro_map import macro_climate
+from worldmodel.exams import grader as m1_grader, m2_grader
+from worldmodel.schema.units import AIR_CELL_M, AIR_CELLS, AIR_LEVEL_HEIGHTS, chunk_at
+from worldmodel.schema.world_state import GENERATOR_VERSION, WorldKey, WorldState, air_layer
+from worldmodel.sim.m2_atmosphere import Atmosphere
+
+
+M2_EXAM_PATH = m2_grader.MANIFEST_PATH
+SPLITS = ("training", "development")
+CLUSTERS = ("G", "A", "B", "C", "D", "T")
+PREVIEW = "development-preview"
+PRODUCTION = "production"
+_SCHEMA_VERSION = 1
+_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+_SOURCE_ROOT = Path(__file__).resolve().parents[1]
+
+
+@dataclass(frozen=True, slots=True)
+class M2Split:
+    features: np.ndarray
+    targets: np.ndarray
+    feature_names: tuple[str, ...]
+    target_names: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _Recipe:
+    id: str
+    features: tuple[str, ...]
+    targets: tuple[str, ...]
+    sources: tuple[str, ...]
+    configure: Callable
+    replay: Callable
+    probe_key: Callable = tuple
+    production_ready: bool = False
+
+
+def _geography_configuration(split, seed):
+    random = Random(seed)
+    if split == "training":
+        anchor = [1216., 45., 256.]
+        layout, axis = "m2-yellow-maple-west-passage", 0
+    else:
+        anchor = [2304., 48., 1792.]
+        layout, axis = "m2-luoyun-south-passage", 2
+    points = []
+    for distance in (-178., -65., -17., 22., 92.):
+        point = [coordinate + random.uniform(-5., 5.) for coordinate in anchor]
+        point[axis] += distance
+        points.append(point)
+    return layout, {"positions": points}
+
+
+def _geography_frames(key, configuration):
+    frames = []
+    for position in configuration["positions"]:
+        x, _, z = position
+        climate = macro_climate(key, x, z)
+        truth = geography_at(key, position)
+        features = [*position, climate.elevation_m, climate.temperature_c, climate.humidity, *climate.biome_weights]
+        targets = [*(truth["biome_weights"][biome] for biome in M2_BIOMES),
+                   truth["spirit_background"], truth["spirit_vein"], truth["spirit_eye"]]
+        frames.append({"features": features, "targets": targets})
+    return frames
+
+
+def _air_cell(position):
+    x, y, z = position
+    return int(x // AIR_CELL_M), air_layer(y), int(z // AIR_CELL_M)
+
+
+def _atmosphere_configuration(split, seed):
+    random = Random(seed)
+    offset_x, offset_z = (random.randrange(3, 10) * AIR_CELL_M + AIR_CELL_M / 2 for _ in range(2))
+    speed = random.uniform(8., 20.)
+    light_rain, heavy_rain = random.uniform(0., .15), random.uniform(.65, .95)
+    if split == "training":
+        layout = "m2-eastern-fog-rain-bank"
+        x, z = 896. + offset_x, -768. + offset_z
+        wind, offset = [speed, 0., 0.], (AIR_CELL_M, 0.)
+        rain = [light_rain, heavy_rain]
+    else:
+        layout = "m2-southern-fog-rain-gap"
+        x, z = -1536. + offset_x, 768. + offset_z
+        wind, offset = [0., 0., -speed], (0., -AIR_CELL_M)
+        rain = [heavy_rain, light_rain]
+    height = AIR_LEVEL_HEIGHTS[1]
+    return layout, {
+        "positions": [[x, height, z], [x + offset[0], height, z + offset[1]]],
+        "wind_mps": wind, "rain": rain,
+        "pulses": {"miasma": random.uniform(.4, .85), "ghost": random.uniform(.25, .75)},
+        "ticks": 6,
+    }
+
+
+def _atmosphere_frames(key, configuration):
+    world = WorldState(key, flat_ground=0.)
+    source, downwind = configuration["positions"]
+    chunk = world.chunk(chunk_at(source[0], source[2]))
+    chunk.wind[:] = configuration["wind_mps"]
+    source_rain, downwind_rain = configuration["rain"]
+    chunk.rain.fill(source_rain)
+    cell_x, layer, cell_z = _air_cell(downwind)
+    chunk.rain[layer, cell_z % AIR_CELLS, cell_x % AIR_CELLS] = downwind_rain
+
+    gases = ("miasma", "ghost")
+    releases = [configuration["pulses"][gas] for gas in gases]
+    atmosphere = Atmosphere.from_dict({"pulses": [
+        {"kind": gas, "position": source, "amount": dose, "tick": 1}
+        for gas, dose in zip(gases, releases, strict=True)
+    ]})
+    conditions = [configuration["wind_mps"][0], configuration["wind_mps"][2], source_rain, downwind_rain]
+    previous = [0., 0., 0., 0.]
+    frames = []
+    for tick in range(1, configuration["ticks"] + 1):
+        active_releases = releases if tick == 1 else [0., 0.]
+        world.tick = tick
+        atmosphere.step(world)
+        samples = [atmosphere.sample(world, position) for position in (source, downwind)]
+        truth = [sample[gas] for gas in gases for sample in samples]
+        frames.append({"tick": tick, "features": [*conditions, *active_releases, *previous], "targets": truth})
+        previous = truth
+    return frames
+
+
+_AIR_TARGETS = ("source_miasma", "downwind_miasma", "source_ghost", "downwind_ghost")
+
+
+_RECIPES = {
+    "G": _Recipe(
+        "macro-geography-probe-path-v1",
+        ("x_m", "y_m", "z_m", "elevation_m", "temperature_c", "humidity", "woodland", "meadow", "rockland"),
+        (*M2_BIOMES, "spirit_background", "spirit_vein", "spirit_eye"),
+        ("chunks/m2_geography.py", "chunks/macro_map.py", "schema/cultivation_field.py",
+         "schema/world_state.py", "schema/units.py"),
+        _geography_configuration,
+        _geography_frames,
+    ),
+    "A": _Recipe(
+        "advected-miasma-ghost-under-rain-v1",
+        ("wind_x_mps", "wind_z_mps", "source_rain", "downwind_rain", "miasma_pulse", "ghost_pulse",
+         *(f"previous_{name}" for name in _AIR_TARGETS)),
+        _AIR_TARGETS,
+        ("sim/m2_atmosphere.py", "sim/geometry.py", "schema/world_state.py", "schema/units.py"),
+        _atmosphere_configuration,
+        _atmosphere_frames,
+        probe_key=_air_cell,
+    ),
+}
+
+
+def _json_bytes(value):
+    return (json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
+                       sort_keys=True) + "\n").encode("utf-8")
+
+
+def _object_without_duplicates(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"M2 JSON 字段重复：{key}")
+        result[key] = value
+    return result
+
+
+def _read_json(raw):
+    return json.loads(raw, object_pairs_hook=_object_without_duplicates)
+
+
+def _digest(raw):
+    return sha256(raw).hexdigest()
+
+
+def _select_clusters(names):
+    names = tuple(names)
+    if (not names or any(not isinstance(name, str) or name not in _RECIPES for name in names)
+            or len(set(names)) != len(names)):
+        raise ValueError(f"M2 数据专家簇无效或缺少可用配方：{names!r}")
+    return tuple(cluster for cluster in CLUSTERS if cluster in names)
+
+
+def _sources(clusters):
+    paths = {"ml/m2_dataset.py"}
+    for cluster in clusters:
+        paths.update(_RECIPES[cluster].sources)
+    return {path: _digest((_SOURCE_ROOT / path).read_bytes()) for path in sorted(paths)}
+
+
+def _schemas(clusters):
+    schemas = {}
+    for cluster in clusters:
+        recipe = _RECIPES[cluster]
+        schemas[cluster] = {"recipe": recipe.id, "features": list(recipe.features), "targets": list(recipe.targets)}
+    return schemas
+
+
+def _frozen_fingerprints(scope):
+    lock_digest = None
+    if scope == PRODUCTION:
+        lock_path = M2_EXAM_PATH.with_suffix(".lock.json")
+        try:
+            lock_digest = _digest(lock_path.read_bytes())
+        except OSError as error:
+            raise ValueError("M2 正式数据需要完整考卷的 SHA-256 冻结清单") from error
+    return {
+        "m1_manifest_sha256": _digest(m1_grader.MANIFEST_PATH.read_bytes()),
+        "m2_manifest_sha256": _digest(M2_EXAM_PATH.read_bytes()),
+        "m2_lock_sha256": lock_digest,
+    }
+
+
+def _qualify_reference(scope, clusters):
+    fingerprints = _frozen_fingerprints(scope)
+    if scope == PRODUCTION:
+        result = m2_grader.grade_exam(manifest_path=M2_EXAM_PATH)
+        if (result["status"] != "passed" or not result["coverage"]["complete"]
+                or result.get("checks_passed") is not True or result.get("critical_errors") != 0):
+            raise ValueError("M2 正式数据需要参考模拟器满分通过 M1 七组和 M2 两卷")
+        preview = [cluster for cluster in clusters if not _RECIPES[cluster].production_ready]
+        if preview:
+            raise ValueError(f"M2 专家簇尚无正式制样配方：{', '.join(preview)}")
+    return fingerprints
+
+
+def _points(value):
+    if isinstance(value, dict):
+        for child in value.values():
+            yield from _points(child)
+    elif isinstance(value, list):
+        if len(value) == 3 and all(type(coordinate) in (float, int) for coordinate in value):
+            if all(abs(coordinate) < 2**53 and isfinite(coordinate) for coordinate in value):
+                # 用进入训练特征后的精度比对位置，忽略数值表示的微小差别。
+                yield tuple(map(float, np.asarray(value, dtype=np.float32)))
+        else:
+            for child in value:
+                yield from _points(child)
+
+
+def _frozen_probes(scope):
+    m1_cases = (case for group in m1_grader.load_manifest()["groups"] for case in group["cases"])
+    m2_manifest = m2_grader.load_manifest(M2_EXAM_PATH, draft=scope == PREVIEW)
+    m2_cases = (case for paper in m2_manifest["papers"] for case in paper["cases"])
+    return {
+        point for cases in (m1_cases, m2_cases)
+        for case in cases for point in _points(case.get("inputs", case.get("steps", [])))
+    }
+
+
+def _parameters(start, count, shard_size):
+    if (type(start) is not int or start < 0 or type(count) is not int or count < 1
+            or type(shard_size) is not int or shard_size < 1):
+        raise ValueError("M2 样本的起始序号、种子数量或分片大小无效")
+    for split in SPLITS:
+        m2_grader.m2_seed_for(split, start + count - 1)
+
+
+def _expected_shards(clusters, start, count, shard_size):
+    for split in SPLITS:
+        for cluster in clusters:
+            for number, first in enumerate(range(start, start + count, shard_size)):
+                stop = min(first + shard_size, start + count)
+                yield {
+                    "file": f"{split}-{cluster.lower()}-{number:06d}.jsonl.gz",
+                    "split": split, "cluster": cluster, "seed_start": first, "rows": stop - first,
+                }
+
+
+def _row(split, cluster, index):
+    seed = m2_grader.m2_seed_for(split, index)
+    recipe = _RECIPES[cluster]
+    layout, config = recipe.configure(split, seed)
+    return {
+        "id": f"m2-{split}-{cluster.lower()}-{index}", "split": split, "cluster": cluster,
+        "seed": seed, "layout_family": layout, "configuration": config,
+        "frames": recipe.replay(WorldKey(seed), config),
+    }
+
+
+def _shard_rows(directory, declared, expected):
+    name = expected["file"]
+    if (not isinstance(declared, dict) or declared.keys() != expected.keys() | {"sha256"}
+            or _json_bytes({key: declared[key] for key in expected}) != _json_bytes(expected)):
+        raise ValueError(f"M2 分片记录与清单范围不一致：{name}")
+    checksum = declared["sha256"]
+    if not isinstance(checksum, str) or not _SHA256.fullmatch(checksum):
+        raise ValueError(f"M2 分片缺少有效 SHA-256：{name}")
+    path = directory / name
+    if path.is_symlink():
+        raise ValueError(f"M2 分片需要目录内的常规文件：{name}")
+    try:
+        raw = path.read_bytes()
+        if _digest(raw) != checksum:
+            raise ValueError(f"M2 分片 SHA-256 不匹配：{name}")
+        lines = gzip.decompress(raw).splitlines()
+        if len(lines) != expected["rows"]:
+            raise ValueError(f"M2 分片样本数不匹配：{name}")
+        for offset, line in enumerate(lines):
+            row = _read_json(line)
+            replayed = _row(expected["split"], expected["cluster"], expected["seed_start"] + offset)
+            if _json_bytes(row) != _json_bytes(replayed):
+                raise ValueError(f"M2 分片来源、配置或参考真值重放不一致：{replayed['id']}")
+            yield row
+    except (OSError, EOFError) as error:
+        raise ValueError(f"无法读回 M2 分片：{name}") from error
+
+
+def _scan(path, require_production, collect=None, *, qualified=None):
+    path = Path(path)
+    if path.is_dir():
+        path = path / "manifest.json"
+    raw = path.read_bytes()
+    manifest = _read_json(raw)
+    if (not isinstance(manifest, dict) or manifest.keys() != {
+            "schema_version", "generator_version", "scope", "seed_start", "seeds_per_split", "shard_size",
+            "sources", "reference", "schemas", "shards",
+    } or type(manifest["schema_version"]) is not int or manifest["schema_version"] != _SCHEMA_VERSION
+            or type(manifest["generator_version"]) is not int or manifest["generator_version"] != GENERATOR_VERSION):
+        raise ValueError("M2 数据清单结构或版本无效")
+
+    scope = manifest["scope"]
+    if scope not in (PREVIEW, PRODUCTION):
+        raise ValueError(f"M2 数据清单用途无效：{scope!r}")
+    if require_production and scope != PRODUCTION:
+        raise ValueError("M2 开发预览不能用于正式训练")
+    if not isinstance(manifest["schemas"], dict):
+        raise ValueError("M2 数据特征定义无效")
+    clusters = _select_clusters(manifest["schemas"])
+    reference = _qualify_reference(scope, clusters) if qualified is None else qualified
+    if manifest["reference"] != reference:
+        raise ValueError("M2 数据记录的冻结来源 SHA-256 已变化")
+    if manifest["sources"] != _sources(clusters) or manifest["schemas"] != _schemas(clusters):
+        raise ValueError("M2 数据的参考来源或特征与目标定义已变化")
+    start, count, shard_size = manifest["seed_start"], manifest["seeds_per_split"], manifest["shard_size"]
+    _parameters(start, count, shard_size)
+    shards = manifest["shards"]
+    shards_per_group = (count + shard_size - 1) // shard_size
+    if not isinstance(shards, list) or len(shards) != len(SPLITS) * len(clusters) * shards_per_group:
+        raise ValueError("M2 数据清单的训练与开发分片不完整")
+
+    frozen_points = _frozen_probes(scope)
+    frozen_probes = {(cluster, _RECIPES[cluster].probe_key(point))
+                     for cluster in clusters for point in frozen_points}
+    probes = {"frozen": frozen_probes, **{split: set() for split in SPLITS}}
+    totals = {split: {cluster: 0 for cluster in clusters} for split in SPLITS}
+
+    def provenance_rows():
+        for declaration, expected in zip(shards, _expected_shards(clusters, start, count, shard_size), strict=True):
+            split, cluster = expected["split"], expected["cluster"]
+            probe_key = _RECIPES[cluster].probe_key
+            for row in _shard_rows(path.parent, declaration, expected):
+                positions = {(cluster, probe_key(point)) for point in _points(row["configuration"]["positions"])}
+                if any(positions & keys for owner, keys in probes.items() if owner != split):
+                    raise ValueError(f"M2 样本配置探针复用了其他用途的位置：{row['id']}")
+                probes[split].update(positions)
+                totals[split][cluster] += len(row["frames"])
+                if collect is not None:
+                    collect(row)
+                yield row
+
+    isolation = m2_grader.audit_isolation(provenance_rows(), manifest_path=M2_EXAM_PATH)
+    if _frozen_fingerprints(scope) != reference or _sources(clusters) != manifest["sources"]:
+        raise ValueError("M2 数据读回期间考卷或参考来源发生变化")
+    return {
+        **isolation, "scope": scope, "production_ready": scope == PRODUCTION,
+        "manifest_sha256": _digest(raw), "reference": reference,
+        "reference_configuration_overlaps": 0,
+        "shards": len(shards), "frames": sum(sum(sizes.values()) for sizes in totals.values()),
+        "frames_by_split_and_cluster": totals,
+    }
+
+
+def audit_m2_dataset(path: Path, *, require_production: bool = False) -> dict:
+    """核对完整清单、实际分片、真值重放及 M1/M2 考卷隔离。"""
+    return _scan(path, require_production)
+
+
+def read_m2_dataset(path: Path, *, require_production: bool = False) -> Iterator[dict]:
+    """返回完成全量审计后可用的轨迹。大批训练用 load_m2_split。"""
+    rows = []
+    _scan(path, require_production, rows.append)
+    return iter(rows)
+
+
+def _load_cluster_splits(path, splits, cluster, require_production):
+    if any(split not in SPLITS for split in splits) or cluster not in CLUSTERS:
+        raise ValueError("M2 样本用途或专家簇无效")
+    if cluster not in _RECIPES:
+        raise ValueError(f"M2 还没有 {cluster} 簇的参考轨迹")
+    recipe = _RECIPES[cluster]
+    columns = {split: ([], []) for split in splits}
+
+    def collect(row):
+        if row["split"] in columns and row["cluster"] == cluster:
+            features, targets = columns[row["split"]]
+            for frame in row["frames"]:
+                features.append(frame["features"])
+                targets.append(frame["targets"])
+
+    audit = _scan(path, require_production, collect)
+    samples = {}
+    for split, (features, targets) in columns.items():
+        if not features:
+            raise ValueError(f"M2 数据清单没有 {cluster} 簇的 {split} 样本")
+        samples[split] = M2Split(np.asarray(features, dtype=np.float32), np.asarray(targets, dtype=np.float32),
+                                 recipe.features, recipe.targets)
+    return samples, audit
+
+
+def load_m2_split(path: Path, split: str, cluster: str, *, require_production: bool = False) -> M2Split:
+    """将一簇指定用途的轨迹展开为浮点数组。"""
+    samples, _ = _load_cluster_splits(path, (split,), cluster, require_production)
+    return samples[split]
+
+
+def load_m2_training_dataset(path: Path, cluster: str, *, require_production: bool = False) -> tuple[M2Split, M2Split, dict]:
+    """同一次参考与分片审计返回指定簇的训练集、开发集和审计报告。"""
+    samples, audit = _load_cluster_splits(path, SPLITS, cluster, require_production)
+    return samples["training"], samples["development"], audit
+
+
+def export_m2_dataset(directory: Path, *, count: int = 1, start: int = 0, shard_size: int = 4,
+                      scope: str = PREVIEW, clusters: Iterable[str] = ("G",)) -> Path:
+    """生成确定性分片，读回审计后一次发布整个目录。"""
+    _parameters(start, count, shard_size)
+    if scope not in (PREVIEW, PRODUCTION):
+        raise ValueError(f"M2 数据制样用途无效：{scope!r}")
+    directory = Path(directory)
+    if directory.is_symlink() or (directory.exists() and (not directory.is_dir() or any(directory.iterdir()))):
+        raise FileExistsError(f"M2 样本输出目录已有内容：{directory}")
+    clusters = _select_clusters(clusters)
+    reference = _qualify_reference(scope, clusters)
+    sources = _sources(clusters)
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=directory.parent, prefix=".m2-data-") as temporary:
+        staging = Path(temporary) / "dataset"
+        staging.mkdir()
+        shards = []
+        for shard in _expected_shards(clusters, start, count, shard_size):
+            file = staging / shard["file"]
+            with file.open("wb") as raw, gzip.GzipFile(
+                filename="", mode="wb", compresslevel=4, fileobj=raw, mtime=0,
+            ) as destination:
+                first = shard["seed_start"]
+                for index in range(first, first + shard["rows"]):
+                    destination.write(_json_bytes(_row(shard["split"], shard["cluster"], index)))
+            shards.append({**shard, "sha256": _digest(file.read_bytes())})
+        manifest = {
+            "schema_version": _SCHEMA_VERSION, "generator_version": GENERATOR_VERSION, "scope": scope,
+            "sources": sources, "reference": reference, "schemas": _schemas(clusters), "shards": shards,
+            "seed_start": start, "seeds_per_split": count, "shard_size": shard_size,
+        }
+        path = staging / "manifest.json"
+        path.write_bytes(_json_bytes(manifest))
+        _scan(path, scope == PRODUCTION, qualified=reference)
+        staging.replace(directory)
+    return directory / "manifest.json"
+
+
+def main() -> None:
+    parser = ArgumentParser(description="生成或审核 M2 参考真值轨迹数据")
+    commands = parser.add_subparsers(dest="command", required=True)
+    export = commands.add_parser("export", help="导出并审计训练与开发分片")
+    export.add_argument("directory", type=Path)
+    export.add_argument("--count", type=int, default=1)
+    export.add_argument("--start", type=int, default=0)
+    export.add_argument("--shard-size", type=int, default=4)
+    export.add_argument("--scope", choices=(PREVIEW, PRODUCTION), default=PREVIEW)
+    export.add_argument("--clusters", choices=tuple(_RECIPES), nargs="+", default=("G",))
+    audit = commands.add_parser("audit", help="读回数据并核对冻结参考")
+    audit.add_argument("path", type=Path)
+    audit.add_argument("--require-production", action="store_true")
+    args = parser.parse_args()
+    if args.command == "export":
+        print(export_m2_dataset(args.directory, count=args.count, start=args.start, shard_size=args.shard_size,
+                                scope=args.scope, clusters=args.clusters))
+    else:
+        print(json.dumps(audit_m2_dataset(args.path, require_production=args.require_production), ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
