@@ -126,7 +126,8 @@ public static partial class S4LandmarkLab
                     combined.fortress = CreateYanFortress(entry, camera, avoid, actor, daylight, fingerprint, tileRoot.transform);
                     break;
                 case "luoyun-breakthrough":
-                    combined.cave = CreateLuoyunBreakthrough(entry, camera, avoid, actor, daylight, fingerprint, tileRoot.transform);
+                    combined.cave = CreateLuoyunBreakthrough(entry, camera, avoid, actor, daylight, fingerprint,
+                        inputs.nascentSoul, tileRoot.transform);
                     break;
                 case "huanglong-defense":
                     combined.defense = CreateHuanglongDefense(entry, camera, avoid, actor, daylight, fingerprint, tileRoot.transform);
@@ -211,7 +212,7 @@ public static partial class S4LandmarkLab
         return layer;
     }
 
-    static S4LandmarkSpiritPouch CreateSpiritPouch(PouchInput[] inputs, S4LandmarkHanLiDisplay hero, Transform destination)
+    static S4LandmarkSpiritPouch CreateSpiritPouch(ModelInput[] inputs, S4LandmarkHanLiDisplay hero, Transform destination)
     {
         if (inputs.Length != 3 || !hero)
             throw new InvalidOperationException("灵兽袋需要韩立展示模型及道具三档。");

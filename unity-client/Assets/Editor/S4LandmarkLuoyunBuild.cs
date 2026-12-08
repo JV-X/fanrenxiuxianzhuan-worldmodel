@@ -1,12 +1,14 @@
 using System;
+using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using UnityEditor;
 using UnityEngine;
 
 public static partial class S4LandmarkLab
 {
     static S4LandmarkLuoyun CreateLuoyunBreakthrough(Entry entry, Camera camera, S4LandmarkCamera avoid,
-        CharacterController actor, Light daylight, TextAsset fingerprint, Transform tile = null)
+        CharacterController actor, Light daylight, TextAsset fingerprint, ModelInput nascentSoul, Transform tile = null)
     {
         var root = new GameObject("Luoyun cave ground");
         var trial = root.AddComponent<S4LandmarkLuoyun>();
@@ -42,9 +44,26 @@ public static partial class S4LandmarkLab
         var full = Fixture(character, root.transform, trial.dais.position);
         SeatHanLi(full);
         trial.meditator = full;
-        var soul = Fixture(character, root.transform, trial.soulPoint.position);
+        var useNascentSoul = nascentSoul is { triangles: > 0 };
+        var soul = Fixture(useNascentSoul ? Load("luoyun-nascent-soul") : character, root.transform, trial.soulPoint.position);
         soul.transform.localScale = Vector3.one * .34f;
-        foreach (var renderer in soul.GetComponentsInChildren<SkinnedMeshRenderer>())
+        if (useNascentSoul)
+        {
+            var path = $"{Root}/Imports/luoyun-nascent-soul.glb";
+            using var digest = SHA256.Create();
+            trial.nascentSoulSha = BitConverter.ToString(digest.ComputeHash(File.ReadAllBytes(path))).Replace("-", "").ToLowerInvariant();
+            var skins = soul.GetComponentsInChildren<SkinnedMeshRenderer>();
+            trial.claspedParts = skins.Where(skin => skin.sharedMesh.GetBlendShapeIndex("Clasped") >= 0).ToArray();
+            var meshes = soul.GetComponentsInChildren<MeshFilter>().Select(filter => filter.sharedMesh)
+                .Concat(skins.Select(skin => skin.sharedMesh));
+            trial.nascentSoulTriangles = meshes.Sum(mesh => Enumerable.Range(0, mesh.subMeshCount)
+                .Sum(index => (int)mesh.GetIndexCount(index) / 3));
+            if (trial.nascentSoulSha != nascentSoul.sha256 || trial.nascentSoulTriangles != nascentSoul.triangles
+                || trial.claspedParts.Length != 3 || !soul.GetComponentsInChildren<Transform>()
+                    .Any(node => node.name == "Soul_AuraOrigin"))
+                throw new InvalidOperationException("小元婴的指纹、网格、形态键或光晕挂点不符。");
+        }
+        else foreach (var renderer in soul.GetComponentsInChildren<SkinnedMeshRenderer>())
         {
             var materials = renderer.sharedMaterials.Select((source, index) =>
             {

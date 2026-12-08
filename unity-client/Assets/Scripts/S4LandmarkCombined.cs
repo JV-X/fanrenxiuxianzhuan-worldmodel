@@ -93,6 +93,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public FlightAudit flight;
         public ManualFlightAudit manualFlight;
         public SpiritPouchAudit spiritPouch;
+        public S4LandmarkLuoyun.NascentSoulAudit nascentSoul;
         public List<BreakageAudit> breakage = new();
         public List<MapPoint> map = new();
         public List<Walk> walks = new();
@@ -299,6 +300,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && report.flight is { pass: true }
             && report.manualFlight is { pass: true }
             && (!spiritPouch || report.spiritPouch is { pass: true })
+            && (string.IsNullOrEmpty(cave.nascentSoulSha) || report.nascentSoul is { pass: true })
             && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
 
@@ -565,9 +567,16 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
                 SaveScreenshot(output, "luoyun-soul");
                 sawSoul = true;
             }
+            if (report.nascentSoul == null && cave.CanCaptureNascentSoul && Time.unscaledTime - start >= 6.67f)
+            {
+                report.nascentSoul = new S4LandmarkLuoyun.NascentSoulAudit();
+                foreach (var instruction in cave.CaptureNascentSoul(output, report.nascentSoul))
+                    yield return instruction;
+            }
             yield return null;
         }
         cave.ResetDisplay();
+        cave.VerifyNascentSoulReset(report.nascentSoul);
         report.breakthroughPass = sawSoul && report.omenHeightMeters > 35f && !cave.soul.activeSelf;
     }
 

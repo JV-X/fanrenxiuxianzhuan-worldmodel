@@ -19,6 +19,17 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
     public S4LandmarkLuoyunEffects effects;
     public int importedSolids;
     public bool embedded;
+    public string nascentSoulSha;
+    public int nascentSoulTriangles;
+    public SkinnedMeshRenderer[] claspedParts;
+
+    [Serializable] internal sealed class NascentSoulAudit
+    {
+        public string sha256;
+        public int triangles, poseParts, movedPoseParts, changedPosePixels, visiblePixels;
+        public float scale, rise, maxPoseMovementMeters;
+        public bool hiddenAfterReset, pass;
+    }
 
     [Serializable]
     sealed class Report
@@ -32,6 +43,7 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
         public float walkedMeters, averageFps, p95Milliseconds, p99Milliseconds, maxGroundGapMeters;
         public float waterMotionMeters, pillarHeightMeters, spreadMeters, soulScale, soulHoverMeters;
         public string[] contactedMeshes;
+        public NascentSoulAudit nascentSoul;
         public List<string> screenshots = new();
     }
 
@@ -46,7 +58,7 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
     static readonly Vector3 SoulEye = new(.44f, 2.00f, -6.77f);
     static readonly Vector3 SoulAim = new(0f, 1.3f, -10.2f);
     float started = -1f;
-    bool testing;
+    bool testing, auditingSoul;
     Vector3 facing = Vector3.back;
     Renderer[] actorMeshes;
 
@@ -77,6 +89,8 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
 
     void Update()
     {
+        if (auditingSoul)
+            return;
         if (embedded)
         {
             Draw(Age);
@@ -158,6 +172,8 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
         var rise = Mathf.SmoothStep(0, 1, (age - SoulStart) / .71f);
         soul.transform.localScale = Vector3.one * Mathf.Lerp(.14f, .34f, rise);
         soul.transform.position = soulPoint.position + Vector3.up * (.38f * rise + .055f * rise * Mathf.Sin(now * 4.7f));
+        if (!string.IsNullOrEmpty(nascentSoulSha))
+            SetClasp(Mathf.SmoothStep(1, 0, (age - SoulStart - .38f) / .51f));
         if (age >= Duration)
             SetActorVisible(true);
     }
@@ -168,6 +184,87 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
             return false;
         SetDisplayView(Age);
         return true;
+    }
+
+    void SetClasp(float amount)
+    {
+        foreach (var skin in claspedParts)
+        {
+            var mesh = skin.sharedMesh;
+            var index = mesh.GetBlendShapeIndex("Clasped");
+            var full = mesh.GetBlendShapeFrameWeight(index, mesh.GetBlendShapeFrameCount(index) - 1);
+            skin.SetBlendShapeWeight(index, full * amount);
+        }
+    }
+
+    internal bool CanCaptureNascentSoul => !string.IsNullOrEmpty(nascentSoulSha) && soul.activeInHierarchy;
+
+    internal IEnumerable<YieldInstruction> CaptureNascentSoul(string output, NascentSoulAudit row)
+    {
+        row.sha256 = nascentSoulSha;
+        row.triangles = nascentSoulTriangles;
+        row.poseParts = claspedParts.Length;
+        row.scale = soul.transform.localScale.x;
+        row.rise = soul.transform.position.y - soulPoint.position.y;
+        var lens = cameraView.fieldOfView;
+        var rotation = cameraView.transform.rotation;
+        var baked = new Mesh();
+        auditingSoul = true;
+
+        Vector3[] Vertices(SkinnedMeshRenderer skin)
+        {
+            skin.BakeMesh(baked);
+            return baked.vertices;
+        }
+        Color32[] CapturePose(string label) => S4LandmarkTour.CaptureFrame(cameraView, output, label + ".png", Screen.width, Screen.height);
+        try
+        {
+            cameraView.fieldOfView = lens * .65f;
+            cameraView.transform.LookAt(soul.transform.position + Vector3.up * .34f);
+            SetClasp(0);
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            var openVertices = claspedParts.Select(Vertices).ToArray();
+            var open = CapturePose("luoyun-nascent-soul-open");
+            SetClasp(1);
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            for (var part = 0; part < claspedParts.Length; part++)
+            {
+                var skin = claspedParts[part];
+                var closedVertices = Vertices(skin);
+                var moved = closedVertices.Select((vertex, index) =>
+                    skin.transform.TransformVector(vertex - openVertices[part][index]).magnitude).Max();
+                row.maxPoseMovementMeters = Mathf.Max(row.maxPoseMovementMeters, moved);
+                if (moved > .05f)
+                    row.movedPoseParts++;
+            }
+            var clasped = CapturePose("luoyun-nascent-soul-clasped");
+            soul.SetActive(false);
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            var hidden = CapturePose("luoyun-nascent-soul-hidden");
+            row.changedPosePixels = ChangedPixels(open, clasped);
+            row.visiblePixels = ChangedPixels(open, hidden);
+        }
+        finally
+        {
+            cameraView.fieldOfView = lens;
+            cameraView.transform.rotation = rotation;
+            auditingSoul = false;
+            Destroy(baked);
+            Draw(Age);
+        }
+        row.pass = row.poseParts == 3 && row.movedPoseParts == 3 && row.changedPosePixels > 450 && row.visiblePixels > 1000
+            && row.scale is >= .30f and <= .35f && row.rise > .29f && meditator.activeInHierarchy;
+    }
+
+    internal void VerifyNascentSoulReset(NascentSoulAudit row)
+    {
+        if (row == null)
+            return;
+        row.hiddenAfterReset = !soul.activeInHierarchy && !meditator.activeInHierarchy;
+        row.pass &= row.hiddenAfterReset;
     }
 
     void SetDisplayView(float age)
@@ -210,6 +307,7 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
         }
         if (report.standalonePlayer && report.graphicsDevice == "Metal" && report.seamPass && report.routePass
             && report.triggerPass && report.replayPass && report.waterPass && report.pillarPass && report.soulPass
+            && (string.IsNullOrEmpty(nascentSoulSha) || report.nascentSoul is { pass: true })
             && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
 
@@ -286,11 +384,13 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
             && report.maxGroundGapMeters <= .32f && report.averageFps >= 60
             && new[] { "Solid_LuoyunGardenPath", "Solid_CaveAccessSteppingStones", "Solid_MeditationDais" }.All(touched.Contains);
 
+        effects.Water(0);
         var firstWater = effects.FirstWaterPoint;
-        effects.Water(Time.unscaledTime + .13f);
+        effects.Water(.13f);
         report.waterStrands = effects.FlowCount;
         report.waterMotionMeters = Vector3.Distance(firstWater, effects.FirstWaterPoint);
         report.waterPass = report.waterStrands == 36 && report.waterMotionMeters > .01f;
+        effects.Water(Time.unscaledTime);
 
         Show(CourtEye, CourtAim);
         yield return new WaitForEndOfFrame();
@@ -308,12 +408,15 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
         yield return new WaitForEndOfFrame();
         Capture(folder, report, "03-meditation");
 
-        while (Age < 4.53f)
+        const float skySample = 4.53f;
+        while (Age < skySample)
         {
             Draw(Age);
             SetDisplayView(Age);
             yield return null;
         }
+        Draw(skySample);
+        SetDisplayView(skySample);
         yield return new WaitForEndOfFrame();
         var skyOn = Capture(folder, report, "04-sky-omen");
         report.openSkyBranches = effects.BranchCount;
@@ -351,7 +454,14 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
         report.soulPass = soul.activeInHierarchy && meditator.activeInHierarchy && report.soulScale <= .35f
             && report.soulHoverMeters > .29f && report.changedSoulPixels > 70;
 
+        if (CanCaptureNascentSoul)
+        {
+            report.nascentSoul = new NascentSoulAudit();
+            foreach (var instruction in CaptureNascentSoul(folder, report.nascentSoul))
+                yield return instruction;
+        }
         ResetDisplay();
+        VerifyNascentSoulReset(report.nascentSoul);
         report.replayPass = !soul.activeInHierarchy && !meditator.activeInHierarchy && effects.PillarCount == 0
             && effects.BranchCount == 0 && effects.DaisRingCount == 0 && BeginDisplay();
         ResetDisplay();

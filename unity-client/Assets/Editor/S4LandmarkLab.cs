@@ -31,7 +31,8 @@ public static partial class S4LandmarkLab
         public TransitionInput tiannanTransition;
         public TransitionInput forbiddenTransition;
         public TransitionInput starSeaTransition;
-        public PouchInput[] spiritPouch;
+        public ModelInput[] spiritPouch;
+        public ModelInput nascentSoul;
     }
 
     [Serializable]
@@ -43,7 +44,7 @@ public static partial class S4LandmarkLab
     }
 
     [Serializable]
-    sealed class PouchInput
+    sealed class ModelInput
     {
         public string model, sha256;
         public int triangles;
@@ -128,7 +129,7 @@ public static partial class S4LandmarkLab
         else if (inputs.huanglongDefense)
             CreateHuanglongDefense(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint);
         else if (inputs.luoyunBreakthrough)
-            CreateLuoyunBreakthrough(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint);
+            CreateLuoyunBreakthrough(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint, inputs.nascentSoul);
         else if (inputs.xutianPalace)
             CreateXutianPalace(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint);
         else if (inputs.combined)
