@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from worldmodel.schema.units import ChunkCoord, Position, chunk_at
 
 if TYPE_CHECKING:
+    from worldmodel.schema.cultivation_ledger import CultivationLedger
     from worldmodel.schema.protocol import Action, Event, StepContext
     from worldmodel.schema.world_state import ChunkState, Entity, Weather, WorldState
 
@@ -113,6 +114,7 @@ class WorldRecords:
     delivered_arrivals: dict[CrossingKey, int] = field(default_factory=dict)
     influenced_regions: set[ChunkCoord] = field(default_factory=set)
     _crossings_by_region: dict[ChunkCoord, dict[CrossingKey, Crossing]] = field(default_factory=dict)
+    cultivation: 'CultivationLedger | None' = None
 
     @property
     def crossings(self) -> tuple[Crossing, ...]:
@@ -220,7 +222,7 @@ class WorldRecords:
     def to_dict(self) -> dict:
         from worldmodel.schema.protocol import chunk_to_dict
 
-        return {
+        data = {
             'entity_deltas': self.entity_deltas,
             'terrain_deltas': [
                 [coord, [[row, col, value] for (row, col), value in sorted(heights.items())]]
@@ -246,6 +248,9 @@ class WorldRecords:
             ],
             'offscreen': [[coord, item.to_dict()] for coord, item in sorted(self.offscreen.items())],
         }
+        if self.cultivation is not None:
+            data['cultivation'] = self.cultivation.to_data()
+        return data
 
     @classmethod
     def from_dict(cls, data: dict, world: 'WorldState') -> 'WorldRecords':
@@ -314,4 +319,8 @@ class WorldRecords:
                 entities, unmodified, removed, tuple(map(tuple, saved.get('neighbors', ()))),
                 saved.get('streamed', False),
             )
+        if 'cultivation' in data:
+            from worldmodel.schema.cultivation_ledger import CultivationLedger
+
+            records.cultivation = CultivationLedger.from_data(data['cultivation'], world.tick)
         return records

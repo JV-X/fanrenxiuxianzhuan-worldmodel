@@ -17,6 +17,7 @@ import numpy as np
 from worldmodel.chunks.generator_ref import generate_chunk
 from worldmodel.chunks.manager import ChunkManager
 from worldmodel.exams.seeds import SeedPool, seed_for
+from worldmodel.schema.cultivation_ledger import CultivationLedger, identity_key
 from worldmodel.schema.ledger import EntityRender
 from worldmodel.schema.protocol import action_from_dict, coordinate
 from worldmodel.schema.units import AIR_CELLS, CHUNK_SIZE_M, Position, SURFACE_CELLS, TICK_RATE, chunk_at
@@ -39,7 +40,7 @@ ACTIVE_RADIUS = 2
 RETAINED_TERRAIN_CHUNKS = 96
 MAX_STEP_BATCH = 240
 MAX_AMBIENT_PROBES = 16
-QUERY_OPS = {"chunk_data", "chunk_surface", "local_ambient"}
+QUERY_OPS = {"chunk_data", "chunk_surface", "local_ambient", "m2_identity"}
 PLAYTEST_LAYOUT = "s3-v1"
 ENTITY_FIELDS = tuple(field.name for field in fields(Entity))
 RENDER_FIELDS = tuple(field.name for field in fields(EntityRender))
@@ -247,6 +248,9 @@ class SimulationService:
         self._collision_prefetched = True
 
     def start(self, request):
+        ruleset = request.get("ruleset", "m1")
+        if ruleset not in ("m1", "m2"):
+            raise ValueError("ruleset 必须为 m1 或 m2")
         seed = request.get("seed", seed_for(SeedPool.DEVELOPMENT, 0))
         key = WorldKey(seed, request.get("generator_version", GENERATOR_VERSION))
         radius = _radius(request.get("active_radius", ACTIVE_RADIUS))
@@ -262,6 +266,8 @@ class SimulationService:
         simulator = Simulator(
             world, stages=self._stages(self._selected), time_skip=self._backend("T", self._selected["T"]),
         )
+        if ruleset == "m2":
+            simulator.records.cultivation = CultivationLedger()
         chunks = self._chunk_manager(world)
         try:
             terrain = chunks.visit(position, ready_radius=radius)
@@ -345,6 +351,14 @@ class SimulationService:
         actions = tuple(action_from_dict(action) for action in raw_actions)
         simulator, chunks = self._simulator, self._chunks
         world = simulator.world
+        ledger = simulator.records.cultivation
+        cultivation_tick = world.tick + 1
+        cultivation_batch = None
+        if "m2_events" in request:
+            raw_events = request["m2_events"]
+            if ledger is None or not isinstance(raw_events, list):
+                raise ValueError("m2_events 仅接受 M2 世界的修仙事件数组")
+            cultivation_batch = ledger.prepare(cultivation_tick, raw_events)
         events = []
         self._collision_prefetched = True
         for index in range(ticks):
@@ -352,6 +366,8 @@ class SimulationService:
                 started = perf_counter_ns()
             existing = set(world.chunks)
             events.extend(simulator.step(actions if index == 0 else ()))
+            if index == 0 and cultivation_batch is not None:
+                ledger.commit(cultivation_tick, cultivation_batch)
             position = world.entities[PLAYER].pos
             x, _, z = position
             self._collision_prefetched &= chunks.collision_ready(x, z)
@@ -416,6 +432,8 @@ class SimulationService:
             "next_generator": self._next_generator,
         }
 
+        if records.cultivation is not None:
+            snapshot["ruleset"] = "m2"
         if self._layout_generators is not None:
             snapshot["terrain_edits"] = [
                 (coord, [(row, col, height) for (row, col), height in heights.items()])
@@ -427,6 +445,15 @@ class SimulationService:
         if self._simulator is None:
             raise ValueError("请先用 start 开局或用 load 读取存档")
         world = self._simulator.world
+        if request["op"] == "m2_identity":
+            ledger = self._simulator.records.cultivation
+            tick = request.get("at_tick", world.tick)
+            if ledger is None:
+                raise ValueError("修仙身份查询仅用于 M2 世界")
+            if type(tick) is not int or not 0 <= tick <= world.tick:
+                raise ValueError("at_tick 必须为不大于当前世界步的非负整数")
+            identity = identity_key(request.get("identity"))
+            return {"tick": tick, "identity": identity, "state": ledger.inspect(identity, tick)}
         if request["op"] in {"chunk_data", "chunk_surface"}:
             coord = coordinate(request.get("coord"))
             active = world.chunks.get(coord)
