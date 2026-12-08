@@ -50,6 +50,9 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public int waypointsReached, supportedSteps, unsupportedSteps, cameraOverlaps;
         public float traveledMeters, largestGroundGap;
         public Vector3 stoppedAt;
+        public int motionSteps, forwardBlockedSteps, lastCollisionFlags;
+        public float wallSeconds, simulatedSeconds, maxFrameSeconds, frameTimeAbove50Milliseconds, routeClockBacklog;
+        public float lastStepMeters, lastWaypointGap;
         public Timing timing;
         public bool pass;
     }
@@ -83,6 +86,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public float transportLandingDriftMeters, transportLandingGapMeters;
         public CryingSoulAudit cryingSoul;
         public HanLiDisplayAudit hanLiDisplay;
+        public HanLiMotionAudit hanLiMotion;
         public List<BreakageAudit> breakage = new();
         public List<MapPoint> map = new();
         public List<Walk> walks = new();
@@ -148,6 +152,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         if (transport.InTransit)
         {
             transport.AdvanceTransit(Mathf.Min(Time.unscaledDeltaTime, .05f));
+            EaseHanLiIdle();
             Follow(look);
             return;
         }
@@ -155,6 +160,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             overview = !overview;
         if (overview)
         {
+            EaseHanLiIdle();
             Show(overviewEye, overviewTarget);
             return;
         }
@@ -166,7 +172,10 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         if (cryingSoul && keyboard.qKey.wasPressedThisFrame)
             cryingSoul.ReleaseHammer();
         if (transport.InTransit || palace.ShowSequence() || cave.ShowDisplay())
+        {
+            EaseHanLiIdle();
             return;
+        }
 
         var direction = new Vector3((keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0), 0,
             (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0)).normalized;
@@ -176,8 +185,11 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             TryBreakage(look, true);
         if (keyboard.hKey.wasPressedThisFrame)
             TryBreakage(look, false);
-        var speed = keyboard.leftShiftKey.isPressed ? TestSpeed : WalkSpeed;
-        actor.Move(direction * (speed * Mathf.Min(Time.unscaledDeltaTime, .05f)) + Vector3.down * .12f);
+        var speed = hanLiDisplay && hanLiDisplay.HasMotion
+            ? (keyboard.leftShiftKey.isPressed ? S4LandmarkHanLiDisplay.RunMetersPerSecond : S4LandmarkHanLiDisplay.WalkMetersPerSecond)
+            : (keyboard.leftShiftKey.isPressed ? TestSpeed : WalkSpeed);
+        var delta = Mathf.Min(Time.unscaledDeltaTime, .05f);
+        MoveActor(direction * (speed * delta) + Vector3.down * .12f, delta);
         if (cryingSoul)
             cryingSoul.Advance(Mathf.Min(Time.unscaledDeltaTime, .05f));
         Follow(look);
@@ -232,6 +244,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && report.lanternsPass && report.wardPass && report.breakthroughPass && report.cauldronPass
             && report.transportPass && (!cryingSoul || report.cryingSoul is { pass: true })
             && (!hanLiDisplay || report.hanLiDisplay is { pass: true })
+            && (!hanLiDisplay || !hanLiDisplay.HasMotion || report.hanLiMotion is { pass: true })
             && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
 
@@ -282,6 +295,9 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
                 yield return instruction;
         if (cryingSoul)
             foreach (var instruction in CheckCryingSoul(report, output))
+                yield return instruction;
+        if (hanLiDisplay && hanLiDisplay.HasMotion)
+            foreach (var instruction in CheckHanLiMotion(report, output, market))
                 yield return instruction;
         foreach (var site in breakageSites)
             foreach (var instruction in CheckBreakage(site, report, output, draws))
@@ -499,12 +515,19 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         var elapsed = 0f;
         var drawPeak = 0L;
         const float step = .02f;
+        var realClock = hanLiDisplay && hanLiDisplay.HasMotion;
         while (leg < route.Length && Time.realtimeSinceStartupAsDouble - started < 33)
         {
             yield return null;
+            var previousFrame = previousTime;
             RecordFrame(timings, draws, ref previousTime, ref drawPeak);
-            elapsed += Mathf.Clamp(Time.unscaledDeltaTime, .0001f, .05f);
-            while (elapsed >= step && leg < route.Length)
+            var frameSeconds = realClock ? (float)(previousTime - previousFrame) : Time.unscaledDeltaTime;
+            // 新版按本帧墙钟间隔积累前进量，短时阻塞的余量留给下一帧消化。
+            elapsed += realClock ? Mathf.Max(0f, frameSeconds) : Mathf.Clamp(frameSeconds, .0001f, .05f);
+            row.maxFrameSeconds = Mathf.Max(row.maxFrameSeconds, frameSeconds);
+            row.frameTimeAbove50Milliseconds += Mathf.Max(0f, frameSeconds - .05f);
+            var frameBudget = realClock ? 12 : int.MaxValue;
+            while (elapsed >= step && leg < route.Length && frameBudget-- > 0)
             {
                 elapsed -= step;
                 var at = actor.transform.position;
@@ -516,9 +539,15 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
                 }
 
                 look = direction.normalized;
-                actor.Move(look * Mathf.Min(speed * step, direction.magnitude) + Vector3.down * .19f);
+                var flags = MoveActor(look * Mathf.Min(speed * step, direction.magnitude) + Vector3.down * .19f, step);
                 var next = actor.transform.position;
-                row.traveledMeters += Vector3.Distance(Flat(at), Flat(next));
+                row.lastStepMeters = Flat(next - at).magnitude;
+                row.lastCollisionFlags = (int)flags;
+                row.lastWaypointGap = Flat(route[leg] - next).magnitude;
+                row.motionSteps++;
+                if ((flags & CollisionFlags.Sides) != 0 && row.lastStepMeters < .01f)
+                    row.forwardBlockedSteps++;
+                row.traveledMeters += row.lastStepMeters;
                 if (Ground(next, out var ground))
                 {
                     row.supportedSteps++;
@@ -536,6 +565,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
                 moveInteraction = null;
                 if (afterInteraction != null)
                 {
+                    if (hanLiDisplay)
+                        hanLiDisplay.ResetMotion();
                     var pauseStarted = Time.realtimeSinceStartupAsDouble;
                     foreach (var instruction in afterInteraction())
                         yield return instruction;
@@ -554,8 +585,13 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         row.stoppedAt = actor.transform.position;
         row.completed = leg == route.Length;
         row.timing = Summary(timings, drawPeak);
+        row.wallSeconds = (float)(Time.realtimeSinceStartupAsDouble - started);
+        row.simulatedSeconds = row.motionSteps * step;
+        row.routeClockBacklog = elapsed;
         row.pass = row.completed && row.enteredTiles.Length == visits.Length && row.unsupportedSteps == 0
             && row.cameraOverlaps == 0 && row.largestGroundGap <= .38f && row.timing.averageFps >= 60f;
+        if (hanLiDisplay)
+            hanLiDisplay.ResetMotion();
     }
 
     void CheckWall(Report report, Tile market)
@@ -663,7 +699,24 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         actor.enabled = false;
         actor.transform.position = position;
         actor.enabled = true;
+        if (hanLiDisplay)
+            hanLiDisplay.ResetMotion();
         Physics.SyncTransforms();
+    }
+
+    CollisionFlags MoveActor(Vector3 displacement, float dt)
+    {
+        var start = actor.transform.position;
+        var flags = actor.Move(displacement);
+        if (hanLiDisplay && dt > 0)
+            hanLiDisplay.AdvanceMotion(Flat(actor.transform.position - start).magnitude / dt, dt);
+        return flags;
+    }
+
+    void EaseHanLiIdle()
+    {
+        if (hanLiDisplay)
+            hanLiDisplay.AdvanceMotion(0f, Mathf.Min(Time.unscaledDeltaTime, .05f));
     }
 
     void Follow(Vector3 direction)

@@ -130,7 +130,9 @@ public sealed partial class S4LandmarkCombined
         row.fragmentsTouchingGround = contacts.Count(probe => probe.HasContact);
 
         var start = site.junction;
-        var route = new[] { start, start + new Vector3(5f, 0, 2f), start + new Vector3(18f, 0, 2f),
+        // 松树从北侧解体，绕行沿同一条路的南侧通过碎片区。
+        var side = lane.asset == "pine" ? -2f : 2f;
+        var route = new[] { start, start + new Vector3(5f, 0, side), start + new Vector3(18f, 0, side),
             start + Vector3.right * 23f };
         foreach (var instruction in CheckWalk(report, $"{site.tileId} 路旁四态件绕行", route,
             Array.Empty<Tile>(), draws, WalkSpeed))

@@ -209,6 +209,8 @@ public static partial class S4LandmarkLab
         var display = node.AddComponent<S4LandmarkHanLiDisplay>();
         display.skin = skin;
         display.sha256 = sha;
+        if (input.motions is { Length: > 0 })
+            BindHanLiMotion(model, display, input.motions);
         return display;
     }
 

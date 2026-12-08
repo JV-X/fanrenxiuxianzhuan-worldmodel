@@ -17,12 +17,13 @@ breakage=0
 soul_hammer=0
 full_hd=0
 han_li_display=0
+han_li_motion=0
 xutian=0
 luoyun=0
 huanglong=0
 yan=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--breakage] [--crying-soul-hammer] [--1080p] [--han-li-display] [--build-only|--play-only]。啼魂、四态件、1080p 和韩立展示均需配合 --combined。锤柄验收需同时启用啼魂和四态件。'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--breakage] [--crying-soul-hammer] [--1080p] [--han-li-display] [--han-li-motion] [--build-only|--play-only]。啼魂、四态件、1080p 和韩立展示均需配合 --combined。锤柄验收需同时启用啼魂和四态件。韩立动作需启用韩立展示。'
 }
 while (( $# )); do
     case "$1" in
@@ -37,6 +38,7 @@ while (( $# )); do
         --crying-soul-hammer) soul_hammer=1; shift ;;
         --1080p) full_hd=1; shift ;;
         --han-li-display) han_li_display=1; shift ;;
+        --han-li-motion) han_li_motion=1; shift ;;
         --xutian-palace) xutian=1; shift ;;
         --luoyun-breakthrough) luoyun=1; shift ;;
         --huanglong-defense) huanglong=1; shift ;;
@@ -57,7 +59,8 @@ while (( $# )); do
 done
 single_modes=$((xutian + luoyun + huanglong + yan))
 if (( (baseline && extended) || (single_modes && (baseline || extended)) || single_modes > 1 ||
-      ((crying_soul || breakage || full_hd || han_li_display) && !combined) || (soul_hammer && !(crying_soul && breakage)) )); then
+      ((crying_soul || breakage || full_hd || han_li_display) && !combined) || (soul_hammer && !(crying_soul && breakage)) ||
+      (han_li_motion && !han_li_display) )); then
     usage >&2; exit 2
 fi
 if [[ -z "$output" ]]; then
@@ -72,6 +75,7 @@ if [[ -z "$output" ]]; then
     if (( soul_hammer )); then output="$output-hammer"; fi
     if (( full_hd )); then output="$output-1080p"; fi
     if (( han_li_display )); then output="$output-han-li"; fi
+    if (( han_li_motion )); then output="$output-motion"; fi
     if (( xutian )); then output="$area/unity-landmarks-xutian-palace"; fi
     if (( luoyun )); then output="$area/unity-landmarks-luoyun-breakthrough"; fi
     if (( huanglong )); then output="$area/unity-landmarks-huanglong-defense"; fi
@@ -112,12 +116,18 @@ if [[ "$mode" != play ]]; then
     for file in "$src/Assets/Scripts"/S4IceFlameMotion.cs{,.meta}; do
         install -m 0644 "$file" "$project/Assets/Scripts/"
     done
+    for file in "$src/Assets/Editor"/S0HumanoidPose.cs{,.meta}; do
+        install -m 0644 "$file" "$project/Assets/Editor/"
+    done
+    for file in "$src/Assets/Scripts"/S0ShoeIk.cs{,.meta}; do
+        install -m 0644 "$file" "$project/Assets/Scripts/"
+    done
     for path in Editor/S4BreakageAssembly.cs Scripts/S4BreakageLane.cs Scripts/S4Breakable.cs \
                 Scripts/S4GroundContactProbe.cs Scripts/S4Flame.shader; do
         install -m 0644 "$src/Assets/$path" "$project/Assets/$path"
         install -m 0644 "$src/Assets/$path.meta" "$project/Assets/$path.meta"
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$han_li_display" <<'PY'
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$han_li_display" "$han_li_motion" <<'PY'
 import hashlib
 import json
 import math
@@ -144,6 +154,7 @@ crying_soul = sys.argv[15] == "1"
 breakage = sys.argv[16] == "1"
 soul_hammer = sys.argv[17] == "1"
 han_li_display = sys.argv[18] == "1"
+han_li_motion = sys.argv[19] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -314,6 +325,16 @@ if luoyun or combined:
             raise SystemExit("韩立展示模型需要通过白模门禁与蒙皮检查。")
         manifest["hanLiDisplay"] = {"sha256": expected, "triangles": lod["triangles"],
                                     "bones": len(lod["skins"][0]), "hammerYaw": 48.0}
+        if han_li_motion:
+            motions = root / "assets/production/s0_benchmarks/unity-input/Motions"
+            rows = []
+            for motion in ("idle", "walk", "run"):
+                data = (motions / f"{motion}.fbx").read_bytes()
+                destination = imports / f"han-li-{motion}.fbx"
+                if not destination.exists() or destination.read_bytes() != data:
+                    destination.write_bytes(data)
+                rows.append({"name": motion, "sha256": hashlib.sha256(data).hexdigest()})
+            manifest["hanLiDisplay"]["motions"] = rows
 if xutian or huanglong or combined:
     if xutian or huanglong:
         manifest["xutianPalace" if xutian else "huanglongDefense"] = True
@@ -364,7 +385,7 @@ if [[ "$mode" == build ]]; then
     printf '已构建群系巡游程序：%s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$full_hd" "$han_li_display" <<'PY'
+python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$full_hd" "$han_li_display" "$han_li_motion" <<'PY'
 import hashlib
 import json
 import subprocess
@@ -395,6 +416,8 @@ if sys.argv[10] == "1" and not manifest.get("cryingSoulHammer"):
     raise SystemExit("当前输出目录缺少啼魂锤柄合体场，请重新构建。")
 if sys.argv[12] == "1" and not manifest.get("hanLiDisplay"):
     raise SystemExit("当前输出目录缺少正式韩立展示模型，请重新构建。")
+if sys.argv[13] == "1" and not (manifest.get("hanLiDisplay") or {}).get("motions"):
+    raise SystemExit("当前输出目录缺少正式韩立 Humanoid 动作，请重新构建。")
 scene_count = len(manifest["biomes"])
 resolution = (1920, 1080) if sys.argv[11] == "1" else (1280, 720)
 report = output / "unity-report.json"
@@ -420,6 +443,11 @@ if manifest.get("hanLiDisplay"):
     hero = verdict.get("hanLiDisplay") or {}
     if not hero.get("pass") or any(hero.get(key) != manifest["hanLiDisplay"][key] for key in ("sha256", "triangles", "bones")):
         raise SystemExit(f"正式韩立展示模型、原碰撞体或实拍未通过：{report}")
+    motions = manifest["hanLiDisplay"].get("motions")
+    if motions:
+        motion = verdict.get("hanLiMotion") or {}
+        if not motion.get("pass") or motion.get("clips") != motions:
+            raise SystemExit(f"正式韩立 Humanoid 走跑、真实骨骼或蒙皮复验未通过：{report}")
 if manifest.get("combined") and (not verdict.get("transportPass") or verdict.get("transportCount") != 1):
     raise SystemExit(f"合体场缺少步行登阵、一次传送和落脚后续走的通过记录：{report}")
 if manifest.get("breakage"):

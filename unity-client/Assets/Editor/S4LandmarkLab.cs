@@ -43,6 +43,7 @@ public static partial class S4LandmarkLab
         public string sha256;
         public int triangles, bones;
         public float hammerYaw;
+        public S4LandmarkHanLiDisplay.MotionSource[] motions;
     }
 
     [Serializable]

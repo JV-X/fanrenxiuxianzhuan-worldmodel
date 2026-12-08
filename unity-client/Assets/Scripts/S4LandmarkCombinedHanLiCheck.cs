@@ -62,8 +62,10 @@ public sealed partial class S4LandmarkCombined
                 + Math.Abs(a.b - b.b) > 30).Count(changed => changed);
         }
         finally { skin.forceRenderingOff = previous; }
+        var heightPass = hanLiDisplay.HasMotion ? row.displayHeight is > 1.62f and < 1.83f : row.displayHeight is > 1.74f and < 1.78f;
+        var footPass = hanLiDisplay.HasMotion ? row.groundGap is > -.028f and < .095f : row.groundGap is > -.004f and < .065f;
         row.pass = row.movesWithActor && row.onlyFormalSkin && row.originalController && row.headingAlignment > .98f
-            && row.displayHeight is > 1.74f and < 1.78f && row.groundGap is > -.004f and < .065f
+            && heightPass && footPass
             && row.ground.StartsWith("Solid_Arrival", StringComparison.Ordinal) && row.visiblePixels > 6000;
     }
 }

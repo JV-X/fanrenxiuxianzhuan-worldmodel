@@ -18,7 +18,6 @@ public static class S0UnityLab
     const string ScenePath = Generated + "/S0Lab.unity";
     static readonly string[] Required = { "MoJiao", "HanLi", "FlyingSword", "Pine", "RidgeRock", "StoneSteps" };
     static readonly string[] VariantGroups = { "Pine", "RidgeRock" };
-    static readonly string[] HumanBoneNames = HumanTrait.BoneName;
     static readonly (string action, string[] names)[] RequiredMotions = {
         ("idle", new[] { "idle", "breathingidle" }),
         ("walk", new[] { "walk", "walking" }),
@@ -909,86 +908,8 @@ public static class S0UnityLab
         camera.transform.LookAt(bounds.center);
     }
 
-    internal static Animator EnsureAvatar(Transform model, string avatarPath = Generated + "/HanLi-Avatar.asset")
-    {
-        if (!model)
-            return null;
-        var animator = model.GetComponentsInChildren<Animator>()
-            .FirstOrDefault(candidate => candidate.avatar && candidate.avatar.isHuman && candidate.avatar.isValid);
-        if (animator)
-            return animator;
-
-        var root = model.GetChild(0);
-        var transforms = root.GetComponentsInChildren<Transform>();
-        var savedPose = transforms.Select(bone => (bone.localPosition, bone.localRotation, bone.localScale)).ToArray();
-        var humanBones = new List<HumanBone>();
-        var byHuman = new Dictionary<string, Transform>(StringComparer.Ordinal);
-        for (var i = 0; i < HumanBoneNames.Length; i++)
-        {
-            var label = HumanBoneNames[i];
-            var expected = NormalizeBoneName(label);
-            var match = transforms.FirstOrDefault(bone => NormalizeBoneName(bone.name) == expected);
-            if (!match && label == "Hips")
-                match = transforms.FirstOrDefault(bone => NormalizeBoneName(bone.name) == "pelvis");
-            if (match)
-            {
-                humanBones.Add(new HumanBone { boneName = match.name, humanName = label, limit = new HumanLimit { useDefaultValues = true } });
-                byHuman[label] = match;
-            }
-            else if (HumanTrait.RequiredBone(i))
-                return null;
-        }
-
-        // 韩立建模静态姿态为双臂下垂约 49° 的 A-Pose；Unity Humanoid 构建 Avatar 要求骨架参考姿态为标准 T-Pose。
-        // 生成 Avatar 时拉平双臂，随即还原 A-Pose，避免重定向动作内扣穿入躯干。
-        Avatar avatar = null;
-        try
-        {
-            S0HumanoidPose.AlignArms(root, byHuman);
-            var skeleton = transforms.Select(bone => new SkeletonBone {
-                name = bone.name, position = bone.localPosition, rotation = bone.localRotation, scale = bone.localScale
-            }).ToArray();
-
-            var desc = new HumanDescription {
-                human = humanBones.ToArray(), skeleton = skeleton, armStretch = .05f, legStretch = .05f,
-                upperArmTwist = .35f, lowerArmTwist = .35f, upperLegTwist = .5f, lowerLegTwist = .5f,
-                feetSpacing = 0, hasTranslationDoF = false
-            };
-            avatar = AvatarBuilder.BuildHumanAvatar(root.gameObject, desc);
-        }
-        finally
-        {
-            for (var i = 0; i < transforms.Length; i++)
-            {
-                transforms[i].SetLocalPositionAndRotation(savedPose[i].localPosition, savedPose[i].localRotation);
-                transforms[i].localScale = savedPose[i].localScale;
-            }
-        }
-        if (!avatar || !avatar.isValid || !avatar.isHuman)
-        {
-            if (avatar)
-                UnityEngine.Object.DestroyImmediate(avatar);
-            return null;
-        }
-
-        AssetDatabase.DeleteAsset(avatarPath);
-        avatar.name = "HanLi";
-        AssetDatabase.CreateAsset(avatar, avatarPath);
-        animator = root.GetComponent<Animator>();
-        if (!animator)
-            animator = root.gameObject.AddComponent<Animator>();
-        animator.avatar = avatar;
-        animator.applyRootMotion = false;
-        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-        return animator;
-    }
-
-    static string NormalizeBoneName(string label)
-    {
-        var normalized = new string(label.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
-        const string mixamo = "mixamorig";
-        return normalized.StartsWith(mixamo, StringComparison.Ordinal) ? normalized[mixamo.Length..] : normalized;
-    }
+    internal static Animator EnsureAvatar(Transform model, string avatarPath = Generated + "/HanLi-Avatar.asset") =>
+        S0HumanoidPose.EnsureAvatar(model, avatarPath);
 
     static IEnumerable<(string source, AnimationClip[] clips)> ListMotions()
     {
