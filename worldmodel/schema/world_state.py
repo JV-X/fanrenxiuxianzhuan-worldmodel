@@ -7,6 +7,8 @@ from math import floor, hypot, isfinite
 import numpy as np
 from numpy.typing import NDArray
 
+from worldmodel.schema.cultivation_field import CultivationField
+from worldmodel.schema.cultivation_practice import CultivationPractice
 from worldmodel.schema.materials import MATERIALS
 from worldmodel.schema.units import (
     AIR_CELLS, AIR_CELL_M, AIR_LAYERS, AIR_LEVEL_HEIGHTS, CHUNK_SIZE_M, DAY_TICKS,
@@ -221,6 +223,8 @@ class WorldState:
         self.local_weather: dict[ChunkCoord, Weather] = {}
         self.environment_cache: dict = {}
         self.tiered_active: bool = False
+        self.cultivation_field: CultivationField | None = None
+        self.cultivation_practice: CultivationPractice | None = None
 
     def scheduled_chunks(self, *, near_radius: int = 1, outer_stride: int = 6) -> list[ChunkCoord]:
         """近景 3×3 与存在活动事件/实体的区块按 24Hz 全算，其余外圈中景区按 4Hz 错峰轮询。"""
