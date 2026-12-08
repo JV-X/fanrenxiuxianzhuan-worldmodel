@@ -91,6 +91,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public TransitionAudit tiannanTransition;
         public TransitionAudit forbiddenTransition;
         public TransitionAudit starSeaTransition;
+        public CityGateAudit cityGateTransition;
         public FlightAudit flight;
         public ManualFlightAudit manualFlight;
         public SpiritPouchAudit spiritPouch;
@@ -292,6 +293,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && report.continuousActivation && report.activeBiomeCount == 8 && report.activeLandmarkCount == 15
             && report.map.Count == tiles.Length && report.map.All(point => point.activeFromStart && point.activeAtEnd && point.seamPass)
             && report.walks.Count == 8 + breakageSites.Length + (forbiddenTransition ? 1 : 0) + (starSeaTransition ? 1 : 0)
+                + (cityGateTransition ? 2 : 0)
             && report.walks.All(walk => walk.pass)
             && report.breakage.Count == breakageSites.Length && report.breakage.All(row => row.pass)
             && report.views.Count == 3 && report.views.All(view => view.pass)
@@ -303,6 +305,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && (!tiannanTransition || report.tiannanTransition is { pass: true })
             && (!forbiddenTransition || report.forbiddenTransition is { pass: true })
             && (!starSeaTransition || report.starSeaTransition is { pass: true })
+            && (!cityGateTransition || report.cityGateTransition is { pass: true })
             && report.flight is { pass: true }
             && report.manualFlight is { pass: true }
             && (!spiritPouch || report.spiritPouch is { pass: true })
@@ -402,6 +405,9 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
                          new Vector3(40f, 44f, -114f), new Vector3(38f, 1.3f, -162f)))
                 yield return instruction;
         }
+        if (cityGateTransition)
+            foreach (var instruction in CheckCityGateTransition(report, output, draws, port))
+                yield return instruction;
         foreach (var instruction in CheckFlight(report, output, draws))
             yield return instruction;
         foreach (var instruction in CheckManualFlight(report, market, output))
@@ -436,18 +442,26 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     };
 
     IEnumerable<YieldInstruction> CheckTransitionView(GameObject layer, string output, string name,
-        Vector3 eye, Vector3 target, Action<int> onMeasured)
+        Vector3 eye, Vector3 target, Action<int> onMeasured, float lensMm = 0f)
     {
+        var oldFov = cameraView.fieldOfView;
+        var wasActive = layer.activeSelf;
         Show(eye, target);
-        yield return new WaitForEndOfFrame();
-        var withTransition = S4LandmarkTour.CaptureFrame(cameraView, output, name + "-with.png", Screen.width, Screen.height);
+        if (lensMm > 0f)
+            cameraView.fieldOfView = 2f * Mathf.Atan(18f / (lensMm * cameraView.aspect)) * Mathf.Rad2Deg;
         try
         {
+            yield return new WaitForEndOfFrame();
+            var withTransition = S4LandmarkTour.CaptureFrame(cameraView, output, name + "-with.png", Screen.width, Screen.height);
             layer.SetActive(false);
             var withoutTransition = S4LandmarkTour.CaptureFrame(cameraView, output, name + "-without.png", Screen.width, Screen.height);
             onMeasured(S4LandmarkTour.PixelDifference(withTransition, withoutTransition));
         }
-        finally { layer.SetActive(true); }
+        finally
+        {
+            cameraView.fieldOfView = oldFov;
+            layer.SetActive(wasActive);
+        }
     }
 
     IEnumerable<YieldInstruction> CheckDetailedLandmarks(Report report, string output, ProfilerRecorder draws,

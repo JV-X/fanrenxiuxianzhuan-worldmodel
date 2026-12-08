@@ -71,6 +71,19 @@ public static partial class S4LandmarkLab
             combined.starSeaTransitionSha256 = inputs.starSeaTransition.sha256;
             combined.starSeaTransitionRoute = inputs.starSeaTransition.route;
         }
+        if (inputs.cityGateTransition is { renderers: > 0 } cityGate)
+        {
+            if (!combined.starSeaTransition || cityGate.precedingSha256 != combined.starSeaTransitionSha256
+                || cityGate.route is not { Length: 6 } || cityGate.routeToSacred is not { Length: 7 }
+                || cityGate.views is not { Length: 3 } || string.IsNullOrEmpty(cityGate.scope))
+                throw new InvalidOperationException("水门与圣山脚过渡需要匹配的星海北岸、两段步行路线和三对机位。");
+            combined.cityGateTransition = LoadTransition("xinghai-kuixing-watergate-sacred-shore", cityGate, combined.transform);
+            combined.cityGateTransitionSha256 = cityGate.sha256;
+            combined.cityGateScope = cityGate.scope;
+            combined.cityGateRoute = cityGate.route;
+            combined.cityGateSacredRoute = cityGate.routeToSacred;
+            combined.cityGateViews = cityGate.views;
+        }
         var soil = Surface("Inter-tile soil", new Color(.22f, .25f, .22f));
         var road = Surface("Inter-tile road", new Color(.34f, .31f, .24f));
         var stone = Surface("Inter-tile low wall", new Color(.32f, .34f, .34f));

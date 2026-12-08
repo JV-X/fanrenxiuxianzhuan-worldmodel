@@ -31,6 +31,7 @@ public static partial class S4LandmarkLab
         public TransitionInput tiannanTransition;
         public TransitionInput forbiddenTransition;
         public TransitionInput starSeaTransition;
+        public TransitionInput cityGateTransition;
         public ModelInput[] spiritPouch;
         public ModelInput nascentSoul;
         public SwordFlightInput hanLiSwordFlight;
@@ -42,7 +43,9 @@ public static partial class S4LandmarkLab
     {
         public string sha256;
         public int renderers;
-        public Vector3[] route;
+        public Vector3[] route, routeToSacred;
+        public string precedingSha256, scope;
+        public S4LandmarkCombined.CityGateView[] views;
     }
 
     [Serializable]

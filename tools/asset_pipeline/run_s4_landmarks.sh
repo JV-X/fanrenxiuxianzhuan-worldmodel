@@ -21,6 +21,7 @@ han_li_motion=0
 tiannan_transition=0
 forbidden_transition=0
 star_sea_transition=0
+city_gate_transition=0
 spirit_pouch=0
 nascent_soul=0
 han_li_sword_flight=0
@@ -30,7 +31,7 @@ luoyun=0
 huanglong=0
 yan=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--breakage] [--crying-soul-hammer] [--1080p] [--han-li-display] [--han-li-motion] [--han-li-sword-flight] [--tiannan-transition] [--forbidden-transition] [--star-sea-transition] [--spirit-pouch] [--nascent-soul] [--huangling-ding] [--build-only|--play-only]。啼魂、四态件、1080p、韩立展示和地貌过渡均需配合 --combined。锤柄验收需同时启用啼魂和四态件。韩立动作需启用韩立展示，御剑另需韩立动作。灵兽袋需启用韩立展示和啼魂。幼态元婴用于合体或落云宗独立场。黄灵鼎用于合体或黄龙山独立场。'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--breakage] [--crying-soul-hammer] [--1080p] [--han-li-display] [--han-li-motion] [--han-li-sword-flight] [--tiannan-transition] [--forbidden-transition] [--star-sea-transition] [--city-gate-transition] [--spirit-pouch] [--nascent-soul] [--huangling-ding] [--build-only|--play-only]。啼魂、四态件、1080p、韩立展示和地貌过渡均需配合 --combined。锤柄验收需同时启用啼魂和四态件。韩立动作需启用韩立展示，御剑另需韩立动作。灵兽袋需启用韩立展示和啼魂。幼态元婴用于合体或落云宗独立场。黄灵鼎用于合体或黄龙山独立场。水门与圣山脚过渡需同时启用星海北岸过渡。'
 }
 while (( $# )); do
     case "$1" in
@@ -51,6 +52,7 @@ while (( $# )); do
         --tiannan-transition) tiannan_transition=1; shift ;;
         --forbidden-transition) forbidden_transition=1; shift ;;
         --star-sea-transition) star_sea_transition=1; shift ;;
+        --city-gate-transition) city_gate_transition=1; shift ;;
         --spirit-pouch) spirit_pouch=1; shift ;;
         --nascent-soul) nascent_soul=1; shift ;;
         --xutian-palace) xutian=1; shift ;;
@@ -74,6 +76,7 @@ done
 single_modes=$((xutian + luoyun + huanglong + yan))
 if (( (baseline && extended) || (single_modes && (baseline || extended)) || single_modes > 1 ||
       ((crying_soul || breakage || full_hd || han_li_display || tiannan_transition || forbidden_transition || star_sea_transition) && !combined) ||
+      (city_gate_transition && !star_sea_transition) ||
       (soul_hammer && !(crying_soul && breakage)) ||
       (spirit_pouch && !(han_li_display && crying_soul)) ||
       (nascent_soul && !(combined || luoyun)) ||
@@ -98,6 +101,7 @@ if [[ -z "$output" ]]; then
     if (( tiannan_transition )); then output="$output-tiannan-transition"; fi
     if (( forbidden_transition )); then output="$output-forbidden-transition"; fi
     if (( star_sea_transition )); then output="$output-star-sea-transition"; fi
+    if (( city_gate_transition )); then output="$output-city-gate-transition"; fi
     if (( spirit_pouch )); then output="$output-spirit-pouch"; fi
     if (( xutian )); then output="$area/unity-landmarks-xutian-palace"; fi
     if (( luoyun )); then output="$area/unity-landmarks-luoyun-breakthrough"; fi
@@ -154,7 +158,7 @@ if [[ "$mode" != play ]]; then
         install -m 0644 "$src/Assets/$path" "$project/Assets/$path"
         install -m 0644 "$src/Assets/$path.meta" "$project/Assets/$path.meta"
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" "$han_li_sword_flight" "$huangling_ding" <<'PY'
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" "$han_li_sword_flight" "$huangling_ding" "$city_gate_transition" <<'PY'
 import hashlib
 import json
 import math
@@ -189,6 +193,7 @@ spirit_pouch = sys.argv[23] == "1"
 nascent_soul = sys.argv[24] == "1"
 han_li_sword_flight = sys.argv[25] == "1"
 huangling_ding = sys.argv[26] == "1"
+city_gate_transition = sys.argv[27] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -307,7 +312,8 @@ def load_walking_transition(key, folder, asset, origin_field, tile_ids):
     model = (source / asset).read_bytes()
     sha = hashlib.sha256(model).hexdigest()
     if (report["asset"] != asset or report["visual_only"] is not True or report[origin_field] != [0, 0, 0]
-            or len(tile_inputs) != 2 or any(report["source_sha256"][key] != value for key, value in tile_inputs.items())
+            or set(tile_inputs) != set(tile_ids)
+            or any(report["source_sha256"].get(tile) != value for tile, value in tile_inputs.items())
             or report["sha256"] != sha or report["route_overlay_samples"] != 0 or report["water_overlay_samples"] != 0):
         raise SystemExit(f"{asset} 的地块、指纹或道路及水面保护带校验失败。")
     route = report["walk_unity_m"]
@@ -315,13 +321,49 @@ def load_walking_transition(key, folder, asset, origin_field, tile_ids):
         raise SystemExit(f"{asset} 缺少可走的实机航点。")
     (imports / asset).write_bytes(model)
     manifest[key] = {"sha256": sha, "renderers": report["renderer_count"],
-                                      "route": [{"x": x, "y": y, "z": z} for x, y, z in route]}
+                     "route": [{"x": x, "y": y, "z": z} for x, y, z in route]}
+    return report
+
 if forbidden_transition:
     load_walking_transition("forbiddenTransition", "landmark-transition-forbidden", "tiannan-pine-forbidden-edge.glb",
                             "unity_origin_m", ("pine-valley", "forbidden-swamp"))
 if star_sea_transition:
     load_walking_transition("starSeaTransition", "landmark-transition-star-sea", "xinghai-star-sea-kuixing-port-edge.glb",
                             "origin_unity_m", ("star-sea", "coastal-mountain-port"))
+if city_gate_transition:
+    key = "cityGateTransition"
+    checked = load_walking_transition(key, "landmark-transition-city-gate", "xinghai-kuixing-watergate-sacred-shore.glb",
+                                      "origin_unity_m", ("coastal-mountain-port", "celestial-city-watergate",
+                                                         "holy-mountain", "celestial-sacred-mountain"))
+    coast = manifest["starSeaTransition"]
+    route = manifest[key]["route"]
+    port = {"x": 76.0, "y": 0.0, "z": -161.0}
+    turn = {"x": 152.0, "y": -0.01, "z": -141.0}
+    gate = {"x": 152.0, "y": 0.0, "z": -161.0}
+    foot = route[-1]
+    if (coast["sha256"] != checked["preceding_transition_sha256"] or coast["route"][-1] != port
+            or route[0] != port or route.count(gate) != 1 or len(route) != 12
+            or (foot["x"], foot["z"]) != (304.0, -156.5) or abs(foot["y"]) > 0.05):
+        raise SystemExit("水门与圣山脚样板的上游星海北岸或三个入口不匹配。")
+    junction = route.index(gate)
+    if junction != 5 or route[junction - 1] != turn or route[junction + 1] != turn:
+        raise SystemExit("水门步行路线需到达入口并沿原北支路返回旧主路。")
+    views = checked.get("preview_cameras", {})
+    camera_names = ("junction", "gate-walk", "sacred-foot")
+    if set(views) != set(camera_names):
+        raise SystemExit("水门与圣山脚样板缺少三处同机位验收坐标。")
+    camera_checks = []
+    for name in camera_names:
+        view = views[name]
+        eye, target, lens = (view[key] for key in ("eye_unity_m", "look_unity_m", "lens_mm"))
+        if (any(len(point) != 3 or not all(math.isfinite(value) for value in point) for point in (eye, target))
+                or eye == target or not 10 <= lens <= 100):
+            raise SystemExit(f"水门与圣山脚样板机位无效：{name}")
+        camera_checks.append({"name": name, "eye": dict(zip("xyz", eye)), "target": dict(zip("xyz", target)),
+                              "lensMm": lens})
+    manifest[key].update({"route": route[:junction + 1], "routeToSacred": route[junction:],
+                          "precedingSha256": coast["sha256"], "views": camera_checks,
+                          "scope": "自由视角补全。第064集魁星岛港与第074集天星城水门、圣山脚保留原地标，沿岸陆路为游戏布局。"})
 if spirit_pouch:
     props = sources / "props"
     pouch = props / "spirit-pouch"
@@ -528,7 +570,7 @@ if [[ "$mode" == build ]]; then
     printf '已构建群系巡游程序：%s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$full_hd" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" "$han_li_sword_flight" "$huangling_ding" <<'PY'
+python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$full_hd" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" "$han_li_sword_flight" "$huangling_ding" "$city_gate_transition" <<'PY'
 import hashlib
 import json
 import math
@@ -576,11 +618,17 @@ if sys.argv[19] == "1" and not manifest.get("hanLiSwordFlight"):
     raise SystemExit("当前输出目录缺少韩立御剑站姿，请重新构建。")
 if sys.argv[20] == "1" and not manifest.get("huanglingDing"):
     raise SystemExit("当前输出目录缺少第 194 集黄灵鼎场景，请重新构建。")
+if sys.argv[21] == "1" and not manifest.get("cityGateTransition"):
+    raise SystemExit("当前输出目录缺少魁星岛港至水门与圣山脚过渡，请重新构建。")
 scene_count = len(manifest["biomes"])
 resolution = (1920, 1080) if sys.argv[11] == "1" else (1280, 720)
 report = output / "unity-report.json"
 report.unlink(missing_ok=True)
 log = output / "unity-player.log"
+if manifest.get("cityGateTransition"):
+    for name in ("junction", "gate-walk", "sacred-foot"):
+        for state in ("with", "without"):
+            (output / f"city-gate-transition-{name}-{state}.png").unlink(missing_ok=True)
 try:
     completed = subprocess.run([str(app), "-screen-fullscreen", "0", "-screen-width", str(resolution[0]),
                                 "-screen-height", str(resolution[1]), "-logFile", str(log),
@@ -657,6 +705,35 @@ for key, name, walk_name in (("tiannanTransition", "天南林缘", ""),
                     or any(not math.isclose(actual[axis], expected[axis], abs_tol=1e-5)
                            for actual, expected in zip(walks[0]["route"], route) for axis in ("x", "y", "z"))):
                 raise SystemExit(f"{name}实测航点与本地清单不一致：{report}")
+if city := manifest.get("cityGateTransition"):
+    result = verdict.get("cityGateTransition") or {}
+    if (not result.get("pass") or result.get("colliders") != 0
+            or any(result.get(key) != city[key] for key in ("sha256", "renderers", "scope"))
+            or city["precedingSha256"] != (verdict.get("starSeaTransition") or {}).get("sha256")
+            or not result.get("watergateReached") or not result.get("sacredFootReached")):
+        raise SystemExit(f"水门与圣山脚过渡的指纹、实体隔离或端点实测未通过：{report}")
+    for field, name, entered in (("route", "魁星岛港沿旧海岸路至天星城水门",
+                                 ("coastal-mountain-port", "celestial-city-watergate")),
+                                ("routeToSacred", "天星城水门沿旧海岸路至圣山脚木栈入口",
+                                 ("celestial-city-watergate", "celestial-sacred-mountain"))):
+        matches = [row for row in verdict["walks"] if row["name"] == name]
+        route = city[field]
+        if len(matches) != 1:
+            raise SystemExit(f"缺少唯一的步行路线 {name}：{report}")
+        walk = matches[0]
+        if (not walk["pass"] or not walk["completed"] or walk["forwardBlockedSteps"] != 0
+                or walk["unsupportedSteps"] != 0 or tuple(walk["enteredTiles"]) != entered
+                or walk["waypointsReached"] != len(route) or len(walk["route"]) != len(route)
+                or any(not math.isclose(a[axis], b[axis], abs_tol=1e-5)
+                       for a, b in zip(walk["route"], route) for axis in "xyz")
+                or math.hypot(*(walk["stoppedAt"][axis] - route[-1][axis] for axis in "xz")) > .17):
+            raise SystemExit(f"{name}步行或脚下端点不符：{report}")
+    photos = result.get("views", [])
+    if ([photo["name"] for photo in photos] != [view["name"] for view in city["views"]]
+            or any(photo["changedPixels"] <= 5000 for photo in photos)
+            or any(not (output / f"city-gate-transition-{photo['name']}-{state}.png").is_file()
+                   for photo in photos for state in ("with", "without"))):
+        raise SystemExit(f"水门与圣山脚过渡缺少三组同机位前后实拍：{report}")
 if manifest.get("breakage"):
     rows = verdict.get("breakage") or []
     if {row["asset"] for row in rows if row.get("pass")} != {"rock", "pine", "shed", "pillar"} or len(rows) != 4:
