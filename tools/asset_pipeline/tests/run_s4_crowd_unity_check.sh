@@ -6,8 +6,12 @@ output="${S4_CROWD_OUTPUT:-$root/assets/production/s4_common_kit/crowd}"
 project="$output/UnityCheck"
 mode="${1:-}"
 case "$mode" in
+    --candidate)
+        shift
+        exec bash "$root/tools/asset_pipeline/tests/s4_crowd/run_candidate.sh" "$@"
+        ;;
     ''|--motion|--build-player-only|--play-only|--library) ;;
-    *) printf '%s\n' '用法：run_s4_crowd_unity_check.sh [--motion|--build-player-only|--play-only|--library]' >&2; exit 2 ;;
+    *) printf '%s\n' '用法：run_s4_crowd_unity_check.sh [--motion|--build-player-only|--play-only|--library|--candidate [阶段]]' >&2; exit 2 ;;
 esac
 app="$output/S4Crowd.app"
 prepare_project() {
