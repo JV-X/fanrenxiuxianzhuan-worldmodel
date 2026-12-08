@@ -6,6 +6,9 @@ from math import dist
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from worldmodel.exams import (
+    m2_cases_environment, m2_cases_extra, m2_cases_life, m2_cases_player_sense,
+)
 from worldmodel.runtime.service import SimulationService, serve
 
 
@@ -639,6 +642,13 @@ COMPLETE_RULE_CRITERIA = {
         ("blood_trial_original_admission_kept", "eq", True),
     )},
 }
+
+
+for extra in (m2_cases_environment, m2_cases_extra, m2_cases_life, m2_cases_player_sense):
+    if SCENARIOS.keys() & extra.SCENARIOS.keys() or COMPLETE_RULE_CRITERIA.keys() & extra.COMPLETE_RULE_CRITERIA.keys():
+        raise ValueError("重复登记的 M2 场景或完整规则判据")
+    SCENARIOS.update(extra.SCENARIOS)
+    COMPLETE_RULE_CRITERIA.update(extra.COMPLETE_RULE_CRITERIA)
 
 
 def run_case(case, *, service_factory=SimulationService):

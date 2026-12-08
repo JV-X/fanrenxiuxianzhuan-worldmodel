@@ -124,14 +124,22 @@ class Simulator:
         self.records.record_actions(self.world.tick + 1, context.actions)
         self.run_tick(self.world, context)
         self.records.mark_effects(self.world, context)
+        if ledger_batch is not None:
+            ledger.commit(tick, ledger_batch)
+        resources = None
+        if scene is not None:
+            scene.advance_environment(self.world)
+            resources = scene.components.get("resources")
         if was_meditating:
             field = self.world.cultivation_field
             if player.health <= 0 or player.health < health_before or player.stance != "ground" or hypot(*player.vel) > .15:
                 practice.meditating = False
             elif field is not None:
-                practice.breathe(sample_field(field, self.world, player.pos)["spirit"])
-        if ledger_batch is not None:
-            ledger.commit(tick, ledger_batch)
+                spirit = sample_field(field, self.world, player.pos)["spirit"]
+                if resources is None:
+                    practice.breathe(spirit)
+                else:
+                    resources.breathe(self.world, ledger, spirit)
         self.last_m2_results = (
             scene.advance(self.world, self.records, m2_actions, context.events, rejected_flights,
                           health_before=health_before, player_impulse=context.collision_impulses.get("player", 0.))

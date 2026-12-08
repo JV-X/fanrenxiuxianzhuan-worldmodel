@@ -75,6 +75,7 @@ class M2ReferenceRuntimeTests(unittest.TestCase):
         self.send(op="start", ruleset="m2", m2_world={"geography": True}, active_radius=0)
         chunk = self.send(op="chunk_data", coord=[0, 0])["chunk"]
         self.assertEqual(len(chunk["biome_weights"][0][0]), 8)
+        self.assertIn("shenshou-valley", {row["id"] for row in chunk["landmarks"]})
         query = self.send(op="m2_geography", position=[64, 0, 64])
         self.assertEqual(len(query["geography"]["biome_weights"]), 8)
         with TemporaryDirectory() as directory:
@@ -94,6 +95,12 @@ class M2ReferenceRuntimeTests(unittest.TestCase):
         self.assertEqual(first["cultivation"]["progress"], 0)
         self.assertTrue(first["m2_results"][0]["applied"])
         self.assertFalse(first["m2_results"][1]["applied"])
+        omens = [event for event in first["events"] if event["kind"] == "nascent_soul_omen"]
+        self.assertEqual(len(omens), 1)
+        self.assertEqual(omens[0]["tick"], first["tick"])
+        self.assertEqual(len(first["transients"]), 1)
+        cleared = self.send(op="step", ticks=120)["snapshot"]
+        self.assertFalse(any(event["kind"] == "nascent_soul_omen" for event in cleared["transients"]))
         milestone = self.send(op="m2_identity", identity="m2:player-breakthrough:4")["state"]
         self.assertEqual(milestone, {"kind": "milestone", "region": [0, 0], "tick": 1})
 

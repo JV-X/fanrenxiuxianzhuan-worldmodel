@@ -1,13 +1,16 @@
 """修仙资源、掌天瓶、丹药与地火炼丹的参考结算。"""
 
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
-from math import dist
+from math import dist, floor, fsum
 
 from worldmodel.chunks.macro_map import macro_climate
+from worldmodel.chunks.m2_geography import permission_zone_at
 from worldmodel.schema.cultivation_field import CultivationField
 from worldmodel.schema.cultivation_ledger import CultivationLedger, identity_key
-from worldmodel.schema.units import Position, TICK_RATE, chunk_at
-from worldmodel.schema.world_state import Ambient, Entity, WorldState, finite_number, vector3
+from worldmodel.schema.protocol import Event
+from worldmodel.schema.units import AIR_CELL_M, Position, TICK_RATE, chunk_at
+from worldmodel.schema.world_state import Ambient, Entity, WorldState, air_layer, finite_number, vector3
 from worldmodel.sim.cultivation_environment import sample_field
 from worldmodel.sim.stage_a_environment import _sun_and_moon
 
@@ -37,6 +40,7 @@ _ACTION_FIELDS = {
     "start_alchemy": frozenset({"recipe"}),
     "mine_vein": frozenset({"tool", "amount"}),
     "seal_goods": frozenset({"sealed"}),
+    "exchange_goods": frozenset({"item", "amount", "side"}),
 }
 ACTIONS = frozenset(_ACTION_FIELDS)
 
@@ -97,6 +101,11 @@ def validate_action(action: object) -> dict:
         if type(data["sealed"]) is not bool:
             raise ValueError("sealed 须为布尔值")
         result["sealed"] = data["sealed"]
+    elif kind == "exchange_goods":
+        if data["side"] not in ("buy", "sell"):
+            raise ValueError("side 须为 buy 或 sell")
+        result.update(item=_key(data["item"], "item"), side=data["side"],
+                      amount=_count(data["amount"], "amount", minimum=1))
     return result
 
 
@@ -132,23 +141,103 @@ class Plant:
     def identity(self, site_id: str) -> str:
         return f"{site_id}#{self.generation}" if self.generation else site_id
 
-    def advance(self, world: WorldState) -> None:
+    def request(self, world: WorldState) -> tuple[float, float]:
         if self.regrow_at is not None:
             if world.tick >= self.regrow_at:
                 self.regrow_at = None
                 self.generation += 1
-            return
+            return 0., 0.
         if self.progress == 1. or self.site_suitability == 0.:
-            return
+            return 0., 0.
         ambient, wetness = _site_conditions(world, self.position)
-        spirit = _field(world).sample(self.position, moon_phase=0., rain=0., roof=0.)["spirit"]
         warmth = _clamp(1. - abs(ambient.temp - 20.) / 25.)
         water = _clamp(max(wetness, ambient.rain) / .6)
         light = _clamp((ambient.light - .05) / .95)
-        gain = light * water * warmth * spirit * self.site_suitability / self.growth_ticks
+        if not light * water * warmth:
+            return 0., 0.
+        spirit = _site_spirit(world, self.position)
+        return spirit, min((1. - self.progress) * self.growth_ticks,
+                           spirit * light * water * warmth * self.site_suitability)
+
+    def grow(self, spirit: float) -> None:
+        gain = spirit / self.growth_ticks
         self.progress = min(1., self.progress + gain)
         if gain > 0. and self.progress >= 1. - 1e-12:
             self.progress = 1.
+
+
+@dataclass(slots=True)
+class Tree:
+    position: Position
+    growth_ticks: int
+    regrow_ticks: int
+    progress: float = 0.
+    root_health: float = 1.
+    root_protection: float = .35
+    char_scar: float = 0.
+    trunk_char: float = 0.
+    generation: int = 0
+    burned_out: bool = False
+    regrow_at: int | None = None
+
+    @classmethod
+    def from_dict(cls, site_id: str, raw: object) -> "Tree":
+        data = _object(raw, "灵木", set(cls.__dataclass_fields__) | {"identity"})
+        tree = cls(
+            _position(data),
+            _count(data.get("growth_ticks", 5 * 60 * TICK_RATE), "growth_ticks", minimum=1, maximum=2**53),
+            _count(data.get("regrow_ticks", 60 * TICK_RATE), "regrow_ticks", minimum=1),
+            _fraction(data.get("progress", 0.), "progress"),
+            _fraction(data.get("root_health", 1.), "root_health"),
+            _fraction(data.get("root_protection", .35), "root_protection"),
+            _fraction(data.get("char_scar", 0.), "char_scar"),
+            _fraction(data.get("trunk_char", 0.), "trunk_char"),
+            _count(data.get("generation", 0), "generation"),
+            data.get("burned_out", False),
+            None if data.get("regrow_at") is None else _count(data["regrow_at"], "regrow_at", minimum=1),
+        )
+        if "identity" in data and data["identity"] != tree.identity(site_id):
+            raise ValueError("灵木身份与生长代次不符")
+        if (type(tree.burned_out) is not bool or tree.trunk_char > tree.char_scar
+                or tree.burned_out != (tree.trunk_char == 1.)
+                or (tree.burned_out and tree.progress != 0.)
+                or (tree.regrow_at is not None) != (tree.burned_out and tree.root_health > 0.)):
+            raise ValueError("灵木的焦痕、根系和萌生时点不一致")
+        return tree
+
+    def identity(self, site_id: str) -> str:
+        return f"{site_id}#{self.generation}" if self.generation else site_id
+
+    def advance(self, site_id: str, world: WorldState, burned: set[str]) -> None:
+        if self.burned_out:
+            if self.regrow_at is None or world.tick < self.regrow_at:
+                return
+            self.generation += 1
+            self.trunk_char = 0.
+            self.burned_out = False
+            self.regrow_at = None
+        identity = self.identity(site_id)
+        body = world.entities.get(identity)
+        burned_out = identity in burned or (body is not None and body.fuel == 0.)
+        damage = 1. if burned_out else body.char_level if body is not None else self.trunk_char
+        if damage > self.trunk_char:
+            self.root_health = max(0., self.root_health - (damage - self.trunk_char) * (1. - self.root_protection))
+            self.trunk_char = damage
+            self.char_scar = max(self.char_scar, damage)
+        if burned_out or self.trunk_char == 1.:
+            self.burned_out = True
+            self.progress = 0.
+            self.regrow_at = world.tick + self.regrow_ticks if self.root_health > 0. else None
+            return
+        if self.root_health > 0. and self.progress < 1.:
+            ambient, wetness = _site_conditions(world, self.position)
+            water = _clamp(max(wetness, ambient.rain) / .6)
+            self.progress = min(1., self.progress + water * self.root_health / self.growth_ticks)
+        x, _, z = self.position
+        if self.generation and self.progress > 0. and body is None and chunk_at(x, z) in world.chunks:
+            world.add(Entity(identity, "live_wood", self.position, mass=3., half=(.15, .35, .15),
+                             kind="spirit_tree", static=True, solid=False, char_level=self.trunk_char,
+                             fuel=1. - self.trunk_char))
 
 
 @dataclass(slots=True)
@@ -343,8 +432,75 @@ class Perishable:
         self.quality = max(0., self.quality - warmth * moisture * exposure / self.decay_ticks)
 
 
+def _stock(raw: object, label: str, *, minimum: int = 0) -> dict[str, int]:
+    return {_key(item, label): _count(quantity, label, minimum=minimum)
+            for item, quantity in _object(raw, label).items()}
+
+
+def _qualities(raw: object, stock: dict[str, int]) -> dict[str, float]:
+    quality = {_key(item, "丹药"): _number(value, "丹药品质", .5, 1.)
+               for item, value in _object(raw, "pill_quality").items()}
+    if any(item not in _RECIPES or not stock.get(item) for item in quality):
+        raise ValueError("丹药品质须对应已有的丹药库存")
+    return quality
+
+
+def _add_stock(stock: dict[str, int], qualities: dict[str, float], item: str, quantity: int, quality: float = 1.) -> None:
+    total = stock[item] = stock.get(item, 0) + quantity
+    if item in _RECIPES:
+        current = qualities.get(item, 1.)
+        qualities[item] = current + (quality - current) * (quantity / total)
+
+
+def _remove_stock(stock: dict[str, int], qualities: dict[str, float], item: str, quantity: int) -> float:
+    quality = qualities.get(item, 1.)
+    stock[item] -= quantity
+    if stock[item] == 0:
+        qualities.pop(item, None)
+    return quality
+
+
+@dataclass(slots=True)
+class Market:
+    position: Position
+    coins: int
+    stock: dict[str, int]
+    prices: dict[str, int]
+    pill_quality: dict[str, float] = field(default_factory=dict)
+    trades: int = 0
+
+    @classmethod
+    def from_dict(cls, raw: object) -> "Market":
+        data = _object(raw, "货摊", set(cls.__dataclass_fields__))
+        stock = _stock(data.get("stock", {}), "货摊库存")
+        prices = _stock(data.get("prices", {}), "货摊价格", minimum=1)
+        if stock.keys() - prices.keys():
+            raise ValueError("货摊库存须对应已挂牌价格")
+        return cls(_position(data), _count(data.get("coins", 0), "货摊零钱"), stock, prices,
+                   _qualities(data.get("pill_quality", {}), stock), _count(data.get("trades", 0), "trades"))
+
+
 def _field(world: WorldState) -> CultivationField:
     return world.cultivation_field or _DEFAULT_FIELD
+
+
+def _component(world: WorldState, name: str):
+    scene = world.cultivation_runtime
+    return scene.components.get(name) if scene is not None else None
+
+
+def _site_spirit(world: WorldState, position: Position) -> float:
+    atmosphere = _component(world, "atmosphere")
+    base = _field(world).sample(position, moon_phase=0., rain=0., roof=0.)["spirit"]
+    return base if atmosphere is None else _clamp(base + atmosphere.sample(world, position)["spirit"])
+
+
+def _air_cell(world: WorldState, position: Position) -> tuple[int, int, int]:
+    x, y, z = position
+    coord = chunk_at(x, z)
+    chunk = world.chunks.get(coord) or world.passive_chunks.get(coord)
+    ground = chunk.ground(x, z)[0] if chunk is not None else world.flat_ground or 0.
+    return floor(x / AIR_CELL_M), air_layer(y - ground), floor(z / AIR_CELL_M)
 
 
 def _site_conditions(world: WorldState, position: Position) -> tuple[Ambient, float]:
@@ -377,6 +533,17 @@ def _near(player: Entity, position: Position) -> bool:
     return dist(player.pos, position) <= _REACH
 
 
+def _trade_permission(world: WorldState, player: Entity, position: Position) -> bool:
+    player_zone = permission_zone_at(player.pos)
+    if player_zone != permission_zone_at(position):
+        return False
+    if player_zone != "tainan_market":
+        return True
+    society = _component(world, "society")
+    actor = society.actors.get(player.id) if society is not None else None
+    return actor is not None and actor.trader
+
+
 def _active_player(world: WorldState, ledger: CultivationLedger) -> Entity | None:
     player = world.entities.get("player")
     if player is None or player.health <= 0. or player.integrity <= 0.:
@@ -407,14 +574,15 @@ class Resources:
     veins: dict[str, Vein] = field(default_factory=dict)
     tools: dict[str, Tool] = field(default_factory=dict)
     perishables: dict[str, Perishable] = field(default_factory=dict)
+    trees: dict[str, Tree] = field(default_factory=dict)
+    coins: int = 0
+    markets: dict[str, Market] = field(default_factory=dict)
+    _breathing_growth: list[tuple[Plant, float]] | None = field(default=None, init=False, repr=False)
 
     @classmethod
     def from_dict(cls, raw: object) -> "Resources":
-        data = _object(raw, "资源状态", set(cls.__dataclass_fields__))
-        inventory = {
-            _key(key, "库存物品"): _count(quantity, "库存数量")
-            for key, quantity in _object(data.get("inventory", {}), "inventory").items()
-        }
+        data = _object(raw, "资源状态", {name for name, spec in cls.__dataclass_fields__.items() if spec.init})
+        inventory = _stock(data.get("inventory", {}), "玩家库存")
         disabled_pills = data.get("disabled_pills", [])
         if not isinstance(disabled_pills, list) or any(
             not isinstance(pill, str) or pill not in _RECIPES for pill in disabled_pills
@@ -422,28 +590,24 @@ class Resources:
             raise ValueError("disabled_pills 必须是不同的已知丹药")
         plants = {identity_key(key): Plant.from_dict(key, config) for key, config in
                   _object(data.get("plants", {}), "plants").items()}
-        if any("#" in key for key in plants):
-            raise ValueError("灵草地块编号不可含代次分隔符 #")
+        trees = {identity_key(key): Tree.from_dict(key, config) for key, config in
+                 _object(data.get("trees", {}), "trees").items()}
+        if plants.keys() & trees.keys() or any("#" in key for key in plants.keys() | trees.keys()):
+            raise ValueError("植株和灵木须用不同且不含 # 的地块编号")
         last_tick = _count(data.get("last_tick", 0), "last_tick")
-        if any(plant.regrow_at is not None and plant.regrow_at <= last_tick for plant in plants.values()):
+        if any(site.regrow_at is not None and site.regrow_at <= last_tick
+               for sites in (plants, trees) for site in sites.values()):
             raise ValueError("资源状态存在已经到期而未结算的萌生")
         bottle = Bottle.from_dict(data["bottle"]) if data.get("bottle") is not None else None
-        pill_quality = {item: _number(quality, "丹药品质", .5, 1.) for item, quality in
-                        _object(data.get("pill_quality", {}), "pill_quality").items()}
-        if any(item not in _RECIPES or not inventory.get(item) for item in pill_quality):
-            raise ValueError("丹药品质须对应已有的丹药库存")
-        return cls(
-            last_tick, plants, bottle, inventory, tuple(disabled_pills),
-            _count(data.get("pill_cooldown_until", 0), "pill_cooldown_until"), pill_quality,
-            {identity_key(key): Furnace.from_dict(config) for key, config in
-             _object(data.get("furnaces", {}), "furnaces").items()},
-            {identity_key(key): Vein.from_dict(config) for key, config in
-             _object(data.get("veins", {}), "veins").items()},
-            {identity_key(key): Tool.from_dict(config) for key, config in
-             _object(data.get("tools", {}), "tools").items()},
-            {identity_key(key): Perishable.from_dict(config) for key, config in
-             _object(data.get("perishables", {}), "perishables").items()},
-        )
+        groups = {name: {identity_key(key): parse(config) for key, config in
+                         _object(data.get(name, {}), name).items()}
+                  for name, parse in {"furnaces": Furnace.from_dict, "veins": Vein.from_dict, "tools": Tool.from_dict,
+                                      "perishables": Perishable.from_dict, "markets": Market.from_dict}.items()}
+        return cls(last_tick=last_tick, plants=plants, bottle=bottle, inventory=inventory,
+                   disabled_pills=tuple(disabled_pills),
+                   pill_cooldown_until=_count(data.get("pill_cooldown_until", 0), "pill_cooldown_until"),
+                   pill_quality=_qualities(data.get("pill_quality", {}), inventory), trees=trees,
+                   coins=_count(data.get("coins", 0), "玩家零钱"), **groups)
 
     def to_dict(self) -> dict:
         return {
@@ -458,15 +622,63 @@ class Resources:
             "veins": {key: asdict(vein) for key, vein in self.veins.items()},
             "tools": {key: asdict(tool) for key, tool in self.tools.items()},
             "perishables": {key: {**asdict(item), "color": item.color()} for key, item in self.perishables.items()},
+            "trees": {key: {**asdict(tree), "identity": tree.identity(key)} for key, tree in self.trees.items()},
+            "coins": self.coins,
+            "markets": {key: asdict(market) for key, market in self.markets.items()},
         }
 
-    def advance(self, world: WorldState, ledger: CultivationLedger) -> None:
+    def _share_spirit(
+        self, world: WorldState, player: Entity | None = None, local_spirit: float = 0.,
+    ) -> tuple[list[tuple[Plant, float]], float]:
+        cells: dict[tuple[int, int, int], list[tuple[Plant | None, float, float]]] = {}
+        if player is not None and local_spirit > 0.:
+            cells[_air_cell(world, player.pos)] = [(None, local_spirit, local_spirit)]
+        for plant in self.plants.values():
+            supply, demand = plant.request(world)
+            if demand > 0.:
+                cells.setdefault(_air_cell(world, plant.position), []).append((plant, supply, demand))
+        growth = []
+        absorbed = 0.
+        for requests in cells.values():
+            total = fsum(demand for _, _, demand in requests)
+            available = max(supply for _, supply, _ in requests)
+            share = min(1., available / total)
+            for plant, _, demand in requests:
+                if plant is None:
+                    absorbed = demand * share
+                else:
+                    growth.append((plant, demand * share))
+        return growth, absorbed
+
+    def breathe(self, world: WorldState, ledger: CultivationLedger, local_spirit: float) -> None:
+        if world.tick == self.last_tick or self._breathing_growth is not None:
+            return
+        if world.tick != self.last_tick + 1:
+            raise ValueError("吐纳须与资源使用同一世界步")
+        practice = world.cultivation_practice
+        player = _active_player(world, ledger)
+        if player is None or practice is None or practice.realm == 0:
+            return
+        if practice.mana == practice.mana_cap and practice.progress == 1.:
+            return
+        self._breathing_growth, absorbed = self._share_spirit(world, player, _clamp(local_spirit))
+        practice.breathe(absorbed)
+
+    def advance(self, world: WorldState, ledger: CultivationLedger, *, natural_events: Iterable[Event] = ()) -> None:
         if world.tick == self.last_tick:
             return
         if world.tick != self.last_tick + 1:
             raise ValueError("资源须按连续世界步结算")
-        for plant in self.plants.values():
-            plant.advance(world)
+        growth = self._breathing_growth
+        if growth is None:
+            growth, _ = self._share_spirit(world)
+        for plant, amount in growth:
+            plant.grow(amount)
+        self._breathing_growth = None
+        if self.trees:
+            burned = {event.target for event in natural_events if event.kind == "burnout" and event.tick == world.tick}
+            for site_id, tree in self.trees.items():
+                tree.advance(site_id, world, burned)
         if self.bottle is not None:
             self.bottle.advance(world, ledger)
         for furnace in self.furnaces.values():
@@ -497,14 +709,48 @@ class Resources:
                 return _result(data, "goods_unavailable")
             item.sealed = data["sealed"]
             return _result(data, sealed=item.sealed)
+        if kind == "exchange_goods":
+            return self._exchange(world, player, data)
         return self._mine(player, data)
 
     def _store(self, item: str, quantity: int, quality: float = 1.) -> None:
-        previous = self.inventory.get(item, 0)
-        total = self.inventory[item] = previous + quantity
-        if item in _RECIPES:
-            current = self.pill_quality.get(item, 1.)
-            self.pill_quality[item] = current + (quality - current) * (quantity / total)
+        _add_stock(self.inventory, self.pill_quality, item, quantity, quality)
+
+    def _exchange(self, world: WorldState, player: Entity, data: dict) -> dict:
+        market = self.markets.get(data["target"])
+        if (market is None or not _near(player, market.position)
+                or chunk_at(player.pos[0], player.pos[2]) != chunk_at(market.position[0], market.position[2])):
+            return _result(data, "market_unavailable")
+        if not _trade_permission(world, player, market.position):
+            return _result(data, "market_permission_denied")
+        item, quantity, side = data["item"], data["amount"], data["side"]
+        price = market.prices.get(item)
+        if price is None:
+            return _result(data, "item_unlisted")
+        total = price * quantity
+        buying = side == "buy"
+        seller_stock = market.stock if buying else self.inventory
+        buyer_coins = self.coins if buying else market.coins
+        if seller_stock.get(item, 0) < quantity:
+            return _result(data, "insufficient_stock")
+        if buyer_coins < total:
+            return _result(data, "insufficient_coins")
+        if buying:
+            quality = _remove_stock(market.stock, market.pill_quality, item, quantity)
+            self._store(item, quantity, quality)
+            self.coins -= total
+            market.coins += total
+            next_price = price + quantity
+        else:
+            quality = _remove_stock(self.inventory, self.pill_quality, item, quantity)
+            _add_stock(market.stock, market.pill_quality, item, quantity, quality)
+            self.coins += total
+            market.coins -= total
+            next_price = max(1, price - quantity)
+        market.prices[item] = next_price
+        market.trades += 1
+        return _result(data, item=item, side=side, quantity=quantity, price=price, total=total, next_price=next_price,
+                       trade=market.trades)
 
     def _plant_action(self, world: WorldState, ledger: CultivationLedger, player: Entity, data: dict) -> dict:
         target = data["target"]
@@ -550,9 +796,7 @@ class Resources:
             recovered = 0.
         if recovered <= 0.:
             return _result(data, "no_recovery_capacity")
-        self.inventory[item] -= 1
-        if self.inventory[item] == 0:
-            self.pill_quality.pop(item, None)
+        _remove_stock(self.inventory, self.pill_quality, item, 1)
         self.pill_cooldown_until = world.tick + _PILL_COOLDOWN
         return _result(data, recovered=recovered, cooldown_until=self.pill_cooldown_until)
 

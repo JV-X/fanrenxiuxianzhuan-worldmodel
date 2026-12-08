@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from importlib import import_module
 from typing import TYPE_CHECKING
 
+from worldmodel.schema.protocol import Event
 from worldmodel.schema.units import chunk_at
 from worldmodel.sim.cultivation_environment import sample_field
 from worldmodel.sim.geometry import add, box_contact, scale, subtract
@@ -19,11 +20,13 @@ _COMPONENTS = {
     "atmosphere": ("m2_atmosphere", "Atmosphere"),
     "ecology": ("m2_ecology", "Ecology"),
     "magic": ("m2_magic", "MagicState"),
+    "materials": ("m2_materials", "Materials"),
+    "player_sense": ("m2_player_sense", "PlayerSense"),
     "relics": ("m2_relics", "Relics"),
     "resources": ("m2_resources", "Resources"),
     "society": ("m2_society", "Society"),
 }
-_ACTION_DOMAINS = ("relics", "resources", "society")
+_ACTION_DOMAINS = ("relics", "resources", "society", "player_sense")
 
 
 def _domain(name: str):
@@ -220,14 +223,21 @@ class CultivationRuntime:
                 if entity is not None:
                     records.influenced_regions.add(chunk_at(entity.pos[0], entity.pos[2]))
 
+    def advance_environment(self, world: "WorldState") -> None:
+        atmosphere = self.components.get("atmosphere")
+        if atmosphere is not None:
+            atmosphere.step(world)
+        materials = self.components.get("materials")
+        if materials is not None:
+            materials.advance(world, atmosphere)
+
     def advance(self, world: "WorldState", records: "WorldRecords", actions: tuple[SceneAction, ...],
                 natural_events=(), rejected_flights=(), *, health_before: float = 0.,
                 player_impulse: float = 0.) -> tuple[dict, ...]:
         ledger = records.cultivation
         self._sync_player_identity(world, ledger)
-        atmosphere = self.components.get("atmosphere")
-        if atmosphere is not None:
-            atmosphere.step(world)
+        sense = self.components.get("player_sense")
+        results = sense.advance(world, ledger) if sense is not None else []
         ecology = self.components.get("ecology")
         if ecology is not None:
             events = ecology.step(world, sounds=(*records.transients.values(), *natural_events),
@@ -236,7 +246,7 @@ class CultivationRuntime:
                 ledger.commit(world.tick, ledger.prepare(world.tick, events))
         resources = self.components.get("resources")
         if resources is not None:
-            resources.advance(world, ledger)
+            resources.advance(world, ledger, natural_events=natural_events)
 
         if world.magic_state is not None:
             _domain("magic").advance_magic(world)
@@ -254,9 +264,10 @@ class CultivationRuntime:
                         return {"applied": False, "reason": "blocked", "spell": spell["spell"], "target": target.id}
             result = _domain("magic").apply_magic(world, spell)
             self._note_spell(world, records, result)
+            if sense is not None and result.get("applied"):
+                sense.note_attack(world)
             return result
 
-        results = []
         if self.casting is not None:
             results.extend(self.casting.advance(world, health_before=health_before, impact=player_impulse,
                                                 release_spell=release_spell))
@@ -270,7 +281,13 @@ class CultivationRuntime:
             if action.domain == "society":
                 social_actions.append(action.data)
             elif action.domain == "practice":
-                results.append(self._breakthrough(world, ledger))
+                result = self._breakthrough(world, ledger)
+                results.append(result)
+                if result.get("realm") == 4:
+                    omen = Event(world.tick, "nascent_soul_omen", "player", result["event_id"],
+                                 world.entities["player"].pos, ttl=120)
+                    if records.emit(omen):
+                        natural_events.append(omen)
             elif action.domain == "casting":
                 if self.casting is None:
                     self.casting = CastQueue()
@@ -283,11 +300,16 @@ class CultivationRuntime:
                 results.append(release_spell(world, action.data))
             elif action.domain == "relics":
                 results.append(relics.apply(world, ledger, action.data, landing_entities=landing_entities))
+            elif action.domain == "player_sense":
+                results.append(sense.apply(world, ledger, action.data, offscreen=records.offscreen))
             else:
                 results.append(self.components[action.domain].apply(world, ledger, action.data))
 
         if relics is not None:
             results.extend(relics.advance(world, ledger))
+        materials = self.components.get("materials")
+        if materials is not None:
+            materials.after_actions(world, ledger, results)
         society = self.components.get("society")
         if society is not None:
             results.extend(society.advance(world, ledger))

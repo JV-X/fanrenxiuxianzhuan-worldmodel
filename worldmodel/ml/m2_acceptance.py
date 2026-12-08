@@ -169,7 +169,7 @@ def reference_readiness(manifest_path=m2_grader.MANIFEST_PATH):
         "main_loop_p99": "同一候选组合在 24 Hz 主循环实测 P99 小于 8 毫秒",
         "conservation": "原地十分钟、离开十分钟、分两次各离开五分钟的唯一实体及生死全守恒",
         "burn_return": "用同一候选组合复跑原燃烧回访路线，离线补算不超过 1 秒",
-        "cold_pond": "用同一候选组合实测冷潭原地、一次离开和分次离开的冰厚并核对容差",
+        "cold_pond": "用同一候选组合实测冷潭原地、一次离开和分次离开的冰厚，两条回访路线相对在场的绝对冰厚差均须 ≤0.01 米",
     }
     candidate = {
         gate: {"status": "pending", "requirement": requirement}
@@ -177,7 +177,7 @@ def reference_readiness(manifest_path=m2_grader.MANIFEST_PATH):
     }
     if "candidate_binding" in runtime:
         candidate["candidate_binding"]["reason"] = runtime["candidate_binding"]["reason"]
-    candidate["cold_pond"]["reason"] = "S5 子规划要求收紧冰厚偏差，目前尚无定量通过门槛"
+    candidate["cold_pond"]["reason"] = "规则 R11-08 要求分别对照在场冰厚"
     reference = {"m1": m1, "m2": m2, "runtime": runtime}
     return {
         "stage": "S5-4",
