@@ -17,6 +17,7 @@ public sealed class CandidateAudit : MonoBehaviour
         public Transform actor;
         public Animator body;
         public SkinnedMeshRenderer skin;
+        public SkinnedMeshRenderer robe;
     }
 
     [Serializable] public sealed class MotionInput
@@ -47,8 +48,10 @@ public sealed class CandidateAudit : MonoBehaviour
     [Serializable] public sealed class MotionResult
     {
         public string action, screenshot;
+        public string frontScreenshot, rearScreenshot;
         public int samples, contactSamples, newContactFrames, leftNewContactFrames, rightNewContactFrames;
         public int penetratedFrames, airborneFrames, hoverFrames, visiblePixels, magentaPixels, worstContactSample;
+        public int frontScreenshotSample, rearScreenshotSample;
         public float minimumSoleM = float.MaxValue, firstSoleM, lastSoleM, maximumShoeTravelM, travelM;
         public float sourceDuration;
         public bool slopePassed, contactPassed;
@@ -58,6 +61,7 @@ public sealed class CandidateAudit : MonoBehaviour
     [Serializable] public sealed class LevelResult
     {
         public string asset, sourceSha256;
+        public string clothSource;
         public int triangles, skirtTriangles, leftLegTriangles, rightLegTriangles, restLeftPairs, restRightPairs;
         public MotionResult[] motions;
     }
@@ -89,7 +93,7 @@ public sealed class CandidateAudit : MonoBehaviour
     }
 
     public static Result Run(Manifest inputs, string report,
-        Action<Input, MotionResult, Collider, string> capture = null)
+        Action<Input, MotionResult, Collider, string, string> capture = null)
     {
         var directory = Path.GetDirectoryName(report);
         Directory.CreateDirectory(directory);
@@ -121,7 +125,7 @@ public sealed class CandidateAudit : MonoBehaviour
     }
 
     static LevelResult Measure(Input input, MotionInput[] motions, string output,
-        Action<Input, MotionResult, Collider, string> capture)
+        Action<Input, MotionResult, Collider, string, string> capture)
     {
         var actor = input.actor;
         var body = input.body;
@@ -139,9 +143,10 @@ public sealed class CandidateAudit : MonoBehaviour
             Physics.SyncTransforms();
             bind();
             var sole = new CrowdClothProbe.FootSamples(body, input.skin, scratch);
-            var contacts = new CandidateContacts(input.skin, body, scratch);
+            var contacts = new CandidateContacts(input.skin, input.robe, body, scratch);
             return new LevelResult {
                 asset = input.asset, sourceSha256 = input.sourceSha256, triangles = input.triangles,
+                clothSource = input.robe ? input.robe.name : input.skin.name,
                 skirtTriangles = contacts.SkirtCount, leftLegTriangles = contacts.LeftLegCount,
                 rightLegTriangles = contacts.RightLegCount,
                 restLeftPairs = contacts.restCount.left, restRightPairs = contacts.restCount.right,
@@ -159,7 +164,7 @@ public sealed class CandidateAudit : MonoBehaviour
 
     static MotionResult MeasureMotion(Input input, MotionInput motion, string directory, Collider ground,
         CrowdClothProbe.FootSamples feet, CandidateContacts contacts, Action bind,
-        Action<Input, MotionResult, Collider, string> capture)
+        Action<Input, MotionResult, Collider, string, string> capture)
     {
         var actor = input.actor;
         var body = input.body;
@@ -175,7 +180,18 @@ public sealed class CandidateAudit : MonoBehaviour
         {
             Play(recording: true);
             if (capture != null)
+            {
+                if (input.robe)
+                {
+                    result.frontScreenshotSample = result.frames.OrderByDescending(frame => frame.frontNewPairs).First().sample;
+                    result.rearScreenshotSample = result.frames.OrderByDescending(frame => frame.rearNewPairs).First().sample;
+                    if (result.frames[result.frontScreenshotSample].frontNewPairs == 0)
+                        result.frontScreenshotSample = result.worstContactSample;
+                    if (result.frames[result.rearScreenshotSample].rearNewPairs == 0)
+                        result.rearScreenshotSample = result.worstContactSample;
+                }
                 Play(recording: false);
+            }
             result.contactPassed = result.newContactFrames == 0;
             result.slopePassed = result.penetratedFrames == 0 && result.maximumShoeTravelM > .10f &&
                 (jump ? result.airborneFrames > 0 && result.firstSoleM <= .04f && result.lastSoleM <= .04f
@@ -230,10 +246,16 @@ public sealed class CandidateAudit : MonoBehaviour
                 previous = evaluated;
                 if (!recording)
                 {
-                    if (frame != result.worstContactSample)
-                        continue;
-                    capture(input, result, ground, directory);
-                    break;
+                    if (frame == result.worstContactSample)
+                        capture(input, result, ground, directory, null);
+                    if (input.robe && frame == result.frontScreenshotSample)
+                        capture(input, result, ground, directory, "front");
+                    if (input.robe && frame == result.rearScreenshotSample)
+                        capture(input, result, ground, directory, "rear");
+                    if (frame >= result.worstContactSample && (!input.robe ||
+                        frame >= result.frontScreenshotSample && frame >= result.rearScreenshotSample))
+                        break;
+                    continue;
                 }
                 var (left, right, shoe) = feet.Measure(ground);
                 float bottom = Mathf.Min(left, right);
@@ -265,7 +287,7 @@ public sealed class CandidateAudit : MonoBehaviour
         }
     }
 
-    void Capture(Input input, MotionResult result, Collider floor, string directory)
+    void Capture(Input input, MotionResult result, Collider floor, string directory, string detail)
     {
         var objects = new List<GameObject>();
         var meshes = new List<Mesh>();
@@ -273,6 +295,7 @@ public sealed class CandidateAudit : MonoBehaviour
         var image = new Texture2D(960, 540, TextureFormat.RGB24, false);
         var previous = RenderTexture.active;
         int oldMask = preview.cullingMask;
+        bool oldProjection = preview.orthographic;
         try
         {
             foreach (var skin in input.actor.GetComponentsInChildren<SkinnedMeshRenderer>())
@@ -301,10 +324,27 @@ public sealed class CandidateAudit : MonoBehaviour
             floor.gameObject.layer = EvidenceLayer - 1;
             var center = input.actor.position + Vector3.up * .84f;
             preview.transform.position = center + new Vector3(1.85f, .56f, 2.55f);
+            if (detail != null)
+            {
+                center = input.body.GetBoneTransform(HumanBodyBones.Hips).position - Vector3.up * .20f;
+                preview.transform.position = center + new Vector3(.22f, .18f, detail == "front" ? 2.3f : -2.3f);
+                preview.orthographic = true;
+                preview.orthographicSize = .48f;
+            }
             preview.transform.LookAt(center);
             preview.cullingMask = (1 << EvidenceLayer) | (1 << (EvidenceLayer - 1));
             var visible = Render();
             image.Apply();
+            if (detail != null)
+            {
+                string filename = $"{input.asset}-{result.action}-{detail}.png";
+                File.WriteAllBytes(Path.Combine(directory, filename), image.EncodeToPNG());
+                if (detail == "front")
+                    result.frontScreenshot = filename;
+                else
+                    result.rearScreenshot = filename;
+                return;
+            }
             result.screenshot = $"{input.asset}-{result.action}.png";
             File.WriteAllBytes(Path.Combine(directory, result.screenshot), image.EncodeToPNG());
             preview.cullingMask &= ~(1 << EvidenceLayer);
@@ -316,6 +356,7 @@ public sealed class CandidateAudit : MonoBehaviour
         finally
         {
             preview.cullingMask = oldMask;
+            preview.orthographic = oldProjection;
             RenderTexture.active = previous;
             foreach (var item in objects) DestroyImmediate(item);
             foreach (var mesh in meshes) DestroyImmediate(mesh);

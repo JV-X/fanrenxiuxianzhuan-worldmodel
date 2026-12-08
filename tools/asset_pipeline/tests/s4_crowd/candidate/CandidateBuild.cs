@@ -75,7 +75,8 @@ public static class CrowdCandidateBuild
             input.actor = model.transform;
             var skins = model.GetComponentsInChildren<SkinnedMeshRenderer>();
             input.skin = skins.Single(skin => skin.name == "S4_Base");
-            if (skins.Length != 4 || skins.Sum(skin => Enumerable.Range(0, skin.sharedMesh.subMeshCount)
+            input.robe = skins.SingleOrDefault(skin => skin.name == "S4_SectRobe");
+            if (skins.Length != (input.robe ? 5 : 4) || skins.Sum(skin => Enumerable.Range(0, skin.sharedMesh.subMeshCount)
                     .Sum(part => (int)skin.sharedMesh.GetIndexCount(part) / 3)) != input.triangles)
                 throw new InvalidOperationException($"候选网格部件或三角面与交接不符：{input.asset}");
             input.body = BuildAvatar(model.transform, input.asset);

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-// 同一 S4_Base 网格中的袍摆和裤靴按材质及静姿高度分区，使用实际蒙皮三角面。
+// 使用实际蒙皮三角面。旧合壳按材质和静姿高度分区，独立袍保留完整三角面。
 public sealed class CandidateContacts
 {
     public readonly struct Count
@@ -45,7 +45,7 @@ public sealed class CandidateContacts
         }
     }
 
-    readonly SkinnedMeshRenderer mesh;
+    readonly SkinnedMeshRenderer mesh, robe;
     readonly Mesh scratch;
     readonly int[] seams;
     readonly Triangle[] skirt, legs;
@@ -55,9 +55,10 @@ public sealed class CandidateContacts
     public int LeftLegCount => legs.Count(triangle => triangle.left);
     public int RightLegCount => legs.Length - LeftLegCount;
 
-    public CandidateContacts(SkinnedMeshRenderer mesh, Animator body, Mesh scratch)
+    public CandidateContacts(SkinnedMeshRenderer mesh, SkinnedMeshRenderer robe, Animator body, Mesh scratch)
     {
         this.mesh = mesh;
+        this.robe = robe;
         this.scratch = scratch;
         var points = CrowdClothProbe.BakeWorld(mesh, scratch);
         float origin = points.Min(point => point.y);
@@ -84,38 +85,45 @@ public sealed class CandidateContacts
 
         var hems = new List<Triangle>();
         var pants = new List<Triangle>();
-        var materials = mesh.sharedMaterials;
         var id = 0;
-        for (int part = 0; part < mesh.sharedMesh.subMeshCount; part++)
-        {
-            string material = materials[part].name;
-            bool isCloth = material.EndsWith("_ochre", StringComparison.Ordinal)
-                || material.EndsWith("_linen", StringComparison.Ordinal);
-            bool isLeg = material.EndsWith("_pants", StringComparison.Ordinal)
-                || material.EndsWith("_boots", StringComparison.Ordinal);
-            int[] indices = mesh.sharedMesh.GetIndices(part);
-            for (int k = 0; k < indices.Length; k += 3, id++)
-            {
-                var (a, b, c) = (indices[k], indices[k + 1], indices[k + 2]);
-                var center = (points[a] + points[b] + points[c]) / 3;
-                bool left = leftIsNegative == (center.x < originX);
-                float depth = Vector3.Dot(center - hips, forward);
-                int region = depth > .034f ? 0 : depth < -.034f ? 1 : 2;
-                var triangle = new Triangle(a, b, c, id, left, region);
-                float fraction = (center.y - origin) / height;
-                if (isCloth && fraction >= .385f && fraction <= .605f &&
-                    Mathf.Abs(center.x - originX) < height * .14f)
-                    hems.Add(triangle);
-                else if (isLeg)
-                    pants.Add(triangle);
-            }
-        }
+        Read(mesh, points, false);
+        if (robe)
+            Read(robe, CrowdClothProbe.BakeWorld(robe, scratch), true);
 
         skirt = hems.ToArray();
         legs = pants.ToArray();
         if (SkirtCount < 80 || LeftLegCount < 80 || RightLegCount < 80)
             throw new InvalidOperationException("衣摆、左腿和右腿的实际网格三角面识别不足。");
         restCount = Sample(true);
+
+        void Read(SkinnedMeshRenderer renderer, Vector3[] source, bool allCloth)
+        {
+            var materials = renderer.sharedMaterials;
+            for (int part = 0; part < renderer.sharedMesh.subMeshCount; part++)
+            {
+                string material = materials[part].name;
+                bool isCloth = material.EndsWith("_ochre", StringComparison.Ordinal)
+                    || material.EndsWith("_linen", StringComparison.Ordinal);
+                bool isLeg = material.EndsWith("_pants", StringComparison.Ordinal)
+                    || material.EndsWith("_boots", StringComparison.Ordinal);
+                int[] indices = renderer.sharedMesh.GetIndices(part);
+                for (int k = 0; k < indices.Length; k += 3, id++)
+                {
+                    var (a, b, c) = (indices[k], indices[k + 1], indices[k + 2]);
+                    var center = (source[a] + source[b] + source[c]) / 3;
+                    bool left = leftIsNegative == (center.x < originX);
+                    float depth = Vector3.Dot(center - hips, forward);
+                    int region = depth > .034f ? 0 : depth < -.034f ? 1 : 2;
+                    var triangle = new Triangle(a, b, c, id, left, region);
+                    float fraction = (center.y - origin) / height;
+                    if (allCloth || !robe && isCloth && fraction >= .385f && fraction <= .605f &&
+                        Mathf.Abs(center.x - originX) < height * .14f)
+                        hems.Add(triangle);
+                    else if (isLeg)
+                        pants.Add(triangle);
+                }
+            }
+        }
     }
 
     public Count Sample() => Sample(false);
@@ -124,18 +132,19 @@ public sealed class CandidateContacts
     {
         var points = CrowdClothProbe.BakeWorld(mesh, scratch);
         var posedLegs = legs.Select(triangle => new Posed(triangle, points)).ToArray();
+        var skirtPoints = robe ? CrowdClothProbe.BakeWorld(robe, scratch) : points;
         Array.Sort(posedLegs, (first, second) => first.minimum.x.CompareTo(second.minimum.x));
         int left = 0, right = 0, newLeft = 0, newRight = 0, front = 0, rear = 0, side = 0;
         foreach (var source in skirt)
         {
-            var a = new Posed(source, points);
+            var a = new Posed(source, skirtPoints);
             foreach (var b in posedLegs)
             {
                 if (b.minimum.x > a.maximum.x)
                     break;
                 if (b.maximum.x < a.minimum.x || b.maximum.y < a.minimum.y || b.minimum.y > a.maximum.y ||
                     b.maximum.z < a.minimum.z || b.minimum.z > a.maximum.z ||
-                    SharesCorner(source, b.triangle) || !Intersects(a, b))
+                    !robe && SharesCorner(source, b.triangle) || !Intersects(a, b))
                     continue;
                 long key = ((long)source.id << 32) | (uint)b.triangle.id;
                 if (bindPose)
