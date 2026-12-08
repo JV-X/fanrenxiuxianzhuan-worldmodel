@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from worldmodel.schema.cultivation_field import CultivationField
+from worldmodel.schema.cultivation_practice import CultivationPractice
 from worldmodel.schema.units import ChunkCoord, Position
 from worldmodel.schema.world_state import (
     ZERO_VECTOR, ChunkState, Entity, Weather, WorldKey, WorldState, finite_number, vector3,
@@ -159,7 +161,7 @@ def chunk_from_dict(data: dict, world: WorldState) -> ChunkState:
 
 
 def world_to_dict(world: WorldState) -> dict:
-    return {
+    data = {
         "key": asdict(world.key),
         "flat_ground": world.flat_ground,
         "tick": world.tick,
@@ -169,6 +171,11 @@ def world_to_dict(world: WorldState) -> dict:
         "chunks": [chunk_to_dict(c) for c in world.chunks.values()],
         "entities": [asdict(entity) for entity in world.entities.values()],
     }
+    if world.cultivation_field is not None:
+        data["cultivation_field"] = world.cultivation_field.to_dict()
+    if world.cultivation_practice is not None:
+        data["cultivation_practice"] = world.cultivation_practice.to_dict()
+    return data
 
 
 def world_from_dict(data: dict, *, generator=None) -> WorldState:
@@ -177,6 +184,10 @@ def world_from_dict(data: dict, *, generator=None) -> WorldState:
     if type(tick) is not int or type(day_ticks) is not int or tick < 0 or day_ticks <= 0:
         raise ValueError("invalid world clock")
     world.tick, world.day_ticks = tick, day_ticks
+    if "cultivation_field" in data:
+        world.cultivation_field = CultivationField.from_dict(data["cultivation_field"])
+    if "cultivation_practice" in data:
+        world.cultivation_practice = CultivationPractice.from_dict(data["cultivation_practice"])
     world.weather = weather_from_dict(data["weather"])
     world.local_weather = {coordinate(key): weather_from_dict(value) for key, value in data["local_weather"]}
     for entry in data["chunks"]:

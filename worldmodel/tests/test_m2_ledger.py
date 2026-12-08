@@ -185,17 +185,17 @@ class CultivationLedgerProtocolTests(unittest.TestCase):
             with self.subTest(pattern=pattern):
                 self.assertEqual(run(pattern), expected)
 
-    def test_m2_save_distinguishes_cultivation_state_from_m1_version(self):
+    def test_m2_save_distinguishes_cultivation_state_from_older_versions(self):
         self.seed_hunt()
         with TemporaryDirectory() as root:
             path = Path(root, "m2.json")
             self.send(op="save", path=str(path))
             saved = json.loads(path.read_text())
-            self.assertEqual(saved["save_version"], 2)
+            self.assertEqual(saved["save_version"], 3)
             saved["save_version"] = 1
             path.write_text(json.dumps(saved))
             self.assertFalse(self.request(op="load", path=str(path), active_radius=0)["ok"])
-            saved["save_version"] = 2
+            saved["save_version"] = 3
             del saved["records"]["cultivation"]
             path.write_text(json.dumps(saved))
             self.assertFalse(self.request(op="load", path=str(path), active_radius=0)["ok"])

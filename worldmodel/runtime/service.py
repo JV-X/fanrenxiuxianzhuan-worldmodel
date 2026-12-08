@@ -17,13 +17,16 @@ import numpy as np
 from worldmodel.chunks.generator_ref import generate_chunk
 from worldmodel.chunks.manager import ChunkManager
 from worldmodel.exams.seeds import SeedPool, seed_for
+from worldmodel.schema.cultivation_field import CultivationField
 from worldmodel.schema.cultivation_ledger import CultivationLedger, identity_key
+from worldmodel.schema.cultivation_practice import CultivationPractice
 from worldmodel.schema.ledger import EntityRender
 from worldmodel.schema.protocol import action_from_dict, coordinate
 from worldmodel.schema.units import AIR_CELLS, CHUNK_SIZE_M, Position, SURFACE_CELLS, TICK_RATE, chunk_at
 from worldmodel.schema.world_state import (
     GENERATOR_VERSION, SURFACE_SHAPE, Entity, TerrainChunk, WorldKey, WorldState, finite_number,
 )
+from worldmodel.sim.cultivation_environment import sample_field
 from worldmodel.sim.engine import DEFAULT_STAGES, Simulator
 from worldmodel.sim.environment_geometry import geometry_for
 from worldmodel.sim.stage_a_environment import _macro_wind, _regional_wind
@@ -40,7 +43,7 @@ ACTIVE_RADIUS = 2
 RETAINED_TERRAIN_CHUNKS = 96
 MAX_STEP_BATCH = 240
 MAX_AMBIENT_PROBES = 16
-QUERY_OPS = {"chunk_data", "chunk_surface", "local_ambient", "m2_identity"}
+QUERY_OPS = {"chunk_data", "chunk_surface", "local_ambient", "m2_identity", "m2_environment"}
 PLAYTEST_LAYOUT = "s3-v1"
 ENTITY_FIELDS = tuple(field.name for field in fields(Entity))
 RENDER_FIELDS = tuple(field.name for field in fields(EntityRender))
@@ -92,7 +95,7 @@ def _sync_window(simulator, chunks, radius, *, newly_loaded=()):
         if coord not in simulator.records.offscreen:
             fresh.add(coord)
         simulator.restore(coord, terrain=chunks.get_loaded(coord))
-    if world.tick and fresh:
+    if fresh and (world.tick or world.cultivation_field is not None):
         refresh = getattr(simulator.stages[0], "refresh", None)
         surface = getattr(simulator.stages[2], "surface", None)
         initialize = getattr(surface, "initialize_streamed", initialize_streamed_soil_wetness)
@@ -251,6 +254,9 @@ class SimulationService:
         ruleset = request.get("ruleset", "m1")
         if ruleset not in ("m1", "m2"):
             raise ValueError("ruleset 必须为 m1 或 m2")
+        if ruleset == "m1" and ("m2_field" in request or "m2_practice" in request):
+            raise ValueError("m2_field 和 m2_practice 只可用于 M2 开局")
+        field = CultivationField.from_dict(request.get("m2_field", {})) if ruleset == "m2" else None
         seed = request.get("seed", seed_for(SeedPool.DEVELOPMENT, 0))
         key = WorldKey(seed, request.get("generator_version", GENERATOR_VERSION))
         radius = _radius(request.get("active_radius", ACTIVE_RADIUS))
@@ -263,6 +269,9 @@ class SimulationService:
         generator = self._generator(generator_name, layout)
         world = WorldState(key, flat_ground=flat_ground, generator=generator)
         world.tiered_active = radius >= 2
+        world.cultivation_field = field
+        if ruleset == "m2":
+            world.cultivation_practice = CultivationPractice.from_dict(request.get("m2_practice", {}))
         simulator = Simulator(
             world, stages=self._stages(self._selected), time_skip=self._backend("T", self._selected["T"]),
         )
@@ -277,7 +286,8 @@ class SimulationService:
                 x, _, z = position
                 player.pos = (x, world.surface(x, z).height + player.half[1], z)
             world.add(player)
-            _sync_window(simulator, chunks, radius)
+            initial = (terrain.coord,) if field is not None else ()
+            _sync_window(simulator, chunks, radius, newly_loaded=initial)
             _warm_air_geometry(world, stage_a=simulator.stages[0])
             chunks.wait_for_preload(timeout=10)
         except Exception:
@@ -312,8 +322,13 @@ class SimulationService:
         chunks = self._chunk_manager(simulator.world)
         try:
             chunks.visit(player.pos, ready_radius=radius)
-            _sync_window(simulator, chunks, radius)
-            _warm_air_geometry(simulator.world, stage_a=simulator.stages[0])
+            world = simulator.world
+            legacy_m2_start = world.tick == 0 and world.cultivation_field is not None and (
+                "cultivation_field" not in data["world"]
+            )
+            initial = tuple(world.chunks) if legacy_m2_start else ()
+            _sync_window(simulator, chunks, radius, newly_loaded=initial)
+            _warm_air_geometry(world, stage_a=simulator.stages[0])
             chunks.wait_for_preload(timeout=10)
         except Exception:
             chunks.close()
@@ -359,13 +374,16 @@ class SimulationService:
             if ledger is None or not isinstance(raw_events, list):
                 raise ValueError("m2_events 仅接受 M2 世界的修仙事件数组")
             cultivation_batch = ledger.prepare(cultivation_tick, raw_events)
+        meditate = request.get("meditate")
+        if "meditate" in request and (world.cultivation_practice is None or type(meditate) is not bool):
+            raise ValueError("meditate 只接受 M2 世界的布尔值")
         events = []
         self._collision_prefetched = True
         for index in range(ticks):
             if timings is not None:
                 started = perf_counter_ns()
             existing = set(world.chunks)
-            events.extend(simulator.step(actions if index == 0 else ()))
+            events.extend(simulator.step(actions, meditate=meditate) if index == 0 else simulator.step())
             if index == 0 and cultivation_batch is not None:
                 ledger.commit(cultivation_tick, cultivation_batch)
             position = world.entities[PLAYER].pos
@@ -434,6 +452,9 @@ class SimulationService:
 
         if records.cultivation is not None:
             snapshot["ruleset"] = "m2"
+            practice = world.cultivation_practice
+            if practice is not None:
+                snapshot["cultivation"] = {**practice.to_dict(), "mana_cap": practice.mana_cap}
         if self._layout_generators is not None:
             snapshot["terrain_edits"] = [
                 (coord, [(row, col, height) for (row, col), height in heights.items()])
@@ -488,6 +509,11 @@ class SimulationService:
         positions = [_position(item) for item in raw]
         if any(chunk_at(x, z) not in world.chunks for x, _, z in positions):
             raise ValueError("局地采样点不在活动范围")
+        if request["op"] == "m2_environment":
+            field = world.cultivation_field
+            if field is None:
+                raise ValueError("修仙灵场查询仅用于 M2 世界")
+            return {"tick": world.tick, "field": [sample_field(field, world, pos) for pos in positions]}
         return {"tick": world.tick, "ambient": [asdict(world.ambient(pos)) for pos in positions]}
 
     def handle(self, request, *, step_timings=None):
