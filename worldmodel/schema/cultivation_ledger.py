@@ -43,7 +43,7 @@ class CultivationEvent:
             fields.add("region")
         elif kind == "transfer_item":
             fields.add("holder" if "holder" in data else "region")
-        elif kind != "kill_creature":
+        elif kind not in {"kill_creature", "consume_item"}:
             raise ValueError(f"未知修仙事件类型 {kind}")
         if data.keys() != fields:
             raise ValueError(f"{kind} 的修仙事件字段不匹配")
@@ -67,6 +67,7 @@ class IdentityState:
     holder: str | None = None
     alive: bool = True
     tick: int = 0
+    consumed: bool = False
 
 
 @dataclass(slots=True)
@@ -94,6 +95,8 @@ class CultivationLedger:
         if state is None:
             return None
         if state.kind == "item":
+            if state.consumed:
+                return {"kind": "item", "region": state.region, "holder": None, "consumed": True}
             carrier = self._state(state.holder, at_tick) if state.holder is not None else None
             return {"kind": "item", "region": carrier.region if carrier else state.region,
                     "holder": state.holder if carrier and carrier.alive else None}
@@ -138,17 +141,21 @@ class CultivationLedger:
             else:
                 if state is None or state.kind != "item":
                     raise ValueError(f"{event.identity} 不是已登记的唯一物品")
+                if state.consumed:
+                    raise ValueError(f"物品 {event.identity} 已消耗")
                 old_holder = current(state.holder) if state.holder is not None else None
                 region = old_holder.region if old_holder else state.region
+                consumed = event.kind == "consume_item"
                 if event.holder is not None:
                     holder = current(event.holder)
                     if holder is None or holder.kind != "creature" or not holder.alive:
                         raise ValueError(f"{event.holder} 不是存活持有人")
                     if holder.region != region:
                         raise ValueError("物品与新持有人必须在同一区块")
-                elif event.region != region:
+                elif not consumed and event.region != region:
                     raise ValueError("物品只能放在当前区块")
-                changes[event.identity] = replace(state, region=region, holder=event.holder)
+                changes[event.identity] = replace(state, region=region, holder=event.holder,
+                                                  consumed=consumed)
             pending[event.event_id] = event
         return LedgerBatch(pending, changes)
 

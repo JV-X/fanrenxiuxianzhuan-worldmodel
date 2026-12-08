@@ -66,6 +66,10 @@ def _impact(ctx: StepContext, entity: Entity, energy: float) -> None:
     ctx.impacts[entity.id] = ctx.impacts.get(entity.id, 0.0) + energy
 
 
+def _collision_impulse(ctx: StepContext, entity: Entity, impulse: float) -> None:
+    ctx.collision_impulses[entity.id] = max(ctx.collision_impulses.get(entity.id, 0.0), impulse)
+
+
 def _severs_support(ctx: StepContext, entity: Entity) -> bool:
     limit = MATERIALS[entity.material].impact_limit
     return not _actor(entity) and ctx.impacts.get(entity.id, 0.0) >= limit * (1 + 2 * entity.integrity)
@@ -393,6 +397,18 @@ def _integrate(
     leaving_floor = entity.vel[1] if floor > surface.height else dot(entity.vel, surface.normal)
     on_terrain = entity.pos[1] - entity.half[1] <= floor + CONTACT_GAP and leaving_floor <= REST_SPEED
     supported = on_terrain or entity.support_parent is not None
+    runtime = world.cultivation_runtime
+    if runtime is not None and runtime.geography:
+        from worldmodel.sim.m2_motion import flight_wind, integrate_m2_motion, motion_controls_player
+
+        if motion_controls_player(world, entity):
+            wind = flight_wind(entity.pos, surface, wind)
+            handled, control = integrate_m2_motion(
+                world, entity, control, force, payload.get(entity.id, 0.), surface, wind, supported=supported,
+            )
+            if handled:
+                entity.acc = scale(subtract(entity.vel, original_velocity), 1 / DT)
+                return
     mode = control.kind if control is not None else ""
     if mode == "fly" and entity.stance != "flying":
         entity.stance = "flying"
@@ -563,7 +579,9 @@ def _resolve_ground(
         weak_ice = contact.ice and _mass_in_motion(entity, payload) + impact / GRAVITY > 3800 * surface.ice
         if weak_ice or cushion == 0.2 or inward_speed * bounce < REST_SPEED:
             bounce = 0.0
-    entity.vel = add(entity.vel, scale(normal, inward_speed * (1 + bounce)))
+    change = inward_speed * (1 + bounce)
+    entity.vel = add(entity.vel, scale(normal, change))
+    _collision_impulse(ctx, entity, change * _mass_in_motion(entity, payload))
 
 
 def _penetrates(projectile: Entity, barrier: Entity, normal: Position, speed: float, energy: float) -> bool:
@@ -607,6 +625,7 @@ def _resolve_pair(
             destroyed.add(wall.id)
             loss = min(speed * 0.8, speed * limit / energy)
             projectile.vel = add(projectile.vel, scale(axis, loss))
+            _collision_impulse(ctx, projectile, loss * _mass_in_motion(projectile, payload))
             return
     actor_contact = _actor(body) or _actor(peer)
     if not actor_contact:
@@ -624,9 +643,12 @@ def _resolve_pair(
     bounce *= 1 - 0.8 * max(body.wetness, peer.wetness)
     if _actor(body) or _actor(peer) or bounce * speed < REST_SPEED:
         bounce = 0.0
-    impulse = scale(normal, speed * (1 + bounce) / mobility)
+    magnitude = speed * (1 + bounce) / mobility
+    impulse = scale(normal, magnitude)
     body.vel = add(body.vel, scale(impulse, inv_body))
     peer.vel = subtract(peer.vel, scale(impulse, inv_peer))
+    _collision_impulse(ctx, body, magnitude)
+    _collision_impulse(ctx, peer, magnitude)
     for entity in (body, peer):
         if _severs_support(ctx, entity):
             destroyed.add(entity.id)
@@ -783,6 +805,14 @@ def step(world: WorldState, ctx: StepContext, *, response=None) -> None:
             payload, entity.id in released, prior_immersion[entity.id], response=response,
         )
     _advance_swept(world, ctx, entities, payload, destroyed)
+    runtime = world.cultivation_runtime
+    if runtime is not None and runtime.geography:
+        from worldmodel.sim.m2_motion import motion_controls_player, settle_flight
+
+        for entity in entities:
+            if entity.stance == "flying" and motion_controls_player(world, entity):
+                surface = world.surface(entity.pos[0], entity.pos[2])
+                settle_flight(world, entity, floor=_floor(world, entity.pos, surface), ground=surface.height)
     _sync_associations(world, entities, previous)
     _finalize(world, ctx, entities, prior_immersion)
     for action in ctx.actions:

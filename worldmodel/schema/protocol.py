@@ -86,6 +86,7 @@ class StepContext:
     heat: dict[str, float] = field(default_factory=dict)
     heat_sources: dict[str, list[float]] = field(default_factory=dict)
     impacts: dict[str, float] = field(default_factory=dict)
+    collision_impulses: dict[str, float] = field(default_factory=dict)
     immersed: dict[str, float] = field(default_factory=dict)
     lightning: list[Position] = field(default_factory=list)
     drafts: list[Event] = field(default_factory=list)
@@ -175,6 +176,8 @@ def world_to_dict(world: WorldState) -> dict:
         data["cultivation_field"] = world.cultivation_field.to_dict()
     if world.cultivation_practice is not None:
         data["cultivation_practice"] = world.cultivation_practice.to_dict()
+    if world.cultivation_runtime is not None:
+        data["cultivation_runtime"] = world.cultivation_runtime.to_dict(world)
     return data
 
 
@@ -188,6 +191,10 @@ def world_from_dict(data: dict, *, generator=None) -> WorldState:
         world.cultivation_field = CultivationField.from_dict(data["cultivation_field"])
     if "cultivation_practice" in data:
         world.cultivation_practice = CultivationPractice.from_dict(data["cultivation_practice"])
+    if "cultivation_runtime" in data:
+        from worldmodel.sim.m2_runtime import CultivationRuntime
+
+        world.cultivation_runtime = CultivationRuntime.from_dict(world, data["cultivation_runtime"], saved=True)
     world.weather = weather_from_dict(data["weather"])
     world.local_weather = {coordinate(key): weather_from_dict(value) for key, value in data["local_weather"]}
     for entry in data["chunks"]:
