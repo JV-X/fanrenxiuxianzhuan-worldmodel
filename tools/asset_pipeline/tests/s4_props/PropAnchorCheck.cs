@@ -16,6 +16,7 @@ public static class PropAnchorCheck
     const string GoldenBlades = "golden-mother-child-blades-ep011";
     const string Transport = "outer-sea-transport-dais-ep121";
     const string Eruption = "xutian-ice-eruption-ep116";
+    const string Pouch = "spirit-pouch";
 
     [Serializable]
     sealed class Anchor
@@ -91,7 +92,16 @@ public static class PropAnchorCheck
         public List<BladeSetResult> motherChildBlades = new();
         public List<TransportResult> transportDais = new();
         public List<EruptionResult> iceEruptions = new();
+        public List<PouchResult> spiritPouches = new();
         public LightningResult lightning;
+    }
+
+    [Serializable]
+    sealed class PouchResult
+    {
+        public int lod;
+        public float releaseErrorM, mouthDriftM;
+        public bool passed;
     }
 
     [Serializable]
@@ -207,6 +217,8 @@ public static class PropAnchorCheck
                         report.transportDais.Add(CheckTransport(instance, model.lod, Path.GetDirectoryName(output)));
                     if (model.asset == Eruption)
                         report.iceEruptions.Add(CheckEruption(instance, model.lod, Path.GetDirectoryName(output)));
+                    if (model.asset == Pouch)
+                        report.spiritPouches.Add(CheckPouch(instance, model.lod));
                     if (!string.IsNullOrEmpty(model.effectAnchor))
                         report.follow.Add(CheckMovingEffect(instance, model, baseline[model.effectAnchor]));
                     if (model.asset == Ice)
@@ -230,6 +242,8 @@ public static class PropAnchorCheck
             && report.iceFlames.Count == inputs.models.Count(model => model.asset == Ice)
             && report.transportDais.Count == inputs.models.Count(model => model.asset == Transport)
             && report.iceEruptions.Count == inputs.models.Count(model => model.asset == Eruption)
+            && report.spiritPouches.Count == inputs.models.Count(model => model.asset == Pouch)
+            && report.spiritPouches.All(row => row.passed)
             && report.motherChildBlades.Count == inputs.models.Count(model => model.asset == GoldenBlades);
         File.WriteAllText(output, JsonUtility.ToJson(report, true));
         if (!report.passed)
@@ -327,6 +341,41 @@ public static class PropAnchorCheck
             throw new InvalidOperationException($"子刃展开或收回验证失败：{shortest}/{error}/{motherMovement}");
         return new BladeSetResult { lod=lod, movingChildren=children.Length, movingMeshes=moving.Length,
             shortestTravelM=shortest, returnErrorM=error, motherMovementM=motherMovement };
+    }
+
+    static PouchResult CheckPouch(GameObject instance, int lod)
+    {
+        var mouth = FindAnchor(instance, "PouchMouth");
+        var controller = instance.AddComponent<S4SpiritPouch>();
+        controller.Bind(mouth);
+        var creature = new GameObject("预置灵兽验收探针");
+        try
+        {
+            var inactiveRequired = !controller.TryRelease(creature);
+            creature.SetActive(false);
+            creature.transform.SetParent(instance.transform, false);
+            var start = mouth.localPosition;
+            var originalPosition = instance.transform.position;
+            var originalRotation = instance.transform.rotation;
+            try
+            {
+                instance.transform.SetPositionAndRotation(new Vector3(1.2f, 1.4f, -.6f), Quaternion.Euler(17f, 42f, -32f));
+                var released = controller.TryRelease(creature);
+                var result = new PouchResult
+                {
+                    lod = lod,
+                    releaseErrorM = Vector3.Distance(creature.transform.position, mouth.position),
+                    mouthDriftM = Vector3.Distance(mouth.localPosition, start)
+                };
+                result.passed = inactiveRequired && released && creature.activeInHierarchy && creature.transform.parent == null
+                    && Quaternion.Angle(creature.transform.rotation, mouth.rotation) < .05f
+                    && result.releaseErrorM < Tolerance && result.mouthDriftM < Tolerance
+                    && !controller.TryRelease(creature);
+                return result;
+            }
+            finally { instance.transform.SetPositionAndRotation(originalPosition, originalRotation); }
+        }
+        finally { UnityEngine.Object.DestroyImmediate(creature); }
     }
 
     static LidResult CheckFurnaceLid(GameObject instance, int lod)

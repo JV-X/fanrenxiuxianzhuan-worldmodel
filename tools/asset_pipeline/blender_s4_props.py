@@ -1,4 +1,4 @@
-"""从原片造型记录生成可拆件、带 PBR 与挂点的静态道具。"""
+"""从原片和已批准的补全记录生成可拆件、带 PBR 与挂点的静态道具。"""
 
 import argparse
 import json
@@ -18,6 +18,7 @@ from blender_s4_fracture import image_texture
 
 
 PROPS = {
+    "spirit-pouch": ("BeltMount", "PouchGrip", "PouchMouth"),
     "xutian-ice-eruption-ep116": ("CrystalRoot", "BurstOrigin"),
     "outer-sea-transport-dais-ep121": ("ArrivalPoint", "BeamOrigin", "OuterRingPivot", "MiddleRingPivot", "InnerRingPivot"),
     "golden-mother-child-blades-ep011": (
@@ -86,6 +87,10 @@ def prop_material(name, color, metallic, roughness, motif):
         grain = (.43*np.sin(137*u+61*v)*np.cos(183*v-97*u) +
                  .40*np.cos(271*u+247*v)*np.sin(193*v+101*u) + .17*np.sin(9*u+7*v))
         engrave = np.maximum(0, grain-.42)**2
+    elif motif == "leather":
+        pores = np.sin(311*u+59*v) * np.sin(271*v-77*u) + .62*np.cos(409*u+267*v)
+        grain = .42 * grain + .36 * pores + .22 * np.sin(33*u + 15*v)
+        engrave = np.maximum(0, pores - .65) ** 2 * .22
     elif motif == "vial":
         knot = np.abs(np.sin(8 * np.pi * u + 1.7 * np.sin(4 * np.pi * v)))
         engrave = np.exp(-16 * knot) * (.68 + .32 * np.cos(12 * np.pi * v))
@@ -845,7 +850,58 @@ def make_outer_sea_dais(segments):
     return [*pieces,core,halo]
 
 
+def make_spirit_pouch(segments):
+    leather = prop_material("Weathered dark leather", (.17, .108, .066), .02, .68, "leather")
+    lining = prop_material("Folded leather facing", (.25, .153, .084), .02, .65, "leather")
+    cord_material = prop_material("Flax drawstring", (.47, .32, .16), .0, .82, "flag_cloth")
+    brass = prop_material("Worn brass cord ends", (.41, .29, .135), .58, .49, "lamp")
+    profile = [
+        (.024, 0), (.045, .007), (.064, .030), (.074, .054), (.078, .077), (.077, .102),
+        (.070, .124), (.058, .147), (.043, .162), (.034, .172), (.035, .182),
+        (.042, .191), (.044, .198), (.039, .202), (.035, .198), (.032, .191),
+        (.027, .179), (.029, .165), (.043, .146), (.061, .116), (.063, .085),
+        (.056, .052), (.044, .025), (.020, .010),
+    ]
+    shell = lathe("PouchShell", profile, segments, leather)
+    shell.data.materials.append(lining)
+    for vertex in shell.data.vertices:
+        x, y, height = vertex.co
+        angle = math.atan2(y, x)
+        fold = .052 * math.sin(5 * angle + 21 * height) + .031 * math.cos(7 * angle - 33 * height)
+        gathered = max(0.0, min(1.0, (height - .105) / .07))
+        pleat = gathered * .062 * math.cos(10 * angle + 26 * height)
+        vertex.co.x = x * (1 + fold + pleat) + .007 * height / .202
+        vertex.co.y = y * (.69 + fold + pleat)
+    for face in shell.data.polygons[11*segments:18*segments]:
+        face.material_index = 1
+    shell.data.update()
+
+    sides = max(6, segments // 5)
+    cinch = lathe("GatheredCinch", [(.034, .166), (.039, .170), (.039, .176),
+                                   (.033, .178), (.031, .174), (.031, .169)], segments, cord_material, annular=True)
+    cinch.scale.y = .72
+    cinch.location.x = .006
+    hang = furnace_strut("BeltLoop", [(-.020, .024, .123), (-.023, .034, .156),
+                        (-.011, .043, .191), (.010, .044, .195),
+                        (.022, .037, .173), (.019, .027, .144)], [.006] * 6, sides, lining)
+    objects = [shell, cinch, hang]
+    for label, points in (
+        ("Left", [(.010, -.026, .174), (-.018, -.038, .157), (-.033, -.052, .127), (-.027, -.058, .103)]),
+        ("Right", [(.011, -.026, .174), (.026, -.040, .153), (.050, -.048, .126), (.043, -.054, .080)]),
+    ):
+        objects.append(furnace_strut(label + "Drawstring", points, [.0034, .0033, .0028, .0025], sides, cord_material))
+        tip = lathe(label + "CordTip", [(.002, 0), (.0032, .002), (.0033, .009), (.002, .011)],
+                    sides, brass)
+        tip.location = points[-1]
+        tip.rotation_euler = (Vector(points[-2]) - Vector(points[-1])).to_track_quat("Z", "Y").to_euler()
+        objects.append(tip)
+    return [*objects, anchor("BeltMount", (0, .040, .182)), anchor("PouchGrip", (0, 0, .110)),
+            anchor("PouchMouth", (.007, 0, .202))]
+
+
 def make_prop(asset_id, segments):
+    if asset_id == "spirit-pouch":
+        return make_spirit_pouch(segments)
     if asset_id == "xutian-ice-eruption-ep116":
         return make_xutian_eruption(segments)
     if asset_id == "outer-sea-transport-dais-ep121":
@@ -1042,6 +1098,8 @@ def main():
         parser.error("所给目录没有对应的道具或剑阵挂点")
     for asset_id in selected:
         record = records[asset_id]
+        if asset_id == "spirit-pouch" and record.get("shape_provenance") != ["小说补全", "自由视角补全"]:
+            raise ValueError("灵兽袋袋体必须标明小说及自由视角来源")
         destination = args.output / asset_id
         destination.mkdir(parents=True, exist_ok=True)
         if asset_id == DAGENG_RIG:
@@ -1073,6 +1131,10 @@ def main():
             result["scope"] = "第121集传送厅中央阵台、悬环与启阵光柱。环数、尺寸、启停时长按游戏制作。"
         if asset_id == "blue-flame-ice-lotus-ep116":
             result["scope"] = "乾蓝冰焰静态定位模型。三处挂点标出底部、焰心和焰顶；动态火焰与飞石待制作。"
+        if asset_id == "spirit-pouch":
+            result["scope"] = "原片提供用法依据。鼓胀皮袋与放出灵兽采用小说补全，皱褶、挂环、束口和配色为自由视角补全。"
+            result["shape_provenance"] = record["shape_provenance"]
+            result["novel_source"] = record["novel_source"]
         (destination / "asset_report.json").write_text(
             json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
         )

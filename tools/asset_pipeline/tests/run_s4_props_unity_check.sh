@@ -4,6 +4,12 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 props="$root/assets/production/s4_common_kit/props"
 output="$props/unity-anchor-check"
+case "${1:-}" in
+    "") ;;
+    --spirit-pouch) output="$props/unity-anchor-check-spirit-pouch"; shift ;;
+    *) printf '%s\n' '用法：run_s4_props_unity_check.sh [--spirit-pouch]' >&2; exit 2 ;;
+esac
+if (( $# != 0 )); then exit 2; fi
 project="$output/project"
 mkdir -p "$project/Assets/Editor" "$project/Assets/Props" "$project/Packages" "$project/ProjectSettings"
 cp "$root"/unity-client/Packages/{manifest.json,packages-lock.json} "$project/Packages/"
@@ -14,7 +20,8 @@ cp "$root/unity-client/Assets/Scripts/S4MotherChildBlades.cs" "$project/Assets/"
 cp "$root/unity-client/Assets/Scripts/S4OuterSeaTransport.cs" "$project/Assets/"
 cp "$root/unity-client/Assets/Scripts/S4IceFlameMotion.cs" "$project/Assets/"
 cp "$root/unity-client/Assets/Scripts/S4IceEruption.cs" "$project/Assets/"
-cp "$root/unity-client/Assets/Scripts/"S4BaneLightning.{cs,shader} "$project/Assets/"
+cp "$root/unity-client/Assets/Scripts/S4BaneLightning."{cs,shader} "$project/Assets/"
+cp "$root/unity-client/Assets/Scripts/S4SpiritPouch.cs" "$project/Assets/"
 
 manifest="$output/inputs.json"
 python3 - "$props" "$project" "$manifest" <<'PY'
@@ -43,6 +50,8 @@ assets = {
     "high-grade-alchemy-furnace-ep029": ("FurnaceBase", "FurnaceMouth", "LidSeat"),
     "blue-flame-ice-lotus-ep116": ("FlameBase", "FlameCore", "FlameCrown"),
 }
+if output.parent.name == "unity-anchor-check-spirit-pouch":
+    assets["spirit-pouch"] = ("BeltMount", "PouchGrip", "PouchMouth")
 models = []
 for key, anchors in assets.items():
     folder = (props / key).resolve(strict=True)
@@ -79,7 +88,7 @@ for key, anchors in assets.items():
             "triangles": row["triangles"], "anchors": nodes,
             "effectAnchor": next((name for name in ("LampFlame", "TripodVfx", "WingVfx", "LightningAnchor",
                                                    "TalismanVfx", "FlagVfx", "FurnaceMouth", "FlameCore",
-                                                   "BeamEmitter", "DiscFocus", "BeamOrigin", "BurstOrigin")
+                                                   "BeamEmitter", "DiscFocus", "BeamOrigin", "BurstOrigin", "PouchMouth")
                                   if name in anchors), ""),
         })
 rig = props / "dageng-sword-array-ep159"
@@ -111,7 +120,9 @@ report = json.loads(output.read_text(encoding="utf-8"))
 models = json.loads(manifest.read_text(encoding="utf-8"))["models"]
 checks = {(row["asset"], row["lod"], row["effectAnchor"]) for row in models if row["effectAnchor"]}
 actual = {(row["asset"], row["lod"], row["anchor"]) for row in report["follow"]}
+expected_pouch = {row["lod"] for row in models if row["asset"] == "spirit-pouch"}
 if (not report["passed"] or actual != checks
+        or {row["lod"] for row in report["spiritPouches"] if row["passed"]} != expected_pouch
         or {row["lod"] for row in report["wingPivots"]} != {0, 1, 2}
         or not all(row["instances"] == 72 and row["instancedDraws"] > 0 for row in report["swordFormations"])
         or not all(row["relocatedSwords"] == 72 and row["maximumPlacementErrorM"] < 0.0001
