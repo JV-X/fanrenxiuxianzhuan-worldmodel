@@ -1,0 +1,2154 @@
+{
+  "schema_version": 1,
+  "papers": [
+    {
+      "id": "A",
+      "cases": [
+        {
+          "id": "A-01",
+          "name": "跨区灵眼的衰减、叠加和上限",
+          "seed": 8070450532247928833,
+          "layout_family": "m2-spirit-eye-seam",
+          "scenario": "spirit_eye",
+          "inputs": {
+            "start": {
+              "active_radius": 0,
+              "flat_ground": 0,
+              "position": [
+                110,
+                1,
+                48
+              ],
+              "m2_field": {
+                "base_spirit": 0.2,
+                "sources": [
+                  {
+                    "kind": "spirit",
+                    "position": [
+                      128,
+                      1,
+                      48
+                    ],
+                    "radius": 16,
+                    "strength": 0.65
+                  },
+                  {
+                    "kind": "spirit",
+                    "position": [
+                      128,
+                      1,
+                      48
+                    ],
+                    "radius": 16,
+                    "strength": 0.55
+                  }
+                ]
+              }
+            },
+            "west": [
+              [
+                118,
+                1,
+                48
+              ],
+              [
+                112,
+                1,
+                48
+              ],
+              [
+                100,
+                1,
+                48
+              ],
+              [
+                127.99,
+                1,
+                48
+              ]
+            ],
+            "east_position": [
+              143,
+              1,
+              48
+            ],
+            "east": [
+              [
+                128.01,
+                1,
+                48
+              ]
+            ],
+            "peak": [
+              128,
+              1,
+              48
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R01-10",
+              "metric": "spirit_peak",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "两个灵源重叠时总场强止于 1"
+            },
+            {
+              "rule": "R01-10",
+              "metric": "spirit_inner",
+              "op": "gt",
+              "value": 0.64,
+              "critical": true,
+              "criterion": "处在半径内的探针强于本底"
+            },
+            {
+              "rule": "R01-10",
+              "metric": "spirit_inner",
+              "op": "lt",
+              "value": 0.66,
+              "critical": true,
+              "criterion": "半径内探针弱于灵眼中心"
+            },
+            {
+              "rule": "R01-10",
+              "metric": "spirit_edge",
+              "op": "eq",
+              "value": 0.2,
+              "critical": true,
+              "criterion": "刚到灵源半径时回到本底"
+            },
+            {
+              "rule": "R01-10",
+              "metric": "spirit_outside",
+              "op": "eq",
+              "value": 0.2,
+              "critical": true,
+              "criterion": "灵源范围外没有增益"
+            },
+            {
+              "rule": "R13-01",
+              "metric": "spirit_seam_delta",
+              "op": "le",
+              "value": 0.01,
+              "critical": true,
+              "criterion": "跨区块对称探针的场强差不超 0.01",
+              "partial": true
+            }
+          ]
+        },
+        {
+          "id": "A-02",
+          "name": "白天、晴夜和空间遮挡的月华",
+          "seed": 8070450532247928834,
+          "layout_family": "m2-moonlit-screened-court",
+          "scenario": "moonlight",
+          "inputs": {
+            "start": {
+              "active_radius": 0,
+              "flat_ground": 0,
+              "position": [
+                83,
+                1,
+                68
+              ],
+              "m2_field": {
+                "barriers": [
+                  {
+                    "center": [
+                      96,
+                      1,
+                      68
+                    ],
+                    "half": [
+                      4,
+                      5,
+                      6
+                    ],
+                    "attenuation": 1
+                  }
+                ]
+              }
+            },
+            "positions": [
+              [
+                83,
+                1,
+                68
+              ],
+              [
+                96,
+                1,
+                68
+              ]
+            ],
+            "daytime_tick": 8641
+          },
+          "checks": [
+            {
+              "rule": "R02-09",
+              "metric": "moonlight_open",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "晴夜露天月华达到 1",
+              "partial": true
+            },
+            {
+              "rule": "R02-09",
+              "metric": "moonlight_blocked",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "完全遮断内的月华为 0",
+              "partial": true
+            },
+            {
+              "rule": "R02-09",
+              "metric": "moonlight_cloudy",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "满云时露天月华为 0",
+              "partial": true
+            },
+            {
+              "rule": "R02-09",
+              "metric": "moonlight_day",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "进入白昼后露天月华为 0",
+              "partial": true
+            },
+            {
+              "rule": "R02-09",
+              "metric": "daytime_tick",
+              "op": "eq",
+              "value": 8641,
+              "critical": true,
+              "criterion": "白天采样发生在经过的真实世界步",
+              "partial": true
+            }
+          ]
+        },
+        {
+          "id": "A-03",
+          "name": "灵眼吐纳、离开灵源以及走动打断",
+          "seed": 8070450532247928835,
+          "layout_family": "m2-terraced-spirit-pool",
+          "scenario": "meditation",
+          "inputs": {
+            "start": {
+              "active_radius": 0,
+              "flat_ground": 0,
+              "position": [
+                38,
+                0.875,
+                57
+              ],
+              "m2_practice": {
+                "realm": 1
+              },
+              "m2_field": {
+                "base_spirit": 0,
+                "sources": [
+                  {
+                    "kind": "spirit",
+                    "position": [
+                      38,
+                      0.875,
+                      57
+                    ],
+                    "radius": 12,
+                    "strength": 1
+                  }
+                ]
+              }
+            },
+            "barren": [
+              104,
+              0.875,
+              57
+            ],
+            "capped_practice": {
+              "realm": 1,
+              "mana": 99.5
+            }
+          },
+          "checks": [
+            {
+              "rule": "R14-01",
+              "metric": "realm_capacity",
+              "op": "eq",
+              "value": 100,
+              "critical": true,
+              "criterion": "炼气灵力上限为 100",
+              "partial": true
+            },
+            {
+              "rule": "R14-08",
+              "metric": "mana_gained",
+              "op": "ge",
+              "value": 3.99,
+              "critical": true,
+              "criterion": "满灵气吐纳一秒，恢复约 4 点灵力",
+              "partial": true
+            },
+            {
+              "rule": "R14-08",
+              "metric": "mana_gained",
+              "op": "le",
+              "value": 4.01,
+              "critical": true,
+              "criterion": "满灵气吐纳一秒，恢复约 4 点灵力",
+              "partial": true
+            },
+            {
+              "rule": "R14-08",
+              "metric": "mana_gained_barren",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "裸地灵气为 0 时不恢复灵力",
+              "partial": true
+            },
+            {
+              "rule": "R14-08",
+              "metric": "still_meditating_while_moving",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "走动打断吐纳姿态",
+              "partial": true
+            },
+            {
+              "rule": "R14-08",
+              "metric": "mana_gained_while_moving",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "打断当天步没有继续恢复灵力",
+              "partial": true
+            },
+            {
+              "rule": "R14-08",
+              "metric": "mana_capped",
+              "op": "eq",
+              "value": 100,
+              "critical": true,
+              "criterion": "气海已接近满额时不会越上限",
+              "partial": true
+            },
+            {
+              "rule": "R14-09",
+              "metric": "practice_progress",
+              "op": "gt",
+              "value": 0.003,
+              "critical": true,
+              "criterion": "有有效灵气的打坐时间计入修炼",
+              "partial": true
+            }
+          ]
+        },
+        {
+          "id": "A-04",
+          "name": "生物携唯一物品原地、离开和分段离开三对照",
+          "seed": 8070450532247928836,
+          "layout_family": "m2-ridge-caravan-detour",
+          "scenario": "identity_migration",
+          "inputs": {
+            "start": {
+              "active_radius": 0,
+              "flat_ground": 0,
+              "position": [
+                38,
+                1,
+                91
+              ]
+            },
+            "creature": "m2:ridge-crawler",
+            "item": "m2:bronze-talisman",
+            "regions": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                0
+              ]
+            ],
+            "positions": [
+              [
+                166,
+                1,
+                91
+              ],
+              [
+                1062,
+                1,
+                -421
+              ]
+            ],
+            "away_region": [
+              8,
+              -4
+            ],
+            "ticks": [
+              3601,
+              7201,
+              10801,
+              14401
+            ],
+            "expected_timeline": [
+              {
+                "kind": "creature",
+                "region": [
+                  0,
+                  0
+                ],
+                "alive": true
+              },
+              {
+                "kind": "item",
+                "region": [
+                  0,
+                  0
+                ],
+                "holder": "m2:ridge-crawler"
+              },
+              {
+                "kind": "creature",
+                "region": [
+                  1,
+                  0
+                ],
+                "alive": true
+              },
+              {
+                "kind": "item",
+                "region": [
+                  1,
+                  0
+                ],
+                "holder": "m2:ridge-crawler"
+              },
+              {
+                "kind": "creature",
+                "region": [
+                  1,
+                  0
+                ],
+                "alive": false
+              },
+              {
+                "kind": "item",
+                "region": [
+                  1,
+                  0
+                ],
+                "holder": null
+              }
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R11-05",
+              "metric": "migration_clock",
+              "op": "eq",
+              "value": 14401,
+              "critical": true,
+              "criterion": "登记后推进 600 秒"
+            },
+            {
+              "rule": "R11-05",
+              "metric": "route_clocks_equal",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "三路世界推进时间相同"
+            },
+            {
+              "rule": "R07-13",
+              "metric": "route_positions_expected",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "三路实际访问目标区和离开区",
+              "partial": true
+            },
+            {
+              "rule": "R11-05",
+              "metric": "routes_match_expected",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "三路的活体、携物、掉落与历史区块逐项一致"
+            },
+            {
+              "rule": "R07-12",
+              "metric": "migration_before_alive",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "登记后可查生物初始存活状态",
+              "partial": true
+            },
+            {
+              "rule": "R07-12",
+              "metric": "migration_after_alive",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "死亡后同一个身份仍可查且保持死亡",
+              "partial": true
+            },
+            {
+              "rule": "R07-12",
+              "metric": "migration_duplicate_allowed",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "再次登记同一已死身份应拒绝",
+              "partial": true
+            },
+            {
+              "rule": "R07-13",
+              "metric": "migration_dead_moved",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "已死生物不可再主动跨区",
+              "partial": true
+            },
+            {
+              "rule": "R07-13",
+              "metric": "migration_invalid_steps_advanced",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "拒绝重复登记和死亡迁移时不推进世界",
+              "partial": true
+            },
+            {
+              "rule": "R11-05",
+              "metric": "migration_streaming_verified",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "逐次离开和回访实际卸载或重载对应区块，时钟与设计一致"
+            },
+            {
+              "rule": "R11-05",
+              "metric": "route_move_tick",
+              "op": "eq",
+              "value": 3601,
+              "critical": true,
+              "criterion": "三路在绝对第 3601 步发生迁移"
+            },
+            {
+              "rule": "R11-05",
+              "metric": "route_midpoint_tick",
+              "op": "eq",
+              "value": 7201,
+              "critical": true,
+              "criterion": "计满 300 秒才进行分段回访"
+            },
+            {
+              "rule": "R11-05",
+              "metric": "route_death_tick",
+              "op": "eq",
+              "value": 10801,
+              "critical": true,
+              "criterion": "三路在绝对第 10801 步发生死亡和掉落"
+            }
+          ]
+        },
+        {
+          "id": "A-05",
+          "name": "交接因果批次、掉落与读档重查",
+          "seed": 8070450532247928837,
+          "layout_family": "m2-stone-den-item-handoff",
+          "scenario": "ledger_round_trip",
+          "inputs": {
+            "start": {
+              "active_radius": 0,
+              "flat_ground": 0,
+              "position": [
+                241,
+                1,
+                41
+              ]
+            },
+            "creature": "m2:scout",
+            "item": "m2:jade-medallion",
+            "rival": "m2:collector",
+            "missing": "m2:absent-holder",
+            "regions": [
+              [
+                1,
+                0
+              ],
+              [
+                2,
+                0
+              ]
+            ],
+            "away_position": [
+              884,
+              1,
+              41
+            ],
+            "destination_position": [
+              286,
+              1,
+              41
+            ],
+            "expected_states": [
+              null,
+              {
+                "kind": "item",
+                "region": [
+                  1,
+                  0
+                ],
+                "holder": "m2:scout"
+              },
+              {
+                "kind": "item",
+                "region": [
+                  2,
+                  0
+                ],
+                "holder": "m2:collector"
+              },
+              {
+                "kind": "item",
+                "region": [
+                  2,
+                  0
+                ],
+                "holder": null
+              },
+              {
+                "kind": "creature",
+                "region": [
+                  2,
+                  0
+                ],
+                "alive": false
+              }
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R11-05",
+              "metric": "ledger_invalid_transfer_allowed",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "拒绝交接给尚未登记的对象"
+            },
+            {
+              "rule": "R11-05",
+              "metric": "ledger_rejected_tick_change",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "错误的批次不改变世界时间"
+            },
+            {
+              "rule": "R11-05",
+              "metric": "ledger_rejected_batch_has_no_side_effect",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "角色移动与非法交接不会留下半笔"
+            },
+            {
+              "rule": "R11-05",
+              "metric": "ledger_cross_region_handoff_allowed",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "主体不在同一区块时不可直接交接"
+            },
+            {
+              "rule": "R11-09",
+              "metric": "ledger_loaded_tick_equal",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "读档后世界时间与保存时相同"
+            },
+            {
+              "rule": "R11-09",
+              "metric": "ledger_loaded_state_matches",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "读档回访后持有者和生死时间线全部符合预期"
+            },
+            {
+              "rule": "R11-09",
+              "metric": "ledger_m1_preserved",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "旧版 M1 存档保留原本的快照口径"
+            }
+          ]
+        },
+        {
+          "id": "A-06",
+          "name": "水火对消和弱水保留余火",
+          "seed": 8070450532247928838,
+          "layout_family": "m2-triple-kiln-water-test",
+          "scenario": "water_fire",
+          "inputs": {
+            "start": {
+              "flat_ground": 0,
+              "active_radius": 0,
+              "position": [
+                29,
+                0.875,
+                43
+              ],
+              "m2_practice": {
+                "realm": 1,
+                "mana": 100
+              },
+              "m2_world": {
+                "magic": {}
+              },
+              "m2_entities": [
+                {
+                  "id": "m2:balance-timber",
+                  "material": "dry_wood",
+                  "pos": [
+                    38,
+                    0.875,
+                    35
+                  ],
+                  "half": [
+                    0.3,
+                    0.3,
+                    0.3
+                  ],
+                  "static": true
+                },
+                {
+                  "id": "m2:ember-timber",
+                  "material": "dry_wood",
+                  "pos": [
+                    40,
+                    0.875,
+                    41
+                  ],
+                  "half": [
+                    0.3,
+                    0.3,
+                    0.3
+                  ],
+                  "static": true,
+                  "burning": true,
+                  "fire_intensity": 0.6,
+                  "temp": 350
+                },
+                {
+                  "id": "m2:wet-timber",
+                  "material": "dry_wood",
+                  "pos": [
+                    42,
+                    0.875,
+                    47
+                  ],
+                  "half": [
+                    0.3,
+                    0.3,
+                    0.3
+                  ],
+                  "static": true,
+                  "burning": true,
+                  "fire_intensity": 0.6,
+                  "temp": 350
+                }
+              ]
+            },
+            "casts": [
+              {
+                "kind": "cast",
+                "spell": "water",
+                "target": "m2:balance-timber",
+                "strength": 0.5
+              },
+              {
+                "kind": "cast",
+                "spell": "fire",
+                "target": "m2:balance-timber",
+                "strength": 0.5
+              },
+              {
+                "kind": "cast",
+                "spell": "water",
+                "target": "m2:ember-timber",
+                "strength": 0.1
+              },
+              {
+                "kind": "cast",
+                "spell": "water",
+                "target": "m2:wet-timber",
+                "strength": 1
+              }
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R13-03",
+              "metric": "water_casts_applied",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "预置水与火相遇、弱水和过量水的施法请求均命中"
+            },
+            {
+              "rule": "R13-03",
+              "metric": "balanced_fire_remaining",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "同一步投入等量水与火，余火为 0"
+            },
+            {
+              "rule": "R13-03",
+              "metric": "balanced_fire_steam",
+              "op": "gt",
+              "value": 0,
+              "critical": true,
+              "criterion": "抵消时可观察到蒸汽"
+            },
+            {
+              "rule": "R13-03",
+              "metric": "balanced_fire_heat",
+              "op": "gt",
+              "value": 0,
+              "critical": true,
+              "criterion": "对消可观察到非零蒸发热量"
+            },
+            {
+              "rule": "R13-03",
+              "metric": "weak_fire_remaining",
+              "op": "gt",
+              "value": 0,
+              "critical": true,
+              "criterion": "水力较弱时保留正余火"
+            },
+            {
+              "rule": "R13-03",
+              "metric": "weak_water_remaining",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "弱水已耗尽"
+            },
+            {
+              "rule": "R13-03",
+              "metric": "excess_water_remaining",
+              "op": "gt",
+              "value": 0,
+              "critical": true,
+              "criterion": "过量水抵消后有余水"
+            },
+            {
+              "rule": "R13-03",
+              "metric": "excess_fire_remaining",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "过量水抵消后无余火"
+            }
+          ]
+        },
+        {
+          "id": "A-07",
+          "name": "神识门槛与独立视听通道",
+          "seed": 8070450532247928839,
+          "layout_family": "m2-jade-screen-senses",
+          "scenario": "perception",
+          "inputs": {
+            "start": {
+              "flat_ground": 0,
+              "active_radius": 0,
+              "position": [
+                28,
+                0.875,
+                54
+              ]
+            },
+            "ecology": {
+              "creatures": [
+                {
+                  "id": "m2:sentinel",
+                  "position": [
+                    32,
+                    1,
+                    39
+                  ],
+                  "realm": 2,
+                  "aura": 0
+                },
+                {
+                  "id": "m2:traveler",
+                  "position": [
+                    36,
+                    1,
+                    39
+                  ],
+                  "realm": 1
+                },
+                {
+                  "id": "m2:mortal-probe",
+                  "position": [
+                    32,
+                    1,
+                    42
+                  ],
+                  "aura": 0
+                },
+                {
+                  "id": "m2:threshold-near",
+                  "position": [
+                    47.5,
+                    1,
+                    39
+                  ]
+                },
+                {
+                  "id": "m2:threshold-edge",
+                  "position": [
+                    48,
+                    1,
+                    39
+                  ]
+                },
+                {
+                  "id": "m2:threshold-outside",
+                  "position": [
+                    49,
+                    1,
+                    39
+                  ]
+                }
+              ],
+              "signals": [
+                {
+                  "id": "approaching-bell",
+                  "kind": "sound",
+                  "position": [
+                    28,
+                    1,
+                    39
+                  ],
+                  "strength": 0.8
+                }
+              ]
+            },
+            "observer": "m2:sentinel",
+            "target": "m2:traveler",
+            "mortal": "m2:mortal-probe",
+            "barriers": [
+              {
+                "center": [
+                  34,
+                  1,
+                  39
+                ],
+                "half": [
+                  1,
+                  2,
+                  3
+                ],
+                "attenuation": 1
+              }
+            ],
+            "threshold_probes": [
+              "m2:threshold-near",
+              "m2:threshold-edge",
+              "m2:threshold-outside"
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R14-04",
+              "metric": "spirit_open_find_target",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "近处未敛息目标提供明确神识线索"
+            },
+            {
+              "rule": "R14-04",
+              "metric": "spirit_open_has_coarse_clue",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "半径内侧只提供较弱方向线索"
+            },
+            {
+              "rule": "R14-04",
+              "metric": "spirit_open_clues",
+              "op": "eq",
+              "value": 2,
+              "critical": true,
+              "criterion": "贴边和越界目标不额外提供线索"
+            },
+            {
+              "rule": "R14-04",
+              "metric": "spirit_mortal_clues",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "凡人没有神识线索"
+            },
+            {
+              "rule": "R14-05",
+              "metric": "spirit_screened_find_target",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "完全挡识时目标身份无法通过神识识别",
+              "partial": true
+            },
+            {
+              "rule": "R07-04",
+              "metric": "spirit_screened_clues",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "完全挡识后所有隔壁神识线索均消失",
+              "partial": true
+            },
+            {
+              "rule": "R07-04",
+              "metric": "spirit_screened_vision_preserved",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "仅挡识的阵面不会切断视觉",
+              "partial": true
+            },
+            {
+              "rule": "R07-04",
+              "metric": "spirit_screened_hearing_preserved",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "仅挡识的阵面不会切断听觉",
+              "partial": true
+            },
+            {
+              "rule": "R07-02",
+              "metric": "perception_hearing_no_identity",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "仅有铃声时听觉不给出身份",
+              "partial": true
+            },
+            {
+              "rule": "R14-04",
+              "metric": "spirit_boundary_inside",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "单独放在半径内侧的探针产生线索"
+            },
+            {
+              "rule": "R14-04",
+              "metric": "spirit_boundary_exact",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "单独放在精确半径边界的探针无结果"
+            },
+            {
+              "rule": "R14-04",
+              "metric": "spirit_boundary_outside",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "单独放在半径之外的探针无结果"
+            }
+          ]
+        },
+        {
+          "id": "A-08",
+          "name": "掌天瓶露天凝露及一滴催熟",
+          "seed": 8070450532247928840,
+          "layout_family": "m2-moon-gourd-herb-terrace",
+          "scenario": "moon_bottle",
+          "inputs": {
+            "start": {
+              "flat_ground": 0,
+              "active_radius": 0,
+              "position": [
+                92,
+                0.875,
+                63
+              ],
+              "m2_field": {
+                "base_spirit": 0,
+                "barriers": [
+                  {
+                    "center": [
+                      92,
+                      1,
+                      63
+                    ],
+                    "half": [
+                      3,
+                      3,
+                      3
+                    ],
+                    "attenuation": 1
+                  }
+                ]
+              },
+              "m2_world": {
+                "resources": {
+                  "bottle": {
+                    "identity": "m2:gourd",
+                    "charge_ticks": 3
+                  },
+                  "plants": {
+                    "m2:snow-orchid": {
+                      "position": [
+                        101,
+                        0.875,
+                        64
+                      ],
+                      "progress": 0.8
+                    },
+                    "m2:stone-orchid": {
+                      "position": [
+                        101,
+                        0.875,
+                        62
+                      ],
+                      "progress": 0.15
+                    }
+                  }
+                }
+              }
+            },
+            "region": [
+              0,
+              0
+            ],
+            "owner": "m2:player",
+            "bottle": "m2:gourd",
+            "herbs": [
+              "m2:snow-orchid",
+              "m2:stone-orchid"
+            ],
+            "clearing": [
+              101,
+              0.875,
+              63
+            ],
+            "missing_herb": "m2:missing-orchid"
+          },
+          "checks": [
+            {
+              "rule": "R02-09",
+              "metric": "moon_bottle_shielded_drops",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "遮断月华时没有凝成绿液"
+            },
+            {
+              "rule": "R02-09",
+              "metric": "moon_bottle_shielded_charge",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "遮断月华时没有累积月华"
+            },
+            {
+              "rule": "R15-07",
+              "metric": "moon_bottle_clearing_charge",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "足够晴夜月华将瓶子充满",
+              "partial": true
+            },
+            {
+              "rule": "R15-07",
+              "metric": "moon_bottle_clearing_drops",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "晴夜露天生成一滴",
+              "partial": true
+            },
+            {
+              "rule": "R15-07",
+              "metric": "moon_bottle_total_drops_generated",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "满瓶继续停留露天也不重复生成",
+              "partial": true
+            },
+            {
+              "rule": "R15-08",
+              "metric": "green_liquid_invalid_accepted",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "无效植株不会触发施用"
+            },
+            {
+              "rule": "R15-08",
+              "metric": "green_liquid_herb_accepted",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "处于范围内的有效植株接受绿液"
+            },
+            {
+              "rule": "R15-08",
+              "metric": "green_liquid_mature_progress",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "催熟达到上限 1"
+            },
+            {
+              "rule": "R15-08",
+              "metric": "green_liquid_empty_accepted",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "用尽后拒绝再次施用"
+            },
+            {
+              "rule": "R15-08",
+              "metric": "green_liquid_remaining_drops",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "施用后没有残余剂量"
+            },
+            {
+              "rule": "R15-08",
+              "metric": "green_liquid_untreated_progress",
+              "op": "eq",
+              "value": 0.15,
+              "critical": true,
+              "criterion": "没有获得剂量的对照植株保持原进度"
+            },
+            {
+              "rule": "R15-08",
+              "metric": "green_liquid_without_holder_accepted",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "没有持瓶时不能施用现存的一滴"
+            },
+            {
+              "rule": "R15-08",
+              "metric": "green_liquid_without_holder_drops",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "没有持瓶的尝试没有消耗那一滴"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "cases": [
+        {
+          "id": "B-01",
+          "name": "重要战事里程碑的去重及跨区存读档",
+          "seed": 8070450532247929833,
+          "layout_family": "m2-mountain-battle-chronicle",
+          "scenario": "milestone",
+          "inputs": {
+            "start": {
+              "active_radius": 0,
+              "flat_ground": 0,
+              "position": [
+                455,
+                1,
+                -63
+              ]
+            },
+            "milestone": "m2:formation-fallen",
+            "region": [
+              3,
+              -1
+            ],
+            "other_region": [
+              4,
+              -1
+            ],
+            "away_position": [
+              744,
+              1,
+              271
+            ],
+            "return_position": [
+              455,
+              1,
+              -63
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R11-06",
+              "metric": "milestone_existed_before",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "战报落笔前无该永久记录",
+              "partial": true
+            },
+            {
+              "rule": "R11-06",
+              "metric": "milestone_tick",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "离开、重投和加载后仍只有第一次落笔时间",
+              "partial": true
+            },
+            {
+              "rule": "R11-06",
+              "metric": "milestone_original_region",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "回访仍查得原来的战事区域",
+              "partial": true
+            },
+            {
+              "rule": "R16-10",
+              "metric": "milestone_reissue_allowed",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "更换事件请求编号也不能给同一里程碑二次落笔",
+              "partial": true
+            },
+            {
+              "rule": "R16-10",
+              "metric": "milestone_payload_change_allowed",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "拒绝拿旧事件编号改写原内容",
+              "partial": true
+            },
+            {
+              "rule": "R16-10",
+              "metric": "milestone_rejected_tick_change",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "拒绝补发不可逆事件时不改变世界时间",
+              "partial": true
+            },
+            {
+              "rule": "R16-10",
+              "metric": "milestone_absent_in_past",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "历史查询不把后来发生的战事错记在早先",
+              "partial": true
+            }
+          ]
+        },
+        {
+          "id": "B-02",
+          "name": "乾蓝冰焰双相保留和辟邪神雷专属效果",
+          "seed": 8070450532247929834,
+          "layout_family": "m2-relic-ice-flame-four-probes",
+          "scenario": "advanced_elements",
+          "inputs": {
+            "start": {
+              "flat_ground": 0,
+              "active_radius": 0,
+              "position": [
+                29,
+                0.875,
+                78
+              ],
+              "m2_practice": {
+                "realm": 3,
+                "mana": 600
+              },
+              "m2_world": {
+                "magic": {
+                  "targets": {
+                    "m2:evil-target": {
+                      "demonic": 0.4,
+                      "ghost": 0.2
+                    }
+                  }
+                }
+              },
+              "m2_entities": [
+                {
+                  "id": "m2:blue-target",
+                  "material": "flesh",
+                  "pos": [
+                    39,
+                    0.875,
+                    70
+                  ],
+                  "half": [
+                    0.3,
+                    0.3,
+                    0.3
+                  ],
+                  "static": true
+                },
+                {
+                  "id": "m2:ice-target",
+                  "material": "flesh",
+                  "pos": [
+                    39,
+                    0.875,
+                    75
+                  ],
+                  "half": [
+                    0.3,
+                    0.3,
+                    0.3
+                  ],
+                  "static": true
+                },
+                {
+                  "id": "m2:evil-target",
+                  "material": "flesh",
+                  "pos": [
+                    39,
+                    0.875,
+                    82
+                  ],
+                  "half": [
+                    0.3,
+                    0.3,
+                    0.3
+                  ],
+                  "static": true
+                },
+                {
+                  "id": "m2:plain-target",
+                  "material": "flesh",
+                  "pos": [
+                    39,
+                    0.875,
+                    87
+                  ],
+                  "half": [
+                    0.3,
+                    0.3,
+                    0.3
+                  ],
+                  "static": true
+                }
+              ]
+            },
+            "targets": [
+              "m2:blue-target",
+              "m2:ice-target",
+              "m2:evil-target",
+              "m2:plain-target"
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R13-12",
+              "metric": "advanced_casts_applied",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "冰火对照和两次神雷均命中"
+            },
+            {
+              "rule": "R13-12",
+              "metric": "blue_flame_cold_flux",
+              "op": "lt",
+              "value": 0,
+              "critical": true,
+              "criterion": "乾蓝冰焰有冷通量"
+            },
+            {
+              "rule": "R13-12",
+              "metric": "blue_flame_cold_flux",
+              "op": "ge",
+              "value": -0.6,
+              "critical": true,
+              "criterion": "冷通量不超过输入剂量"
+            },
+            {
+              "rule": "R13-12",
+              "metric": "blue_flame_erosion",
+              "op": "gt",
+              "value": 0,
+              "critical": true,
+              "criterion": "同一次命中产生独立焚蚀"
+            },
+            {
+              "rule": "R13-12",
+              "metric": "blue_flame_erosion",
+              "op": "le",
+              "value": 1,
+              "critical": true,
+              "criterion": "焚蚀剂量不越过上限"
+            },
+            {
+              "rule": "R10-06",
+              "metric": "plain_ice_erosion",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "普通冰不会带来专属焚蚀",
+              "partial": true
+            },
+            {
+              "rule": "R10-06",
+              "metric": "plain_ice_fire_left",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "等量普通冰火互抵",
+              "partial": true
+            },
+            {
+              "rule": "R10-06",
+              "metric": "blue_flame_fire_left",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "火抵消蓝焰的冷量",
+              "partial": true
+            },
+            {
+              "rule": "R10-06",
+              "metric": "blue_flame_erosion_left",
+              "op": "gt",
+              "value": 0,
+              "critical": true,
+              "criterion": "互抵后蓝焰焚蚀继续存在",
+              "partial": true
+            },
+            {
+              "rule": "R13-10",
+              "metric": "bane_demonic_removed",
+              "op": "eq",
+              "value": 0.4,
+              "critical": true,
+              "criterion": "神雷先去除原有的 0.4 魔气"
+            },
+            {
+              "rule": "R13-10",
+              "metric": "bane_ghost_removed",
+              "op": "eq",
+              "value": 0.2,
+              "critical": true,
+              "criterion": "神雷去除原有的 0.2 阴魂"
+            },
+            {
+              "rule": "R13-10",
+              "metric": "bane_damage_gain",
+              "op": "gt",
+              "value": 0,
+              "critical": true,
+              "criterion": "同强度对阴邪目标有额外伤害"
+            },
+            {
+              "rule": "R13-10",
+              "metric": "bane_ordinary_lightning_delta",
+              "op": "lt",
+              "value": 0,
+              "critical": true,
+              "criterion": "净化消耗后只余普通雷分量"
+            },
+            {
+              "rule": "R13-10",
+              "metric": "bane_plain_demonic_removed",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "普通目标没有魔气净化增效"
+            },
+            {
+              "rule": "R13-10",
+              "metric": "bane_plain_ghost_removed",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "普通目标没有阴魂净化增效"
+            }
+          ]
+        },
+        {
+          "id": "B-03",
+          "name": "首领死亡后改跟活成员，独居体保持巡逻",
+          "seed": 8070450532247929835,
+          "layout_family": "m2-crag-herd-succession",
+          "scenario": "herd",
+          "inputs": {
+            "start": {
+              "flat_ground": 0,
+              "active_radius": 0,
+              "position": [
+                55,
+                0.875,
+                28
+              ],
+              "m2_world": {
+                "ecology": {
+                  "creatures": [
+                    {
+                      "id": "m2:a-dead",
+                      "position": [
+                        20,
+                        1,
+                        20
+                      ],
+                      "group": "herd",
+                      "health": 0
+                    },
+                    {
+                      "id": "m2:b-leader",
+                      "position": [
+                        22,
+                        1,
+                        20
+                      ],
+                      "group": "herd"
+                    },
+                    {
+                      "id": "m2:z-follower",
+                      "position": [
+                        23.25,
+                        1,
+                        20
+                      ],
+                      "group": "herd"
+                    },
+                    {
+                      "id": "m2:solo",
+                      "position": [
+                        25,
+                        1,
+                        23
+                      ]
+                    },
+                    {
+                      "id": "m2:zz-far-follower",
+                      "position": [
+                        30,
+                        1,
+                        20
+                      ],
+                      "group": "herd"
+                    }
+                  ]
+                }
+              }
+            },
+            "creatures": [
+              "m2:a-dead",
+              "m2:b-leader",
+              "m2:z-follower",
+              "m2:zz-far-follower",
+              "m2:solo"
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R07-06",
+              "metric": "herd_first_tick",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "第一步已经结算领头选择"
+            },
+            {
+              "rule": "R07-06",
+              "metric": "herd_dead_not_selected",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "同组最低编号的死亡生物退出候选"
+            },
+            {
+              "rule": "R07-06",
+              "metric": "leader_after_death",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "其余同组活体的首领按身份编号确定并跟随"
+            },
+            {
+              "rule": "R07-06",
+              "metric": "herd_lonely_patrols",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "独居体继续巡逻"
+            },
+            {
+              "rule": "R07-06",
+              "metric": "herd_leader_patrol_move",
+              "op": "gt",
+              "value": 0.07,
+              "critical": true,
+              "criterion": "后续步中领头活体实际沿路线移动"
+            },
+            {
+              "rule": "R07-06",
+              "metric": "herd_dead_position_unchanged",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "死者位置没有随群移动"
+            },
+            {
+              "rule": "R07-06",
+              "metric": "herd_death_persisted",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "死者通过独立身份流水可查"
+            },
+            {
+              "rule": "R07-06",
+              "metric": "herd_distant_follower_approaches",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "超出保持间距的跟随者实际朝领头者移动"
+            },
+            {
+              "rule": "R07-06",
+              "metric": "herd_close_follower_stays_separate",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "近处跟随者保持间距，没有贴到领头者身上"
+            }
+          ]
+        },
+        {
+          "id": "B-04",
+          "name": "七十二柄整阵、真剑折损与虚影反例",
+          "seed": 8070450532247929836,
+          "layout_family": "m2-blade-array-training-square",
+          "scenario": "sword_array",
+          "inputs": {
+            "start": {
+              "flat_ground": 0,
+              "active_radius": 0,
+              "position": [
+                54,
+                0.875,
+                86
+              ],
+              "m2_practice": {
+                "realm": 2,
+                "mana": 40
+              }
+            },
+            "owner": "m2:player",
+            "sword_set": "m2:sword-set",
+            "blade_prefix": "m2:blade-",
+            "blade_count": 72,
+            "projection": "m2:array-projection",
+            "set_spec": {
+              "kind": "sword_set",
+              "realm": 2,
+              "mana_cost": 5
+            },
+            "region": [
+              0,
+              0
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R15-02",
+              "metric": "array_equipped",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "持有整套法宝后才祭起剑阵"
+            },
+            {
+              "rule": "R15-02",
+              "metric": "array_blades",
+              "op": "eq",
+              "value": 72,
+              "critical": true,
+              "criterion": "七十二柄真剑齐套"
+            },
+            {
+              "rule": "R15-02",
+              "metric": "array_complete",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "齐套才能开启完整阵形"
+            },
+            {
+              "rule": "R15-02",
+              "metric": "array_blade_ids_match",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "齐套输出每一柄真剑身份"
+            },
+            {
+              "rule": "R15-02",
+              "metric": "array_destroyed_durability",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "指定真剑损毁"
+            },
+            {
+              "rule": "R15-02",
+              "metric": "array_after_damage",
+              "op": "eq",
+              "value": 71,
+              "critical": true,
+              "criterion": "真剑损失一柄后只余七十一"
+            },
+            {
+              "rule": "R15-02",
+              "metric": "array_after_damage_complete",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "缺一柄时完整阵形关闭"
+            },
+            {
+              "rule": "R15-02",
+              "metric": "array_after_damage_exact_blades",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "阵中剩每一柄仍完好的真剑"
+            },
+            {
+              "rule": "R15-02",
+              "metric": "array_projection_counted",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "剑光投影未代替真实剑库存"
+            }
+          ]
+        },
+        {
+          "id": "B-05",
+          "name": "灵石供阵与一次破阵反噬",
+          "seed": 8070450532247929837,
+          "layout_family": "m2-warding-eye-courtyard",
+          "scenario": "formation",
+          "inputs": {
+            "start": {
+              "flat_ground": 0,
+              "active_radius": 0,
+              "position": [
+                73,
+                0.875,
+                93
+              ],
+              "m2_world": {
+                "relics": {
+                  "items": {
+                    "m2:warding-stone": {
+                      "kind": "spirit_stone"
+                    }
+                  },
+                  "formations": {
+                    "m2:warding-eye": {
+                      "position": [
+                        73,
+                        0.875,
+                        93
+                      ],
+                      "half": [
+                        1,
+                        1,
+                        1
+                      ],
+                      "cost": 1,
+                      "channels": {
+                        "spirit": 1
+                      },
+                      "feedback": 0.5
+                    }
+                  }
+                }
+              }
+            },
+            "owner": "m2:player",
+            "formation": "m2:warding-eye",
+            "stone": "m2:warding-stone",
+            "region": [
+              0,
+              0
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R15-12",
+              "metric": "unfed_formation_allowed",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "空阵眼不能开启",
+              "partial": true
+            },
+            {
+              "rule": "R15-12",
+              "metric": "fed_formation_energy",
+              "op": "eq",
+              "value": 20,
+              "critical": true,
+              "criterion": "灵石供给 20 点阵法储能",
+              "partial": true
+            },
+            {
+              "rule": "R15-12",
+              "metric": "fed_formation_enabled",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "有储能后可开启阵眼",
+              "partial": true
+            },
+            {
+              "rule": "R15-12",
+              "metric": "fed_stone_consumed",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "供能后原灵石库存已消耗",
+              "partial": true
+            },
+            {
+              "rule": "R15-15",
+              "metric": "broken_formation_feedback",
+              "op": "eq",
+              "value": 10,
+              "critical": true,
+              "criterion": "同一步破阵的反噬只取破坏时储能一半",
+              "partial": true
+            },
+            {
+              "rule": "R15-15",
+              "metric": "broken_formation_health",
+              "op": "eq",
+              "value": 90,
+              "critical": true,
+              "criterion": "实际生命扣除一次反噬",
+              "partial": true
+            },
+            {
+              "rule": "R15-15",
+              "metric": "broken_formation_active",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "破阵关闭阵场",
+              "partial": true
+            },
+            {
+              "rule": "R15-15",
+              "metric": "broken_formation_energy",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "阵眼储能归零",
+              "partial": true
+            },
+            {
+              "rule": "R15-15",
+              "metric": "broken_formation_emissions",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "重试破阵只看到一个真实事件 ID",
+              "partial": true
+            },
+            {
+              "rule": "R15-15",
+              "metric": "broken_formation_rebreak",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "已破阵眼不能重复破坏",
+              "partial": true
+            },
+            {
+              "rule": "R15-15",
+              "metric": "broken_formation_reopen",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "未维修前阵眼不能再开启",
+              "partial": true
+            }
+          ]
+        },
+        {
+          "id": "B-06",
+          "name": "血色禁地按绝对时钟开闭与去重",
+          "seed": 8070450532247929838,
+          "layout_family": "m2-blood-trial-gate-clock",
+          "scenario": "blood_trial",
+          "inputs": {
+            "start": {
+              "flat_ground": 0,
+              "active_radius": 0,
+              "position": [
+                896,
+                0.875,
+                552
+              ],
+              "m2_world": {
+                "society": {
+                  "windows": {
+                    "blood_trial": {
+                      "opens": 2,
+                      "closes": 5,
+                      "period": 10
+                    }
+                  }
+                }
+              }
+            },
+            "away": [
+              1510,
+              0.875,
+              858
+            ],
+            "away_region": [
+              11,
+              6
+            ],
+            "entrance_region": [
+              7,
+              4
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R02-14",
+              "metric": "blood_trial_early_allowed",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "开放前一刻拒绝进入"
+            },
+            {
+              "rule": "R02-14",
+              "metric": "blood_trial_open_tick",
+              "op": "eq",
+              "value": 2,
+              "critical": true,
+              "criterion": "指定第 2 步打开"
+            },
+            {
+              "rule": "R16-06",
+              "metric": "blood_trial_open_notice",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "在开放步收到一次开启通知"
+            },
+            {
+              "rule": "R16-06",
+              "metric": "blood_trial_entered",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "恰在开启边界可以入场"
+            },
+            {
+              "rule": "R02-14",
+              "metric": "blood_trial_duplicate_admission",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "窗口内重复交互不产生另一笔入场"
+            },
+            {
+              "rule": "R02-14",
+              "metric": "blood_trial_close_tick",
+              "op": "eq",
+              "value": 5,
+              "critical": true,
+              "criterion": "世界离开入口时仍在指定第 5 步关闭"
+            },
+            {
+              "rule": "R16-06",
+              "metric": "blood_trial_close_notice",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "在离屏结束步收到一次关闭通知"
+            },
+            {
+              "rule": "R16-06",
+              "metric": "blood_trial_closed_after_reload",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "读档回访时入口仍保持关闭"
+            },
+            {
+              "rule": "R16-06",
+              "metric": "blood_trial_original_admission_kept",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "重新进入区块后入场历史可追溯"
+            },
+            {
+              "rule": "R02-14",
+              "metric": "blood_trial_at_closing_allowed",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "恰在关闭步拒绝进入"
+            },
+            {
+              "rule": "R02-14",
+              "metric": "blood_trial_offscreen_verified",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "世界窗口关闭时入口不在活动区，回访后入口重新加载"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

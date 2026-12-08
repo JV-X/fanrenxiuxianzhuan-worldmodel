@@ -1,0 +1,177 @@
+import gzip
+from hashlib import sha256
+import json
+from math import hypot
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+from worldmodel.chunks.m2_geography import M2_BIOMES, geography_at
+from worldmodel.exams import m2_grader
+from worldmodel.schema.world_state import WorldKey
+
+
+class M2DatasetTests(unittest.TestCase):
+    def setUp(self):
+        from worldmodel.ml import m2_dataset
+
+        self.dataset = m2_dataset
+        root = TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.root = Path(root.name)
+
+    def export(self, **kwargs):
+        return self.dataset.export_m2_dataset(self.root / "m2", **kwargs)
+
+    def copy_draft_exam(self):
+        exam = self.root / "manifest.json"
+        exam.write_bytes(m2_grader.MANIFEST_PATH.read_bytes())
+        return exam
+
+    def rewrite_manifest(self, path, change):
+        manifest = json.loads(path.read_bytes())
+        change(manifest)
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def test_preview_replays_geography_and_exposes_only_numeric_learning_frames(self):
+        path = self.export(count=3, start=7, shard_size=2)
+        report = self.dataset.audit_m2_dataset(path.parent)
+        self.assertEqual(report["scope"], "development-preview")
+        self.assertFalse(report["production_ready"])
+        self.assertEqual(report["samples"], 6)
+        self.assertEqual(report["frames"], 30)
+        self.assertEqual(report["seed_overlaps"], 0)
+        self.assertEqual(report["layout_family_overlaps"], 0)
+        self.assertEqual(report["reference_configuration_overlaps"], 0)
+
+        rows = list(self.dataset.read_m2_dataset(path))
+        for row in rows:
+            key = WorldKey(row["seed"])
+            eye = []
+            for frame, position in zip(row["frames"], row["configuration"]["positions"], strict=True):
+                self.assertEqual(frame["features"][:3], position)
+                truth = geography_at(key, position)
+                eye.append(frame["targets"][-1])
+                np.testing.assert_allclose(
+                    frame["targets"],
+                    [truth["biome_weights"][biome] for biome in M2_BIOMES]
+                    + [truth["spirit_background"], truth["spirit_vein"], truth["spirit_eye"]],
+                )
+            self.assertEqual(eye[0], 0.)
+            self.assertGreater(max(eye), .25)
+            self.assertEqual(eye[-1], 0.)
+
+        train = self.dataset.load_m2_split(path, "training", "G")
+        dev = self.dataset.load_m2_split(path, "development", "G")
+        self.assertEqual(train.features.shape, (15, 9))
+        self.assertEqual(dev.targets.shape, (15, 11))
+        self.assertEqual(train.feature_names[:3], ("x_m", "y_m", "z_m"))
+        self.assertEqual(dev.target_names[-3:], ("spirit_background", "spirit_vein", "spirit_eye"))
+        self.assertLess(train.features[:, 2].max(), dev.features[:, 2].min())
+
+    def test_atmosphere_slice_moves_two_channels_under_separate_wind_and_rain_layouts(self):
+        path = self.export(count=2, clusters=("A",))
+        report = self.dataset.audit_m2_dataset(path)
+        self.assertEqual(report["frames_by_split_and_cluster"], {"training": {"A": 12}, "development": {"A": 12}})
+        for row in self.dataset.read_m2_dataset(path):
+            self.assertEqual([frame["tick"] for frame in row["frames"]], list(range(1, 7)))
+            first, second, *remaining = row["frames"]
+            self.assertEqual(first["features"][-4:], [0., 0., 0., 0.])
+            self.assertEqual(second["features"][-4:], first["targets"])
+            self.assertTrue(all(0 < amount < 1 for amount in first["targets"]))
+            self.assertGreater(remaining[-1]["targets"][1], first["targets"][1])
+            wind_x, wind_z, _, downwind_rain, miasma, ghost = first["features"][:6]
+            moved_fraction = hypot(wind_x, wind_z) / (24 * 8)
+            self.assertAlmostEqual(first["targets"][1],
+                                   miasma * moved_fraction * (1 - (.045 + .46 * downwind_rain) / 24))
+            self.assertAlmostEqual(first["targets"][3],
+                                   ghost * moved_fraction * (1 - (.025 + .18 * downwind_rain) / 24))
+            source, receiver = row["configuration"]["positions"]
+            if row["split"] == "training":
+                self.assertEqual((receiver[0] - source[0], receiver[2] - source[2]), (8., 0.))
+            else:
+                self.assertEqual((receiver[0] - source[0], receiver[2] - source[2]), (0., -8.))
+        train = self.dataset.load_m2_split(path, "training", "A")
+        self.assertEqual(train.features.shape, (12, 10))
+        self.assertEqual(train.target_names, ("source_miasma", "downwind_miasma", "source_ghost", "downwind_ghost"))
+        with self.assertRaisesRegex(ValueError, "没有"):
+            self.dataset.load_m2_split(path, "training", "G")
+
+    def test_repeated_export_matches_byte_for_byte(self):
+        path = self.export()
+        other = self.dataset.export_m2_dataset(self.root / "repeat")
+        self.assertEqual(path.read_bytes(), other.read_bytes())
+        for shard in json.loads(path.read_bytes())["shards"]:
+            name = shard["file"]
+            self.assertEqual((path.parent / name).read_bytes(), (other.parent / name).read_bytes())
+
+    def test_reader_checks_every_shard_before_returning_samples(self):
+        path = self.export()
+        shard = json.loads(path.read_bytes())["shards"][-1]
+        with (path.parent / shard["file"]).open("ab") as stream:
+            stream.write(b"tamper")
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            self.dataset.load_m2_split(path, "training", "G")
+
+    def test_rehashing_the_shard_cannot_pass_fabricated_teacher_output(self):
+        path = self.export()
+        manifest = json.loads(path.read_bytes())
+        shard = manifest["shards"][0]
+        target_path = path.parent / shard["file"]
+        row = json.loads(gzip.decompress(target_path.read_bytes()))
+        row["frames"][0]["targets"][-1] = 0.2
+        edited = gzip.compress((json.dumps(row) + "\n").encode(), mtime=0)
+        target_path.write_bytes(edited)
+        self.rewrite_manifest(path, lambda value: value["shards"][0].update(sha256=sha256(edited).hexdigest()))
+        with self.assertRaisesRegex(ValueError, "参考真值"):
+            self.dataset.audit_m2_dataset(path)
+
+    def test_missing_development_shard_is_rejected(self):
+        path = self.export()
+        self.rewrite_manifest(path, lambda value: value["shards"].pop())
+        with self.assertRaisesRegex(ValueError, "分片"):
+            self.dataset.audit_m2_dataset(path)
+
+    def test_preview_and_edited_manifests_cannot_enable_production(self):
+        path = self.export()
+        with self.assertRaisesRegex(ValueError, "开发预览"):
+            self.dataset.load_m2_split(path, "training", "G", require_production=True)
+        self.rewrite_manifest(path, lambda value: value.update(scope="production"))
+        with patch.object(self.dataset, "M2_EXAM_PATH", self.copy_draft_exam()):
+            with self.assertRaisesRegex(ValueError, "冻结"):
+                self.dataset.audit_m2_dataset(path)
+
+    def test_production_export_without_the_exam_lock_leaves_no_dataset(self):
+        path = self.root / "production"
+        with patch.object(self.dataset, "M2_EXAM_PATH", self.copy_draft_exam()):
+            with self.assertRaisesRegex(ValueError, "冻结"):
+                self.dataset.export_m2_dataset(path, scope="production")
+        self.assertFalse(path.exists())
+
+    def test_having_a_lock_file_is_insufficient_to_export_production(self):
+        exam = self.copy_draft_exam()
+        exam.with_suffix(".lock.json").write_text("{}", encoding="utf-8")
+        with patch.object(self.dataset, "M2_EXAM_PATH", exam):
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                self.dataset.export_m2_dataset(self.root / "production", scope="production")
+
+    def test_preview_detects_semantic_overlap_with_frozen_numeric_probe(self):
+        path = self.export()
+        row = next(self.dataset.read_m2_dataset(path))
+        current = json.loads(m2_grader.MANIFEST_PATH.read_bytes())
+        inputs = current["papers"][0]["cases"][0]["inputs"]
+        x, y, z = row["configuration"]["positions"][0]
+        # 文本中的微小差异进入特征数组后仍是同一个物理探针。
+        inputs["west"].append([x + 1e-10, y, z])
+        exam = self.root / "manifest.json"
+        exam.write_text(json.dumps(current), encoding="utf-8")
+        with patch.object(self.dataset, "M2_EXAM_PATH", exam):
+            with self.assertRaisesRegex(ValueError, "配置"):
+                self.dataset.export_m2_dataset(self.root / "overlap")
+
+
+if __name__ == "__main__":
+    unittest.main()
