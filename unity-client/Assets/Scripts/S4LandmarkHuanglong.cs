@@ -19,6 +19,7 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
     public MeshRenderer shieldVisual;
     public Light shieldLight, discLight;
     public S4LandmarkHuangling huangling;
+    public S4LandmarkTianlan tianlan;
     public Material beamMaterial;
     public Vector3[] route;
     public TextAsset inputsSha;
@@ -41,6 +42,7 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
         public string[] support;
         public List<string> screenshots = new();
         public S4LandmarkHuangling.Audit huanglingDing;
+        public S4LandmarkTianlan.Audit tianlanAvatar;
     }
 
     const float InteractionRadius = 2.2f;
@@ -86,6 +88,13 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
             SetWard(true);
             if (huangling)
                 huangling.ResetEffect();
+            if (tianlan)
+                tianlan.ResetEncounter();
+        }
+        if (tianlan)
+        {
+            tianlan.Advance(Mathf.Min(Time.unscaledDeltaTime, .05f));
+            HandleTianlan(keyboard);
         }
         if (keyboard.eKey.wasPressedThisFrame)
             ToggleNearby();
@@ -107,7 +116,18 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
         {
             var action = InReach() ? "    E" : huangling && huangling.InReach(actor.transform.position) ? "    T" : "";
             GUI.Box(new Rect(14, 14, 237, 32), "W A S D" + action + "    R");
+            if (tianlan)
+                tianlan.DrawPrompt(actor.transform.position);
         }
+    }
+
+    internal void HandleTianlan(Keyboard keyboard)
+    {
+        var feet = actor.transform.position;
+        if (keyboard.digit1Key.wasPressedThisFrame) tianlan.Select(0, feet);
+        if (keyboard.digit2Key.wasPressedThisFrame) tianlan.Select(1, feet);
+        if (keyboard.digit3Key.wasPressedThisFrame) tianlan.Select(2, feet);
+        if (keyboard.uKey.wasPressedThisFrame) tianlan.TryBegin(feet);
     }
 
     bool InReach()
@@ -193,7 +213,8 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
         }
         if (report.standalonePlayer && report.graphicsDevice == "Metal" && report.seamPass && report.routePass
             && report.shieldPass && report.stoneOcclusionPass && report.towerCount == 3
-            && (!huangling || report.huanglingDing is { pass: true }) && string.IsNullOrEmpty(report.error))
+            && (!huangling || report.huanglingDing is { pass: true })
+            && (!tianlan || report.tianlanAvatar is { pass: true }) && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
         File.WriteAllText(Path.Combine(output, "unity-report.json"), JsonUtility.ToJson(report, true));
         Debug.Log($"S4 黄龙山边关阵区验收 {report.status}。");
@@ -327,6 +348,12 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
         {
             report.huanglingDing = new S4LandmarkHuangling.Audit();
             foreach (var wait in CheckHuangling(report.huanglingDing, output))
+                yield return wait;
+        }
+        if (tianlan)
+        {
+            report.tianlanAvatar = new S4LandmarkTianlan.Audit();
+            foreach (var wait in tianlan.Measure(report.tianlanAvatar, this, cameraView, actor, output))
                 yield return wait;
         }
     }

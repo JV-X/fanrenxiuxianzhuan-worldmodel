@@ -81,6 +81,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public float cameraRequestedDistance, cameraResolvedDistance, actorWallStopDistance;
         public bool lanternsPass, wardPass, breakthroughPass, cauldronPass;
         public S4LandmarkHuangling.Audit huanglingDing;
+        public S4LandmarkTianlan.Audit tianlanAvatar;
         public float tripodRiseMeters, heldPalmGapMeters, omenHeightMeters;
         public bool transportPass, transportFarRejected, transportBlockedRejected, transportEffectsReset;
         public int transportCount, transportLitLods;
@@ -176,6 +177,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             defense.ResetWard();
             if (defense.huangling)
                 defense.huangling.ResetEffect();
+            if (defense.tianlan)
+                defense.tianlan.ResetEncounter();
             transport.ResetRoute();
             if (cryingSoul)
                 cryingSoul.ResetPose();
@@ -187,6 +190,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         }
         if (goldSwarm)
             goldSwarm.Advance(Mathf.Min(Time.unscaledDeltaTime, .05f), cameraView.transform);
+        if (defense.tianlan)
+            defense.tianlan.Advance(Mathf.Min(Time.unscaledDeltaTime, .05f));
         if (transport.InTransit)
         {
             transport.AdvanceTransit(Mathf.Min(Time.unscaledDeltaTime, .05f));
@@ -236,6 +241,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         }
         if (defense.huangling && keyboard.tKey.wasPressedThisFrame)
             defense.huangling.TryPlay(actor.transform.position);
+        if (defense.tianlan)
+            defense.HandleTianlan(keyboard);
 
         if (direction.sqrMagnitude > .01f)
             look = direction;
@@ -260,8 +267,11 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
 
     void OnGUI()
     {
-        if (testing || !goldSwarm || manualFlying || overview || transport.InTransit
-            || !goldSwarm.Ready(actor.transform.position))
+        if (testing || manualFlying || overview || transport.InTransit)
+            return;
+        if (defense.tianlan)
+            defense.tianlan.DrawPrompt(actor.transform.position);
+        if (!goldSwarm || !goldSwarm.Ready(actor.transform.position))
             return;
         if (goldSwarmPrompt == null)
         {
@@ -324,6 +334,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && report.views.Count == 3 && report.views.All(view => view.pass)
             && report.lanternsPass && report.wardPass && report.breakthroughPass && report.cauldronPass
             && (!defense.huangling || report.huanglingDing is { pass: true })
+            && (!defense.tianlan || report.tianlanAvatar is { pass: true })
             && report.transportPass && (!cryingSoul || report.cryingSoul is { pass: true })
             && (!hanLiDisplay || report.hanLiDisplay is { pass: true })
             && (!hanLiDisplay || !hanLiDisplay.HasMotion || report.hanLiMotion is { pass: true })
@@ -529,6 +540,13 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         {
             report.huanglingDing = new S4LandmarkHuangling.Audit();
             foreach (var wait in defense.CheckHuangling(report.huanglingDing, output))
+                yield return wait;
+        }
+
+        if (defense.tianlan)
+        {
+            report.tianlanAvatar = new S4LandmarkTianlan.Audit();
+            foreach (var wait in defense.tianlan.Measure(report.tianlanAvatar, defense, cameraView, actor, output))
                 yield return wait;
         }
 

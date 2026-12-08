@@ -61,7 +61,7 @@ def glb_timing(path):
     return times
 
 
-def prepare(candidate, project):
+def inspect_candidate(candidate):
     report = json.loads((candidate / "candidate-report.json").read_text(encoding="utf-8"))
     require(report["source_label"] == "小说补做" and report["episode_holdout"] == [],
             "天澜须标记为小说补做且原片留验为空")
@@ -101,11 +101,15 @@ def prepare(candidate, project):
 
     x, y, z = report["socket"]["rest_world_blender_xyz_m"]
     require(all(math.isfinite(value) for value in (x, y, z)), "口部坐标无效")
-    code = [{"path": item, "sha256": sha256(project / item)} for item in CODE_INPUTS]
-    payload = {"sourceLabel": report["source_label"], "levels": levels, "bones": BONES,
-               "fps": 24, "moves": moves, "mouthInModel": dict(zip("xyz", (-x, z, -y))), "codeInputs": code}
+    return {"sourceLabel": report["source_label"], "levels": levels, "bones": BONES,
+            "fps": 24, "moves": moves, "mouthInModel": dict(zip("xyz", (-x, z, -y)))}
+
+
+def prepare(candidate, project):
+    payload = inspect_candidate(candidate)
+    payload["codeInputs"] = [{"path": item, "sha256": sha256(project / item)} for item in CODE_INPUTS]
     destination = project / "Assets/Tianlan"
-    for row in levels:
+    for row in payload["levels"]:
         source = candidate / row["file"]
         target = destination / row["file"]
         shutil.copyfile(source, target)

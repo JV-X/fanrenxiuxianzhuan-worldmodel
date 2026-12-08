@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 public static partial class S4LandmarkLab
 {
     static S4LandmarkHuanglong CreateHuanglongDefense(Entry entry, Camera camera, S4LandmarkCamera avoid,
-        CharacterController actor, Light daylight, TextAsset fingerprint, HuanglingInput huangling, Transform tile = null)
+        CharacterController actor, Light daylight, TextAsset fingerprint, HuanglingInput huangling, TianlanInput tianlan, Transform tile = null)
     {
         var root = new GameObject("Huanglong defense");
         var stage = root.AddComponent<S4LandmarkHuanglong>();
@@ -89,6 +89,8 @@ public static partial class S4LandmarkLab
             new Color(1f, .66f, .25f), 3.8f, 5.4f);
         if (huangling is { model: { Length: > 0 } })
             stage.huangling = CreateHuangling(root.transform, huangling);
+        if (tianlan is { site: { Length: > 0 } })
+            stage.tianlan = CreateTianlan(root.transform, ground.transform, tianlan);
         if (tile)
             root.transform.SetParent(tile, false);
         return stage;

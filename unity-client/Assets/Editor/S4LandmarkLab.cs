@@ -34,6 +34,7 @@ public static partial class S4LandmarkLab
         public TransitionInput cityGateTransition;
         public ModelInput[] spiritPouch;
         public GoldSwarmInput goldSwarm;
+        public TianlanInput tianlanAvatar;
         public ModelInput nascentSoul;
         public SwordFlightInput hanLiSwordFlight;
         public HuanglingInput huanglingDing;
@@ -148,7 +149,7 @@ public static partial class S4LandmarkLab
         if (inputs.yanFortress)
             CreateYanFortress(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint);
         else if (inputs.huanglongDefense)
-            CreateHuanglongDefense(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint, inputs.huanglingDing);
+            CreateHuanglongDefense(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint, inputs.huanglingDing, inputs.tianlanAvatar);
         else if (inputs.luoyunBreakthrough)
             CreateLuoyunBreakthrough(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint, inputs.nascentSoul);
         else if (inputs.xutianPalace)

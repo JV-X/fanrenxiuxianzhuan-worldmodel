@@ -176,6 +176,16 @@ public sealed class TianlanPlayerEffects : IDisposable
         }
     }
 
+    public int HoldParticlePose(string cue, float seconds)
+    {
+        var emitter = cue == Fire ? fire : mist;
+        if (!IsActive(cue))
+            throw new InvalidOperationException("施术特效未到可见时窗。");
+        emitter.Simulate(seconds, false, true, true);
+        emitter.Pause(false);
+        return emitter.particleCount;
+    }
+
     public void Dispose()
     {
         UnityEngine.Object.Destroy(ghostMesh);

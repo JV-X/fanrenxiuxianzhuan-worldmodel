@@ -67,10 +67,10 @@ if [[ "$mode" != --play-only ]]; then
     for name in S0MoJiaoMotion S0Ragdoll S4BeastActor S4BeastAura S4BeastPhysics S4BeastTrial; do
         install -m 0644 "$unity_source/Assets/Scripts/$name.cs" "$project/Assets/Scripts/"
     done
-    for name in TianlanFittedColliders TianlanPlayer TianlanPlayerAudit TianlanPlayerEffects; do
+    for name in TianlanFittedColliders TianlanPlayer TianlanPlayerAudit; do
         install -m 0644 "$sources/$name.cs" "$project/Assets/Scripts/"
     done
-    install -m 0644 "$sources/TianlanPlayerStage.shader" "$project/Assets/Scripts/"
+    install -m 0644 "$unity_source/Assets/Scripts/TianlanPlayerEffects.cs" "$unity_source/Assets/Scripts/TianlanPlayerStage.shader" "$project/Assets/Scripts/"
     install -m 0644 "$sources/TianlanPlayerBuild.cs" "$project/Assets/Editor/"
     python3 "$sources/stage_player.py" "$study/candidate" "$project"
     if [[ "$mode" == --prepare-only ]]; then
