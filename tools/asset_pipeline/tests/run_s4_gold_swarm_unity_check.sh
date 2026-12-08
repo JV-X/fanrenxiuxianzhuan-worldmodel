@@ -16,6 +16,7 @@ esac
 project="$output/project"
 bundle="$output/GoldSwarm.app"
 scripts="$root/tools/asset_pipeline/tests/s4_gold_swarm"
+shared="$root/unity-client/Assets/Scripts"
 manifest="$output/inputs.json"
 report="$output/$run_name.json"
 
@@ -28,7 +29,9 @@ if [[ "$mode" != --play-player ]]; then
     cp "$root"/unity-client/Packages/{manifest.json,packages-lock.json} "$project/Packages/"
     cp "$root/unity-client/ProjectSettings/ProjectVersion.txt" "$project/ProjectSettings/"
     cp "$scripts/GoldSwarmCheck.cs" "$project/Assets/Editor/"
-    cp "$scripts/GoldSwarmInputs.cs" "$scripts/GoldSwarmMotionCheck.cs" "$project/Assets/"
+    for name in GoldSwarmInputs.cs GoldSwarmMotionCheck.cs; do
+        cp "$shared/S4Landmark$name" "$project/Assets/$name"
+    done
     python3 - "$assets" "$project" "$manifest" <<'PY'
 import hashlib
 import json
@@ -99,7 +102,10 @@ fi
 
 if [[ "$mode" == --build-player || "$mode" == --player ]]; then
     cp "$scripts/GoldSwarmPlayerBuild.cs" "$project/Assets/Editor/"
-    cp "$scripts/GoldSwarmPlayer.cs" "$scripts/GoldSwarmDust.cs" "$scripts/GoldSwarmDust.shader" "$project/Assets/"
+    cp "$scripts/GoldSwarmPlayer.cs" "$project/Assets/"
+    for name in GoldSwarmDust.cs GoldSwarmDust.shader; do
+        cp "$shared/S4Landmark$name" "$project/Assets/$name"
+    done
     unity run "$project" --timeout 600 --log-file "$output/build.log" --no-tail -- -nographics \
         -executeMethod GoldSwarmPlayerBuild.Run -swarmInputs "$manifest" -swarmPlayer "$bundle"
     python3 - "$output/build.log" <<'PYBUILD'

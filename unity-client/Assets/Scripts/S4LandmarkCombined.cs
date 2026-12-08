@@ -95,6 +95,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public FlightAudit flight;
         public ManualFlightAudit manualFlight;
         public SpiritPouchAudit spiritPouch;
+        public GoldSwarmAudit goldSwarm;
         public S4LandmarkLuoyun.NascentSoulAudit nascentSoul;
         public List<BreakageAudit> breakage = new();
         public List<MapPoint> map = new();
@@ -120,6 +121,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     public S4LandmarkCryingSoul cryingSoul;
     public GameObject cloudDeck;
     public S4LandmarkSpiritPouch spiritPouch;
+    public S4LandmarkGoldSwarm goldSwarm;
+    GUIStyle goldSwarmPrompt;
     [Serializable] sealed class TransitionAudit
     {
         public string sha256;
@@ -178,8 +181,12 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
                 cryingSoul.ResetPose();
             if (spiritPouch)
                 spiritPouch.ResetPocket();
+            if (goldSwarm)
+                goldSwarm.ResetSwarm();
             Place(tiles[1].entrance);
         }
+        if (goldSwarm)
+            goldSwarm.Advance(Mathf.Min(Time.unscaledDeltaTime, .05f), cameraView.transform);
         if (transport.InTransit)
         {
             transport.AdvanceTransit(Mathf.Min(Time.unscaledDeltaTime, .05f));
@@ -236,6 +243,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             TryBreakage(look, true);
         if (keyboard.hKey.wasPressedThisFrame)
             TryBreakage(look, false);
+        if (goldSwarm && keyboard.jKey.wasPressedThisFrame)
+            TryGoldSwarm();
         if (spiritPouch && keyboard.pKey.wasPressedThisFrame)
             spiritPouch.TryBegin(actor.transform.position, look);
         var speed = hanLiDisplay && hanLiDisplay.HasMotion
@@ -247,6 +256,22 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         if (spiritPouch)
             spiritPouch.Advance(delta);
         Follow(look);
+    }
+
+    void OnGUI()
+    {
+        if (testing || !goldSwarm || manualFlying || overview || transport.InTransit
+            || !goldSwarm.Ready(actor.transform.position))
+            return;
+        if (goldSwarmPrompt == null)
+        {
+            goldSwarmPrompt = new GUIStyle(GUI.skin.label);
+            goldSwarmPrompt.font = Font.CreateDynamicFontFromOSFont("PingFang SC", 17);
+            goldSwarmPrompt.fontSize = 17;
+        }
+        var action = goldSwarm.Dashing ? "三束掠过" : "汇聚成形";
+        var text = goldSwarm.Playing ? action : "J  放出噬金虫 · 自由视角补全";
+        GUI.Label(new Rect(18, Screen.height - 62, 480, 35), text, goldSwarmPrompt);
     }
 
     bool TryCryingSoul(bool withHammer = true) => cryingSoul && cryingSoul.TryBegin(actor.transform.position, transport.HasArrived, withHammer);
@@ -309,6 +334,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && report.flight is { pass: true }
             && report.manualFlight is { pass: true }
             && (!spiritPouch || report.spiritPouch is { pass: true })
+            && (!goldSwarm || report.goldSwarm is { pass: true })
             && (string.IsNullOrEmpty(cave.nascentSoulSha) || report.nascentSoul is { pass: true })
             && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
@@ -414,6 +440,9 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             yield return instruction;
         if (spiritPouch)
             foreach (var instruction in CheckSpiritPouch(report, output, market))
+                yield return instruction;
+        if (goldSwarm)
+            foreach (var instruction in CheckGoldSwarm(report, output, Find("ice-fire-trial")))
                 yield return instruction;
     }
 

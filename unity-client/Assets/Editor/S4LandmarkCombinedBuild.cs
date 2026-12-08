@@ -200,6 +200,8 @@ public static partial class S4LandmarkLab
             renderers = transportRoot.GetComponentsInChildren<MeshRenderer>().Count(renderer => renderer.enabled),
         });
         combined.tiles = tiles.ToArray();
+        if (inputs.goldSwarm is { site: { Length: > 0 } })
+            combined.goldSwarm = CreateGoldSwarm(inputs.goldSwarm, tiles.Single(tile => tile.id == inputs.goldSwarm.site));
         if (inputs.breakage)
             CreateBreakageSites(combined, links);
         combined.structuralRoot = links;

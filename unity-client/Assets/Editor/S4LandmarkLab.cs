@@ -33,6 +33,7 @@ public static partial class S4LandmarkLab
         public TransitionInput starSeaTransition;
         public TransitionInput cityGateTransition;
         public ModelInput[] spiritPouch;
+        public GoldSwarmInput goldSwarm;
         public ModelInput nascentSoul;
         public SwordFlightInput hanLiSwordFlight;
         public HuanglingInput huanglingDing;

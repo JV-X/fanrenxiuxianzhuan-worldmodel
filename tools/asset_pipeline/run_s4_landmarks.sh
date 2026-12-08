@@ -13,6 +13,7 @@ core=0
 sacred_mountain=0
 combined=0
 crying_soul=0
+gold_swarm=0
 breakage=0
 soul_hammer=0
 full_hd=0
@@ -31,7 +32,7 @@ luoyun=0
 huanglong=0
 yan=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--breakage] [--crying-soul-hammer] [--1080p] [--han-li-display] [--han-li-motion] [--han-li-sword-flight] [--tiannan-transition] [--forbidden-transition] [--star-sea-transition] [--city-gate-transition] [--spirit-pouch] [--nascent-soul] [--huangling-ding] [--build-only|--play-only]。啼魂、四态件、1080p、韩立展示和地貌过渡均需配合 --combined。锤柄验收需同时启用啼魂和四态件。韩立动作需启用韩立展示，御剑另需韩立动作。灵兽袋需启用韩立展示和啼魂。幼态元婴用于合体或落云宗独立场。黄灵鼎用于合体或黄龙山独立场。水门与圣山脚过渡需同时启用星海北岸过渡。'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--gold-swarm] [--breakage] [--crying-soul-hammer] [--1080p] [--han-li-display] [--han-li-motion] [--han-li-sword-flight] [--tiannan-transition] [--forbidden-transition] [--star-sea-transition] [--city-gate-transition] [--spirit-pouch] [--nascent-soul] [--huangling-ding] [--build-only|--play-only]。啼魂、噬金虫、四态件、1080p、韩立展示和地貌过渡均需配合 --combined。锤柄验收需同时启用啼魂和四态件。韩立动作需启用韩立展示，御剑另需韩立动作。灵兽袋需启用韩立展示和啼魂。幼态元婴用于合体或落云宗独立场。黄灵鼎用于合体或黄龙山独立场。水门与圣山脚过渡需同时启用星海北岸过渡。'
 }
 while (( $# )); do
     case "$1" in
@@ -42,6 +43,7 @@ while (( $# )); do
         --sacred-mountain) extended=1; ports=1; core=1; sacred_mountain=1; shift ;;
         --combined) extended=1; ports=1; core=1; sacred_mountain=1; combined=1; shift ;;
         --crying-soul) crying_soul=1; shift ;;
+        --gold-swarm) gold_swarm=1; shift ;;
         --breakage) breakage=1; shift ;;
         --crying-soul-hammer) soul_hammer=1; shift ;;
         --1080p) full_hd=1; shift ;;
@@ -75,7 +77,7 @@ while (( $# )); do
 done
 single_modes=$((xutian + luoyun + huanglong + yan))
 if (( (baseline && extended) || (single_modes && (baseline || extended)) || single_modes > 1 ||
-      ((crying_soul || breakage || full_hd || han_li_display || tiannan_transition || forbidden_transition || star_sea_transition) && !combined) ||
+      ((crying_soul || gold_swarm || breakage || full_hd || han_li_display || tiannan_transition || forbidden_transition || star_sea_transition) && !combined) ||
       (city_gate_transition && !star_sea_transition) ||
       (soul_hammer && !(crying_soul && breakage)) ||
       (spirit_pouch && !(han_li_display && crying_soul)) ||
@@ -103,6 +105,7 @@ if [[ -z "$output" ]]; then
     if (( star_sea_transition )); then output="$output-star-sea-transition"; fi
     if (( city_gate_transition )); then output="$output-city-gate-transition"; fi
     if (( spirit_pouch )); then output="$output-spirit-pouch"; fi
+    if (( gold_swarm )); then output="$output-gold-swarm"; fi
     if (( xutian )); then output="$area/unity-landmarks-xutian-palace"; fi
     if (( luoyun )); then output="$area/unity-landmarks-luoyun-breakthrough"; fi
     if (( huanglong )); then output="$area/unity-landmarks-huanglong-defense"; fi
@@ -158,7 +161,7 @@ if [[ "$mode" != play ]]; then
         install -m 0644 "$src/Assets/$path" "$project/Assets/$path"
         install -m 0644 "$src/Assets/$path.meta" "$project/Assets/$path.meta"
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" "$han_li_sword_flight" "$huangling_ding" "$city_gate_transition" <<'PY'
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" "$han_li_sword_flight" "$huangling_ding" "$city_gate_transition" "$gold_swarm" <<'PY'
 import hashlib
 import json
 import math
@@ -170,6 +173,7 @@ from pathlib import Path
 root, input_dir, output = (Path(arg).resolve() for arg in sys.argv[1:4])
 sys.path.insert(0, str(root / "tools/asset_pipeline"))
 from s4_breakage_imports import ASSET_DIRS, prepare_breakage
+from s4_gold_swarm_landmark import prepare_gold_swarm
 
 baseline = sys.argv[4] == "1"
 extended = sys.argv[6] == "1"
@@ -194,6 +198,7 @@ nascent_soul = sys.argv[24] == "1"
 han_li_sword_flight = sys.argv[25] == "1"
 huangling_ding = sys.argv[26] == "1"
 city_gate_transition = sys.argv[27] == "1"
+gold_swarm = sys.argv[28] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -413,6 +418,12 @@ if combined:
     biomes.append({"id": asset_id, "title": "外海传送厅", "kind": "landmark",
                    "procedural_scope": transport_manifest["procedural_scope"]})
     manifest["landmarkCount"] += 1
+if gold_swarm:
+    try:
+        manifest["goldSwarm"] = prepare_gold_swarm(
+            xinghai.parent / "beasts/gold-insect-swarm", imports)
+    except (OSError, ValueError, KeyError) as error:
+        raise SystemExit(f"噬金虫原始输入未通过：{error}") from error
 if crying_soul:
     soul = root / "assets/production/s4_batch2_xinghai/beasts/crying-soul-beast/combat-v1"
     combat = json.loads((soul / "beast-report.json").read_text(encoding="utf-8"))
@@ -570,7 +581,7 @@ if [[ "$mode" == build ]]; then
     printf '已构建群系巡游程序：%s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$full_hd" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" "$han_li_sword_flight" "$huangling_ding" "$city_gate_transition" <<'PY'
+python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$full_hd" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" "$han_li_sword_flight" "$huangling_ding" "$city_gate_transition" "$gold_swarm" <<'PY'
 import hashlib
 import json
 import math
@@ -620,6 +631,8 @@ if sys.argv[20] == "1" and not manifest.get("huanglingDing"):
     raise SystemExit("当前输出目录缺少第 194 集黄灵鼎场景，请重新构建。")
 if sys.argv[21] == "1" and not manifest.get("cityGateTransition"):
     raise SystemExit("当前输出目录缺少魁星岛港至水门与圣山脚过渡，请重新构建。")
+if sys.argv[22] == "1" and not manifest.get("goldSwarm"):
+    raise SystemExit("当前输出目录缺少冰火道石庭噬金虫试玩，请重新构建。")
 scene_count = len(manifest["biomes"])
 resolution = (1920, 1080) if sys.argv[11] == "1" else (1280, 720)
 report = output / "unity-report.json"
@@ -660,6 +673,28 @@ if pouch := manifest.get("spiritPouch"):
     checked = verdict.get("spiritPouch") or {}
     if not checked.get("pass") or checked.get("sha256") != [row["sha256"] for row in pouch]:
         raise SystemExit(f"合体场缺少韩立腰挂、放出及同机位实拍：{report}")
+if swarm := manifest.get("goldSwarm"):
+    checked = verdict.get("goldSwarm") or {}
+    shots = checked.get("shots") or []
+    fields = ("farRejected", "elevatedRejected", "repeatedRejected", "pouchIsolated", "reset", "ended", "replayed")
+    files = set()
+    if (not checked.get("pass") or not all(checked.get(name) for name in fields)
+            or checked.get("site") != swarm["site"] or checked.get("scope") != swarm["scope"] or len(shots) != 6):
+        raise SystemExit(f"冰火道噬金虫的近距触发、隔离、复位或动作未通过：{report}")
+    for level in swarm["levels"]:
+        pair = [shot for shot in shots if shot["lod"] == level["lod"]]
+        if len(pair) != 2 or {shot["clip"] for shot in pair} != {"gather", "dash"}:
+            raise SystemExit(f"噬金虫 LOD{level['lod']} 缺少两段实拍。")
+        for shot in pair:
+            count = level["count"]
+            if ((shot["sha256"], shot["count"], shot["wings"], shot["flecks"]) !=
+                    (level["sha256"], count, 2 * count, 24 * count)
+                    or shot["visibleSwarmPixels"] <= 250 or shot["visibleDustPixels"] <= 150):
+                raise SystemExit(f"噬金虫原资产指纹、烟尘跟随或实拍未通过：{report}")
+            for name in (shot["screenshot"], shot["baseline"]):
+                if name in files or Path(name).name != name or not (output / name).is_file():
+                    raise SystemExit(f"噬金虫缺少独立同机位实拍：{name}")
+                files.add(name)
 if soul := manifest.get("nascentSoul"):
     checked = verdict.get("nascentSoul") or {}
     if (not checked.get("pass") or checked.get("sha256") != soul["sha256"]

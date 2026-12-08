@@ -87,7 +87,7 @@ public static partial class S4LandmarkLab
             new Color(.18f, .63f, 1f), 9f, 7.6f);
         stage.discLight = LuoyunPointLight(root.transform, stage.discFocus.position + new Vector3(.2f, .48f, .46f),
             new Color(1f, .66f, .25f), 3.8f, 5.4f);
-        if (huangling != null)
+        if (huangling is { model: { Length: > 0 } })
             stage.huangling = CreateHuangling(root.transform, huangling);
         if (tile)
             root.transform.SetParent(tile, false);
