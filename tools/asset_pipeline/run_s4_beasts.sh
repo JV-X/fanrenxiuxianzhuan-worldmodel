@@ -7,6 +7,8 @@ mode=both
 tiger_armor=0
 spider_shape=0
 blood_jade=0
+spider_source="${S4_CAVE_SPIDER_ASSET_DIR:-}"
+spider_lod="${S4_CAVE_SPIDER_LOD:-0}"
 usage() { printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_beasts.sh [--tiger-armor] [--spider-shape] [--blood-jade] [--build-only|--play-only] [--output 本地目录]'; }
 while (( $# )); do
     case "$1" in
@@ -20,6 +22,14 @@ while (( $# )); do
         *) usage >&2; exit 2 ;;
     esac
 done
+if [[ "$spider_lod" != 0 && "$spider_lod" != 1 && "$spider_lod" != 2 ]]; then
+    printf '%s\n' '赤蛛档位须为 0、1 或 2' >&2
+    exit 2
+fi
+if (( ! spider_shape )) && [[ -n "$spider_source" || "$spider_lod" != 0 ]]; then
+    printf '%s\n' '指定赤蛛候选目录或档位须使用 --spider-shape' >&2
+    exit 2
+fi
 output="$(python3 - "$area" "$output" <<'PY'
 import sys
 from pathlib import Path
@@ -52,7 +62,7 @@ if [[ "$mode" != play ]]; then
     for file in "$src/Assets/Scripts"/S0MoJiaoMotion.cs{,.meta} "$src/Assets/Scripts"/S0Ragdoll.cs{,.meta}; do
         install -m 0644 "$file" "$project/Assets/Scripts/"
     done
-    python3 - "$root" "$output" "$tiger_armor" "$spider_shape" "$blood_jade" <<'PY'
+    python3 - "$root" "$output" "$tiger_armor" "$spider_shape" "$blood_jade" "$spider_source" "$spider_lod" <<'PY'
 import hashlib
 import json
 import sys
@@ -62,6 +72,8 @@ root, output = (Path(value) for value in sys.argv[1:3])
 tiger_armor = sys.argv[3] == "1"
 spider_shape = sys.argv[4] == "1"
 blood_jade = sys.argv[5] == "1"
+spider_source = sys.argv[6]
+spider_lod = sys.argv[7]
 imports = output / "project/Assets/S4BeastsGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 beast_dir = root / "assets/production/s4_batch1_tiannan/beasts"
@@ -71,14 +83,17 @@ if blood_jade:
     keys.append("blood-jade-spider")
 for key in keys:
     folder = beast_dir / "armor-candidates" / key if tiger_armor and key == "tiger-puppet" else beast_dir / key
-    if spider_shape and key == "cave-spider":
-        folder = beast_dir / "shape-candidates" / key
+    shaped_spider = spider_shape and key == "cave-spider"
+    if shaped_spider:
+        folder = Path(spider_source).resolve() if spider_source else beast_dir / "shape-candidates" / key
+        if not folder.is_relative_to(beast_dir):
+            raise SystemExit("赤蛛候选目录须位于天南批 beasts 素材目录")
     if key == "blood-jade-spider":
         folder = root / "assets/production/s4_batch2_xinghai/beasts" / key
     report = json.loads((folder / "rig_prototype_report.json").read_text())
-    lod = report["levels"]["LOD0"]
+    lod = report["levels"][f"LOD{spider_lod}" if shaped_spider else "LOD0"]
     model = folder / lod["file"]
-    bone_data = report["bones_blender_xyz_m"]
+    bone_data = lod.get("bones_blender_xyz_m", report["bones_blender_xyz_m"])
     feet = [{"chain": [f"{prefix}.{i:02}" for i in range(3)],
              "tipUnity": dict(zip(("x", "y", "z"), (-bone["tail"][0], bone["tail"][2], -bone["tail"][1])))}
             for name, bone in bone_data.items() if name.startswith("Leg") and name.endswith(".02")
@@ -86,10 +101,15 @@ for key in keys:
     entries.append((model, {"id": key, "title": report["display_name"], "sha256": lod["sha256"],
                             "expectedBones": len(bone_data), "moves": list(report["animations"]),
                             "moveNames": list(report["animations"].values()), "feet": feet}))
-    if spider_shape and key == "cave-spider":
+    if shaped_spider:
         aura = json.loads((folder / "spider-aura.unity.json").read_text())
-        if aura["model_sha256"] != lod["sha256"] or len(aura["anchors"]) != 9:
+        if aura["model_sha256"] != report["levels"]["LOD0"]["sha256"] or len(aura["anchors"]) != 9:
             raise SystemExit("赤蛛雾焰挂点与模型指纹不符")
+        if spider_lod != "0":
+            alternate = folder / f"spider-aura-lod{spider_lod}.unity.json"
+            aura = json.loads(alternate.read_text())
+            if aura["model_sha256"] != lod["sha256"] or len(aura["anchors"]) != 9:
+                raise SystemExit("赤蛛当前档的雾焰挂点与模型指纹不符")
         entries[-1][1]["aura"] = aura["anchors"]
 
 dragon_dir = root / "assets/production/s0_benchmarks/unity-mojiao-refined/input"
@@ -117,7 +137,7 @@ if [[ "$mode" == build ]]; then
     printf '已构建非人形验收程序 %s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Beasts" "$output" "$blood_jade" <<'PY'
+python3 - "$app/Contents/MacOS/S4Beasts" "$output" "$blood_jade" "$root" "$spider_source" "$spider_lod" <<'PY'
 import hashlib
 import json
 import subprocess
@@ -126,7 +146,16 @@ from pathlib import Path
 
 app, output = map(Path, sys.argv[1:3])
 inputs = (output / "inputs.json").read_bytes()
-expected = [entry["id"] for entry in json.loads(inputs)["beasts"]]
+entries = json.loads(inputs)["beasts"]
+expected = [entry["id"] for entry in entries]
+root = Path(sys.argv[4])
+if sys.argv[5] or sys.argv[6] != "0":
+    folder = (Path(sys.argv[5]).resolve() if sys.argv[5]
+              else root / "assets/production/s4_batch1_tiannan/beasts/shape-candidates/cave-spider")
+    model = folder / f"LOD{sys.argv[6]}.glb"
+    spider = next((entry for entry in entries if entry["id"] == "cave-spider"), {})
+    if spider.get("source") != model.relative_to(root).as_posix() or spider.get("sha256") != hashlib.sha256(model.read_bytes()).hexdigest():
+        raise SystemExit("独立程序的赤蛛来源或档位指纹不符，请重新构建")
 if sys.argv[3] == "1" and "blood-jade-spider" not in expected:
     raise SystemExit("独立程序未包含血玉蜘蛛，请重新构建")
 report = output / "unity-report.json"

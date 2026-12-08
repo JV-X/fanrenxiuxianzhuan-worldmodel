@@ -17,7 +17,9 @@ from blender_qc import file_sha256, glb_document, inspect_loaded_asset, load_glb
 from blender_rig import add_chains, add_deformer, measure_deformation, mesh_bounds, mesh_snapshot, new_armature, rotate_bone, select_active
 from blender_s4_fracture import image_texture
 from blender_s4_blood_jade import BLOOD_JADE_SPIDER, JADE_PALETTE, add_jade_shell
-from blender_s4_spider_shape import add_spider_aura, carapace, fang, ground_shape, spider_leg, unity_aura_contract
+from blender_s4_spider_shape import (
+    add_spider_aura, carapace, fang, ground_shape, spider_leg, texture_finished_spider, unity_aura_contract,
+)
 from blender_s4_tiger_armor import tiger_back_armor, tiger_face_armor
 
 
@@ -409,7 +411,7 @@ def crow(resolution):
     return q
 
 
-def spider(resolution, *, reshaped=False):
+def spider(resolution, *, reshaped=False, finished=False):
     q = Beast(resolution)
     q.bones.extend([
         ("Trunk", None, (0, .36, .93), (0, -.21, .95)),
@@ -417,9 +419,9 @@ def spider(resolution, *, reshaped=False):
         ("Face", "Trunk", (0, -.21, .95), (0, -.67, .88)),
     ])
     if reshaped:
-        carapace(q)
+        carapace(q, finished=finished)
         for label, side in SIDES:
-            fang(q, label, side)
+            fang(q, label, side, finished=finished)
             for index in range(1, 5):
                 spider_leg(q, label, side, index)
         q.ground_offset_m = ground_shape(q)
@@ -464,12 +466,12 @@ BUILDERS = {"tiger-puppet": tiger, "mountain-crow": crow, "cave-spider": spider,
             BLOOD_JADE_SPIDER: blood_jade_spider}
 
 
-def build_beast(kind, lod, *, textured=False, tiger_armor=False, spider_shape=False):
+def build_beast(kind, lod, *, textured=False, tiger_armor=False, spider_shape=False, spider_finish=False):
     resolution = SEGMENTS[lod]
     if tiger_armor:
         design = tiger(resolution, armored=True)
     elif spider_shape:
-        design = spider(resolution, reshaped=True)
+        design = spider(resolution, reshaped=True, finished=spider_finish)
     else:
         design = BUILDERS[kind](resolution)
     mesh = bpy.data.meshes.new(f"{kind}-mesh")
@@ -483,7 +485,12 @@ def build_beast(kind, lod, *, textured=False, tiger_armor=False, spider_shape=Fa
         topology.free()
     materials = build_materials(dict.fromkeys(design.materials))
     if textured:
-        texture_beast_materials(materials, kind)
+        if spider_finish:
+            texture_finished_spider(materials, resolution=TEXTURE_RESOLUTION, encode_color=color_image,
+                                    use_maps=use_beast_maps,
+                                    use_legacy_eyes=lambda eyes: texture_beast_materials(eyes, kind))
+        else:
+            texture_beast_materials(materials, kind)
         uv = mesh.uv_layers.new(name="Surface")
         for face, vertices, coordinates in zip(mesh.polygons, design.faces, design.uv_faces, strict=True):
             mapping = dict(zip(vertices, coordinates, strict=True))
@@ -841,7 +848,8 @@ def verify_spider_revision(source, candidate):
             raise ValueError(f"赤蛛的既有动画时间轴发生改变：{key}")
 
 
-def produce(kind, output, record, render, *, baseline=None, tiger_armor=False, spider_shape=False):
+def produce(kind, output, record, render, *, baseline=None, tiger_armor=False, spider_shape=False,
+            spider_finish=False):
     archetype = ARCHETYPES[kind]
     is_blood_jade = kind == BLOOD_JADE_SPIDER
     textured = baseline is not None or is_blood_jade
@@ -863,6 +871,8 @@ def produce(kind, output, record, render, *, baseline=None, tiger_armor=False, s
         if spider_shape:
             result["quality_scope"] = "赤蛛外形复核候选，重做头胸、弯钩前足与独立红色雾焰，待独立留验与实机复核"
             result["limits"] = "中性底色、不可见腹背、可动比例与雾焰密度按游戏需求补全。GLB 自发光与 Blender 雾焰分别交付。"
+        if spider_finish:
+            result["quality_scope"] = "第 026 集赤蛛成品美术候选，头胸与腹甲增加弧状壳缘，重塑内钩牙与外侧口须，既有八足和雾焰规格沿用"
     if is_blood_jade:
         result["quality_scope"] = "第 112 集造型与可动候选，待独立留验与 Unity 实机复核"
     if textured:
@@ -875,7 +885,8 @@ def produce(kind, output, record, render, *, baseline=None, tiger_armor=False, s
     previous = None
     for lod in range(len(SEGMENTS)):
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        rig, mesh = build_beast(kind, lod, textured=textured, tiger_armor=tiger_armor, spider_shape=spider_shape)
+        rig, mesh = build_beast(kind, lod, textured=textured, tiger_armor=tiger_armor,
+                                spider_shape=spider_shape, spider_finish=spider_finish)
         check = validate_rig(kind, rig, mesh)
         if tiger_armor:
             result["armor_attachment_bones"] = {key: entry["bone"] for key, entry in mesh["armor_spans"].items()}
@@ -903,7 +914,7 @@ def produce(kind, output, record, render, *, baseline=None, tiger_armor=False, s
                 })
             else:
                 measure, profile, baseline_floor = inspect_prototype_change(
-                    kind, baseline, source_report, path, row, check, tiger_armor, spider_shape)
+                    kind, baseline, source_report, path, row, check, tiger_armor, spider_shape, spider_finish)
             gate_a = inspect_loaded_asset(path, 1e-6, profile, None, "production")
             gate_a.pop("meshes")
             row["gate_a"] = gate_a
@@ -927,12 +938,19 @@ def produce(kind, output, record, render, *, baseline=None, tiger_armor=False, s
             raise ValueError(f"{kind} 面数未逐档下降")
         previous = row["triangles"]
         result["levels"][path.stem] = {**row, "qc": check}
+        if spider_finish:
+            result["levels"][path.stem]["bones_blender_xyz_m"] = bones
         if lod == 0:
             result["bones_blender_xyz_m"] = bones
             result["animations"] = dict(zip(sorted(names_in_export), archetype["moves"], strict=True))
+        if spider_finish and lod > 0:
+            contract = output / f"spider-aura-lod{lod}.unity.json"
+            data = unity_aura_contract(bones, row["sha256"])
+            contract.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if render:
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        rig, mesh = build_beast(kind, 0, textured=textured, tiger_armor=tiger_armor, spider_shape=spider_shape)
+        rig, mesh = build_beast(kind, 0, textured=textured, tiger_armor=tiger_armor,
+                                spider_shape=spider_shape, spider_finish=spider_finish)
         result["previews"] = render_poses(rig, mesh, kind, output, neutral=textured,
                                          tiger_armor=tiger_armor, spider_shape=spider_shape)
     if spider_shape:
@@ -943,14 +961,17 @@ def produce(kind, output, record, render, *, baseline=None, tiger_armor=False, s
     return result
 
 
-def inspect_prototype_change(kind, baseline, source_report, path, row, check, tiger_armor, spider_shape):
+def inspect_prototype_change(kind, baseline, source_report, path, row, check, tiger_armor, spider_shape,
+                             spider_finish=False):
     source_level = source_report["levels"][path.stem]
     source = baseline / source_level["file"]
     if file_sha256(source) != source_level["sha256"]:
         raise ValueError(f"原型模型指纹与档案不符：{source}")
     if not (tiger_armor or spider_shape) and row["triangles"] != source_level["triangles"]:
         raise ValueError(f"{kind} 纹理版面数与原型档案不符：{source}")
-    if spider_shape:
+    if spider_finish:
+        verify_material_upgrade(source, path, armor_replacement=True)
+    elif spider_shape:
         verify_spider_revision(source, path)
     else:
         verify_material_upgrade(source, path, armor_replacement=tiger_armor)
@@ -963,6 +984,8 @@ def inspect_prototype_change(kind, baseline, source_report, path, row, check, ti
         })
     elif spider_shape:
         measure["same_bone_names_and_parents"] = True
+        if spider_finish:
+            measure["same_bind_pose_and_animation_samples"] = True
         profile = profile_values({
             "max_components": check["topology"]["face_components"],
             "dimensions_min_m": [3.0, 2.5, 1.60], "dimensions_max_m": [3.8, 3.4, 1.94],
@@ -983,34 +1006,40 @@ def main():
     mode.add_argument("--textured", action="store_true", help="为已制虎形傀儡和赤蛛导出 PBR 候选，保留原型")
     mode.add_argument("--tiger-armor", action="store_true", help="导出红金虎形傀儡外形复核候选，保留原型与材质候选")
     mode.add_argument("--spider-shape", action="store_true", help="导出洞穴赤蛛外形候选及独立雾焰预览")
+    mode.add_argument("--spider-finish", action="store_true", help="导出洞穴赤蛛独立成品美术候选")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    spider_shape = args.spider_shape or args.spider_finish
     records = {row["asset_id"]: row for path in args.catalog
                for row in json.loads(path.read_text(encoding="utf-8"))["assets"]}
     if args.tiger_armor and args.kind and args.kind != ["tiger-puppet"]:
         parser.error("--tiger-armor 仅支持 tiger-puppet")
-    if args.spider_shape and args.kind and args.kind != ["cave-spider"]:
-        parser.error("--spider-shape 仅支持 cave-spider")
+    if spider_shape and args.kind and args.kind != ["cave-spider"]:
+        parser.error("--spider-shape 和 --spider-finish 仅支持 cave-spider")
     if args.kind and BLOOD_JADE_SPIDER in args.kind and (
-        args.textured or args.tiger_armor or args.spider_shape
+        args.textured or args.tiger_armor or spider_shape
     ):
         parser.error("血玉蜘蛛使用 --kind blood-jade-spider 直接输出 PBR 模型")
     kinds = ("tiger-puppet",) if args.tiger_armor else (
         args.kind or [kind for kind in ARCHETYPES if kind != BLOOD_JADE_SPIDER and
                       (not args.textured or kind in PBR_BEASTS)]
     )
-    if args.spider_shape:
+    if spider_shape:
         kinds = ("cave-spider",)
     for kind in kinds:
-        use_baseline = args.textured or args.tiger_armor or args.spider_shape
+        use_baseline = args.textured or args.tiger_armor or spider_shape
         baseline = args.output / kind if use_baseline else None
         output = args.output / kind
         if args.textured or args.tiger_armor:
             output = args.output / ("armor-candidates" if args.tiger_armor else "material-candidates") / kind
         if args.spider_shape:
             output = args.output / "shape-candidates" / kind
+        if args.spider_finish:
+            baseline = args.output / "shape-candidates" / kind
+            output = args.output / "finish-candidates" / kind
         output.mkdir(parents=True, exist_ok=True)
         report = produce(kind, output, records.get(ARCHETYPES[kind]["record"]), args.render,
-                         baseline=baseline, tiger_armor=args.tiger_armor, spider_shape=args.spider_shape)
+                         baseline=baseline, tiger_armor=args.tiger_armor, spider_shape=spider_shape,
+                         spider_finish=args.spider_finish)
         (output / "rig_prototype_report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"{kind}: {len(report['bones_blender_xyz_m'])} 节骨骼 / "
               f"{[level['triangles'] for level in report['levels'].values()]} 三角面数", flush=True)

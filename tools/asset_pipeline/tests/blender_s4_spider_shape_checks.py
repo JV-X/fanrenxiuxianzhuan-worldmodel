@@ -60,7 +60,30 @@ def test_aura_parenting():
             assert delta < 1e-6, effect.name
 
 
+def test_finished_spider_keeps_leg_geometry_and_uses_matte_armor():
+    for lod in range(3):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        _, original = build_beast("cave-spider", lod, spider_shape=True)
+        rig, finished = build_beast("cave-spider", lod, textured=True, spider_shape=True, spider_finish=True)
+        def points_for(mesh, prefix):
+            groups = {group.index for group in mesh.vertex_groups if group.name.startswith(prefix)}
+            return np.array([vertex.co[:] for vertex in mesh.data.vertices if vertex.groups[0].group in groups])
+
+        assert np.array_equal(points_for(original, "Leg"), points_for(finished, "Leg")), "八足的原几何有变化"
+        original_face, finished_face = [points_for(mesh, "Face") for mesh in (original, finished)]
+        assert len(finished_face) > len(original_face), "头甲还缺少立体弧沟的环线"
+        assert np.min(points_for(finished, "Fang")[:, 1]) < -.96, "钩牙需要向前探出再内收"
+        surface = next(mat for mat in finished.data.materials if mat.name.split(".")[0] == "spider").node_tree
+        roughness = next(node.image for node in surface.nodes if node.label == "Metallic Roughness")
+        pixels = np.empty(len(roughness.pixels), dtype=np.float32)
+        roughness.pixels.foreach_get(pixels)
+        assert np.mean(pixels[1::4]) > .66 and np.std(pixels[1::4]) > .02, "甲壳粗糙度仍接近均质塑料"
+        assert not surface.nodes["Principled BSDF"].inputs["Emission Color"].is_linked
+        assert validate_rig("cave-spider", rig, finished)["topology"]["status"] == "PASS"
+
+
 if __name__ == "__main__":
     test_shape_levels()
     test_aura_parenting()
+    test_finished_spider_keeps_leg_geometry_and_uses_matte_armor()
     print("赤蛛三档闭合、全模贴地、挂骨活动及独立雾焰挂骨检查通过")

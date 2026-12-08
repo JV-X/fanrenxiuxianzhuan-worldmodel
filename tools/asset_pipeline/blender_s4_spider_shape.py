@@ -3,20 +3,83 @@
 import math
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
 
-def carapace(spider):
-    spider.sweep("Abdomen", (
-        ((0, -.02, 1.03), .27, .32), ((0, .21, 1.13), .43, .45),
-        ((0, .48, 1.19), .54, .49), ((0, .79, 1.17), .50, .47),
-        ((0, 1.03, 1.082), .38, .35), ((0, 1.23, .997), .097, .115),
-    ), "spider")
-    start = len(spider.points)
-    spider.sweep("Trunk", (
-        ((0, -.64, .95), .23, .26), ((0, -.43, .99), .49, .36), ((0, -.19, 1.06), .61, .43),
-        ((0, .09, 1.13), .57, .40), ((0, .32, 1.13), .41, .30), ((0, .49, 1.08), .19, .16),
-    ), "spider")
+def shell_ribs(spider, bone, profile, material, rib_positions, *, phase):
+    points = [Vector((0, y, z)) for y, z, _, _ in profile]
+    steps, start = spider.resolution, len(spider.points)
+    for row, (center, (_, _, width, depth)) in enumerate(zip(points, profile, strict=True)):
+        tangent = (points[min(row + 1, len(points) - 1)] - points[max(0, row - 1)]).normalized()
+        across = Vector((1, 0, 0))
+        up = across.cross(tangent)
+        for column in range(steps):
+            angle = math.tau * column / steps
+            x, z = math.cos(angle), math.sin(angle)
+            crown = max(0, z)
+            scallop = .017 * math.sin(3 * angle + phase) + .019 * math.cos(5 * angle - phase)
+            lip = rib_positions.get(row, 0)
+            taper = .55 + .45 * crown
+            stagger = .020 * (1 - z * z) * math.sin(angle * 2 + phase) if 0 < row < len(points) - 1 else 0
+            # 同一闭合甲面形成拱沿。弧沟在壳顶较深，向两侧逐渐消退。
+            spider.points.append(center + tangent * (stagger + .12 * lip * x * x)
+                                 + across * (x * (width * (1 + scallop) + .30 * lip))
+                                 + up * (z * depth * (1 + scallop) + crown * taper * lip))
+    distance = [0.]
+    for first, second in zip(points, points[1:]):
+        distance.append(distance[-1] + (second - first).length)
+    spider.close_rings(bone, material, start, steps, [value / distance[-1] for value in distance])
+
+
+def finished_body(spider):
+    shell_ribs(spider, "Abdomen", (
+        (-.02, 1.03, .27, .30), (.13, 1.11, .39, .39), (.26, 1.17, .459, .425),
+        (.31, 1.18, .469, .431), (.36, 1.185, .497, .453), (.49, 1.19, .532, .49),
+        (.57, 1.187, .531, .475), (.62, 1.184, .522, .456), (.66, 1.180, .515, .46),
+        (.78, 1.163, .496, .465), (.89, 1.143, .459, .405), (.94, 1.126, .423, .385),
+        (.99, 1.103, .406, .373), (1.11, 1.058, .266, .266), (1.23, .997, .097, .108),
+    ), "spider", {2: .015, 3: -.029, 4: .023, 6: .018, 7: -.027, 8: .019, 10: .014, 11: -.02, 12: .013},
+               phase=.6)
+    shell_ribs(spider, "Trunk", (
+        (-.64, .95, .23, .245), (-.51, .98, .386, .294), (-.40, 1.01, .491, .357),
+        (-.34, 1.03, .515, .382), (-.28, 1.048, .567, .402), (-.17, 1.08, .595, .411),
+        (-.06, 1.098, .597, .412), (.002, 1.115, .586, .38), (.063, 1.125, .566, .388),
+        (.16, 1.14, .523, .364), (.32, 1.132, .412, .291), (.49, 1.08, .177, .151),
+    ), "spider", {2: .025, 3: -.040, 4: .014, 6: .023, 7: -.034, 8: .022}, phase=1.7)
+
+
+def finished_face(spider):
+    shell_ribs(spider, "Face", (
+        (-.86, .807, .091, .096), (-.815, .865, .200, .129), (-.777, .94, .245, .174),
+        (-.744, .994, .286, .167), (-.695, 1.047, .318, .193), (-.645, 1.1, .347, .235),
+        (-.565, 1.161, .374, .256), (-.477, 1.202, .386, .264), (-.394, 1.225, .39, .264),
+        (-.29, 1.23, .352, .238), (-.208, 1.23, .294, .219), (-.11, 1.212, .190, .154),
+    ), "spider", {2: .012, 3: -.019, 4: .018, 7: -.024, 8: .013}, phase=.28)
+    shell_ribs(spider, "Face", (
+        (-.923, .910, .068, .054), (-.892, .982, .117, .084), (-.854, 1.060, .153, .104),
+        (-.815, 1.115, .163, .110), (-.771, 1.165, .178, .121), (-.713, 1.226, .194, .127),
+        (-.657, 1.286, .200, .125), (-.599, 1.317, .195, .115), (-.556, 1.349, .196, .112),
+        (-.494, 1.383, .190, .098), (-.437, 1.409, .178, .086), (-.398, 1.424, .156, .076),
+        (-.354, 1.438, .154, .081), (-.279, 1.438, .126, .065), (-.217, 1.445, .076, .045),
+    ), "spider", {2: .013, 3: -.013, 4: .013, 6: .018, 7: -.021, 8: .015, 10: .018, 11: -.025, 12: .012},
+               phase=2.25)
+
+
+def carapace(spider, *, finished=False):
+    if finished:
+        finished_body(spider)
+    else:
+        spider.sweep("Abdomen", (
+            ((0, -.02, 1.03), .27, .32), ((0, .21, 1.13), .43, .45),
+            ((0, .48, 1.19), .54, .49), ((0, .79, 1.17), .50, .47),
+            ((0, 1.03, 1.082), .38, .35), ((0, 1.23, .997), .097, .115),
+        ), "spider")
+        spider.sweep("Trunk", (
+            ((0, -.64, .95), .23, .26), ((0, -.43, .99), .49, .36), ((0, -.19, 1.06), .61, .43),
+            ((0, .09, 1.13), .57, .40), ((0, .32, 1.13), .41, .30), ((0, .49, 1.08), .19, .16),
+        ), "spider")
+    start = spider.weight_spans[-1][1].start
     for side in (-1, 1):
         spider.sweep("Trunk", (
             ((side * .32, -.50, .66), .095, .083), ((side * .49, -.35, .75), .119, .136),
@@ -26,16 +89,19 @@ def carapace(spider):
     spider.mark_armor("Thorax", "Trunk", start)
 
     start = len(spider.points)
-    spider.sweep("Face", (
-        ((0, -.84, .82), .12, .11), ((0, -.78, .91), .24, .17), ((0, -.71, 1.03), .32, .24),
-        ((0, -.56, 1.16), .39, .29), ((0, -.39, 1.22), .40, .29),
-        ((0, -.23, 1.23), .33, .24), ((0, -.11, 1.21), .20, .16),
-    ), "dark-red")
-    spider.sweep("Face", (
-        ((0, -.893, .905), .091, .066), ((0, -.840, 1.025), .145, .099),
-        ((0, -.741, 1.162), .183, .13), ((0, -.568, 1.312), .210, .118),
-        ((0, -.375, 1.410), .181, .091), ((0, -.217, 1.447), .092, .048),
-    ), "spider-light")
+    if finished:
+        finished_face(spider)
+    else:
+        spider.sweep("Face", (
+            ((0, -.84, .82), .12, .11), ((0, -.78, .91), .24, .17), ((0, -.71, 1.03), .32, .24),
+            ((0, -.56, 1.16), .39, .29), ((0, -.39, 1.22), .40, .29),
+            ((0, -.23, 1.23), .33, .24), ((0, -.11, 1.21), .20, .16),
+        ), "dark-red")
+        spider.sweep("Face", (
+            ((0, -.893, .905), .091, .066), ((0, -.840, 1.025), .145, .099),
+            ((0, -.741, 1.162), .183, .13), ((0, -.568, 1.312), .210, .118),
+            ((0, -.375, 1.410), .181, .091), ((0, -.217, 1.447), .092, .048),
+        ), "spider-light")
     for side in (-1, 1):
         spider.sweep("Face", (
             ((side * .08, -.849, .927), .06, .056), ((side * .17, -.821, 1.023), .083, .064),
@@ -49,21 +115,75 @@ def carapace(spider):
     spider.mark_armor("EyeShield", "Face", start)
 
 
-def fang(spider, label, side):
+def fang(spider, label, side, *, finished=False):
     bone = f"Fang.{label}"
     spider.bones.append((bone, "Face", (side * .237, -.68, .864), (side * .15, -.96, .44)))
     start = len(spider.points)
-    spider.sweep(bone, [((side * x, y, z), w, d) for x, y, z, w, d in (
+    tooth = (
         (.24, -.67, .873, .083, .101), (.25, -.76, .790, .100, .096),
         (.29, -.864, .680, .076, .070), (.296, -.932, .574, .052, .049),
         (.258, -.967, .495, .035, .031), (.157, -.954, .438, .012, .012),
-    )], "bone")
-    spider.mark_armor(bone, bone, start)
-    spider.sweep("Face", [((side * x, y, z), w, d) for x, y, z, w, d in (
+    )
+    palp = (
         (.327, -.573, .906, .064, .065), (.364, -.656, .786, .068, .064),
         (.374, -.738, .620, .055, .055), (.348, -.816, .493, .040, .047),
         (.320, -.841, .398, .012, .014),
-    )], "spider-light")
+    )
+    if finished:
+        tooth = (
+            (.185, -.696, .879, .045, .060), (.196, -.773, .837, .071, .078),
+            (.235, -.854, .771, .083, .065), (.252, -.913, .692, .066, .058),
+            (.249, -.970, .619, .052, .043), (.211, -.995, .564, .042, .031),
+            (.163, -1.003, .526, .024, .020), (.106, -.993, .489, .0036, .0043),
+        )
+        palp = (
+            (.310, -.560, .919, .076, .068), (.358, -.633, .832, .077, .070),
+            (.403, -.697, .737, .062, .050), (.416, -.742, .631, .052, .042),
+            (.410, -.761, .540, .042, .034), (.387, -.783, .454, .027, .024),
+            (.333, -.826, .401, .0052, .0046),
+        )
+    spider.sweep(bone, [((side * x, y, z), w, d) for x, y, z, w, d in tooth], "bone")
+    spider.mark_armor(bone, bone, start)
+    spider.sweep("Face", [((side * x, y, z), w, d) for x, y, z, w, d in palp], "spider-light")
+
+
+def texture_finished_spider(materials, *, resolution, encode_color, use_maps, use_legacy_eyes):
+    grid = np.arange(resolution, dtype=np.float32) / resolution
+    u, v = np.meshgrid(grid, grid)
+    tau = math.tau
+    twist = .20 * np.sin(tau * (4 * u + 3 * v)) + .13 * np.cos(tau * (7 * v - 2 * u))
+    marbling = (.47 * np.sin(tau * (6 * u + 3 * v + twist))
+                + .34 * np.cos(tau * (9 * u - 4 * v + 1.3 * twist))
+                + .19 * np.sin(tau * (17 * u + 7 * v - 1.2 * twist)))
+    fibres = (.61 * np.sin(tau * (68 * u + 3 * v + 2.7 * twist + .32 * marbling))
+              + .39 * np.cos(tau * (109 * u - 4 * v + 1.9 * twist + .19 * marbling)))
+    grains = (.55 * np.cos(tau * (83 * u - 31 * v + 1.8 * twist))
+              + .45 * np.sin(tau * (113 * u + 73 * v + 1.3 * twist)))
+    score = np.abs(np.sin(tau * (31 * v - 7 * u + 1.1 * twist)))
+    striations = np.maximum(0, .70 - score) ** 3 * np.maximum(0, .7 + marbling)
+    pores = np.maximum(0, grains * .67 + fibres * .33) ** 6
+    coverings = {
+        "spider": ((.083, .014, .014), (.29, .063, .041), .76),
+        "spider-light": ((.136, .027, .026), (.34, .088, .054), .72),
+        "dark-red": ((.042, .006, .009), (.158, .028, .023), .83),
+        "bone": ((.37, .151, .093), (.71, .442, .280), .61),
+    }
+    for name, material in materials.items():
+        if name == "glow":
+            use_legacy_eyes({name: material})
+            continue
+        base, surface, roughness = coverings[name]
+        wear = np.clip(.31 + .26 * marbling + .10 * fibres - .42 * striations - .28 * pores, .02, .94)
+        base, surface = np.array(base), np.array(surface)
+        pigment = base + wear[..., None] * (surface - base)
+        height = .016 * marbling + .010 * fibres + .013 * grains - .051 * striations - .044 * pores
+        dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 9
+        dy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * 9
+        normal = np.stack((-dx, -dy, np.ones_like(dx)), axis=-1)
+        normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
+        sheen = np.clip(roughness + .093 * marbling + .042 * grains - .08 * fibres + .083 * striations, .48, .94)
+        channels = np.stack((np.ones_like(u), sheen, np.zeros_like(u)), axis=-1)
+        use_maps(material, encode_color(pigment), normal * .5 + .5, channels, None)
 
 
 def spider_leg(spider, label, side, index):
