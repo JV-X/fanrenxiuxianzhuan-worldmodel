@@ -21,7 +21,7 @@ from worldmodel.schema.cultivation_field import CultivationField
 from worldmodel.schema.cultivation_ledger import CultivationLedger, identity_key
 from worldmodel.schema.cultivation_practice import CultivationPractice
 from worldmodel.schema.ledger import EntityRender
-from worldmodel.schema.protocol import action_from_dict, coordinate
+from worldmodel.schema.protocol import action_from_dict, coordinate, entity_from_dict
 from worldmodel.schema.units import AIR_CELLS, CHUNK_SIZE_M, Position, SURFACE_CELLS, TICK_RATE, chunk_at
 from worldmodel.schema.world_state import (
     GENERATOR_VERSION, SURFACE_SHAPE, Entity, TerrainChunk, WorldKey, WorldState, finite_number,
@@ -29,6 +29,7 @@ from worldmodel.schema.world_state import (
 from worldmodel.sim.cultivation_environment import sample_field
 from worldmodel.sim.engine import DEFAULT_STAGES, Simulator
 from worldmodel.sim.environment_geometry import geometry_for
+from worldmodel.sim.m2_runtime import CultivationRuntime
 from worldmodel.sim.stage_a_environment import _macro_wind, _regional_wind
 from worldmodel.sim.stage_c_water import initialize_streamed_soil_wetness
 from worldmodel.sim.stage_d_records import render_entity
@@ -43,7 +44,7 @@ ACTIVE_RADIUS = 2
 RETAINED_TERRAIN_CHUNKS = 96
 MAX_STEP_BATCH = 240
 MAX_AMBIENT_PROBES = 16
-QUERY_OPS = {"chunk_data", "chunk_surface", "local_ambient", "m2_identity", "m2_environment"}
+QUERY_OPS = {"chunk_data", "chunk_surface", "local_ambient", "m2_identity", "m2_environment", "m2_geography", "m2_state"}
 PLAYTEST_LAYOUT = "s3-v1"
 ENTITY_FIELDS = tuple(field.name for field in fields(Entity))
 RENDER_FIELDS = tuple(field.name for field in fields(EntityRender))
@@ -163,6 +164,23 @@ def _entity_snapshot(entity):
     return {field: getattr(entity, field) for field in ENTITY_FIELDS}
 
 
+
+def _m2_entity(raw: object) -> Entity:
+    if not isinstance(raw, dict):
+        raise ValueError("M2 场景实体须为对象")
+    entity = entity_from_dict(raw)
+    if not entity.id.startswith("m2:") or not isinstance(entity.kind, str) or entity.kind == PLAYER:
+        raise ValueError("附加实体须为带 m2: 前缀的非玩家实体")
+    if not isinstance(entity.stance, str):
+        raise ValueError("附加实体的姿态必须为字符串")
+    for relation in ("attached_to", "container_id", "support_parent"):
+        parent = getattr(entity, relation)
+        if parent is not None and (not isinstance(parent, str) or not parent):
+            raise ValueError(f"{relation} 必须是实体编号或空值")
+    if any(type(getattr(entity, name)) is not bool for name in ("static", "solid", "burning", "sealed")):
+        raise ValueError("附加实体的静态、实体、燃烧和密封标记必须为布尔值")
+    return entity
+
 def _flat_chunk(_key, coord, *, height):
     return TerrainChunk(
         coord, np.full((SURFACE_CELLS + 1, SURFACE_CELLS + 1), height),
@@ -193,6 +211,7 @@ class SimulationService:
         self._active_radius = ACTIVE_RADIUS
         self._preload_p99_seconds = preload_p99_seconds
         self._collision_prefetched = True
+        self._last_m2_results = ()
 
     def close(self):
         if self._chunks is not None:
@@ -254,9 +273,20 @@ class SimulationService:
         ruleset = request.get("ruleset", "m1")
         if ruleset not in ("m1", "m2"):
             raise ValueError("ruleset 必须为 m1 或 m2")
-        if ruleset == "m1" and ("m2_field" in request or "m2_practice" in request):
-            raise ValueError("m2_field 和 m2_practice 只可用于 M2 开局")
-        field = CultivationField.from_dict(request.get("m2_field", {})) if ruleset == "m2" else None
+        if ruleset == "m1" and {"m2_field", "m2_practice", "m2_world", "m2_entities"} & request.keys():
+            raise ValueError("修仙场、吐纳和场景配置只可用于 M2 开局")
+        scene_config = request.get("m2_world", {})
+        raw_entities = request.get("m2_entities", [])
+        if not isinstance(scene_config, dict) or not isinstance(raw_entities, list):
+            raise ValueError("m2_world 必须为对象，m2_entities 必须为对象数组")
+        entities = tuple(_m2_entity(source) for source in raw_entities)
+        geography = scene_config.get("geography", False)
+        field_config = request.get("m2_field", {})
+        if geography and "m2_field" not in request:
+            from worldmodel.chunks.m2_geography import spirit_sources_config
+
+            field_config = {"sources": spirit_sources_config()}
+        field = CultivationField.from_dict(field_config) if ruleset == "m2" else None
         seed = request.get("seed", seed_for(SeedPool.DEVELOPMENT, 0))
         key = WorldKey(seed, request.get("generator_version", GENERATOR_VERSION))
         radius = _radius(request.get("active_radius", ACTIVE_RADIUS))
@@ -267,11 +297,20 @@ class SimulationService:
         generator_name = request.get("generator_backend", self._next_generator)
         layout = PLAYTEST_LAYOUT if self._layout_generators is not None else None
         generator = self._generator(generator_name, layout)
+        if geography is True:
+            from worldmodel.chunks.m2_geography import decorate_m2_generator
+
+            generator = decorate_m2_generator(generator)
         world = WorldState(key, flat_ground=flat_ground, generator=generator)
         world.tiered_active = radius >= 2
         world.cultivation_field = field
         if ruleset == "m2":
             world.cultivation_practice = CultivationPractice.from_dict(request.get("m2_practice", {}))
+            if "m2_world" in request or entities:
+                world.cultivation_runtime = CultivationRuntime.from_dict(world, scene_config)
+                ecology = world.cultivation_runtime.components.get("ecology")
+                if ecology is not None and any(entity.id in ecology.creatures for entity in entities):
+                    raise ValueError("自然场景实体与生态生物不能重复配置同一身份")
         simulator = Simulator(
             world, stages=self._stages(self._selected), time_skip=self._backend("T", self._selected["T"]),
         )
@@ -286,6 +325,8 @@ class SimulationService:
                 x, _, z = position
                 player.pos = (x, world.surface(x, z).height + player.half[1], z)
             world.add(player)
+            for entity in entities:
+                world.add(entity)
             initial = (terrain.coord,) if field is not None else ()
             _sync_window(simulator, chunks, radius, newly_loaded=initial)
             _warm_air_geometry(world, stage_a=simulator.stages[0])
@@ -311,9 +352,15 @@ class SimulationService:
                 self._backend(stage, name)
             selection = {**self._selected, **stored}
         layout = self._stored_layout(runtime, data)
+        generator = self._generator(generator_name, layout)
+        world_data = data.get("world")
+        scene_config = world_data.get("cultivation_runtime") if isinstance(world_data, dict) else None
+        if isinstance(scene_config, dict) and scene_config.get("geography") is True:
+            from worldmodel.chunks.m2_geography import decorate_m2_generator
+
+            generator = decorate_m2_generator(generator)
         simulator = Simulator.from_dict(
-            data, stages=self._stages(selection), generator=self._generator(generator_name, layout),
-            time_skip=self._backend("T", selection["T"]),
+            data, stages=self._stages(selection), generator=generator, time_skip=self._backend("T", selection["T"]),
         )
         simulator.world.tiered_active = radius >= 2
         player = simulator.world.entities.get(PLAYER)
@@ -366,26 +413,26 @@ class SimulationService:
         actions = tuple(action_from_dict(action) for action in raw_actions)
         simulator, chunks = self._simulator, self._chunks
         world = simulator.world
-        ledger = simulator.records.cultivation
-        cultivation_tick = world.tick + 1
-        cultivation_batch = None
-        if "m2_events" in request:
-            raw_events = request["m2_events"]
-            if ledger is None or not isinstance(raw_events, list):
-                raise ValueError("m2_events 仅接受 M2 世界的修仙事件数组")
-            cultivation_batch = ledger.prepare(cultivation_tick, raw_events)
+        raw_events = request.get("m2_events")
+        if "m2_events" in request and not isinstance(raw_events, list):
+            raise ValueError("m2_events 必须为对象数组")
+        scene = world.cultivation_runtime
+        if scene is None and "m2_actions" in request:
+            raise ValueError("m2_actions 需要已配置的 M2 场景")
+        m2_actions = scene.prepare(world, request.get("m2_actions", []), raw_events) if scene else ()
         meditate = request.get("meditate")
         if "meditate" in request and (world.cultivation_practice is None or type(meditate) is not bool):
             raise ValueError("meditate 只接受 M2 世界的布尔值")
-        events = []
+        events, m2_results = [], []
         self._collision_prefetched = True
         for index in range(ticks):
             if timings is not None:
                 started = perf_counter_ns()
             existing = set(world.chunks)
-            events.extend(simulator.step(actions, meditate=meditate) if index == 0 else simulator.step())
-            if index == 0 and cultivation_batch is not None:
-                ledger.commit(cultivation_tick, cultivation_batch)
+            natural = (simulator.step(actions, meditate=meditate, m2_events=raw_events, m2_actions=m2_actions)
+                       if index == 0 else simulator.step())
+            events.extend(natural)
+            m2_results.extend(simulator.last_m2_results)
             position = world.entities[PLAYER].pos
             x, _, z = position
             self._collision_prefetched &= chunks.collision_ready(x, z)
@@ -398,6 +445,7 @@ class SimulationService:
                 chunks.visit(position, ready_radius=self._active_radius)
             if timings is not None:
                 timings.append(perf_counter_ns() - started)
+        self._last_m2_results = tuple(m2_results)
         return events
 
     def switch_module(self, request):
@@ -417,7 +465,7 @@ class SimulationService:
                 _warm_air_geometry(self._simulator.world, stage_a=operator)
         self._selected = selected
 
-    def snapshot(self, events=()):
+    def snapshot(self, events=(), m2_results=()):
         simulator = self._simulator
         world, records = simulator.world, simulator.records
         player = world.entities[PLAYER]
@@ -452,6 +500,8 @@ class SimulationService:
 
         if records.cultivation is not None:
             snapshot["ruleset"] = "m2"
+            if world.cultivation_runtime is not None:
+                snapshot["m2_results"] = list(m2_results)
             practice = world.cultivation_practice
             if practice is not None:
                 snapshot["cultivation"] = {**practice.to_dict(), "mana_cap": practice.mana_cap}
@@ -466,6 +516,32 @@ class SimulationService:
         if self._simulator is None:
             raise ValueError("请先用 start 开局或用 load 读取存档")
         world = self._simulator.world
+        if request["op"] == "m2_geography":
+            from worldmodel.chunks.m2_geography import geography_at
+
+            if self._simulator.records.cultivation is None:
+                raise ValueError("修仙地理查询仅用于 M2 世界")
+            return {"tick": world.tick, "geography": geography_at(world.key, _position(request.get("position")))}
+        if request["op"] == "m2_state":
+            scene = world.cultivation_runtime
+            if scene is None:
+                raise ValueError("当前世界未配置 M2 场景")
+            domain = request.get("domain")
+            creature_id = request.get("creature_id")
+            if domain == "ecology" and creature_id is not None:
+                ecology = scene.components.get("ecology")
+                if ecology is None:
+                    raise ValueError("当前场景未配置生物生态")
+                records = self._simulator.records
+                return {"tick": world.tick, "perception": ecology.perceive(
+                    world, identity_key(creature_id), sounds=records.transients.values(), offscreen=records.offscreen,
+                )}
+            serialized = scene.to_dict(world)
+            if domain is not None:
+                if not isinstance(domain, str) or domain not in serialized:
+                    raise ValueError("当前场景未配置所请求的领域")
+                serialized = serialized[domain]
+            return {"tick": world.tick, "scene": serialized}
         if request["op"] == "m2_identity":
             ledger = self._simulator.records.cultivation
             tick = request.get("at_tick", world.tick)
@@ -518,7 +594,7 @@ class SimulationService:
 
     def handle(self, request, *, step_timings=None):
         op = request.get("op")
-        events = ()
+        events, m2_results = (), ()
         if op == "start":
             self.start(request)
         elif op == "load":
@@ -528,6 +604,7 @@ class SimulationService:
                 raise ValueError("请先用 start 开局或用 load 读取存档")
             if op == "step":
                 events = self.step(request) if step_timings is None else self.step(request, timings=step_timings)
+                m2_results = self._last_m2_results
             elif op == "teleport":
                 self.teleport(request)
             elif op == "save":
@@ -542,7 +619,7 @@ class SimulationService:
                 self.switch_module(request)
             elif op != "snapshot":
                 raise ValueError("未知或缺少 op")
-        return self.snapshot(events)
+        return self.snapshot(events, m2_results) if m2_results else self.snapshot(events)
 
 
 def _invalid_constant(value):

@@ -1,8 +1,10 @@
 import json
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from math import hypot
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import TYPE_CHECKING
 
 from worldmodel.schema.cultivation_field import CultivationField
 from worldmodel.schema.cultivation_practice import CultivationPractice
@@ -13,11 +15,16 @@ from worldmodel.schema.units import ChunkCoord
 from worldmodel.schema.world_state import ChunkState, TerrainChunk, WorldState
 from worldmodel.sim.cultivation_environment import sample_field
 
+if TYPE_CHECKING:
+    from worldmodel.sim.m2_runtime import SceneAction
+
+
 type Stage = Callable[[WorldState, StepContext], None]
 type Stages = tuple[Stage, Stage, Stage, Stage]
 _M1_SAVE_VERSION = 1
 _M2_LEDGER_VERSION = 2
 _M2_PRACTICE_VERSION = 3
+_M2_WORLD_VERSION = 4
 
 
 def _environment(world: WorldState, context: StepContext) -> None:
@@ -54,6 +61,11 @@ class Simulator:
 
         self.world = world
         self.records = WorldRecords()
+        if self.world.cultivation_runtime is not None:
+            from worldmodel.schema.cultivation_ledger import CultivationLedger
+
+            self.records.cultivation = CultivationLedger()
+        self.last_m2_results: tuple[dict, ...] = ()
         self.world.offscreen_coords = self.records.offscreen.keys()
         self.world.passive_snapshot = self._passive_snapshot
         self.time_skip = restore if time_skip is None else time_skip
@@ -78,8 +90,20 @@ class Simulator:
         for stage in self.stages:
             stage(world, context)
 
-    def step(self, actions: Iterable[Action] = (), *, meditate: bool | None = None) -> tuple[Event, ...]:
+    def step(self, actions: Iterable[Action] = (), *, meditate: bool | None = None,
+             m2_events: list | None = None, m2_actions: "tuple[SceneAction, ...]" = ()) -> tuple[Event, ...]:
         from worldmodel.sim.timeskip_ref import deliver_pending
+
+        scene = self.world.cultivation_runtime
+        if m2_actions and scene is None:
+            raise ValueError("修仙动作需要已配置的 M2 场景")
+        ledger_batch = None
+        ledger = self.records.cultivation
+        tick = self.world.tick + 1
+        if m2_events is not None:
+            if ledger is None or not isinstance(m2_events, list):
+                raise ValueError("m2_events 仅接受 M2 世界的修仙事件数组")
+            ledger_batch = ledger.prepare(tick, m2_events)
 
         practice = self.world.cultivation_practice
         player = self.world.entities.get("player") if practice is not None else None
@@ -87,20 +111,32 @@ class Simulator:
             if practice is None or type(meditate) is not bool:
                 raise ValueError("meditate 只接受 M2 世界的布尔值")
             practice.meditating = meditate
-        health_before = player.health if practice is not None and practice.meditating and player else None
+        health_before = player.health if player is not None else 0.
+        was_meditating = practice is not None and practice.meditating and player is not None
 
-        context = StepContext(tuple(actions), records=self.records)
+        actions = tuple(actions)
+        rejected_flights = ()
+        if scene is not None:
+            actions, rejected_flights = scene.restrict_natural(self.world, actions)
+        context = StepContext(actions, records=self.records)
         deliver_pending(self.world, self.records, context)
         self.records.prepare_effect_targets(self.world, context)
         self.records.record_actions(self.world.tick + 1, context.actions)
         self.run_tick(self.world, context)
         self.records.mark_effects(self.world, context)
-        if health_before is not None:
+        if was_meditating:
             field = self.world.cultivation_field
             if player.health <= 0 or player.health < health_before or player.stance != "ground" or hypot(*player.vel) > .15:
                 practice.meditating = False
             elif field is not None:
                 practice.breathe(sample_field(field, self.world, player.pos)["spirit"])
+        if ledger_batch is not None:
+            ledger.commit(tick, ledger_batch)
+        self.last_m2_results = (
+            scene.advance(self.world, self.records, m2_actions, context.events, rejected_flights,
+                          health_before=health_before, player_impulse=context.collision_impulses.get("player", 0.))
+            if scene is not None else ()
+        )
         return tuple(context.events)
 
     def unload(self, coord: ChunkCoord, *, discard_clean: bool = False) -> None:
@@ -109,20 +145,49 @@ class Simulator:
         unload(self.world, self.records, coord, discard_clean=discard_clean)
 
     def restore(self, coord: ChunkCoord, *, terrain: TerrainChunk | None = None):
-        if coord in self.records.offscreen:
-            self.time_skip(self.world, self.records, coord, self.run_tick)
+        saved = self.records.offscreen.get(coord)
+        if saved is not None:
+            magic = self.world.magic_state
+            if magic is None:
+                self.time_skip(self.world, self.records, coord, self.run_tick)
+            else:
+                states = {identity: replace(magic.targets[identity]) for identity in saved.entities.keys() & magic.targets.keys()
+                          if magic.targets[identity].frozen > 0. or magic.targets[identity].melted > 0.}
+                if states:
+                    self._restore_magic(coord, states)
+                else:
+                    self.time_skip(self.world, self.records, coord, self.run_tick)
         return self.world.chunk(coord, terrain=terrain)
+
+    def _restore_magic(self, coord: ChunkCoord, states: dict) -> None:
+        from worldmodel.sim.m2_magic import MagicState, advance_magic
+        from worldmodel.sim.timeskip_ref import restore
+
+        projected = MagicState(targets=states)
+
+        def replay_tick(world, context):
+            self.run_tick(world, context)
+            world.magic_state = projected
+            advance_magic(world)
+
+        # 解冻和固化依赖沿途温度。候选快进未输出这两条状态前，走逐步参考结算。
+        restore(self.world, self.records, coord, replay_tick)
+        for identity, status in projected.targets.items():
+            if identity in self.world.entities:
+                self.world.magic_state.targets[identity] = status
 
     def save(self, path: Path, *, runtime: dict | None = None) -> None:
         version = _M1_SAVE_VERSION
         world_data = world_to_dict(self.world)
         if self.records.cultivation is not None:
-            version = _M2_PRACTICE_VERSION
+            version = _M2_WORLD_VERSION if self.world.cultivation_runtime is not None else _M2_PRACTICE_VERSION
             if self.world.cultivation_field is None:
                 world_data["cultivation_field"] = CultivationField.from_dict({}).to_dict()
             if self.world.cultivation_practice is None:
                 world_data["cultivation_practice"] = CultivationPractice().to_dict()
-        elif self.world.cultivation_field is not None or self.world.cultivation_practice is not None:
+        elif any(value is not None for value in (
+            self.world.cultivation_field, self.world.cultivation_practice, self.world.cultivation_runtime
+        )):
             raise ValueError("M1 存档不能包含 M2 修仙状态")
         data = {
             "save_version": version,
@@ -153,7 +218,7 @@ class Simulator:
         if not isinstance(data, dict) or type(data.get("save_version")) is not int:
             raise ValueError("invalid save version")
         version = data["save_version"]
-        if version not in (_M1_SAVE_VERSION, _M2_LEDGER_VERSION, _M2_PRACTICE_VERSION):
+        if version not in (_M1_SAVE_VERSION, _M2_LEDGER_VERSION, _M2_PRACTICE_VERSION, _M2_WORLD_VERSION):
             raise ValueError("unsupported simulator save version")
         try:
             records_data = data["records"]
@@ -163,7 +228,9 @@ class Simulator:
                 raise ValueError("存档版本与修仙流水不匹配")
             world = world_from_dict(data["world"], generator=generator)
             field, practice = world.cultivation_field, world.cultivation_practice
-            if version == _M2_PRACTICE_VERSION:
+            if (world.cultivation_runtime is not None) != (version == _M2_WORLD_VERSION):
+                raise ValueError("存档版本与修仙场景不匹配")
+            if version in (_M2_PRACTICE_VERSION, _M2_WORLD_VERSION):
                 if field is None or practice is None:
                     raise ValueError("M2 存档缺少灵场或吐纳状态")
             elif field is not None or practice is not None:
@@ -174,6 +241,8 @@ class Simulator:
             simulator = cls(world, stages=stages, time_skip=time_skip)
             simulator.records = WorldRecords.from_dict(records_data, world)
             world.offscreen_coords = simulator.records.offscreen.keys()
+            if world.cultivation_runtime is not None:
+                world.cultivation_runtime.validate_loaded(world, simulator.records.cultivation)
         except (KeyError, TypeError) as error:
             raise ValueError("invalid simulator save") from error
         return simulator

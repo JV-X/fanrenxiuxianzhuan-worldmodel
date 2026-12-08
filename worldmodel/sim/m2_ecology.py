@@ -1,0 +1,717 @@
+"""修仙生物的感知、意图与跨区生命周期。"""
+
+from collections import OrderedDict
+from collections.abc import Iterable, Mapping
+from dataclasses import asdict, dataclass, fields, replace
+from math import cos, dist, hypot, radians, sqrt
+from types import SimpleNamespace
+
+from worldmodel.schema.cultivation_ledger import CultivationEvent, identity_key
+from worldmodel.schema.protocol import Event
+from worldmodel.schema.units import CHUNK_SIZE_M, DT, TICK_RATE, ChunkCoord, Position, chunk_at
+from worldmodel.schema.world_state import Ambient, WorldState, ZERO_VECTOR, finite_number, vector3
+from worldmodel.sim.geometry import add, box_contact, dot, line_blocked, scale, subtract
+from worldmodel.sim.stage_a_environment import _sun_and_moon, sound_level
+
+
+_SPIRIT_RADIUS = (0., 8., 16., 32., 64.)
+_MANA_CAP = (0., 100., 250., 600., 1200.)
+_CARDINALS = ((1., 0., 0.), (0., 0., 1.), (-1., 0., 0.), (0., 0., -1.))
+_CAST_COST = 8.
+_NEED_THRESHOLD = .6
+_CONTACT_RANGE = .5
+_MELEE_RANGE = 1.5
+_CAST_RANGE = 12.
+_INTENTS = {
+    'idle', 'dead', 'frozen', 'patrol', 'turn', 'track', 'follow', 'drink', 'eat', 'rest',
+    'flee', 'pursue', 'strike', 'cast',
+}
+
+
+def _object(data: object, model) -> dict:
+    if not isinstance(data, dict) or data.keys() - {field.name for field in fields(model)}:
+        raise ValueError(f'无效的生态字段（{model.__name__}）')
+    return data.copy()
+
+
+def _name(value: object) -> str:
+    if not isinstance(value, str) or not value or value.strip() != value:
+        raise ValueError('生态编号必须为首尾无空白的非空字符串')
+    return value
+
+
+def _number(value: object, key: str, low: float, high: float) -> float:
+    if not finite_number(value) or not low <= value <= high:
+        raise ValueError(f'{key} 必须在 {low} 至 {high} 之间')
+    return float(value)
+
+
+def _integer(value: object, key: str, low: int, high: int = 2**53) -> int:
+    if type(value) is not int or not low <= value <= high:
+        raise ValueError(f'{key} 必须为 {low} 至 {high} 的整数')
+    return value
+
+
+def _unit(value: float) -> float:
+    return max(0., min(1., value))
+
+
+def _direction(vector: Position) -> Position:
+    distance = hypot(*vector)
+    return scale(vector, 1 / distance) if distance > 1e-12 else ZERO_VECTOR
+
+
+def _region(position: Position) -> ChunkCoord:
+    return chunk_at(position[0], position[2])
+
+
+@dataclass(frozen=True, slots=True)
+class Intent:
+    kind: str = 'idle'
+    target: str | None = None
+    position: Position | None = None
+
+    @classmethod
+    def from_dict(cls, raw: object) -> 'Intent':
+        data = _object(raw, cls)
+        kind = data.get('kind', 'idle')
+        if not isinstance(kind, str) or kind not in _INTENTS:
+            raise ValueError('未知的生态意图')
+        target = data.get('target')
+        position = data.get('position')
+        return cls(kind, _name(target) if target is not None else None,
+                   vector3(position) if position is not None else None)
+
+
+@dataclass(slots=True)
+class Creature:
+    id: str
+    position: Position
+    heading: Position = (1., 0., 0.)
+    territory_center: Position | None = None
+    territory_radius: float = 64.
+    waypoints: tuple[Position, ...] = ()
+    waypoint: int = 0
+    speed: float = 2.
+    vision_range: float = 32.
+    vision_angle: float = 120.
+    hearing_threshold: float = .20
+    scent_threshold: float = .15
+    sound: float = 0.
+    scent: float = 0.
+    sealed: bool = False
+    realm: int = 0
+    mana: float = 0.
+    aura: float = 1.
+    concealment: float = 0.
+    attack_exposed_until: int = 0
+    injury: float = 0.
+    poison: float = 0.
+    frozen: float = 0.
+    health: float = 100.
+    hunger: float = 0.
+    thirst: float = 0.
+    size: float = 1.
+    group: str | None = None
+    faction: str | None = None
+    predator: bool = False
+    resistance: float = 0.
+    cooldown: int = 0
+    escape: bool = False
+    intent: Intent = Intent()
+    last_scent: Position | None = None
+    tracking_until: int = 0
+    alert_until: int = 0
+    registered: bool = False
+    death_tick: int | None = None
+
+    @property
+    def alive(self) -> bool:
+        return self.health > 0. and self.death_tick is None
+
+    @classmethod
+    def from_dict(cls, raw: object) -> 'Creature':
+        data = _object(raw, cls)
+        data['id'] = identity_key(data.get('id'))
+        data['position'] = vector3(data.get('position'))
+        if 'heading' in data:
+            heading = vector3(data['heading'])
+            if hypot(*heading) <= 1e-12:
+                raise ValueError('生物朝向必须非零')
+            if abs(hypot(*heading) - 1) > 1e-12:
+                heading = _direction(heading)
+            data['heading'] = heading
+        for key in ('territory_center', 'last_scent'):
+            if data.get(key) is not None:
+                data[key] = vector3(data[key])
+        if data.get('territory_center') is None:
+            data['territory_center'] = data['position']
+        if 'waypoints' in data:
+            if not isinstance(data['waypoints'], (list, tuple)):
+                raise ValueError('领地巡逻点须为坐标数组')
+            data['waypoints'] = tuple(map(vector3, data['waypoints']))
+        for key in ('hearing_threshold', 'scent_threshold', 'sound', 'scent', 'aura', 'concealment',
+                    'injury', 'poison', 'frozen', 'hunger', 'thirst', 'resistance'):
+            if key in data:
+                data[key] = _number(data[key], key, 0., 1.)
+        for key, low, high in (('health', 0., 100.), ('speed', 0., 64.), ('size', .01, 64.),
+                               ('vision_range', .01, 256.), ('vision_angle', 1., 360.),
+                               ('territory_radius', .01, 2048.)):
+            if key in data:
+                data[key] = _number(data[key], key, low, high)
+        if 'realm' in data:
+            data['realm'] = _integer(data['realm'], 'realm', 0, 4)
+        if 'mana' in data:
+            data['mana'] = _number(data['mana'], 'mana', 0., _MANA_CAP[data.get('realm', 0)])
+        for key in ('waypoint', 'cooldown', 'attack_exposed_until', 'tracking_until', 'alert_until'):
+            if key in data:
+                data[key] = _integer(data[key], key, 0)
+        for key in ('sealed', 'predator', 'escape', 'registered'):
+            if key in data and type(data[key]) is not bool:
+                raise ValueError(f'{key} 必须为布尔值')
+        for key in ('group', 'faction'):
+            if data.get(key) is not None:
+                data[key] = _name(data[key])
+        if 'intent' in data:
+            data['intent'] = Intent.from_dict(data['intent'])
+        if data.get('death_tick') is not None:
+            data['death_tick'] = _integer(data['death_tick'], 'death_tick', 1)
+            if not data.get('registered') or data.get('health', 100.) != 0:
+                raise ValueError('死亡记录必须对应已登记且生命为零的生物')
+        actor = cls(**data)
+        if any(dist(actor.territory_center, point) > actor.territory_radius for point in actor.waypoints):
+            raise ValueError('巡逻点须在领地半径内')
+        return actor
+
+
+@dataclass(slots=True)
+class Resource:
+    id: str
+    kind: str
+    position: Position
+    stock: float = 1.
+    capacity: int = 1
+
+    @classmethod
+    def from_dict(cls, raw: object) -> 'Resource':
+        data = _object(raw, cls)
+        kind = data.get('kind')
+        if not isinstance(kind, str) or kind not in {'food', 'water', 'nest'}:
+            raise ValueError('生态资源必须为 food、water 或 nest')
+        return cls(_name(data.get('id')), kind, vector3(data.get('position')),
+                   _number(data.get('stock', 1.), 'stock', 0., 2**53),
+                   _integer(data.get('capacity', 1), 'capacity', 1))
+
+
+@dataclass(slots=True)
+class Signal:
+    id: str
+    kind: str
+    position: Position
+    strength: float
+    sealed: bool = False
+    start_tick: int = 0
+    end_tick: int | None = None
+
+    @classmethod
+    def from_dict(cls, raw: object) -> 'Signal':
+        data = _object(raw, cls)
+        kind = data.get('kind')
+        if not isinstance(kind, str) or kind not in {'sound', 'scent'}:
+            raise ValueError('生态信号必须为 sound 或 scent')
+        sealed = data.get('sealed', False)
+        if type(sealed) is not bool:
+            raise ValueError('sealed 必须为布尔值')
+        start = _integer(data.get('start_tick', 0), 'start_tick', 0)
+        end = data.get('end_tick')
+        if end is not None:
+            end = _integer(end, 'end_tick', start + 1)
+        return cls(_name(data.get('id')), kind, vector3(data.get('position')),
+                   _number(data.get('strength'), 'strength', 0., 1.), sealed, start, end)
+
+
+@dataclass(frozen=True, slots=True)
+class SpiritBarrier:
+    center: Position
+    half: Position
+    attenuation: float = 1.
+
+    @classmethod
+    def from_dict(cls, raw: object) -> 'SpiritBarrier':
+        data = _object(raw, cls)
+        half = vector3(data.get('half'))
+        if min(half) <= 0:
+            raise ValueError('挡识边界须有正尺寸')
+        return cls(vector3(data.get('center')), half,
+                   _number(data.get('attenuation', 1.), 'attenuation', 0., 1.))
+
+
+class _Space:
+    """合用 M1 实体、区块和遮挡查询；取用离屏几何时不改变加载窗口。"""
+
+    def __init__(self, world: WorldState, offscreen: Mapping, generated: OrderedDict) -> None:
+        self.world = world
+        self.offscreen = offscreen
+        self.generated = generated
+        self.scene = SimpleNamespace(chunks={}, passive_chunks={}, entities=world.entities.copy())
+        self.loaded: set[ChunkCoord] = set()
+        self.air: dict[Position, Ambient] = {}
+
+    def _include(self, coord: ChunkCoord) -> None:
+        if coord in self.loaded:
+            return
+        self.loaded.add(coord)
+        if coord in self.world.chunks:
+            self.scene.chunks[coord] = self.world.chunks[coord]
+            return
+        saved = self.offscreen.get(coord)
+        chunk = self.world.passive_chunks.get(coord) or (saved.chunk if saved is not None else None)
+        if chunk is None:
+            if coord not in self.generated:
+                chunk = self.world.make_chunk(coord)
+                entities = {obj.id: self.world._initial_entity(obj) for obj in chunk.initial_objects}
+                self.generated[coord] = chunk, entities
+                if len(self.generated) > 32:
+                    self.generated.popitem(last=False)
+            chunk, initial = self.generated[coord]
+            self.generated.move_to_end(coord)
+            if saved is None:
+                self.scene.entities.update({key: entity for key, entity in initial.items()
+                                            if key not in self.scene.entities})
+        if saved is not None:
+            self.scene.entities.update({key: entity for key, entity in saved.entities.items()
+                                        if key not in self.scene.entities})
+        self.scene.passive_chunks[coord] = chunk
+
+    def geometry(self, start: Position, end: Position):
+        # 线段可在靠近角点时斜穿一小段相邻区块，补入两轴的全部相交候选。
+        west, east = sorted((_region(start)[0], _region(end)[0]))
+        south, north = sorted((_region(start)[1], _region(end)[1]))
+        for x in range(west, east + 1):
+            for z in range(south, north + 1):
+                self._include((x, z))
+        return self.scene
+
+    def blocked(self, start: Position, end: Position, *, ignore=()) -> bool:
+        return line_blocked(self.geometry(start, end), start, end, ignore=ignore)
+
+    def ambient(self, position: Position) -> Ambient:
+        if position not in self.air:
+            coord = _region(position)
+            if coord in self.world.chunks:
+                ambient = self.world.ambient(position)
+            else:
+                saved = self.offscreen.get(coord)
+                local = saved.local_weather if saved is not None else None
+                weather = local or self.world.weather
+                sun, _ = _sun_and_moon(self.world.tick, self.world.day_ticks)
+                # 离场仍取当前天光；屋檐遮罩来自最近的区块快照。
+                chunk = self.world.passive_chunks.get(coord) or (saved.chunk if saved else None)
+                roof = 0.
+                if chunk is not None:
+                    # WorldState 的现有空气取样口径决定屋檐的坐标与高度层。
+                    view = SimpleNamespace(chunk=lambda _: chunk)
+                    sampled, layer, row, col, _ = WorldState._ambient_location(view, position)
+                    roof = float(sampled.roof[layer, row, col])
+                light = max(.05, sun * (1 - roof) * (1 - .42 * weather.rain - .20 * weather.storm))
+                ambient = Ambient(wind=weather.wind, rain=weather.rain, storm=weather.storm, light=light, roof=roof)
+            self.air[position] = ambient
+        return self.air[position]
+
+
+def _indexed(raw, model) -> dict:
+    if not isinstance(raw, list):
+        raise ValueError('生态生物、资源、信号和挡识配置必须为数组')
+    parsed = {}
+    for item in raw:
+        value = model.from_dict(item)
+        if value.id in parsed:
+            raise ValueError(f'重复的生态编号 {value.id}')
+        parsed[value.id] = value
+    return parsed
+
+
+class Ecology:
+    def __init__(self, creatures: dict, resources: dict, signals: dict, barriers: tuple, tick: int) -> None:
+        self.creatures: dict[str, Creature] = creatures
+        self.resources: dict[str, Resource] = resources
+        self.signals: dict[str, Signal] = signals
+        self.barriers: tuple[SpiritBarrier, ...] = barriers
+        self.tick = tick
+        self._generated = OrderedDict()
+
+    @classmethod
+    def from_dict(cls, data: object) -> 'Ecology':
+        keys = {'creatures', 'resources', 'signals', 'barriers', 'tick'}
+        if not isinstance(data, dict) or data.keys() - keys:
+            raise ValueError('无效的生态状态字段')
+        tick = _integer(data.get('tick', 0), 'tick', 0)
+        creatures = _indexed(data.get('creatures', []), Creature)
+        if any(actor.death_tick is not None and actor.death_tick > tick for actor in creatures.values()):
+            raise ValueError('生态死亡时点不得晚于生态已结算时点')
+        barriers = data.get('barriers', [])
+        if not isinstance(barriers, list):
+            raise ValueError('挡识范围必须为数组')
+        return cls(creatures, _indexed(data.get('resources', []), Resource),
+                   _indexed(data.get('signals', []), Signal), tuple(map(SpiritBarrier.from_dict, barriers)), tick)
+
+    def to_dict(self) -> dict:
+        return {'creatures': [asdict(self.creatures[key]) for key in sorted(self.creatures)],
+                'resources': [asdict(self.resources[key]) for key in sorted(self.resources)],
+                'signals': [asdict(self.signals[key]) for key in sorted(self.signals)],
+                'barriers': [asdict(barrier) for barrier in self.barriers], 'tick': self.tick}
+
+    def _signals(self, tick: int, sounds: Iterable[Event]) -> tuple[Signal, ...]:
+        active = [signal for signal in self.signals.values()
+                  if signal.start_tick <= tick and (signal.end_tick is None or tick < signal.end_tick)]
+        for actor in self.creatures.values():
+            if actor.alive:
+                if actor.sound > 0:
+                    active.append(Signal(actor.id, 'sound', actor.position, actor.sound))
+                if actor.scent > 0:
+                    active.append(Signal(actor.id, 'scent', actor.position, actor.scent, actor.sealed))
+        seen = set()
+        for event in sounds:
+            if event.kind == 'sound' and event.tick <= tick < event.tick + max(1, event.ttl) and event.key not in seen:
+                active.append(Signal(event.source, 'sound', event.position, _unit(event.strength)))
+                seen.add(event.key)
+        return tuple(active)
+
+    def _spirit(self, observer: Creature, target: Creature, space: _Space, distance: float) -> float:
+        radius = _SPIRIT_RADIUS[observer.realm]
+        if not radius or distance >= radius or not target.aura:
+            return 0.
+        tick = space.world.tick
+        hidden = target.mana >= DT and tick >= target.attack_exposed_until
+        aura = target.aura * (1 - target.concealment if hidden else 1.)
+        strength = aura * (1 - distance / radius)
+        start, delta = observer.position, subtract(target.position, observer.position)
+        barriers = self.barriers
+        if space.world.cultivation_field is not None:
+            barriers += space.world.cultivation_field.barriers
+        for barrier in barriers:
+            if box_contact(start, delta, barrier.center, barrier.half) is not None:
+                strength *= 1 - barrier.attenuation
+        if strength and space.blocked(start, target.position, ignore=(observer.id, target.id)):
+            strength *= .65
+        return strength
+
+    @staticmethod
+    def _vision(actor: Creature, target: Creature, space: _Space, distance: float, direction: Position) -> float:
+        cone = cos(radians(actor.vision_angle / 2))
+        if distance > actor.vision_range or (distance and dot(actor.heading, direction) < cone - 1e-12):
+            return 0.
+        ambient = space.ambient(target.position)
+        light = _unit(ambient.light * (1 - max(ambient.fog, ambient.smoke)))
+        if (not light or distance > actor.vision_range * sqrt(light)
+                or space.blocked(actor.position, target.position, ignore=(actor.id, target.id))):
+            return 0.
+        return light / (1 + distance / actor.vision_range)
+
+    def _perceive(self, actor: Creature, space: _Space, signals: tuple[Signal, ...]) -> dict:
+        result = {'vision': {}, 'hearing': [], 'smell': [], 'spirit': []}
+        if not actor.alive:
+            return result
+        start = actor.position
+        for target in sorted(self.creatures.values(), key=lambda item: item.id):
+            if target.id == actor.id or not target.alive:
+                continue
+            distance = dist(start, target.position)
+            direction = _direction(subtract(target.position, start))
+            strength = self._vision(actor, target, space, distance, direction)
+            if strength:
+                result['vision'][target.id] = strength
+            strength = self._spirit(actor, target, space, distance)
+            if strength >= .025:
+                clue = {'direction': direction, 'strength': strength}
+                if strength >= .12:
+                    clue['identity'] = target.id
+                result['spirit'].append(clue)
+        for signal in signals:
+            if signal.id == actor.id or not signal.strength:
+                continue
+            distance = dist(start, signal.position)
+            toward = subtract(signal.position, start)
+            if signal.kind == 'sound':
+                if signal.strength / (1 + (distance / 8.)**2) < actor.hearing_threshold:
+                    continue
+                scene = space.geometry(signal.position, start)
+                strength = _unit(sound_level(scene, signal.position, start, signal.strength,
+                                             source=signal.id, target=actor.id))
+                if strength >= actor.hearing_threshold:
+                    result['hearing'].append({'direction': _direction(toward), 'strength': strength})
+            elif not signal.sealed and distance <= 64.:
+                wind = space.ambient(start).wind
+                downstream = -dot(_direction(toward), _direction(wind))
+                bias = min(.75, hypot(*wind) / 8.) * downstream
+                strength = _unit(signal.strength * (1 + bias) / (1 + (distance / 12.)**2))
+                if strength >= actor.scent_threshold:
+                    sample_direction = _direction(subtract(toward, scale(wind, min(2., distance / 8.))))
+                    result['smell'].append({'direction': sample_direction, 'strength': strength})
+        for channel in ('hearing', 'smell', 'spirit'):
+            result[channel].sort(key=lambda clue: (-clue['strength'], clue['direction'], clue.get('identity', '')))
+        return result
+
+    def perceive(self, world: WorldState, creature_id: str, *, sounds=(), offscreen=None) -> dict:
+        actor = self.creatures.get(creature_id)
+        if actor is None:
+            raise ValueError(f'未知生态生物 {creature_id}')
+        return self._perceive(actor, _Space(world, offscreen or {}, self._generated), self._signals(world.tick, sounds))
+
+    def _motion(self, actor: Creature, space: _Space) -> None:
+        if actor.frozen >= .8:
+            return
+        intent = actor.intent
+        if intent.kind == 'turn' and intent.position is not None:
+            actor.heading = intent.position
+            return
+        destination = intent.position
+        if intent.kind in {'follow', 'pursue'}:
+            target = self.creatures.get(intent.target)
+            if target is None or not target.alive:
+                return
+        if intent.kind in {'idle', 'dead', 'frozen', 'strike', 'cast'} or destination is None:
+            return
+        delta = subtract(destination, actor.position)
+        distance = hypot(*delta)
+        separation = 2. if intent.kind == 'follow' else _CONTACT_RANGE if intent.kind == 'pursue' else 0.
+        pace = actor.speed * (1 - .8 * actor.injury) * (1.3 if intent.kind == 'flee' else 1.)
+        travel = min(pace * DT, max(0., distance - separation))
+        if travel <= 0.:
+            return
+        direction = _direction(delta)
+        next_position = add(actor.position, scale(direction, travel))
+        if space.blocked(actor.position, next_position, ignore=(actor.id,)):
+            if intent.kind == 'patrol':
+                actor.waypoint = (actor.waypoint + 1) % (len(actor.waypoints) or len(_CARDINALS))
+        else:
+            actor.position = next_position
+            actor.heading = direction
+
+    def _apply_intent(self, actor: Creature, space: _Space, deaths: dict) -> None:
+        intent = actor.intent
+        if actor.frozen >= .8:
+            return
+        if intent.kind in {'drink', 'eat'}:
+            resource = self.resources.get(intent.target)
+            need = 'thirst' if intent.kind == 'drink' else 'hunger'
+            kind = 'water' if intent.kind == 'drink' else 'food'
+            if (resource is not None and resource.kind == kind and resource.stock > 0
+                    and dist(actor.position, resource.position) <= _CONTACT_RANGE
+                    and not space.blocked(actor.position, resource.position, ignore=(actor.id,))):
+                portion = min(getattr(actor, need), resource.stock, .75)
+                resource.stock -= portion
+                setattr(actor, need, getattr(actor, need) - portion)
+        if actor.cooldown or intent.kind not in {'strike', 'cast'}:
+            return
+        target = self.creatures.get(intent.target)
+        if target is None or not target.alive or target is actor:
+            return
+        casting = intent.kind == 'cast'
+        distance = dist(actor.position, target.position)
+        if (distance > (_CAST_RANGE if casting else _MELEE_RANGE)
+                or (casting and (actor.realm < 1 or actor.mana < _CAST_COST))
+                or space.blocked(actor.position, target.position, ignore=(actor.id, target.id))):
+            return
+        direction = _direction(subtract(target.position, actor.position))
+        if distance and dot(actor.heading, direction) < cos(radians(actor.vision_angle / 2)) - 1e-12:
+            return
+        if self._can_hunt(actor, target) and not self._vision(actor, target, space, distance, direction):
+            return
+        if casting:
+            actor.mana -= _CAST_COST
+        actor.cooldown = TICK_RATE if casting else TICK_RATE // 2
+        actor.attack_exposed_until = space.world.tick + TICK_RATE
+        damage = 14. * (1 + .25 * actor.realm) * (1 - target.resistance) if casting else 10. * actor.size
+        target.health = max(0., target.health - damage)
+        target.injury = _unit(target.injury + damage / 100.)
+        if target.health <= 0:
+            deaths[target.id] = actor.id
+
+    @staticmethod
+    def _can_hunt(hunter: Creature, prey: Creature) -> bool:
+        return (hunter.predator and not prey.predator and hunter.hunger > _NEED_THRESHOLD
+                and (prey.group is None or hunter.group != prey.group)
+                and prey.size / hunter.size <= hunter.hunger + .2)
+
+    def _choose(self, actor: Creature, space: _Space, view: dict, leaders: dict, nests: dict) -> Intent:
+        now = space.world.tick
+        if actor.frozen >= .8:
+            return Intent('frozen')
+        visible = set(view['vision'])
+        known = visible | {clue['identity'] for clue in view['spirit'] if 'identity' in clue}
+        nearest = sorted((self.creatures[key] for key in known), key=lambda row: (dist(actor.position, row.position), row.id))
+        if view['smell']:
+            actor.last_scent = view['smell'][0]['direction']
+            actor.tracking_until = now + 2 * TICK_RATE
+        if view['hearing']:
+            actor.alert_until = now + TICK_RATE
+        for other in nearest:
+            hostile = actor.faction is not None and other.faction is not None and actor.faction != other.faction
+            prey = other.id in visible and self._can_hunt(actor, other)
+            threat = other.id in visible and self._can_hunt(other, actor)
+            if threat or ((hostile or prey) and actor.health <= 25.):
+                heading = _direction(subtract(actor.position, other.position))
+                return Intent('flee', other.id, add(actor.position, scale(heading if heading != ZERO_VECTOR else actor.heading, 4.)))
+            if hostile or prey:
+                distance = dist(actor.position, other.position)
+                if (not actor.cooldown and distance <= _CAST_RANGE and not space.blocked(
+                        actor.position, other.position, ignore=(actor.id, other.id))):
+                    direction = _direction(subtract(other.position, actor.position))
+                    if distance and dot(actor.heading, direction) < cos(radians(actor.vision_angle / 2)) - 1e-12:
+                        return Intent('turn', position=direction)
+                    if distance <= _MELEE_RANGE:
+                        return Intent('strike', other.id)
+                    if actor.realm >= 1 and actor.mana >= _CAST_COST and other.resistance < .85:
+                        return Intent('cast', other.id)
+                return Intent('pursue', other.id, other.position)
+        if view['hearing']:
+            toward = view['hearing'][0]['direction']
+            if toward != ZERO_VECTOR and dot(toward, actor.heading) < .999:
+                return Intent('turn', position=toward)
+        needs = [('drink', 'water', actor.thirst), ('eat', 'food', actor.hunger)]
+        for intent, kind, value in sorted(needs, key=lambda row: -row[2]):
+            if value <= _NEED_THRESHOLD:
+                continue
+            resource = self._nearest_resource(actor, space, kind, lambda item: item.stock > 0)
+            if resource is not None:
+                return Intent(intent, resource.id, resource.position)
+        leader = leaders.get(actor.group)
+        if leader is not None and leader != actor.id:
+            return Intent('follow', leader, self.creatures[leader].position)
+        if now >= actor.alert_until and space.ambient(actor.position).light <= .15:
+            def available(item: Resource) -> bool:
+                occupants = nests.get(item.id, ())
+                return actor.id in occupants or len(occupants) < item.capacity
+
+            nest = self._nearest_resource(actor, space, 'nest', available)
+            if nest is not None:
+                nests.setdefault(nest.id, set()).add(actor.id)
+                return Intent('rest', nest.id, nest.position)
+        if actor.hunger > _NEED_THRESHOLD and actor.last_scent and now < actor.tracking_until:
+            return Intent('track', position=add(actor.position, scale(actor.last_scent, 2.)))
+        return self._patrol(actor)
+
+    def _nearest_resource(self, actor: Creature, space: _Space, kind: str, available) -> Resource | None:
+        options = []
+        for item in self.resources.values():
+            if item.kind != kind or not available(item):
+                continue
+            distance = dist(actor.position, item.position)
+            if distance > 32. or (kind == 'nest' and dist(actor.territory_center, item.position) > actor.territory_radius):
+                continue
+            if not space.blocked(actor.position, item.position, ignore=(actor.id,)):
+                options.append((distance, item.id, item))
+        return min(options, default=(0., '', None))[2]
+
+    @staticmethod
+    def _patrol(actor: Creature) -> Intent:
+        positions = actor.waypoints or tuple(add(actor.territory_center, scale(direction, actor.territory_radius * .5))
+                                             for direction in _CARDINALS)
+        index = actor.waypoint % len(positions)
+        if dist(actor.position, positions[index]) <= _CONTACT_RANGE:
+            index = (index + 1) % len(positions)
+            actor.waypoint = index
+        return Intent('patrol', position=positions[index])
+
+    @staticmethod
+    def _physiology(actor: Creature) -> None:
+        actor.health = max(0., actor.health - 4. * actor.poison * DT)
+        actor.poison = max(0., actor.poison - .01 * DT)
+        actor.frozen = max(0., actor.frozen - .008 * DT)
+        actor.injury = max(0., actor.injury - .005 * DT)
+        actor.hunger = _unit(actor.hunger + .006 * DT)
+        actor.thirst = _unit(actor.thirst + .01 * DT)
+        actor.cooldown = max(0, actor.cooldown - 1)
+
+    def _death(self, actor: Creature, space: _Space, events: list[dict]) -> None:
+        actor.health = 0.
+        actor.death_tick = space.world.tick
+        actor.intent = Intent('dead')
+        events.append(CultivationEvent(f'ecology:death:{actor.id}', 'kill_creature', actor.id).to_dict())
+        identity = f'{actor.id}:nascent_soul'
+        if not actor.escape or actor.realm != 4 or identity in self.creatures:
+            return
+        barriers = self.barriers
+        if space.world.cultivation_field is not None:
+            barriers += space.world.cultivation_field.barriers
+        if any(barrier.attenuation == 1. and box_contact(actor.position, ZERO_VECTOR, barrier.center, barrier.half)
+               is not None for barrier in barriers):
+            return
+        for direction in _CARDINALS:
+            destination = add(actor.position, direction)
+            if space.blocked(actor.position, destination, ignore=(actor.id,)):
+                continue
+            if any(barrier.attenuation == 1. and box_contact(actor.position, direction, barrier.center, barrier.half)
+                   is not None for barrier in barriers):
+                continue
+            soul = replace(actor, id=identity, position=destination, territory_center=destination, waypoint=0,
+                           waypoints=(), health=35., injury=0., poison=0., frozen=0., escape=False,
+                           intent=Intent(), death_tick=None)
+            self.creatures[identity] = soul
+            events.append(CultivationEvent(f'ecology:spawn:{identity}', 'spawn_creature', identity,
+                                           _region(destination)).to_dict())
+            return
+
+    def step(self, world: WorldState, sounds: Iterable[Event] = (), *, offscreen=None) -> list[dict]:
+        """一个世界步。调用方以 world.tick 将返回的事件并入身份账本。"""
+        if world.tick == self.tick:
+            return []
+        if world.tick < self.tick or (self.creatures and self.tick and world.tick != self.tick + 1):
+            raise ValueError('生态须按递增的世界步结算')
+        self.tick = world.tick
+        if not self.creatures:
+            return []
+        space = _Space(world, offscreen or {}, self._generated)
+        actors = [self.creatures[key] for key in sorted(self.creatures)]
+        events = []
+        for actor in actors:
+            old_region = _region(actor.position)
+            if not actor.registered:
+                events.append(CultivationEvent(f'ecology:spawn:{actor.id}', 'spawn_creature', actor.id, old_region).to_dict())
+                actor.registered = True
+            if not actor.alive:
+                continue
+            self._motion(actor, space)
+            new_region = _region(actor.position)
+            if old_region != new_region:
+                events.append(CultivationEvent(f'ecology:move:{world.tick}:{actor.id}', 'move_creature',
+                                               actor.id, new_region).to_dict())
+        for actor in actors:
+            if actor.alive:
+                self._physiology(actor)
+        deaths = {}
+        for actor in actors:
+            if actor.alive:
+                self._apply_intent(actor, space, deaths)
+        for actor in actors:
+            if not actor.alive and actor.death_tick is None:
+                self._death(actor, space, events)
+                predator = self.creatures.get(deaths.get(actor.id))
+                if predator is not None and predator.alive and self._can_hunt(predator, actor):
+                    remains = Resource(f'{actor.id}:remains', 'food', actor.position, stock=actor.size)
+                    portion = min(predator.hunger, remains.stock, .75)
+                    remains.stock -= portion
+                    predator.hunger -= portion
+                    self.resources.setdefault(remains.id, remains)
+        leaders = {}
+        for actor in actors:
+            if actor.alive and actor.group is not None:
+                leaders.setdefault(actor.group, actor.id)
+        signals = self._signals(world.tick, sounds)
+        nests = {}
+        for actor in actors:
+            if actor.alive and actor.intent.kind == 'rest':
+                nest = self.resources.get(actor.intent.target)
+                if nest is not None and nest.kind == 'nest':
+                    occupants = nests.setdefault(nest.id, set())
+                    if len(occupants) < nest.capacity:
+                        occupants.add(actor.id)
+        for actor in actors:
+            if actor.alive:
+                view = self._perceive(actor, space, signals)
+                actor.intent = self._choose(actor, space, view, leaders, nests)
+        for actor in actors:
+            if actor.alive and actor.concealment and world.tick >= actor.attack_exposed_until and actor.mana >= DT:
+                actor.mana -= DT
+        return events

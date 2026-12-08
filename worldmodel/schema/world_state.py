@@ -3,6 +3,7 @@ from collections.abc import Callable, Collection
 from copy import deepcopy
 from dataclasses import dataclass, field
 from math import floor, hypot, isfinite
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import NDArray
@@ -14,6 +15,11 @@ from worldmodel.schema.units import (
     AIR_CELLS, AIR_CELL_M, AIR_LAYERS, AIR_LEVEL_HEIGHTS, CHUNK_SIZE_M, DAY_TICKS,
     SURFACE_CELLS, SURFACE_CELL_M, ChunkCoord, Position, chunk_at,
 )
+
+if TYPE_CHECKING:
+    from worldmodel.sim.m2_magic import MagicState
+    from worldmodel.sim.m2_runtime import CultivationRuntime
+
 
 GENERATOR_VERSION = 2
 
@@ -225,6 +231,8 @@ class WorldState:
         self.tiered_active: bool = False
         self.cultivation_field: CultivationField | None = None
         self.cultivation_practice: CultivationPractice | None = None
+        self.cultivation_runtime: CultivationRuntime | None = None
+        self.magic_state: MagicState | None = None
 
     def scheduled_chunks(self, *, near_radius: int = 1, outer_stride: int = 6) -> list[ChunkCoord]:
         """近景 3×3 与存在活动事件/实体的区块按 24Hz 全算，其余外圈中景区按 4Hz 错峰轮询。"""

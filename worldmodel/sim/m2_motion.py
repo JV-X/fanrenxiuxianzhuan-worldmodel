@@ -1,0 +1,161 @@
+"""M2 地理启用时的玩家潜泳、罡风与御剑动力。"""
+
+from dataclasses import dataclass
+from math import hypot
+
+from worldmodel.chunks.m2_geography import geography_at
+from worldmodel.schema.protocol import Action
+from worldmodel.schema.units import DT, Position
+from worldmodel.schema.world_state import ZERO_VECTOR, Entity, Surface, WorldState
+from worldmodel.sim.geometry import add, scale, subtract
+from worldmodel.sim.stage_b_physics import CONTACT_GAP, REST_SPEED, _approach, _unit
+
+_HARD_CEILING_M = 2000.
+_LIFT_FADE_M = 100.
+_GALE_START_M = 300.
+_TAKEOFF_MANA = 2.
+_FLIGHT_CONTROLS = {"fly", "waypoint"}
+
+
+@dataclass(frozen=True, slots=True)
+class _FlightProfile:
+    capacity_kg: float
+    speed_mps: float
+    acceleration: float
+
+
+# 无挂剑的修士可使用基础御空，挂剑后按实体类型提高额定载重和控制能力。
+_PROFILES = {
+    "player": _FlightProfile(95., 32., 22.),
+    "sword": _FlightProfile(125., 43., 27.),
+    "flying_sword": _FlightProfile(185., 55., 34.),
+}
+_SWORDS = frozenset(_PROFILES) - {"player"}
+
+
+def motion_controls_player(world: WorldState, entity: Entity) -> bool:
+    player = world.entities.get("player")
+    if player is None or player.health <= 0. or player.integrity <= 0. or player.static:
+        return False
+    if entity is player:
+        return player.attached_to is None and player.container_id is None
+    return entity.kind in _SWORDS and player.attached_to == entity.id
+
+
+def _flight_profile(world: WorldState, entity: Entity) -> _FlightProfile:
+    if entity.kind in _SWORDS:
+        return _PROFILES[entity.kind]
+    attached = {
+        item.kind for item in world.entities.values()
+        if item.attached_to == entity.id and item.kind in _SWORDS and item.integrity > 0.
+    }
+    if "flying_sword" in attached:
+        return _PROFILES["flying_sword"]
+    if "sword" in attached:
+        return _PROFILES["sword"]
+    return _PROFILES["player"]
+
+
+def flight_wind(position: Position, surface: Surface, wind: Position) -> Position:
+    """距实际地表三百米起，在原有风场上叠加有上限的东西向罡风。"""
+    altitude = position[1] - surface.height
+    if altitude < _GALE_START_M:
+        return wind
+    gale = 12. + min(18., (altitude - _GALE_START_M) / 80.)
+    return wind[0] + gale, wind[1], wind[2]
+
+
+def _top_extent(world: WorldState, entity: Entity) -> float:
+    if entity.id == "player":
+        return entity.half[1]
+    return entity.half[1] + 2 * world.entities["player"].half[1]
+
+
+def _swim(world: WorldState, entity: Entity, control: Action | None, force: Position,
+          motion_mass: float, surface: Surface) -> bool:
+    # 只有实际碰撞面低于海面且玩家中心进入参考水体时才改用海水动力。
+    if entity.id != "player" or entity.pos[1] > 0. or surface.height >= -1.4:
+        return False
+    sea = geography_at(world.key, entity.pos)
+    usable_depth = min(sea["sea_depth_m"], -surface.height)
+    if usable_depth <= 1.4 or entity.pos[1] < -usable_depth:
+        return False
+
+    direction = _unit(control.vector) if control is not None and control.kind in {"move", "run", "crouch"} else ZERO_VECTOR
+    flow_x, flow_z = sea["deep_current_mps"]
+    target = (direction[0] * 2.8 + flow_x, direction[1] * 2.4, direction[2] * 2.8 + flow_z)
+    entity.vel = add(_approach(entity.vel, target, 9. * DT), scale(force, DT / motion_mass))
+    entity.stance = "swimming"
+    entity.support_parent = None
+    return True
+
+
+def _requested_flight(entity: Entity, control: Action | None, speed_limit: float) -> tuple[Position, float]:
+    if control is None or control.kind not in _FLIGHT_CONTROLS:
+        return ZERO_VECTOR, 0.
+    if control.kind == "waypoint":
+        travel = subtract(control.position, entity.pos) if control.position is not None else control.vector
+        speed = min(speed_limit, max(0., control.amount))
+        if control.position is not None:
+            speed = min(speed, hypot(*travel) / DT)
+        return _unit(travel), speed
+    speed = min(speed_limit, control.amount) if control.amount > 0. else speed_limit
+    return _unit(control.vector), speed
+
+
+def integrate_m2_motion(
+    world: WorldState, entity: Entity, control: Action | None, force: Position, payload_mass: float,
+    surface: Surface, wind: Position, *, supported: bool,
+) -> tuple[bool, Action | None]:
+    """结算受控速度，或把经许可检查的控制交还原空气和地面动力。"""
+    mass = entity.mass + payload_mass
+    flight_requested = control is not None and control.kind in _FLIGHT_CONTROLS
+    landing = control is not None and control.kind == "land"
+    if _swim(world, entity, control, force, mass, surface):
+        return True, control
+    if landing or (entity.stance != "flying" and not flight_requested):
+        return False, control
+
+    practice = world.cultivation_practice
+    profile = _flight_profile(world, entity)
+    starting = entity.stance != "flying"
+    direction, speed = _requested_flight(entity, control, profile.speed_mps)
+    if practice is None or practice.realm == 0 or mass > profile.capacity_kg or (starting and supported and direction[1] < 0.):
+        return False, Action("land", entity.id)
+
+    cost = (1.8 + .018 * mass + 2.2 * max(0., direction[1]) + .045 * hypot(wind[0], wind[2])) * DT
+    if starting:
+        cost += _TAKEOFF_MANA
+    if practice.mana < cost:
+        if not starting:
+            practice.mana = 0.
+        return False, Action("land", entity.id)
+
+    practice.mana -= cost
+    entity.stance = "flying"
+    entity.support_parent = None
+    remaining = _HARD_CEILING_M - (entity.pos[1] + _top_extent(world, entity) - surface.height)
+    lift = max(0., min(1., remaining / _LIFT_FADE_M))
+    agility = 1. - .65 * (mass / profile.capacity_kg) ** 2
+    target = add(scale(direction, speed), scale(wind, .11))
+    target = (target[0], min(target[1], profile.speed_mps * lift), target[2])
+    if hypot(*target) > profile.speed_mps:
+        target = scale(_unit(target), profile.speed_mps)
+    velocity = _approach(entity.vel, target, profile.acceleration * agility * DT)
+    if starting and supported:
+        velocity = (velocity[0], max(velocity[1], 4. * agility * lift), velocity[2])
+    velocity = add(velocity, scale(force, DT / mass))
+    max_rise = min(profile.speed_mps * lift, max(0., remaining) / DT)
+    entity.vel = velocity[0], min(velocity[1], max_rise), velocity[2]
+    return True, control
+
+
+def settle_flight(world: WorldState, entity: Entity, *, floor: float, ground: float) -> None:
+    """在扫掠碰撞后按落点地表限高，接地停止维持升力。"""
+    extent = _top_extent(world, entity)
+    ceiling = ground + _HARD_CEILING_M
+    if entity.pos[1] + extent > ceiling:
+        entity.pos = (entity.pos[0], ceiling - extent, entity.pos[2])
+        entity.vel = (entity.vel[0], min(0., entity.vel[1]), entity.vel[2])
+    if entity.pos[1] - entity.half[1] <= floor + CONTACT_GAP and entity.vel[1] <= REST_SPEED:
+        entity.stance = "ground"
