@@ -11,7 +11,8 @@ from worldmodel.schema.world_state import ChunkState, TerrainChunk, WorldState
 
 type Stage = Callable[[WorldState, StepContext], None]
 type Stages = tuple[Stage, Stage, Stage, Stage]
-_SAVE_VERSION = 1
+_M1_SAVE_VERSION = 1
+_M2_SAVE_VERSION = 2
 
 
 def _environment(world: WorldState, context: StepContext) -> None:
@@ -94,8 +95,9 @@ class Simulator:
         return self.world.chunk(coord, terrain=terrain)
 
     def save(self, path: Path, *, runtime: dict | None = None) -> None:
+        version = _M2_SAVE_VERSION if self.records.cultivation is not None else _M1_SAVE_VERSION
         data = {
-            "save_version": _SAVE_VERSION,
+            "save_version": version,
             "world": world_to_dict(self.world),
             "records": self.records.to_dict(),
         }
@@ -122,12 +124,18 @@ class Simulator:
 
         if not isinstance(data, dict) or type(data.get("save_version")) is not int:
             raise ValueError("invalid save version")
-        if data["save_version"] != _SAVE_VERSION:
+        version = data["save_version"]
+        if version not in (_M1_SAVE_VERSION, _M2_SAVE_VERSION):
             raise ValueError("unsupported simulator save version")
         try:
+            records_data = data["records"]
+            if not isinstance(records_data, dict) or (
+                ("cultivation" in records_data) != (version == _M2_SAVE_VERSION)
+            ):
+                raise ValueError("存档版本与修仙流水不匹配")
             world = world_from_dict(data["world"], generator=generator)
             simulator = cls(world, stages=stages, time_skip=time_skip)
-            simulator.records = WorldRecords.from_dict(data["records"], world)
+            simulator.records = WorldRecords.from_dict(records_data, world)
             world.offscreen_coords = simulator.records.offscreen.keys()
         except (KeyError, TypeError) as error:
             raise ValueError("invalid simulator save") from error
