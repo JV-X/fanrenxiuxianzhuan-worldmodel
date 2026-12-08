@@ -304,9 +304,10 @@ def _release(world, entity):
         pending.extend(supports[child.id])
 
 
-def _scatter_fragments(world, entity, burning_material=None, flame=0.):
+def _scatter_fragments(world, entity, burning_material=None, flame=0., *, fragment_prefix=None):
+    prefix = entity.id if fragment_prefix is None else fragment_prefix
     for index, offset in enumerate((-.38, 0., .38)):
-        debris_id = f"{entity.id}:debris:{index}"
+        debris_id = f"{prefix}:debris:{index}"
         if debris_id in world.entities:
             continue
         x, y, z = entity.pos
@@ -336,10 +337,25 @@ def _scatter_fragments(world, entity, burning_material=None, flame=0.):
         world.add(debris)
 
 
+def _fracture(world, entity, ctx, burning_material=None, flame=0., *, fragment_prefix=None):
+    _release(world, entity)
+    ctx.drafts.append(Event(world.tick, "fracture", entity.id, entity.id, entity.pos, 1., 0))
+    ctx.drafts.append(Event(world.tick, "dust", entity.id, entity.id, entity.pos, .65, 48))
+    _scatter_fragments(world, entity, burning_material, flame, fragment_prefix=fragment_prefix)
+
+
 def _impacts(world, entities, ctx):
+    scene = world.cultivation_runtime
+    materials = scene.components.get("materials") if scene is not None else None
+    atmosphere = scene.components.get("atmosphere") if materials is not None else None
     for entity in entities:
         energy = ctx.impacts.get(entity.id, 0.)
         limit = MATERIALS[entity.material].impact_limit
+        if materials is not None and entity.integrity > 0.:
+            brittleness = materials.update_brittleness(world, entity, atmosphere)
+            # 以冲量确认实际碰撞，破裂损伤仍按能量计算。
+            if brittleness and ctx.collision_impulses.get(entity.id, 0.) > 0.:
+                limit *= 1. - .92 * brittleness
         if energy >= 400.:
             ctx.drafts.append(Event(world.tick, "sound", entity.id, entity.id, entity.pos,
                                     min(1., energy / 6000.), 24))
@@ -360,13 +376,15 @@ def _impacts(world, entities, ctx):
                 entity.char_level = max(entity.char_level, burning_material.char_level, min(1., flame * .7))
                 if burning_material is not entity:
                     _release(world, burning_material)
-            _release(world, entity)
-            ctx.drafts.append(Event(world.tick, "fracture", entity.id, entity.id, entity.pos, 1., 0))
-            ctx.drafts.append(Event(world.tick, "dust", entity.id, entity.id, entity.pos, .65, 48))
-            _scatter_fragments(world, entity, burning_material, flame)
+            _fracture(world, entity, ctx, burning_material, flame)
         elif previous > .6 >= entity.integrity:
             ctx.drafts.append(Event(world.tick, "crack", entity.id, entity.id, entity.pos,
                                     1. - entity.integrity, 0))
+
+    if materials is not None:
+        for formation, pillar, revision in materials.fail_overloaded_columns(world):
+            _fracture(world, pillar, ctx, fragment_prefix=f"{pillar.id}:revision:{revision}")
+            ctx.drafts.append(Event(world.tick, "formation_overload", pillar.id, formation, pillar.pos))
 
 
 def _effects(world, entity, contact, was_burning, ctx):

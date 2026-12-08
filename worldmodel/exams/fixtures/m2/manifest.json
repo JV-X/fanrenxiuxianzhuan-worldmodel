@@ -1268,6 +1268,1777 @@
               "criterion": "没有持瓶的尝试没有消耗那一滴"
             }
           ]
+        },
+        {
+          "id": "A-90",
+          "name": "四向越界后的八群系和地形接缝",
+          "seed": 8070450532247928922,
+          "layout_family": "m2-paper-environment-seam",
+          "scenario": "environment_seam",
+          "inputs": {
+            "start": {
+              "position": [
+                -1100,
+                70,
+                3100
+              ],
+              "active_radius": 0,
+              "m2_world": {
+                "geography": true
+              }
+            },
+            "stations": [
+              [
+                -1024,
+                70,
+                3072
+              ],
+              [
+                -1041,
+                70,
+                3080
+              ],
+              [
+                -1012,
+                70,
+                3080
+              ],
+              [
+                -1012,
+                70,
+                3060
+              ],
+              [
+                -1012,
+                70,
+                3080
+              ]
+            ],
+            "blend_probes": [
+              [
+                -1024.001,
+                70,
+                3080
+              ],
+              [
+                -1023.999,
+                70,
+                3080
+              ],
+              [
+                -1024,
+                70,
+                3080
+              ],
+              [
+                -1012,
+                70,
+                3071.999
+              ],
+              [
+                -1012,
+                70,
+                3072.001
+              ],
+              [
+                -1008,
+                70,
+                3096
+              ]
+            ],
+            "blueprints": {
+              "ancient-battlefield": [
+                1912,
+                70,
+                908
+              ],
+              "holy-mountain": [
+                6280,
+                160,
+                1108
+              ]
+            }
+          },
+          "checks": [
+            {
+              "rule": "R01-09",
+              "metric": "geo_eight_biomes",
+              "op": "eq",
+              "value": true,
+              "criterion": "按世界坐标查询八个规定群系",
+              "critical": true
+            },
+            {
+              "rule": "R01-09",
+              "metric": "geo_weight_minimum",
+              "op": "ge",
+              "value": 0,
+              "criterion": "群系权重最低为零",
+              "critical": true
+            },
+            {
+              "rule": "R01-09",
+              "metric": "geo_weight_maximum",
+              "op": "le",
+              "value": 1,
+              "criterion": "群系权重最高为一",
+              "critical": true
+            },
+            {
+              "rule": "R01-09",
+              "metric": "geo_sum_error",
+              "op": "lt",
+              "value": 1e-09,
+              "criterion": "世界坐标采样的权重之和为一",
+              "critical": true
+            },
+            {
+              "rule": "R01-09",
+              "metric": "geo_grid_sum_error",
+              "op": "lt",
+              "value": 1e-09,
+              "criterion": "区块高程格点的八群系权重之和为一",
+              "critical": true
+            },
+            {
+              "rule": "R01-09",
+              "metric": "geo_grid_eight_biomes",
+              "op": "eq",
+              "value": true,
+              "criterion": "区块接边仍含八群系",
+              "critical": true
+            },
+            {
+              "rule": "R01-09",
+              "metric": "geo_interpolated",
+              "op": "eq",
+              "value": true,
+              "criterion": "连续采样的权重存在变化且分类取最大权重",
+              "critical": true
+            },
+            {
+              "rule": "R01-09",
+              "metric": "geo_neighbor_weight_delta",
+              "op": "lt",
+              "value": 1e-05,
+              "criterion": "接缝两侧的近邻权重连续",
+              "critical": true
+            },
+            {
+              "rule": "R01-09",
+              "metric": "geo_blueprint_classifications",
+              "op": "eq",
+              "value": true,
+              "criterion": "金鼓原与圣山仍归入各自蓝图指定的群系",
+              "critical": true
+            },
+            {
+              "rule": "R01-09",
+              "metric": "geo_seam_height_delta",
+              "op": "lt",
+              "value": 0.01,
+              "criterion": "东西和南北两个接边的逐格高程差均小于一厘米",
+              "critical": true
+            },
+            {
+              "rule": "R01-09",
+              "metric": "geo_seam_weight_delta",
+              "op": "lt",
+              "value": 1e-09,
+              "criterion": "相邻区块接边格点读取相同的八群系权重",
+              "critical": true
+            },
+            {
+              "rule": "R01-09",
+              "metric": "geo_reverse_entry",
+              "op": "eq",
+              "value": true,
+              "criterion": "从不同相邻区块返抵同一点，玩家位置、地面和群系一致",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "A-91",
+          "name": "相反风向、跨区通量与只拦鬼雾的阵界",
+          "seed": 8070450532247928923,
+          "layout_family": "m2-paper-environment-wind",
+          "scenario": "environment_wind",
+          "inputs": {
+            "start": {
+              "position": [
+                1772,
+                2,
+                2940
+              ],
+              "active_radius": 0,
+              "flat_ground": 0
+            },
+            "source": [
+              1772,
+              2,
+              2940
+            ],
+            "dose": {
+              "miasma": 0.72,
+              "ghost": 0.36
+            },
+            "first_tick": 10
+          },
+          "checks": [
+            {
+              "rule": "R06-08",
+              "metric": "wind_requested_direction",
+              "op": "gt",
+              "value": 1,
+              "criterion": "候选天气确实建立两种相反风向",
+              "critical": true
+            },
+            {
+              "rule": "R06-08",
+              "metric": "wind_offscreen_flux",
+              "op": "eq",
+              "value": true,
+              "criterion": "释放时源区活动、相邻接收区离屏",
+              "critical": true
+            },
+            {
+              "rule": "R06-08",
+              "metric": "wind_north_miasma",
+              "op": "gt",
+              "value": 0.01,
+              "criterion": "北风向路线在顺风邻格先读到毒瘴",
+              "critical": true
+            },
+            {
+              "rule": "R06-08",
+              "metric": "wind_north_ghost",
+              "op": "gt",
+              "value": 0.01,
+              "criterion": "北风向路线在顺风邻格先读到鬼雾",
+              "critical": true
+            },
+            {
+              "rule": "R06-08",
+              "metric": "wind_south_miasma",
+              "op": "gt",
+              "value": 0.01,
+              "criterion": "反向路线在另一侧邻格先读到毒瘴",
+              "critical": true
+            },
+            {
+              "rule": "R06-08",
+              "metric": "wind_south_ghost",
+              "op": "gt",
+              "value": 0.01,
+              "criterion": "反向路线在另一侧邻格先读到鬼雾",
+              "critical": true
+            },
+            {
+              "rule": "R06-08",
+              "metric": "wind_upwind_max",
+              "op": "eq",
+              "value": 0,
+              "criterion": "两种路线的逆风邻格首步均无污染",
+              "critical": true
+            },
+            {
+              "rule": "R06-08",
+              "metric": "wind_inventory_error",
+              "op": "lt",
+              "value": 1e-12,
+              "criterion": "关闭沉降和供源后，两种气体逐步总量等于脉冲释放量",
+              "critical": true
+            },
+            {
+              "rule": "R06-08",
+              "metric": "wind_ghost_behind_ward",
+              "op": "eq",
+              "value": 0,
+              "criterion": "专拦鬼雾的阵界后无鬼雾",
+              "critical": true
+            },
+            {
+              "rule": "R06-08",
+              "metric": "wind_miasma_behind_ward",
+              "op": "gt",
+              "value": 0.01,
+              "criterion": "同一阵界仍允许毒瘴随风进入邻区",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "A-92",
+          "name": "同一空气库存的干湿沉降对照",
+          "seed": 8070450532247928924,
+          "layout_family": "m2-paper-environment-rain",
+          "scenario": "environment_rain",
+          "inputs": {
+            "start": {
+              "position": [
+                -2116,
+                2,
+                2756
+              ],
+              "active_radius": 0,
+              "flat_ground": 0
+            },
+            "source": [
+              -2116,
+              2,
+              2756
+            ],
+            "clean": [
+              -2084,
+              2,
+              2788
+            ],
+            "dose": {
+              "miasma": 0.66,
+              "ghost": 0.41
+            },
+            "first_tick": 16,
+            "last_tick": 20
+          },
+          "checks": [
+            {
+              "rule": "R06-09",
+              "metric": "rain_same_initial_cells",
+              "op": "eq",
+              "value": true,
+              "criterion": "干湿两路的初始污染格及各格库存完全相同",
+              "critical": true
+            },
+            {
+              "rule": "R06-09",
+              "metric": "rain_initial_dose_error",
+              "op": "lt",
+              "value": 1e-12,
+              "criterion": "两路真实初始库存均等于设定量",
+              "critical": true
+            },
+            {
+              "rule": "R06-09",
+              "metric": "rain_measured_difference",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "服务实际测得雨侧降雨强于干侧",
+              "critical": true
+            },
+            {
+              "rule": "R06-09",
+              "metric": "rain_miasma_added_loss",
+              "op": "gt",
+              "value": 0.005,
+              "criterion": "同初库存的雨侧毒瘴衰减更快",
+              "critical": true
+            },
+            {
+              "rule": "R06-09",
+              "metric": "rain_ghost_added_loss",
+              "op": "gt",
+              "value": 0.001,
+              "criterion": "同初库存的雨侧鬼雾衰减更快",
+              "critical": true
+            },
+            {
+              "rule": "R06-09",
+              "metric": "rain_settling_in_bounds",
+              "op": "eq",
+              "value": true,
+              "criterion": "逐步扣除量为非负，且最多扣完当步先前库存",
+              "critical": true
+            },
+            {
+              "rule": "R06-09",
+              "metric": "rain_clean_channel",
+              "op": "eq",
+              "value": 0,
+              "criterion": "未受污染的邻域仍保持两种通道为零",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "A-93",
+          "name": "禁地湿度与瘴源关闭后的库存",
+          "seed": 8070450532247928925,
+          "layout_family": "m2-paper-environment-swamp",
+          "scenario": "environment_swamp",
+          "inputs": {
+            "start": {
+              "position": [
+                892,
+                3,
+                628
+              ],
+              "active_radius": 0,
+              "flat_ground": 0,
+              "m2_world": {
+                "geography": true
+              }
+            },
+            "source": [
+              892,
+              3,
+              628
+            ],
+            "strength": 0.82,
+            "release_tick": 15,
+            "end_tick": 22,
+            "last_tick": 31
+          },
+          "checks": [
+            {
+              "rule": "R02-13",
+              "metric": "swamp_biome_verified",
+              "op": "eq",
+              "value": true,
+              "criterion": "坐标实际处于禁地沼泽群系",
+              "critical": true
+            },
+            {
+              "rule": "R02-13",
+              "metric": "swamp_wetter",
+              "op": "gt",
+              "value": 0.005,
+              "criterion": "候选环境读数的湿度有明确对照",
+              "critical": true
+            },
+            {
+              "rule": "R02-13",
+              "metric": "swamp_dry_emitted",
+              "op": "gt",
+              "value": 0,
+              "criterion": "同强度固定源在干侧也会释放毒瘴",
+              "critical": true
+            },
+            {
+              "rule": "R02-13",
+              "metric": "swamp_wetter_accumulation",
+              "op": "gt",
+              "value": 0.001,
+              "criterion": "同强度固定源在湿侧累计更多毒瘴",
+              "critical": true
+            },
+            {
+              "rule": "R02-13",
+              "metric": "swamp_strength_effect",
+              "op": "gt",
+              "value": 0.02,
+              "criterion": "等湿度下降低供源强度会降低累计毒瘴",
+              "critical": true
+            },
+            {
+              "rule": "R02-13",
+              "metric": "swamp_minimum_cell",
+              "op": "ge",
+              "value": 0,
+              "criterion": "实测库存格浓度非负",
+              "critical": true
+            },
+            {
+              "rule": "R02-13",
+              "metric": "swamp_maximum_cell",
+              "op": "le",
+              "value": 1,
+              "criterion": "实测库存格浓度至多为一",
+              "critical": true
+            },
+            {
+              "rule": "R02-13",
+              "metric": "swamp_after_source_max_growth",
+              "op": "le",
+              "value": 1e-12,
+              "criterion": "过了供源结束步，剩余总毒瘴单调不增",
+              "critical": true
+            },
+            {
+              "rule": "R02-13",
+              "metric": "swamp_after_source_loss",
+              "op": "gt",
+              "value": 0.005,
+              "criterion": "两路都在断源后出现实际衰减",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "A-99",
+          "name": "凹谷山脊只拦位于低层的毒瘴和鬼雾",
+          "seed": 8070450532247928931,
+          "layout_family": "m2-paper-environment-ridge",
+          "scenario": "environment_ridge",
+          "inputs": {
+            "start": {
+              "position": [
+                -1172,
+                2,
+                2468
+              ],
+              "active_radius": 0,
+              "flat_ground": 0
+            },
+            "origin": [
+              -1172,
+              2,
+              2468
+            ],
+            "dose": {
+              "miasma": 0.59,
+              "ghost": 0.37
+            },
+            "first_tick": 10,
+            "ridge_height": 12
+          },
+          "checks": [
+            {
+              "rule": "R06-08",
+              "metric": "ridge_actual_height_gain",
+              "op": "gt",
+              "value": 10,
+              "criterion": "服务从场景存档读回已形成的山脊高程",
+              "critical": true
+            },
+            {
+              "rule": "R06-08",
+              "metric": "ridge_open_surface_arrival",
+              "op": "gt",
+              "value": 0.01,
+              "criterion": "无山脊对照下，近地顺风邻格收到两种气体",
+              "critical": true
+            },
+            {
+              "rule": "R06-08",
+              "metric": "ridge_blocked_surface_arrival",
+              "op": "eq",
+              "value": 0,
+              "criterion": "山脊阻断近地横向搬运",
+              "critical": true
+            },
+            {
+              "rule": "R06-08",
+              "metric": "ridge_open_upper_arrival",
+              "op": "gt",
+              "value": 0.01,
+              "criterion": "无山脊对照下，高层顺风邻格收到两种气体",
+              "critical": true
+            },
+            {
+              "rule": "R06-08",
+              "metric": "ridge_clear_upper_arrival",
+              "op": "gt",
+              "value": 0.01,
+              "criterion": "高于山脊的气体仍可在当步通过",
+              "critical": true
+            },
+            {
+              "rule": "R06-08",
+              "metric": "ridge_low_wind_still_crosses",
+              "op": "gt",
+              "value": 1,
+              "criterion": "山脊前的近地风仍吹向顺风接收格",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "A-120",
+          "name": "远界施法需要等前摇并命中实体",
+          "seed": 8070450532247928952,
+          "layout_family": "m2-cast-windup-contact",
+          "scenario": "cast_windup_contact",
+          "inputs": {
+            "position": [
+              44,
+              0.875,
+              64
+            ],
+            "strength": 0.5,
+            "range_limit": 32,
+            "target_id": "m2:practice-target",
+            "obstacle_push": 18500
+          },
+          "checks": [
+            {
+              "rule": "R08-10",
+              "metric": "windup_delay",
+              "op": "eq",
+              "value": 2,
+              "critical": true,
+              "criterion": "前摇从请求生效步等两步后完成"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_tracks_aim",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "公开前摇状态记录瞄准点"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_reaches_range_boundary",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "离施法者略小于 32 米的有效目标可以进入前摇"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_no_early_effect",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "前摇中无释放结果、无伤害且不预扣灵力"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_release_count",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "一次动作只产生一个成功释放结果"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_released_on_time",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "恰在预告时点释放并移出施法队列"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_hit_damage",
+              "op": "gt",
+              "value": 0,
+              "critical": true,
+              "criterion": "无障碍的有效接触减少目标生命"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_hit_mana_spent",
+              "op": "gt",
+              "value": 0,
+              "critical": true,
+              "criterion": "确认命中后才支付灵力"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_missing_rejected",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "不存在的目标无法开始前摇"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_dead_rejected",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "已死亡的目标无法开始前摇"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_outside_rejected",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "目标在 32 米外时拒绝加入前摇"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_realm_rejected",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "境界低于冰术要求时拒绝进入前摇"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_miss_damage",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "瞄准偏离目标不造成伤害"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_miss_blocked",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "偏离路径完成前摇后无释放结果且未扣灵力"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_wall_damage",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "实体墙挡住接触后目标生命未减少"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_wall_blocked",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "墙后目标进入前摇，到期接触失败且不扣灵力"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_new_wall_blocks_release",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "实体只在到期当步移入射线时，接触被挡且不扣灵力"
+            },
+            {
+              "rule": "R08-10",
+              "metric": "windup_moved_wall_allows_release",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "挡板只在到期当步被移开时，该步接触随即命中"
+            }
+          ]
+        },
+        {
+          "id": "A-121",
+          "name": "地面冲量和失能对前摇的影响",
+          "seed": 8070450532247928953,
+          "layout_family": "m2-cast-windup-interrupt",
+          "scenario": "cast_windup_interrupt",
+          "inputs": {
+            "position": [
+              44,
+              0.875,
+              64
+            ],
+            "strength": 0.5,
+            "target_id": "m2:practice-target",
+            "drop_heights": [
+              0.14,
+              1.0
+            ],
+            "upward_forces": [
+              345,
+              339
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R08-11",
+              "metric": "interrupt_low_impulse",
+              "op": "gt",
+              "value": 99.8,
+              "critical": true,
+              "criterion": "同力对照的落地改变量乘施法者质量给出临界附近的低冲量"
+            },
+            {
+              "rule": "R08-11",
+              "metric": "interrupt_low_impulse",
+              "op": "lt",
+              "value": 100,
+              "critical": true,
+              "criterion": "同力对照的落地改变量乘施法者质量给出临界附近的低冲量"
+            },
+            {
+              "rule": "R08-11",
+              "metric": "interrupt_high_impulse",
+              "op": "gt",
+              "value": 100,
+              "critical": true,
+              "criterion": "同力对照的落地改变量乘施法者质量给出临界附近的高冲量"
+            },
+            {
+              "rule": "R08-11",
+              "metric": "interrupt_high_impulse",
+              "op": "lt",
+              "value": 100.2,
+              "critical": true,
+              "criterion": "同力对照的落地改变量乘施法者质量给出临界附近的高冲量"
+            },
+            {
+              "rule": "R08-11",
+              "metric": "interrupt_high_health_unchanged",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "高冲量对照不受伤，单独检查冲量导致的打断"
+            },
+            {
+              "rule": "R08-11",
+              "metric": "interrupt_low_released",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "低于阈值的地面碰撞后仍按时释放并命中一次"
+            },
+            {
+              "rule": "R08-11",
+              "metric": "interrupt_high_cancelled",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "高于阈值时在落地当步清空队列"
+            },
+            {
+              "rule": "R08-11",
+              "metric": "interrupt_high_no_release",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "碰撞打断后无投射物、释放结果、灵力消耗及目标伤害"
+            },
+            {
+              "rule": "R08-11",
+              "metric": "interrupt_disabled_health",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "两次电击当步使地面施法者完全失能"
+            },
+            {
+              "rule": "R08-11",
+              "metric": "interrupt_disabled_cancelled",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "失能当步已经清空施法队列"
+            },
+            {
+              "rule": "R08-11",
+              "metric": "interrupt_disabled_no_release",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "失能取消后无投射物、释放结果、灵力消耗及目标伤害"
+            }
+          ]
+        },
+        {
+          "id": "A-122",
+          "name": "剑气穿透的材质、厚度和沿途障碍",
+          "seed": 8070450532247928954,
+          "layout_family": "m2-metal-penetration-budget",
+          "scenario": "metal_penetration_budget",
+          "inputs": {
+            "position": [
+              44,
+              0.875,
+              64
+            ],
+            "strength": 0.5,
+            "wood_half": 0.025,
+            "thick_wood_half": 0.15,
+            "exhausting_half": 0.235
+          },
+          "checks": [
+            {
+              "rule": "R04-09",
+              "metric": "sword_wood_penetrated",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "穿过薄木板后仍能命中，输出冲量和伤害小于没有障碍",
+              "partial": true
+            },
+            {
+              "rule": "R04-09",
+              "metric": "sword_metal_stopped",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "同等厚度的金属完全挡住该术法",
+              "partial": true
+            },
+            {
+              "rule": "R04-09",
+              "metric": "sword_insufficient_stopped",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "预算耗尽时不输出冲量或伤害，也不扣灵力",
+              "partial": true
+            },
+            {
+              "rule": "R04-09",
+              "metric": "sword_second_panel_reduces_impulse",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "在已有一块木板前再加一块，剩余冲量与伤害继续降低",
+              "partial": true
+            },
+            {
+              "rule": "R04-09",
+              "metric": "sword_thickness_reduces_impulse",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "同材质加厚后，剩余冲量与伤害下降",
+              "partial": true
+            },
+            {
+              "rule": "R04-09",
+              "metric": "sword_beyond_target_unchanged",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "在目标之后放置金属不改变目标的接触结果",
+              "partial": true
+            }
+          ]
+        },
+        {
+          "id": "A-128",
+          "name": "同剂量毒瘴的抗性、密封与毒性累积",
+          "seed": 8070450532247928960,
+          "layout_family": "m2-miasma-material-exposure",
+          "scenario": "miasma_material_exposure",
+          "inputs": {
+            "position": [
+              52,
+              0.875,
+              48
+            ],
+            "exposure": [
+              36,
+              3,
+              36
+            ],
+            "clear": [
+              76,
+              3,
+              76
+            ],
+            "dose": 0.75,
+            "partial_resistance": 0.5,
+            "preloaded": 0.99
+          },
+          "checks": [
+            {
+              "rule": "R05-11",
+              "metric": "miasma_routes_to_distinct_material_states",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "同处毒瘴时金属累积腐蚀，角色累积毒素，两条状态独立"
+            },
+            {
+              "rule": "R05-11",
+              "metric": "miasma_continues_accumulating",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "两步连续暴露使腐蚀和毒素继续累积"
+            },
+            {
+              "rule": "R05-11",
+              "metric": "miasma_resistant_corrosion_ratio",
+              "op": "gt",
+              "value": 0.3,
+              "critical": true,
+              "criterion": "在场强约 0.75 时扣除 0.5 抗性后，腐蚀约为无抗性的三分之一"
+            },
+            {
+              "rule": "R05-11",
+              "metric": "miasma_resistant_corrosion_ratio",
+              "op": "lt",
+              "value": 0.37,
+              "critical": true,
+              "criterion": "在场强约 0.75 时扣除 0.5 抗性后，腐蚀约为无抗性的三分之一"
+            },
+            {
+              "rule": "R05-11",
+              "metric": "miasma_resistant_toxin_ratio",
+              "op": "gt",
+              "value": 0.3,
+              "critical": true,
+              "criterion": "在场强约 0.75 时扣除 0.5 抗性后，毒素约为无抗性的三分之一"
+            },
+            {
+              "rule": "R05-11",
+              "metric": "miasma_resistant_toxin_ratio",
+              "op": "lt",
+              "value": 0.37,
+              "critical": true,
+              "criterion": "在场强约 0.75 时扣除 0.5 抗性后，毒素约为无抗性的三分之一"
+            },
+            {
+              "rule": "R05-11",
+              "metric": "miasma_full_resistance_zero",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "完全抗毒的金属和角色无新增腐蚀或毒素"
+            },
+            {
+              "rule": "R05-11",
+              "metric": "miasma_sealed_zero",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "和未隔绝样本处在同一位置时，密封容器内两类样本不受毒瘴"
+            },
+            {
+              "rule": "R05-11",
+              "metric": "miasma_unsealed_positive",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "同样位于容器内但未密封时，两类样本仍按同等剂量受影响"
+            },
+            {
+              "rule": "R05-11",
+              "metric": "miasma_clear_air_zero",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "没有接触毒瘴的样本不产生腐蚀或毒素"
+            },
+            {
+              "rule": "R05-11",
+              "metric": "miasma_capped_corrosion",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "接近上限的样本持续接触后腐蚀封顶于 1"
+            },
+            {
+              "rule": "R05-11",
+              "metric": "miasma_capped_toxin",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "接近上限的角色持续接触后毒素封顶于 1"
+            }
+          ]
+        },
+        {
+          "id": "A-160",
+          "name": "巡逻、觅食、饮水和避险的意图选择",
+          "seed": 8070450532247928992,
+          "layout_family": "m2-life-patrol-response",
+          "scenario": "life_patrol_response",
+          "inputs": {
+            "position": [
+              42,
+              1,
+              42
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R07-05",
+              "metric": "patrol_valid_local_territory",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "默认领地半径为 64 米，零半径配置被拒，沿途始终在领地与所属区块"
+            },
+            {
+              "rule": "R07-05",
+              "metric": "patrol_visits_multiple_points",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "空闲生物沿领地内的巡逻点实际移动并换到第二个关键点"
+            },
+            {
+              "rule": "R07-05",
+              "metric": "patrol_need_and_threat_switch_intent",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "饥饿时选择觅食，口渴时选择饮水，可见威胁出现时逃跑"
+            }
+          ]
+        },
+        {
+          "id": "A-161",
+          "name": "灵兽接触食物和水源后才消耗资源",
+          "seed": 8070450532247928993,
+          "layout_family": "m2-life-resource-contact",
+          "scenario": "life_resource_contact",
+          "inputs": {
+            "position": [
+              50,
+              1,
+              62
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R07-07",
+              "metric": "resource_food_consumed_on_contact",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "饥饿超过 0.6 后向食物移动，接触前库存不动，吃到后饥饿与食物库存下降"
+            },
+            {
+              "rule": "R07-07",
+              "metric": "resource_water_consumed_on_contact",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "口渴超过 0.6 后向可达水源移动，接触前水量不动，饮水后口渴与水源库存下降"
+            },
+            {
+              "rule": "R07-07",
+              "metric": "resource_threshold_and_wall",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "需求未过线和唯一食物隔墙时，生物均没有消费资源"
+            },
+            {
+              "rule": "R07-07",
+              "metric": "resource_needs_in_bounds",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "饥饿和口渴在所有采样点都处于 0 到 1"
+            }
+          ]
+        },
+        {
+          "id": "A-162",
+          "name": "光照、警戒及巢位容量",
+          "seed": 8070450532247928994,
+          "layout_family": "m2-life-nest-capacity",
+          "scenario": "life_nest_capacity",
+          "inputs": {
+            "position": [
+              56,
+              1,
+              56
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R07-08",
+              "metric": "nest_light_verified",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "实测亮环境的光照高于两个暗环境"
+            },
+            {
+              "rule": "R07-08",
+              "metric": "nest_only_dark_and_calm",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "光亮时与警戒未消时都不休息，低光且无警戒才选巢"
+            },
+            {
+              "rule": "R07-08",
+              "metric": "nest_capacity_and_alternate",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "最近巢位满后改选次近空巢，两个巢都满后不能选领地外的巢"
+            }
+          ]
+        },
+        {
+          "id": "A-163",
+          "name": "重伤、冰封和中毒后生物如何行动",
+          "seed": 8070450532247928995,
+          "layout_family": "m2-life-creature-incapacity",
+          "scenario": "life_creature_incapacity",
+          "inputs": {
+            "position": [
+              60,
+              1,
+              72
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R07-11",
+              "metric": "incapacity_injury_slows",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "相同速度配置和路线下，受重伤的生物实际走得更短"
+            },
+            {
+              "rule": "R07-11",
+              "metric": "incapacity_frozen_then_thaws",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "冰封不低于 0.8 时停止位移，低于阈值后恢复移动"
+            },
+            {
+              "rule": "R07-11",
+              "metric": "incapacity_poison_damage_and_death",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "中毒后生命持续降低，死亡后停在原位，后续步不恢复活动"
+            }
+          ]
+        },
+        {
+          "id": "A-152",
+          "name": "灵草的光水温灵与地域适生条件",
+          "seed": 8070450532247928984,
+          "layout_family": "m2-life-herb-growth",
+          "scenario": "life_herb_growth",
+          "inputs": {
+            "position": [
+              84,
+              1,
+              92
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R09-01",
+              "metric": "growth_measured_environment",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "实际环境读数证明缺光、缺水、低温和缺灵气各有对照"
+            },
+            {
+              "rule": "R09-01",
+              "metric": "growth_controls_lag",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "相同时间下四种单因素不足以及不适生地块的灵草均生长较慢"
+            },
+            {
+              "rule": "R09-01",
+              "metric": "growth_suitable_plant_matures",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "适生样本逐步生长至成熟，成熟后进度保持在 1"
+            },
+            {
+              "rule": "R09-01",
+              "metric": "growth_progress_in_bounds",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "所有条件下的生长进度随步数不减并在 0 到 1 之间"
+            }
+          ]
+        },
+        {
+          "id": "A-153",
+          "name": "成熟灵草采收与跨区后的再萌生",
+          "seed": 8070450532247928985,
+          "layout_family": "m2-life-herb-harvest",
+          "scenario": "life_herb_harvest",
+          "inputs": {
+            "position": [
+              32,
+              1,
+              52
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R09-02",
+              "metric": "harvest_maturity_gate",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "未成熟植株不可采摘，成熟植株正常产出一份灵草"
+            },
+            {
+              "rule": "R09-02",
+              "metric": "harvest_scheduled_regrowth",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "采收当步写入约定的下一次萌生时间"
+            },
+            {
+              "rule": "R09-02",
+              "metric": "harvest_empty_until_regrowth",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "采收后地块清空，萌生之前重复采、跨区和读档都不增加库存"
+            },
+            {
+              "rule": "R09-02",
+              "metric": "harvest_new_identity",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "如期萌生得到新身份，旧身份不可再采，新植株尚未成熟"
+            },
+            {
+              "rule": "R09-02",
+              "metric": "harvest_total_after_retries",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "全部重试结束后仍只有原先采下的一份灵草"
+            }
+          ]
+        },
+        {
+          "id": "A-154",
+          "name": "按矿脉品质、余量与可用工具采矿",
+          "seed": 8070450532247928986,
+          "layout_family": "m2-life-ore-inventory",
+          "scenario": "life_ore_inventory",
+          "inputs": {
+            "position": [
+              48,
+              1,
+              44
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R09-04",
+              "metric": "ore_rejected_tools_no_side_effect",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "弱工具及耗尽耐久的工具失败，矿脉、矿石库存和工具耐久都相同"
+            },
+            {
+              "rule": "R09-04",
+              "metric": "ore_quality_yield_order",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "剩余矿量及工具相同的条件下，高品质矿脉单次产出更多"
+            },
+            {
+              "rule": "R09-04",
+              "metric": "ore_depletion_persists",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "最后一次产出以矿脉余量为上限，读档后耗尽矿脉不会再产矿"
+            },
+            {
+              "rule": "R09-04",
+              "metric": "ore_conservation",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "持有的矿石增量等于矿脉扣除量，工具只按成功采矿次数扣耐久"
+            }
+          ]
+        },
+        {
+          "id": "A-155",
+          "name": "湿热与密封差异如何影响食品品质",
+          "seed": 8070450532247928987,
+          "layout_family": "m2-life-goods-spoilage",
+          "scenario": "life_goods_spoilage",
+          "inputs": {
+            "position": [
+              76,
+              1,
+              60
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R09-10",
+              "metric": "spoilage_temperature_and_humidity",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "保持湿度或温度不变时，温度较高或湿度较大的对照先变质"
+            },
+            {
+              "rule": "R09-10",
+              "metric": "spoilage_sealed_slower",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "每种温湿度下密封货物都比敞开货物变质慢"
+            },
+            {
+              "rule": "R09-10",
+              "metric": "spoilage_color_changes",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "冷干对照仍新鲜，热湿物资出现色泽变化，再过一段时间后腐坏"
+            },
+            {
+              "rule": "R09-10",
+              "metric": "spoilage_progress_and_bounds",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "所有对照在规定时间内品质持续下降，品质在 0 到 1 之间"
+            },
+            {
+              "rule": "R09-10",
+              "metric": "spoilage_no_restore",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "离场、读档和再到访均未恢复已经损失的品质"
+            }
+          ]
+        },
+        {
+          "id": "A-156",
+          "name": "丹药库存、冷却与疗伤补灵上限",
+          "seed": 8070450532247928988,
+          "layout_family": "m2-life-pill-recovery",
+          "scenario": "life_pill_recovery",
+          "inputs": {
+            "position": [
+              68,
+              1,
+              76
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R15-05",
+              "metric": "pill_mana_capped",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "补灵丹实际增加灵力，达到该境界的灵力上限便停止"
+            },
+            {
+              "rule": "R15-05",
+              "metric": "pill_health_capped",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "疗伤丹实际增加生命，恢复量没有越过生命上限"
+            },
+            {
+              "rule": "R15-05",
+              "metric": "pill_cooldown_and_empty",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "冷却中另一枚丹药无效且不会消耗，库存耗尽后也没有恢复效果"
+            },
+            {
+              "rule": "R15-05",
+              "metric": "pill_stock_debited_once",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "库存只扣除各成功服用的一枚丹药"
+            },
+            {
+              "rule": "R15-05",
+              "metric": "pill_disabled_unchanged",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "已失效的丹药不产生疗伤或库存变化"
+            }
+          ]
+        },
+        {
+          "id": "A-157",
+          "name": "同种原料在三种炉温历程下的产出",
+          "seed": 8070450532247928989,
+          "layout_family": "m2-life-furnace-window",
+          "scenario": "life_furnace_window",
+          "inputs": {
+            "position": [
+              88,
+              1,
+              88
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R15-06",
+              "metric": "furnace_duration_preserved",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "读档前后的炉况相同，足时前没有产出，到时才结算"
+            },
+            {
+              "rule": "R15-06",
+              "metric": "furnace_quality_order",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "全程合温的丹药优于中途偏温的丹药，整炉低温批次失败"
+            },
+            {
+              "rule": "R15-06",
+              "metric": "furnace_failed_batch_no_result",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "全程合温和部分合温均出丹，整炉低温无丹"
+            },
+            {
+              "rule": "R15-06",
+              "metric": "furnace_batch_accounts",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "原料明细、产物明细和库存差额相符，重复开炉不会重复扣料"
+            }
+          ]
+        },
+        {
+          "id": "A-159",
+          "name": "同一只灵兽的跨区迁移与死亡历史",
+          "seed": 8070450532247928991,
+          "layout_family": "m2-life-ecology-migration",
+          "scenario": "life_ecology_migration",
+          "inputs": {
+            "position": [
+              127.8,
+              1,
+              20
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R07-13",
+              "metric": "migration_three_routes_equal",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "区块在场、离屏及离屏读档三次运行的身份历史、死亡时间和位置一致"
+            },
+            {
+              "rule": "R07-13",
+              "metric": "migration_exact_lifecycle",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "未出生没有记录，随后同一身份只登记、跨区和死亡各一次，逐时查询可见来源和去向"
+            },
+            {
+              "rule": "R07-13",
+              "metric": "migration_actual_streaming",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "迁移当步实际核实了两块区块在场或都处于离屏"
+            },
+            {
+              "rule": "R07-13",
+              "metric": "migration_invalid_moves_rejected",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "另外验证登记后原地迁移和死亡后跨区迁移都被拒绝"
+            }
+          ]
+        },
+        {
+          "id": "A-208",
+          "name": "玩家主动神识探查及阵法遮识",
+          "scenario": "player_probe",
+          "seed": 8070450532247929040,
+          "layout_family": "m2-player-probe",
+          "inputs": {
+            "position": [
+              64.0,
+              0.875,
+              64.0
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R08-13",
+              "metric": "probe_open_uses_current_target",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "阵法耗尽后返回同一自然目标的身份与准确坐标"
+            },
+            {
+              "rule": "R08-13",
+              "metric": "probe_partial_clues_only",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "部分挡识仅给方向线索"
+            },
+            {
+              "rule": "R08-13",
+              "metric": "probe_fully_blocked",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "完全挡识无需返回任何目标线索"
+            },
+            {
+              "rule": "R08-13",
+              "metric": "probe_same_cost_shielded_open_empty",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "完全挡识、无遮挡和空场的扣费相同"
+            },
+            {
+              "rule": "R08-13",
+              "metric": "probe_spends_with_empty_area",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "空场探查成功发出且扣除灵力"
+            }
+          ]
+        },
+        {
+          "id": "A-209",
+          "name": "境界灵压的实际位移对照",
+          "scenario": "player_pressure",
+          "seed": 8070450532247929041,
+          "layout_family": "m2-player-pressure",
+          "inputs": {
+            "position": [
+              64.0,
+              0.875,
+              64.0
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R14-03",
+              "metric": "pressure_activated",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "玩家成功释放灵压"
+            },
+            {
+              "rule": "R14-03",
+              "metric": "pressure_weak_lower_realm_slower",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "同距离位阶差越大，生物实际走得越短"
+            },
+            {
+              "rule": "R14-03",
+              "metric": "pressure_attenuates_over_distance",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "范围内更远的低阶生物行动受影响更小"
+            },
+            {
+              "rule": "R14-03",
+              "metric": "pressure_no_same_realm_effect",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "同阶生物以原速度行动"
+            },
+            {
+              "rule": "R14-03",
+              "metric": "pressure_no_effect_beyond_32_metres",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "32 米外的生物以原速度行动"
+            },
+            {
+              "rule": "R14-03",
+              "metric": "pressure_full_ward_blocks_effect",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "完整挡识阵法后的生物以原速度行动"
+            },
+            {
+              "rule": "R14-03",
+              "metric": "pressure_expiry_restores_full_stride",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "持续时间走完后，近处受影响生物恢复正常位移"
+            }
+          ]
+        },
+        {
+          "id": "A-210",
+          "name": "敛息维持、术法暴露及恢复",
+          "scenario": "player_concealment",
+          "seed": 8070450532247929042,
+          "layout_family": "m2-player-concealment",
+          "inputs": {
+            "position": [
+              64.0,
+              0.875,
+              64.0
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R14-06",
+              "metric": "concealment_shortens_identification_distance",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "开启敛息后近处仍可认出玩家，远处观察者失去身份线索"
+            },
+            {
+              "rule": "R14-06",
+              "metric": "concealment_consumes_and_maintains",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "开启及持续维持均消耗灵力"
+            },
+            {
+              "rule": "R14-06",
+              "metric": "concealment_held_during_windup",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "攻击前摇期间保持敛息"
+            },
+            {
+              "rule": "R14-06",
+              "metric": "concealment_released_spell_exposes",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "法术成功释放后，远处观察者重新辨出玩家"
+            },
+            {
+              "rule": "R14-06",
+              "metric": "concealment_returns_after_attack",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "暴露期过后重新生效"
+            },
+            {
+              "rule": "R14-06",
+              "metric": "concealment_loss_of_mana_restores_aura",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "灵力耗尽无法继续维持，远处观察者恢复玩家身份线索"
+            }
+          ]
         }
       ]
     },
@@ -2145,6 +3916,1460 @@
               "value": true,
               "critical": true,
               "criterion": "世界窗口关闭时入口不在活动区，回访后入口重新加载"
+            }
+          ]
+        },
+        {
+          "id": "B-94",
+          "name": "星海低海床、高碰撞地面和进出水面",
+          "seed": 8070450532247928926,
+          "layout_family": "m2-paper-environment-sea",
+          "scenario": "environment_sea",
+          "inputs": {
+            "position": [
+              5556,
+              0,
+              1196
+            ],
+            "low_floor": -160,
+            "high_floor": 6,
+            "deep_y": -72,
+            "air_y": 8,
+            "land": [
+              -3340,
+              -72,
+              -1988
+            ],
+            "ticks": 12
+          },
+          "checks": [
+            {
+              "rule": "R01-12",
+              "metric": "sea_depth_minimum",
+              "op": "ge",
+              "value": 0,
+              "criterion": "陆地和不同海拔查询的参考水深非负",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R01-12",
+              "metric": "sea_depth_matches_column",
+              "op": "eq",
+              "value": true,
+              "criterion": "参考水深等于海面至海床，陆地水深为零",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R01-12",
+              "metric": "sea_current_water_only",
+              "op": "eq",
+              "value": true,
+              "criterion": "仅位于海面以下且未越过海床时读取非零海流",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R01-12",
+              "metric": "sea_open_drift",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "低海床中，未主动游动的水下修士发生水平漂移",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R01-12",
+              "metric": "sea_air_drift",
+              "op": "lt",
+              "value": 0.02,
+              "criterion": "水面以上的水平漂移小于两厘米",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R01-12",
+              "metric": "sea_airborne",
+              "op": "eq",
+              "value": true,
+              "criterion": "海面以上以空气姿态下落",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R01-12",
+              "metric": "sea_crossed_down",
+              "op": "eq",
+              "value": true,
+              "criterion": "由空气穿越海面进入潜泳受力",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R01-12",
+              "metric": "sea_crossed_up",
+              "op": "eq",
+              "value": true,
+              "criterion": "浮出后下一步恢复空气姿态与竖直落体加速度",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R01-12",
+              "metric": "sea_false_depth_grounded",
+              "op": "eq",
+              "value": true,
+              "criterion": "同一预测海区的高实际碰撞面令玩家落地且不随深流漂移",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R01-12",
+              "metric": "sea_bed_collision_error",
+              "op": "lt",
+              "value": 0.01,
+              "criterion": "低实体海床阻止潜水玩家继续下沉，脚底贴近碰撞面",
+              "critical": true,
+              "partial": true
+            }
+          ]
+        },
+        {
+          "id": "B-95",
+          "name": "非零地表的罡风门槛、限高和升力恢复",
+          "seed": 8070450532247928927,
+          "layout_family": "m2-paper-environment-gale",
+          "scenario": "environment_gale",
+          "inputs": {
+            "position": [
+              788,
+              0,
+              2548
+            ],
+            "ground": 9,
+            "ceiling_ticks": 6
+          },
+          "checks": [
+            {
+              "rule": "R01-13",
+              "metric": "gale_threshold_x_velocity_gain",
+              "op": "gt",
+              "value": 0.01,
+              "criterion": "相对地表三百米处，东向速度增加",
+              "critical": true
+            },
+            {
+              "rule": "R01-13",
+              "metric": "gale_normal_rise",
+              "op": "gt",
+              "value": 0.3,
+              "criterion": "进入衰减带前可正常上升",
+              "critical": true
+            },
+            {
+              "rule": "R01-13",
+              "metric": "gale_soft_less_lift",
+              "op": "eq",
+              "value": true,
+              "criterion": "同样操控越接近上沿，恢复的上升速度越低",
+              "critical": true
+            },
+            {
+              "rule": "R01-13",
+              "metric": "gale_ceiling_height",
+              "op": "le",
+              "value": 2000,
+              "criterion": "玩家顶端不超过相对地表两千米",
+              "critical": true
+            },
+            {
+              "rule": "R01-13",
+              "metric": "gale_clamped_from_above",
+              "op": "eq",
+              "value": true,
+              "criterion": "到达硬上限的玩家以身体顶端贴住限高线",
+              "critical": true
+            },
+            {
+              "rule": "R01-13",
+              "metric": "gale_descent_recovered",
+              "op": "eq",
+              "value": true,
+              "criterion": "下降后重新给升力能够恢复向上飞行",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "B-96",
+          "name": "金鼓原从区块两侧抵达同一入口",
+          "seed": 8070450532247928928,
+          "layout_family": "m2-paper-environment-landmark",
+          "scenario": "environment_landmark",
+          "inputs": {
+            "start": {
+              "position": [
+                1900,
+                120,
+                800
+              ],
+              "active_radius": 0,
+              "m2_world": {
+                "geography": true
+              }
+            },
+            "left": [
+              1900,
+              120,
+              800
+            ],
+            "right": [
+              1940,
+              120,
+              800
+            ],
+            "gate": [
+              1920,
+              120,
+              800
+            ],
+            "outside": [
+              2084,
+              120,
+              800
+            ],
+            "outside_same_chunk": [
+              1896,
+              120,
+              792
+            ],
+            "landmark": "ancient-battlefield-ruins",
+            "story_ids": [
+              "m2:demonic-invasion-resolved"
+            ],
+            "tiles": [
+              {
+                "station": [
+                  1900,
+                  120,
+                  820
+                ],
+                "bounds": [
+                  1795,
+                  800,
+                  1920,
+                  896
+                ]
+              },
+              {
+                "station": [
+                  1940,
+                  120,
+                  820
+                ],
+                "bounds": [
+                  1920,
+                  800,
+                  2045,
+                  896
+                ]
+              },
+              {
+                "station": [
+                  1900,
+                  120,
+                  936
+                ],
+                "bounds": [
+                  1795,
+                  896,
+                  1920,
+                  992
+                ]
+              },
+              {
+                "station": [
+                  1940,
+                  120,
+                  936
+                ],
+                "bounds": [
+                  1920,
+                  896,
+                  2045,
+                  992
+                ]
+              }
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R01-14",
+              "metric": "landmark_same_entrance",
+              "op": "eq",
+              "value": true,
+              "criterion": "从金鼓原两侧都能到达同一蓝图主入口",
+              "critical": true
+            },
+            {
+              "rule": "R01-14",
+              "metric": "landmark_expected_story_ids",
+              "op": "eq",
+              "value": true,
+              "criterion": "主入口返回同一套剧情编号",
+              "critical": true
+            },
+            {
+              "rule": "R01-14",
+              "metric": "landmark_absent_outside",
+              "op": "eq",
+              "value": true,
+              "criterion": "越过蓝图边界后，无论是否跨区，世界坐标查询均返回无该地标",
+              "critical": true
+            },
+            {
+              "rule": "R01-14",
+              "metric": "landmark_footprint_crops_match",
+              "op": "eq",
+              "value": true,
+              "criterion": "金鼓原跨越的四个区块依据实际边界裁剪蓝图占地",
+              "critical": true
+            },
+            {
+              "rule": "R01-14",
+              "metric": "landmark_exact_entrance_owner",
+              "op": "eq",
+              "value": true,
+              "criterion": "四块中只有实际入口所在区块拥有主入口并发布一套剧情编号",
+              "critical": true
+            },
+            {
+              "rule": "R01-14",
+              "metric": "landmark_tile_outside_absent",
+              "op": "eq",
+              "value": true,
+              "criterion": "没有与地标相交的相邻区块不重复发布该地标",
+              "critical": true
+            },
+            {
+              "rule": "R01-14",
+              "metric": "landmark_four_tile_seam_delta",
+              "op": "lt",
+              "value": 0.01,
+              "criterion": "地标东西、南北四段接边的实际高程差均小于一厘米",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "B-97",
+          "name": "虚天殿寒热体积的交界、偏置和上下限",
+          "seed": 8070450532247928929,
+          "layout_family": "m2-paper-environment-temperature",
+          "scenario": "environment_temperature",
+          "inputs": {
+            "start": {
+              "position": [
+                5998,
+                47,
+                2132
+              ],
+              "active_radius": 0,
+              "flat_ground": 9
+            },
+            "zones": [
+              {
+                "center": [
+                  5998,
+                  47,
+                  2132
+                ],
+                "half": [
+                  4,
+                  5,
+                  5
+                ],
+                "delta_c": -36
+              },
+              {
+                "center": [
+                  6034,
+                  47,
+                  2132
+                ],
+                "half": [
+                  4,
+                  5,
+                  5
+                ],
+                "delta_c": 94
+              },
+              {
+                "center": [
+                  6006,
+                  47,
+                  2132
+                ],
+                "half": [
+                  4,
+                  5,
+                  5
+                ],
+                "delta_c": -400
+              },
+              {
+                "center": [
+                  6026,
+                  47,
+                  2132
+                ],
+                "half": [
+                  4,
+                  5,
+                  5
+                ],
+                "delta_c": 2000
+              }
+            ],
+            "positions": {
+              "cold": [
+                5998,
+                47,
+                2132
+              ],
+              "hot": [
+                6034,
+                47,
+                2132
+              ],
+              "colder": [
+                6006,
+                47,
+                2132
+              ],
+              "hotter": [
+                6026,
+                47,
+                2132
+              ],
+              "west": [
+                5993.999,
+                47,
+                2132
+              ],
+              "east": [
+                6038,
+                47,
+                2132
+              ],
+              "above": [
+                6034,
+                52,
+                2132
+              ]
+            },
+            "cold_bias": -36,
+            "hot_bias": 94
+          },
+          "checks": [
+            {
+              "rule": "R02-12",
+              "metric": "temperature_cold_bias_error",
+              "op": "lt",
+              "value": 1e-09,
+              "criterion": "低温体积只在境内用当地温度扣除指定值",
+              "critical": true
+            },
+            {
+              "rule": "R02-12",
+              "metric": "temperature_hot_bias_error",
+              "op": "lt",
+              "value": 1e-09,
+              "criterion": "地火体积只在境内用当地温度增加指定值",
+              "critical": true
+            },
+            {
+              "rule": "R02-12",
+              "metric": "temperature_colder_clamp",
+              "op": "eq",
+              "value": -100,
+              "criterion": "极寒环境温度限于零下一百度",
+              "critical": true
+            },
+            {
+              "rule": "R02-12",
+              "metric": "temperature_hotter_clamp",
+              "op": "eq",
+              "value": 1200,
+              "criterion": "地火环境温度限于一千二百度",
+              "critical": true
+            },
+            {
+              "rule": "R02-12",
+              "metric": "temperature_outside_error",
+              "op": "lt",
+              "value": 1e-09,
+              "criterion": "离开体积、越过上沿或进入下一块时读回原背景温度",
+              "critical": true
+            },
+            {
+              "rule": "R02-12",
+              "metric": "temperature_clamped_ordering",
+              "op": "eq",
+              "value": true,
+              "criterion": "体积温度从极寒、普通冷、背景、普通热到极热依序升高",
+              "critical": true
+            }
+          ]
+        },
+        {
+          "id": "B-98",
+          "name": "独立阴魂、妖气和降雨清烟",
+          "seed": 8070450532247928930,
+          "layout_family": "m2-paper-environment-haze",
+          "scenario": "environment_haze",
+          "inputs": {
+            "start": {
+              "position": [
+                -2452,
+                2,
+                -2932
+              ],
+              "active_radius": 0,
+              "flat_ground": 0,
+              "m2_entities": [
+                {
+                  "id": "m2:desert-kiln",
+                  "material": "dry_wood",
+                  "kind": "crate",
+                  "pos": [
+                    -2460,
+                    2,
+                    -2940
+                  ],
+                  "static": true,
+                  "burning": true,
+                  "fire_intensity": 0.85,
+                  "fuel": 0.9,
+                  "temp": 420
+                }
+              ]
+            },
+            "origin": [
+              -2460,
+              2,
+              -2940
+            ],
+            "dose": {
+              "yin_soul": 0.54,
+              "yao": 0.36
+            },
+            "first_tick": 10,
+            "last_tick": 130,
+            "fire_id": "m2:desert-kiln"
+          },
+          "checks": [
+            {
+              "rule": "R13-09",
+              "metric": "haze_smoke_present",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "实际燃烧产生独立自然烟雾",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R13-09",
+              "metric": "haze_yin_present",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "烟区仍能单独读取阴魂",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R13-09",
+              "metric": "haze_yao_present",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "烟区仍能单独读取妖气",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R13-09",
+              "metric": "haze_yin_stopped_by_own_ward",
+              "op": "eq",
+              "value": 0,
+              "criterion": "阴魂被专用阵界截留",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R13-09",
+              "metric": "haze_yao_passes_yin_ward",
+              "op": "gt",
+              "value": 0.001,
+              "criterion": "妖气经过只拦阴魂的阵界",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R13-09",
+              "metric": "haze_yao_stopped_by_own_ward",
+              "op": "eq",
+              "value": 0,
+              "criterion": "妖气被专用阵界截留",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R13-09",
+              "metric": "haze_yin_passes_yao_ward",
+              "op": "gt",
+              "value": 0.001,
+              "criterion": "阴魂经过只拦妖气的阵界",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R13-09",
+              "metric": "haze_fire_extinguished",
+              "op": "eq",
+              "value": true,
+              "criterion": "降雨加泼水后火源已熄灭，干侧火源继续燃烧",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R13-09",
+              "metric": "haze_smoke_after_extinguishing",
+              "op": "lt",
+              "value": 0.5,
+              "criterion": "熄灭后烟雾逐步消散",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R13-09",
+              "metric": "haze_smoke_reduction",
+              "op": "gt",
+              "value": 0.3,
+              "criterion": "同一时点清烟侧烟雾显著少于干侧对照",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R13-09",
+              "metric": "haze_yin_after_cleanup",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "清烟后仍可单独读取阴魂",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R13-09",
+              "metric": "haze_yao_after_cleanup",
+              "op": "gt",
+              "value": 0.1,
+              "criterion": "清烟后仍可单独读取妖气",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R13-09",
+              "metric": "haze_gas_inventory_error_after_cleanup",
+              "op": "lt",
+              "value": 1e-12,
+              "criterion": "清烟后阴魂和妖气总库存分别守恒",
+              "critical": true,
+              "partial": true
+            }
+          ]
+        },
+        {
+          "id": "B-123",
+          "name": "负温下乾蓝冰焰的降温与焚蚀",
+          "seed": 8070450532247928955,
+          "layout_family": "m2-negative-temperature-ice-flame",
+          "scenario": "negative_temperature_ice_flame",
+          "inputs": {
+            "position": [
+              24,
+              0.875,
+              24
+            ],
+            "temperature": -30,
+            "strength": 0.75
+          },
+          "checks": [
+            {
+              "rule": "R05-13",
+              "metric": "ice_flame_casts_applied",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "乾蓝冰焰的两次施法以及普通冰术都被接受"
+            },
+            {
+              "rule": "R05-13",
+              "metric": "ice_flame_temp_before",
+              "op": "lt",
+              "value": 0,
+              "critical": true,
+              "criterion": "乾蓝冰焰的样本在释放之前已处于负温"
+            },
+            {
+              "rule": "R05-13",
+              "metric": "ice_flame_temp_after",
+              "op": "lt",
+              "value": -60,
+              "critical": true,
+              "criterion": "实体温度继续降到零下 60 度以下"
+            },
+            {
+              "rule": "R05-13",
+              "metric": "ice_flame_cold_flux",
+              "op": "lt",
+              "value": 0,
+              "critical": true,
+              "criterion": "第一次命中直接返回独立的负向冷量"
+            },
+            {
+              "rule": "R05-13",
+              "metric": "ice_flame_erosion_output",
+              "op": "gt",
+              "value": 0,
+              "critical": true,
+              "criterion": "同一次命中直接返回正的焚蚀"
+            },
+            {
+              "rule": "R05-13",
+              "metric": "ice_flame_erosion_first",
+              "op": "gt",
+              "value": 0,
+              "critical": true,
+              "criterion": "首轮焚蚀实际写入目标的术法状态"
+            },
+            {
+              "rule": "R05-13",
+              "metric": "ice_flame_erosion_cap",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "重复焚蚀的总量在 1 封顶"
+            },
+            {
+              "rule": "R05-13",
+              "metric": "ice_control_cold_flux",
+              "op": "lt",
+              "value": 0,
+              "critical": true,
+              "criterion": "普通冰术也确实压低温度"
+            },
+            {
+              "rule": "R05-13",
+              "metric": "ice_control_erosion",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "普通冰术不会把降温变成焚蚀"
+            }
+          ]
+        },
+        {
+          "id": "B-124",
+          "name": "天星城御空与居住层权限",
+          "seed": 8070450532247928956,
+          "layout_family": "m2-tianxing-city-permissions",
+          "scenario": "tianxing_city_permissions",
+          "inputs": {
+            "position": [
+              6272,
+              0.875,
+              1152
+            ],
+            "maximum_layers": [
+              0,
+              20,
+              40,
+              60,
+              81
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R16-02",
+              "metric": "city_mortal_foot_allowed",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "凡人只可登记山脚"
+            },
+            {
+              "rule": "R16-02",
+              "metric": "city_mortal_flight",
+              "op": "eq",
+              "value": false,
+              "critical": true,
+              "criterion": "凡人在城内的普通飞行输入不使人物起飞"
+            },
+            {
+              "rule": "R16-02",
+              "metric": "city_without_mana_denied",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "没有灵力的炼气角色收到禁飞并保持在地面"
+            },
+            {
+              "rule": "R16-02",
+              "metric": "city_cultivator_flight",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "有灵力的炼气至元婴角色均能通过普通操作御空"
+            },
+            {
+              "rule": "R16-02",
+              "metric": "city_residence_saved",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "恰好申请权限上限时通过，越权申请不覆盖已有居住登记"
+            },
+            {
+              "rule": "R16-02",
+              "metric": "city_max_layers_match",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "山脚和各境界的居住层权限依次为 0、20、40、60、81"
+            },
+            {
+              "rule": "R16-02",
+              "metric": "city_upper_layer_rejected",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "凡人及各境界申请高一层均被拒，82 层也是非法参数"
+            }
+          ]
+        },
+        {
+          "id": "B-125",
+          "name": "落云宗结婴、天兆和唯一晋升记录",
+          "seed": 8070450532247928957,
+          "layout_family": "m2-nascent-soul-breakthrough",
+          "scenario": "nascent_soul_breakthrough",
+          "inputs": {
+            "position": [
+              2304,
+              0.875,
+              1792
+            ],
+            "spirit": 0.8,
+            "mana": 500,
+            "landmark": "luoyun-breakthrough",
+            "omen_ttl": 120
+          },
+          "checks": [
+            {
+              "rule": "R14-10",
+              "metric": "nascent_prerequisites_rejected",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "分别缺进度、缺灵力、灵气不足、飞行中都无法晋升或产生里程碑"
+            },
+            {
+              "rule": "R14-10",
+              "metric": "nascent_lower_realm_not_eligible",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "筑基升到结丹不会提前晋升元婴，也不产生结婴天兆"
+            },
+            {
+              "rule": "R14-10",
+              "metric": "nascent_progress_bounds",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "进度低于 0 或高于 1 的开局均被拒绝"
+            },
+            {
+              "rule": "R14-10",
+              "metric": "nascent_initial_progress",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "完整的结丹进度读作 1"
+            },
+            {
+              "rule": "R14-10",
+              "metric": "nascent_realm",
+              "op": "eq",
+              "value": 4,
+              "critical": true,
+              "criterion": "合法结婴从结丹升至元婴"
+            },
+            {
+              "rule": "R14-10",
+              "metric": "nascent_progress_reset",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "成功后进度回到 0"
+            },
+            {
+              "rule": "R14-10",
+              "metric": "nascent_exactly_one_promotion",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "同一步发两次并次步重试也只发生一次晋升，且能回查新增的里程碑"
+            },
+            {
+              "rule": "R14-10",
+              "metric": "nascent_milestone_tick",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "首次晋升的步号写入世界流水"
+            },
+            {
+              "rule": "R14-10",
+              "metric": "nascent_no_repeated_cost",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "首次成功扣灵力，重复请求不再次消耗"
+            },
+            {
+              "rule": "R14-10",
+              "metric": "nascent_at_story_cave",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "结婴玩家起点和天兆出现坐标均可查到落云宗药园结婴洞府地标"
+            },
+            {
+              "rule": "R14-10",
+              "metric": "nascent_failed_no_omen",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "条件不满足时既无天兆通知，也无短时天兆残留"
+            },
+            {
+              "rule": "R14-10",
+              "metric": "nascent_omen_matches_promotion",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "当步只有一条天兆，且事件标识、地点与此次晋升吻合"
+            },
+            {
+              "rule": "R14-10",
+              "metric": "nascent_omen_expires_without_replay",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "天兆持续 120 步后恰好消失，重试不再次发出"
+            },
+            {
+              "rule": "R14-10",
+              "metric": "nascent_ledger_after_omen_expires",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "天兆消退后永久里程碑仍可回查"
+            }
+          ]
+        },
+        {
+          "id": "B-126",
+          "name": "虚天殿同材质样本的极寒脆化与碰撞破裂",
+          "seed": 8070450532247928958,
+          "layout_family": "m2-cold-material-collision",
+          "scenario": "cold_material_collision",
+          "inputs": {
+            "position": [
+              6020,
+              0.875,
+              2112
+            ],
+            "sample": [
+              6025,
+              3,
+              2124
+            ],
+            "landmark": "ice-fire-trial",
+            "mass": 200,
+            "impact_speed": 10,
+            "delta_celsius": [
+              -55,
+              -110
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R05-10",
+              "metric": "cold_sample_in_ice_path",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "地理协议确认受力样本位于虚天殿冰火道"
+            },
+            {
+              "rule": "R05-10",
+              "metric": "cold_pair_matches_impact",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "质量与起始速度相同的两次撞击，按实际速度变化核对冲量相等"
+            },
+            {
+              "rule": "R05-10",
+              "metric": "cold_warm_brittleness",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "常温样本的材质脆化为 0"
+            },
+            {
+              "rule": "R05-10",
+              "metric": "cold_intermediate_brittleness",
+              "op": "gt",
+              "value": 0,
+              "critical": true,
+              "criterion": "中度降温后脆化位于 0 和 1 之间"
+            },
+            {
+              "rule": "R05-10",
+              "metric": "cold_intermediate_brittleness",
+              "op": "lt",
+              "value": 1,
+              "critical": true,
+              "criterion": "中度降温后脆化位于 0 和 1 之间"
+            },
+            {
+              "rule": "R05-10",
+              "metric": "cold_extreme_brittleness",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "极寒样本的脆化到 1 后封顶"
+            },
+            {
+              "rule": "R05-10",
+              "metric": "cold_extreme_intact_at_rest",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "同样极寒且达到同样的脆化时，没有撞击的样本仍完整"
+            },
+            {
+              "rule": "R05-10",
+              "metric": "cold_impacted_warm_intact",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "同等冲量下，未降温的样本保持完整且无断裂事件"
+            },
+            {
+              "rule": "R05-10",
+              "metric": "cold_impacted_sample_fractured",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "极寒样本失去完整性和碰撞，并在受撞步发出一次断裂事件"
+            }
+          ]
+        },
+        {
+          "id": "B-127",
+          "name": "坊市目击与天星城禁制取证",
+          "seed": 8070450532247928959,
+          "layout_family": "m2-law-market-city-evidence",
+          "scenario": "law_evidence",
+          "inputs": {
+            "market": [
+              384,
+              0.875,
+              128
+            ],
+            "outside": [
+              700,
+              0.875,
+              128
+            ],
+            "city": [
+              6272,
+              0.875,
+              1152
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R16-03",
+              "metric": "law_market_unseen_no_case",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "目击者隔墙且无禁制取证，交易申请被拒但不立案、不追捕"
+            },
+            {
+              "rule": "R16-03",
+              "metric": "law_market_witness_reported",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "有目击者发现违规时立案，世界流水及案情可追溯到目击者"
+            },
+            {
+              "rule": "R16-03",
+              "metric": "law_market_guard_pursues",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "成功立案后守卫得到追踪目标和申报方"
+            },
+            {
+              "rule": "R16-03",
+              "metric": "law_market_only_one_penalty",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "同一次到访的同类违规仅记录一张罚单"
+            },
+            {
+              "rule": "R16-03",
+              "metric": "law_city_ward_reported",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "隔墙看不见时，天星城禁制能提供独立的可追溯证据"
+            },
+            {
+              "rule": "R16-03",
+              "metric": "law_city_guard_pursues",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "禁制把追踪线索发给守卫，无关的客人不能获得线索"
+            }
+          ]
+        },
+        {
+          "id": "B-129",
+          "name": "黄龙山阵柱过载、断裂停供与单次修葺",
+          "seed": 8070450532247928961,
+          "layout_family": "m2-huanglong-formation-column",
+          "scenario": "huanglong_formation_column",
+          "inputs": {
+            "position": [
+              3332,
+              0.875,
+              2564
+            ],
+            "landmark": "huanglong-defense",
+            "cost": 4,
+            "load_limit": 2,
+            "stored_energy": 40,
+            "failure_tick": 4
+          },
+          "checks": [
+            {
+              "rule": "R05-15",
+              "metric": "column_in_huanglong",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "实际断裂阵柱位于黄龙山防线"
+            },
+            {
+              "rule": "R05-15",
+              "metric": "column_load_accumulates_cracks",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "持续过载先在多个世界步积累裂纹，阵柱保持完整且阵法继续开启"
+            },
+            {
+              "rule": "R05-15",
+              "metric": "column_cracks_at_failure",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "达破裂阈值时裂纹为 1"
+            },
+            {
+              "rule": "R05-15",
+              "metric": "column_overload_cuts_energy",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "裂纹达阈值的当步阵柱破裂、失去碰撞且阵法停供"
+            },
+            {
+              "rule": "R05-15",
+              "metric": "column_normal_remains_intact",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "同样耗能但额定值足够的对照阵柱没有裂纹且阵法仍在供能"
+            },
+            {
+              "rule": "R05-15",
+              "metric": "column_break_notices_once",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "阵法过载和阵柱断裂当步各通知一次，之后无重复通知"
+            },
+            {
+              "rule": "R05-15",
+              "metric": "column_invalid_repair_preserves_damage",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "缺少有效灵石的修葺请求不修复阵柱或阵法"
+            },
+            {
+              "rule": "R05-15",
+              "metric": "column_independent_repair_event",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "有效修葺消耗一块灵石并产生独立事件，重复请求不会重发"
+            },
+            {
+              "rule": "R05-15",
+              "metric": "column_repaired_but_unpowered",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "阵柱恢复完整且裂纹清零，修好的阵法仍须另供能"
+            }
+          ]
+        },
+        {
+          "id": "B-164",
+          "name": "肉身损毁后唯一元婴的遁出条件",
+          "seed": 8070450532247928996,
+          "layout_family": "m2-life-nascent-soul-escape",
+          "scenario": "life_nascent_soul_escape",
+          "inputs": {
+            "position": [
+              22,
+              1,
+              24
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R07-14",
+              "metric": "soul_conditions_gate_escape",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "元婴期且启用遁出、未被封禁的身体才生成元婴"
+            },
+            {
+              "rule": "R07-14",
+              "metric": "soul_body_stays_dead",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "四个原身体都保持死亡，离屏和返回也没有恢复活动"
+            },
+            {
+              "rule": "R07-14",
+              "metric": "soul_one_identity_after_return",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "元婴出现在原身体以外的可达位置，读档回访后登记仍只有一次"
+            }
+          ]
+        },
+        {
+          "id": "B-150",
+          "name": "同一魔气场的无护体、半护体与隔绝对照",
+          "seed": 8070450532247928982,
+          "layout_family": "m2-life-demonic-guard",
+          "scenario": "life_demonic_guard",
+          "inputs": {
+            "position": [
+              20,
+              1,
+              20
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R13-07",
+              "metric": "demonic_field_verified",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "通过环境查询确认暴露点有魔气、干净点为零"
+            },
+            {
+              "rule": "R13-07",
+              "metric": "demonic_guard_before_erosion",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "同处魔气场时，无护体者侵蚀高于半护体者，完全隔绝者为零"
+            },
+            {
+              "rule": "R13-07",
+              "metric": "demonic_prethreshold_health_loss",
+              "op": "eq",
+              "value": 0,
+              "critical": true,
+              "criterion": "前八步的侵蚀尚未超过阈值，各生物生命不下降"
+            },
+            {
+              "rule": "R13-07",
+              "metric": "demonic_delayed_guard_damage",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "无护体者先掉生命，半护体者超过阈值后才掉生命"
+            },
+            {
+              "rule": "R13-07",
+              "metric": "demonic_damage_continues",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "两者超过阈值后继续损失生命"
+            },
+            {
+              "rule": "R13-07",
+              "metric": "demonic_unguarded_health_loss",
+              "op": "gt",
+              "value": 0,
+              "critical": true,
+              "criterion": "无护体者最终损失生命"
+            },
+            {
+              "rule": "R13-07",
+              "metric": "demonic_guarded_health_loss",
+              "op": "gt",
+              "value": 0,
+              "critical": true,
+              "criterion": "半护体者仅延后侵蚀造成的生命损失"
+            },
+            {
+              "rule": "R13-07",
+              "metric": "demonic_sealed_untouched",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "完全隔绝者和未吸入魔气者均无侵蚀、无生命损失"
+            }
+          ]
+        },
+        {
+          "id": "B-151",
+          "name": "不同煞气浓度下的方位与离场警戒",
+          "seed": 8070450532247928983,
+          "layout_family": "m2-life-malice-exposure",
+          "scenario": "life_malice_exposure",
+          "inputs": {
+            "position": [
+              20,
+              1,
+              20
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R13-08",
+              "metric": "malice_neutral_bearings_correct",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "零煞气时听觉、嗅觉与神识给出的方位均与东侧来源一致"
+            },
+            {
+              "rule": "R13-08",
+              "metric": "malice_dose_bearing_order",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "同样的来源在低煞和高煞中逐级偏离原方位，且误差受限"
+            },
+            {
+              "rule": "R13-08",
+              "metric": "malice_alert_dose_and_cap",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "无煞时没有煞气警戒，低剂量持续累积，高剂量在 1 封顶"
+            },
+            {
+              "rule": "R13-08",
+              "metric": "malice_exit_and_recovery",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "巡逻生物移出有煞气的格子后警戒减弱，读档和继续离开后降到零"
+            }
+          ]
+        },
+        {
+          "id": "B-158",
+          "name": "货摊买卖的价款、库存与报价",
+          "seed": 8070450532247928990,
+          "layout_family": "m2-life-market-trade",
+          "scenario": "life_market_trade",
+          "inputs": {
+            "position": [
+              44,
+              1,
+              84
+            ]
+          },
+          "checks": [
+            {
+              "rule": "R09-11",
+              "metric": "market_bilateral_deltas",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "买与卖各让双方钱款和库存同步变动，交付价等于该次成交的挂牌价"
+            },
+            {
+              "rule": "R09-11",
+              "metric": "market_failures_unchanged",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "钱不足、货不足、商品未上架时，价款、库存、报价和成交数均保持原值"
+            },
+            {
+              "rule": "R09-11",
+              "metric": "market_fills_update_price",
+              "op": "eq",
+              "value": true,
+              "critical": true,
+              "criterion": "买入后报价上调，读档保留报价，随后卖出使报价下调"
+            },
+            {
+              "rule": "R09-11",
+              "metric": "market_floor_price",
+              "op": "eq",
+              "value": 1,
+              "critical": true,
+              "criterion": "大量卖出时，挂牌价最低是 1"
             }
           ]
         }

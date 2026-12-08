@@ -11,6 +11,7 @@ from worldmodel.schema.units import TICK_RATE
 from worldmodel.schema.world_state import Entity, WorldKey, WorldState
 from worldmodel.sim import m2_ecology
 from worldmodel.sim.engine import Simulator
+from worldmodel.sim.m2_runtime import CultivationRuntime
 
 
 def creature(name, x, z=20, **data):
@@ -36,6 +37,136 @@ def tick(world, ecology, ledger=None, **kwargs):
 
 
 class EcologyTests(unittest.TestCase):
+    def test_demonic_air_applies_guard_before_accumulating_and_damages_only_above_threshold(self):
+        world = world_with_light()
+        world.cultivation_runtime = CultivationRuntime.from_dict(world, {'atmosphere': {'cells': [
+            {'kind': 'demonic', 'cell': [2, 1, 2], 'amount': 1.},
+        ]}})
+        ecology = m2_ecology.Ecology.from_dict({'creatures': [
+            creature('exposed', 20, speed=0.), creature('guarded', 20, speed=0., demonic_guard=.5),
+            creature('sealed', 20, speed=0., demonic_guard=1.),
+        ]})
+        for _ in range(8):
+            tick(world, ecology)
+        exposed, guarded, sealed = (ecology.creatures[f'm2:{name}'] for name in ('exposed', 'guarded', 'sealed'))
+        self.assertAlmostEqual(exposed.demonic_erosion, 1 / 3)
+        self.assertEqual(exposed.health, 100.)
+        tick(world, ecology)
+        self.assertAlmostEqual(exposed.demonic_erosion, .375)
+        self.assertAlmostEqual(exposed.health, 100. - .25 / 24.)
+        self.assertAlmostEqual(guarded.demonic_erosion, .1875)
+        self.assertEqual(guarded.health, 100.)
+        self.assertEqual((sealed.demonic_erosion, sealed.health), (0., 100.))
+
+    def test_demonic_threshold_equality_and_recovery_persist_offscreen(self):
+        world = world_with_light()
+        world.cultivation_runtime = CultivationRuntime.from_dict(world, {'atmosphere': {'cells': [
+            {'kind': 'demonic', 'cell': [20, 1, 2], 'amount': .36},
+        ]}})
+        ecology = m2_ecology.Ecology.from_dict({'creatures': [
+            creature('offscreen', 164, speed=0., demonic_erosion=.335),
+        ]})
+        tick(world, ecology)
+        actor = ecology.creatures['m2:offscreen']
+        self.assertAlmostEqual(actor.demonic_erosion, .35)
+        self.assertEqual(actor.health, 100.)
+        self.assertEqual(set(world.chunks), {(0, 0)})
+        ecology = m2_ecology.Ecology.from_dict(json.loads(json.dumps(ecology.to_dict())))
+        actor = ecology.creatures['m2:offscreen']
+        actor.position = (172., 1., 20.)
+        tick(world, ecology)
+        self.assertAlmostEqual(actor.demonic_erosion, .35 - .1 / 24.)
+        self.assertEqual(actor.health, 100.)
+        self.assertEqual(set(world.chunks), {(0, 0)})
+
+    def test_malice_offsets_directions_and_sight_then_alert_decays_in_clean_air(self):
+        world = world_with_light(.1)
+        world.cultivation_runtime = CultivationRuntime.from_dict(world, {'atmosphere': {'cells': [
+            {'kind': 'malice', 'cell': [2, 1, 2], 'amount': 1.},
+        ]}})
+        ecology = m2_ecology.Ecology.from_dict({'creatures': [
+            creature('observer', 20, realm=2, vision_angle=70., speed=0.),
+            creature('target', 24, speed=0.), creature('clean', 36, realm=2, speed=0.),
+        ], 'resources': [resource('nest', 'nest', 20, capacity=3)], 'signals': [
+            {'id': 'noise', 'kind': 'sound', 'position': [24, 1, 20], 'strength': 1.},
+            {'id': 'odor', 'kind': 'scent', 'position': [24, 1, 20], 'strength': 1.},
+        ]})
+        out = ecology.perceive(world, 'm2:observer')
+        clean = ecology.perceive(world, 'm2:clean')
+        self.assertNotIn('m2:target', out['vision'])
+        self.assertEqual(clean['hearing'][0]['direction'], (-1., 0., 0.))
+        for channel in ('hearing', 'smell', 'spirit'):
+            self.assertAlmostEqual(out[channel][0]['direction'][0], 2**-.5)
+            self.assertAlmostEqual(out[channel][0]['direction'][2], 2**-.5)
+        ecology.signals.clear()
+        for _ in range(12):
+            tick(world, ecology)
+        actor = ecology.creatures['m2:observer']
+        self.assertAlmostEqual(actor.malice_alert, .5)
+        self.assertNotEqual(actor.intent.kind, 'rest')
+        actor.position = (36., 1., 20.)
+        for _ in range(24):
+            tick(world, ecology)
+        self.assertAlmostEqual(actor.malice_alert, .25)
+        self.assertEqual(actor.intent.kind, 'rest')
+
+    def test_malice_uses_the_same_bearing_and_accumulation_offscreen_and_after_reload(self):
+        conditions = {'atmosphere': {'cells': [{'kind': 'malice', 'cell': [20, 1, 2], 'amount': .5}]}}
+        config = {'creatures': [creature('observer', 164, speed=0.)], 'signals': [
+            {'id': 'noise', 'kind': 'sound', 'position': [168, 1, 20], 'strength': 1.},
+        ]}
+        results = []
+        for loaded in (True, False):
+            world = world_with_light()
+            if loaded:
+                world.chunk((1, 0)).light.fill(1.)
+            world.cultivation_runtime = CultivationRuntime.from_dict(world, conditions)
+            ecology = m2_ecology.Ecology.from_dict(config)
+            for _ in range(TICK_RATE):
+                tick(world, ecology)
+            restored = m2_ecology.Ecology.from_dict(json.loads(json.dumps(ecology.to_dict())))
+            tick(world, restored)
+            view = restored.perceive(world, 'm2:observer')
+            self.assertEqual((1, 0) in world.chunks, loaded)
+            results.append((view, restored.creatures['m2:observer'].malice_alert))
+        self.assertEqual(results[0], results[1])
+        self.assertAlmostEqual(results[0][1], 25 / 48.)
+        self.assertAlmostEqual(results[0][0]['hearing'][0]['direction'][2], .382683432365)
+
+    def test_active_formation_only_attenuates_its_own_sensory_channel(self):
+        for channel in ('physical', 'visible', 'spirit'):
+            with self.subTest(channel=channel):
+                world = world_with_light()
+                world.cultivation_runtime = CultivationRuntime.from_dict(world, {'relics': {'formations': {
+                    'm2:ward': {'position': [22, 1, 20], 'half': [.5, 2, 2], 'channels': {channel: 1.},
+                                'energy': 20, 'active': True, 'illusion': True},
+                }}})
+                ecology = m2_ecology.Ecology.from_dict({'creatures': [
+                    creature('observer', 20, realm=2), creature('target', 24),
+                ], 'signals': [{'id': 'noise', 'kind': 'sound', 'position': [24, 1, 20], 'strength': 1.}]})
+                before = ecology.perceive(world, 'm2:observer')
+                self.assertEqual('m2:target' in before['vision'], channel != 'visible')
+                self.assertEqual(any(row.get('identity') == 'm2:target' for row in before['spirit']), channel != 'spirit')
+                self.assertEqual(before['hearing'], [{'direction': (1., 0., 0.), 'strength': .8}])
+                world.cultivation_runtime.components['relics'].formations['m2:ward']['active'] = False
+                after = ecology.perceive(world, 'm2:observer')
+                self.assertIn('m2:target', after['vision'])
+                self.assertEqual(after['spirit'][0]['identity'], 'm2:target')
+
+    def test_physical_channel_reduces_stride_without_using_illusion_as_solid(self):
+        for attenuation, expected in ((0., 21.), (.5, 20.5), (1., 20.)):
+            with self.subTest(attenuation=attenuation):
+                world = world_with_light()
+                world.cultivation_runtime = CultivationRuntime.from_dict(world, {'relics': {'formations': {
+                    'm2:ward': {'position': [20.4, 1, 20], 'half': [.1, 2., 2.],
+                                'channels': {'physical': attenuation, 'visible': 1.},
+                                'energy': 20, 'active': True, 'illusion': True},
+                }}})
+                ecology = m2_ecology.Ecology.from_dict({'creatures': [creature('walker', 20, speed=24.)]})
+                tick(world, ecology)
+                tick(world, ecology)
+                self.assertEqual(ecology.creatures['m2:walker'].position[0], expected)
+
     def test_vision_uses_light_cone_range_and_world_wall(self):
         world = world_with_light()
         ecology = m2_ecology.Ecology.from_dict({"creatures": [

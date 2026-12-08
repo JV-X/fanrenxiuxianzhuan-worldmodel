@@ -3,12 +3,12 @@
 from collections import OrderedDict
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, fields, replace
-from math import cos, dist, hypot, radians, sqrt
+from math import cos, dist, hypot, radians, sin, sqrt
 from types import SimpleNamespace
 
 from worldmodel.schema.cultivation_ledger import CultivationEvent, identity_key
 from worldmodel.schema.protocol import Event
-from worldmodel.schema.units import CHUNK_SIZE_M, DT, TICK_RATE, ChunkCoord, Position, chunk_at
+from worldmodel.schema.units import DT, TICK_RATE, ChunkCoord, Position, chunk_at
 from worldmodel.schema.world_state import Ambient, WorldState, ZERO_VECTOR, finite_number, vector3
 from worldmodel.sim.geometry import add, box_contact, dot, line_blocked, scale, subtract
 from worldmodel.sim.stage_a_environment import _sun_and_moon, sound_level
@@ -22,6 +22,8 @@ _NEED_THRESHOLD = .6
 _CONTACT_RANGE = .5
 _MELEE_RANGE = 1.5
 _CAST_RANGE = 12.
+_DEMONIC_DAMAGE_THRESHOLD = .35
+_MALICE_REST_LIMIT = .3
 _INTENTS = {
     'idle', 'dead', 'frozen', 'patrol', 'turn', 'track', 'follow', 'drink', 'eat', 'rest',
     'flee', 'pursue', 'strike', 'cast',
@@ -59,6 +61,15 @@ def _unit(value: float) -> float:
 def _direction(vector: Position) -> Position:
     distance = hypot(*vector)
     return scale(vector, 1 / distance) if distance > 1e-12 else ZERO_VECTOR
+
+
+def _distorted_direction(direction: Position, malice: float) -> Position:
+    if not malice:
+        return direction
+    angle = radians(45. * malice)
+    x, y, z = direction
+    cosine, sine = cos(angle), sin(angle)
+    return x * cosine - z * sine, y, z * cosine + x * sine
 
 
 def _region(position: Position) -> ChunkCoord:
@@ -108,6 +119,9 @@ class Creature:
     injury: float = 0.
     poison: float = 0.
     frozen: float = 0.
+    demonic_guard: float = 0.
+    demonic_erosion: float = 0.
+    malice_alert: float = 0.
     health: float = 100.
     hunger: float = 0.
     thirst: float = 0.
@@ -151,7 +165,8 @@ class Creature:
                 raise ValueError('领地巡逻点须为坐标数组')
             data['waypoints'] = tuple(map(vector3, data['waypoints']))
         for key in ('hearing_threshold', 'scent_threshold', 'sound', 'scent', 'aura', 'concealment',
-                    'injury', 'poison', 'frozen', 'hunger', 'thirst', 'resistance'):
+                    'injury', 'poison', 'frozen', 'hunger', 'thirst', 'resistance',
+                    'demonic_guard', 'demonic_erosion', 'malice_alert'):
             if key in data:
                 data[key] = _number(data[key], key, 0., 1.)
         for key, low, high in (('health', 0., 100.), ('speed', 0., 64.), ('size', .01, 64.),
@@ -256,6 +271,11 @@ class _Space:
         self.scene = SimpleNamespace(chunks={}, passive_chunks={}, entities=world.entities.copy())
         self.loaded: set[ChunkCoord] = set()
         self.air: dict[Position, Ambient] = {}
+        runtime = world.cultivation_runtime
+        self.atmosphere = runtime.components.get('atmosphere') if runtime is not None else None
+        self.relics = runtime.components.get('relics') if runtime is not None else None
+        self.exposures: dict[Position, tuple[float, float]] = {}
+        self.formations: dict[tuple[Position, Position], dict] = {}
 
     def _include(self, coord: ChunkCoord) -> None:
         if coord in self.loaded:
@@ -294,6 +314,25 @@ class _Space:
 
     def blocked(self, start: Position, end: Position, *, ignore=()) -> bool:
         return line_blocked(self.geometry(start, end), start, end, ignore=ignore)
+
+    def transmission(self, start: Position, end: Position, channel: str) -> float:
+        if self.relics is None:
+            return 1.
+        pair = start, end
+        if pair not in self.formations:
+            self.formations[pair] = self.relics.formation_occlusion(start, end)
+        return 1. - self.formations[pair][channel]
+
+    def reachable(self, start: Position, end: Position, *, ignore=()) -> bool:
+        return self.transmission(start, end, 'physical') > 0. and not self.blocked(start, end, ignore=ignore)
+
+    def exposure(self, position: Position) -> tuple[float, float]:
+        if self.atmosphere is None:
+            return 0., 0.
+        if position not in self.exposures:
+            sample = self.atmosphere.sample(self.world, position)
+            self.exposures[position] = sample['demonic'], sample['malice']
+        return self.exposures[position]
 
     def ambient(self, position: Position) -> Ambient:
         if position not in self.air:
@@ -384,7 +423,7 @@ class Ecology:
         tick = space.world.tick
         hidden = target.mana >= DT and tick >= target.attack_exposed_until
         aura = target.aura * (1 - target.concealment if hidden else 1.)
-        strength = aura * (1 - distance / radius)
+        strength = aura * (1 - distance / radius) * space.transmission(observer.position, target.position, 'spirit')
         start, delta = observer.position, subtract(target.position, observer.position)
         barriers = self.barriers
         if space.world.cultivation_field is not None:
@@ -403,6 +442,7 @@ class Ecology:
             return 0.
         ambient = space.ambient(target.position)
         light = _unit(ambient.light * (1 - max(ambient.fog, ambient.smoke)))
+        light *= space.transmission(actor.position, target.position, 'visible')
         if (not light or distance > actor.vision_range * sqrt(light)
                 or space.blocked(actor.position, target.position, ignore=(actor.id, target.id))):
             return 0.
@@ -413,11 +453,12 @@ class Ecology:
         if not actor.alive:
             return result
         start = actor.position
+        _, malice = space.exposure(start)
         for target in sorted(self.creatures.values(), key=lambda item: item.id):
             if target.id == actor.id or not target.alive:
                 continue
             distance = dist(start, target.position)
-            direction = _direction(subtract(target.position, start))
+            direction = _distorted_direction(_direction(subtract(target.position, start)), malice)
             strength = self._vision(actor, target, space, distance, direction)
             if strength:
                 result['vision'][target.id] = strength
@@ -426,6 +467,12 @@ class Ecology:
                 clue = {'direction': direction, 'strength': strength}
                 if strength >= .12:
                     clue['identity'] = target.id
+                result['spirit'].append(clue)
+        scene = space.world.cultivation_runtime
+        player_sense = scene.components.get("player_sense") if scene is not None else None
+        if player_sense is not None:
+            clue = player_sense.clue_to_player(space.world, actor, space)
+            if clue:
                 result['spirit'].append(clue)
         for signal in signals:
             if signal.id == actor.id or not signal.strength:
@@ -439,7 +486,8 @@ class Ecology:
                 strength = _unit(sound_level(scene, signal.position, start, signal.strength,
                                              source=signal.id, target=actor.id))
                 if strength >= actor.hearing_threshold:
-                    result['hearing'].append({'direction': _direction(toward), 'strength': strength})
+                    direction = _distorted_direction(_direction(toward), malice)
+                    result['hearing'].append({'direction': direction, 'strength': strength})
             elif not signal.sealed and distance <= 64.:
                 wind = space.ambient(start).wind
                 downstream = -dot(_direction(toward), _direction(wind))
@@ -447,7 +495,8 @@ class Ecology:
                 strength = _unit(signal.strength * (1 + bias) / (1 + (distance / 12.)**2))
                 if strength >= actor.scent_threshold:
                     sample_direction = _direction(subtract(toward, scale(wind, min(2., distance / 8.))))
-                    result['smell'].append({'direction': sample_direction, 'strength': strength})
+                    direction = _distorted_direction(sample_direction, malice)
+                    result['smell'].append({'direction': direction, 'strength': strength})
         for channel in ('hearing', 'smell', 'spirit'):
             result[channel].sort(key=lambda clue: (-clue['strength'], clue['direction'], clue.get('identity', '')))
         return result
@@ -476,12 +525,19 @@ class Ecology:
         distance = hypot(*delta)
         separation = 2. if intent.kind == 'follow' else _CONTACT_RANGE if intent.kind == 'pursue' else 0.
         pace = actor.speed * (1 - .8 * actor.injury) * (1.3 if intent.kind == 'flee' else 1.)
+        scene = space.world.cultivation_runtime
+        sense = scene.components.get("player_sense") if scene is not None else None
+        if sense is not None:
+            pace *= sense.movement_multiplier(space.world, actor.id, actor.position, actor.realm, space=space)
         travel = min(pace * DT, max(0., distance - separation))
         if travel <= 0.:
             return
         direction = _direction(delta)
         next_position = add(actor.position, scale(direction, travel))
-        if space.blocked(actor.position, next_position, ignore=(actor.id,)):
+        transmission = space.transmission(actor.position, next_position, 'physical')
+        if transmission < 1.:
+            next_position = add(actor.position, scale(direction, travel * transmission))
+        if not transmission or space.blocked(actor.position, next_position, ignore=(actor.id,)):
             if intent.kind == 'patrol':
                 actor.waypoint = (actor.waypoint + 1) % (len(actor.waypoints) or len(_CARDINALS))
         else:
@@ -498,7 +554,7 @@ class Ecology:
             kind = 'water' if intent.kind == 'drink' else 'food'
             if (resource is not None and resource.kind == kind and resource.stock > 0
                     and dist(actor.position, resource.position) <= _CONTACT_RANGE
-                    and not space.blocked(actor.position, resource.position, ignore=(actor.id,))):
+                    and space.reachable(actor.position, resource.position, ignore=(actor.id,))):
                 portion = min(getattr(actor, need), resource.stock, .75)
                 resource.stock -= portion
                 setattr(actor, need, getattr(actor, need) - portion)
@@ -511,13 +567,15 @@ class Ecology:
         distance = dist(actor.position, target.position)
         if (distance > (_CAST_RANGE if casting else _MELEE_RANGE)
                 or (casting and (actor.realm < 1 or actor.mana < _CAST_COST))
-                or space.blocked(actor.position, target.position, ignore=(actor.id, target.id))):
+                or not space.reachable(actor.position, target.position, ignore=(actor.id, target.id))):
             return
         direction = _direction(subtract(target.position, actor.position))
         if distance and dot(actor.heading, direction) < cos(radians(actor.vision_angle / 2)) - 1e-12:
             return
-        if self._can_hunt(actor, target) and not self._vision(actor, target, space, distance, direction):
-            return
+        if self._can_hunt(actor, target):
+            _, malice = space.exposure(actor.position)
+            if not self._vision(actor, target, space, distance, _distorted_direction(direction, malice)):
+                return
         if casting:
             actor.mana -= _CAST_COST
         actor.cooldown = TICK_RATE if casting else TICK_RATE // 2
@@ -540,7 +598,7 @@ class Ecology:
             return Intent('frozen')
         visible = set(view['vision'])
         known = visible | {clue['identity'] for clue in view['spirit'] if 'identity' in clue}
-        nearest = sorted((self.creatures[key] for key in known), key=lambda row: (dist(actor.position, row.position), row.id))
+        nearest = sorted((self.creatures[key] for key in known if key in self.creatures), key=lambda row: (dist(actor.position, row.position), row.id))
         if view['smell']:
             actor.last_scent = view['smell'][0]['direction']
             actor.tracking_until = now + 2 * TICK_RATE
@@ -555,7 +613,7 @@ class Ecology:
                 return Intent('flee', other.id, add(actor.position, scale(heading if heading != ZERO_VECTOR else actor.heading, 4.)))
             if hostile or prey:
                 distance = dist(actor.position, other.position)
-                if (not actor.cooldown and distance <= _CAST_RANGE and not space.blocked(
+                if (not actor.cooldown and distance <= _CAST_RANGE and space.reachable(
                         actor.position, other.position, ignore=(actor.id, other.id))):
                     direction = _direction(subtract(other.position, actor.position))
                     if distance and dot(actor.heading, direction) < cos(radians(actor.vision_angle / 2)) - 1e-12:
@@ -579,7 +637,8 @@ class Ecology:
         leader = leaders.get(actor.group)
         if leader is not None and leader != actor.id:
             return Intent('follow', leader, self.creatures[leader].position)
-        if now >= actor.alert_until and space.ambient(actor.position).light <= .15:
+        if (now >= actor.alert_until and actor.malice_alert < _MALICE_REST_LIMIT
+                and space.ambient(actor.position).light <= .15):
             def available(item: Resource) -> bool:
                 occupants = nests.get(item.id, ())
                 return actor.id in occupants or len(occupants) < item.capacity
@@ -600,7 +659,7 @@ class Ecology:
             distance = dist(actor.position, item.position)
             if distance > 32. or (kind == 'nest' and dist(actor.territory_center, item.position) > actor.territory_radius):
                 continue
-            if not space.blocked(actor.position, item.position, ignore=(actor.id,)):
+            if space.reachable(actor.position, item.position, ignore=(actor.id,)):
                 options.append((distance, item.id, item))
         return min(options, default=(0., '', None))[2]
 
@@ -615,8 +674,13 @@ class Ecology:
         return Intent('patrol', position=positions[index])
 
     @staticmethod
-    def _physiology(actor: Creature) -> None:
-        actor.health = max(0., actor.health - 4. * actor.poison * DT)
+    def _physiology(actor: Creature, space: _Space) -> None:
+        demonic, malice = space.exposure(actor.position)
+        penetration = demonic * (1. - actor.demonic_guard)
+        actor.demonic_erosion = _unit(actor.demonic_erosion + DT * (penetration if penetration else -.10))
+        actor.malice_alert = _unit(actor.malice_alert + DT * (malice if malice else -.25))
+        erosion = max(0., actor.demonic_erosion - _DEMONIC_DAMAGE_THRESHOLD)
+        actor.health = max(0., actor.health - (4. * actor.poison + 10. * erosion) * DT)
         actor.poison = max(0., actor.poison - .01 * DT)
         actor.frozen = max(0., actor.frozen - .008 * DT)
         actor.injury = max(0., actor.injury - .005 * DT)
@@ -640,14 +704,15 @@ class Ecology:
             return
         for direction in _CARDINALS:
             destination = add(actor.position, direction)
-            if space.blocked(actor.position, destination, ignore=(actor.id,)):
+            if (not space.reachable(actor.position, destination, ignore=(actor.id,))
+                    or not space.transmission(actor.position, destination, 'spirit')):
                 continue
             if any(barrier.attenuation == 1. and box_contact(actor.position, direction, barrier.center, barrier.half)
                    is not None for barrier in barriers):
                 continue
             soul = replace(actor, id=identity, position=destination, territory_center=destination, waypoint=0,
-                           waypoints=(), health=35., injury=0., poison=0., frozen=0., escape=False,
-                           intent=Intent(), death_tick=None)
+                           waypoints=(), health=35., injury=0., poison=0., frozen=0., demonic_erosion=0.,
+                           escape=False, intent=Intent(), death_tick=None)
             self.creatures[identity] = soul
             events.append(CultivationEvent(f'ecology:spawn:{identity}', 'spawn_creature', identity,
                                            _region(destination)).to_dict())
@@ -679,7 +744,7 @@ class Ecology:
                                                actor.id, new_region).to_dict())
         for actor in actors:
             if actor.alive:
-                self._physiology(actor)
+                self._physiology(actor, space)
         deaths = {}
         for actor in actors:
             if actor.alive:

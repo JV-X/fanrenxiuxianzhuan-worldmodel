@@ -566,7 +566,7 @@ class SimulationService:
             terrain = self._chunks.get_loaded(coord)
             if terrain is None:
                 raise ValueError("区块的基础地形尚未就绪")
-            return {"chunk": {
+            data = {
                 "coord": coord,
                 "size_m": CHUNK_SIZE_M,
                 "height": active.height.tolist(),
@@ -577,7 +577,12 @@ class SimulationService:
                 "river_centerline": terrain.river_centerline,
                 "road_centerline": terrain.road_centerline,
                 "objects": [asdict(obj) for obj in terrain.objects],
-            }}
+            }
+            if world.cultivation_runtime is not None and world.cultivation_runtime.geography:
+                from worldmodel.chunks.m2_geography import landmarks_in_chunk
+
+                data["landmarks"] = landmarks_in_chunk(coord)
+            return {"chunk": data}
 
         raw = request.get("positions")
         if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_AMBIENT_PROBES:

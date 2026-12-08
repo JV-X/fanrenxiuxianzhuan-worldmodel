@@ -4,8 +4,10 @@ import unittest
 from worldmodel.schema.cultivation_field import CultivationField
 from worldmodel.schema.cultivation_ledger import CultivationLedger
 from worldmodel.schema.cultivation_practice import CultivationPractice
+from worldmodel.schema.protocol import Event
 from worldmodel.schema.world_state import Entity, WorldKey, WorldState
 from worldmodel.sim.m2_resources import Resources, validate_action
+from worldmodel.sim.m2_runtime import CultivationRuntime
 
 
 class ResourceTests(unittest.TestCase):
@@ -255,3 +257,120 @@ class ResourceTests(unittest.TestCase):
         self.tick(state, 3)
         self.assertEqual(state.to_dict()["plants"]["m2:herb"]["progress"], rainy_growth)
         self.assertNotIn((0, 0), self.world.chunks)
+
+    def test_living_roots_must_have_water_to_grow(self):
+        state = Resources.from_dict({"trees": {
+            "m2:healthy": {"position": [4, 2, 4], "growth_ticks": 4},
+            "m2:injured": {"position": [4, 2, 4], "growth_ticks": 4, "root_health": .5},
+        }})
+        self.chunk.soil_wetness.fill(0.)
+        self.tick(state)
+        self.assertEqual(state.to_dict()["trees"]["m2:healthy"]["progress"], 0.)
+        self.chunk.soil_wetness.fill(.8)
+        self.tick(state)
+        trees = state.to_dict()["trees"]
+        self.assertAlmostEqual(trees["m2:healthy"]["progress"], .25)
+        self.assertAlmostEqual(trees["m2:injured"]["progress"], .125)
+
+    def test_burnout_leaves_old_trunk_and_dead_roots_cannot_resprout(self):
+        position = (4, 2, 4)
+        state = Resources.from_dict({"trees": {
+            "m2:survivor": {"position": position, "progress": 1, "regrow_ticks": 2},
+            "m2:dead-root": {"position": position, "progress": 1, "regrow_ticks": 2, "root_health": .2},
+        }})
+        for identity in ("m2:survivor", "m2:dead-root"):
+            self.world.add(Entity(identity, "live_wood", position, static=True, integrity=0., fuel=0., char_level=1.))
+        self.world.tick += 1
+        burnout = Event(self.world.tick, "burnout", "m2:survivor", "m2:survivor", position)
+        state.advance(self.world, self.ledger, natural_events=[burnout])
+        state = self.roundtrip(state)
+        self.tick(state, 4)
+        trees = state.to_dict()["trees"]
+        self.assertEqual(trees["m2:dead-root"]["char_scar"], 1.)
+        self.assertEqual(trees["m2:dead-root"]["progress"], 0.)
+        self.assertEqual(trees["m2:dead-root"]["identity"], "m2:dead-root")
+        new_identity = trees["m2:survivor"]["identity"]
+        self.assertNotEqual(new_identity, "m2:survivor")
+        self.assertGreater(trees["m2:survivor"]["progress"], 0.)
+        self.assertEqual(trees["m2:survivor"]["char_scar"], 1.)
+        self.assertEqual(self.world.entities["m2:survivor"].integrity, 0.)
+        self.assertIn(new_identity, self.world.entities)
+
+    def test_burnout_event_leaves_scar_when_trunk_is_already_gone(self):
+        state = Resources.from_dict({"trees": {"m2:gone": {"position": [4, 2, 4], "progress": 1}}})
+        self.world.tick += 1
+        event = Event(self.world.tick, "burnout", "m2:gone", "m2:gone", (4, 2, 4))
+        state.advance(self.world, self.ledger, natural_events=[event])
+        self.assertEqual(state.to_dict()["trees"]["m2:gone"]["char_scar"], 1.)
+        self.assertEqual(state.to_dict()["trees"]["m2:gone"]["progress"], 0.)
+
+    def test_market_trade_preserves_money_and_stock_as_price_reacts_to_fills(self):
+        state = Resources.from_dict({"coins": 20, "markets": {"m2:stall": {
+            "position": [4, 2, 4], "coins": 10, "stock": {"ore": 4}, "prices": {"ore": 3},
+        }}})
+        purchase = self.action(state, "exchange_goods", "m2:stall", item="ore", amount=2, side="buy")
+        self.assertTrue(purchase["ok"])
+        self.assertEqual(purchase["total"], 6)
+        self.assertEqual(purchase["next_price"], 5)
+        state = self.roundtrip(state)
+        sale = self.action(state, "exchange_goods", "m2:stall", item="ore", amount=1, side="sell")
+        self.assertTrue(sale["ok"])
+        self.assertEqual(sale["total"], 5)
+        data = state.to_dict()
+        self.assertEqual(data["coins"], 19)
+        self.assertEqual(data["markets"]["m2:stall"]["coins"], 11)
+        self.assertEqual(data["inventory"]["ore"], 1)
+        self.assertEqual(data["markets"]["m2:stall"]["stock"]["ore"], 3)
+
+    def test_rejected_exchange_is_atomic_and_accepted_sale_cannot_lower_price_below_one(self):
+        state = Resources.from_dict({"coins": 1, "inventory": {"ore": 2}, "markets": {"m2:stall": {
+            "position": [4, 2, 4], "coins": 5, "stock": {"ore": 3}, "prices": {"ore": 1},
+        }}})
+        before = state.to_dict()
+        for side, amount in (("buy", 2), ("sell", 3)):
+            self.assertFalse(self.action(state, "exchange_goods", "m2:stall", item="ore", amount=amount, side=side)["ok"])
+            self.assertEqual(state.to_dict(), before)
+        sale = self.action(state, "exchange_goods", "m2:stall", item="ore", amount=2, side="sell")
+        self.assertEqual(sale["next_price"], 1)
+        self.assertEqual(state.to_dict()["markets"]["m2:stall"]["prices"]["ore"], 1)
+
+    def test_tainan_stall_requires_same_zone_and_society_trader_permission(self):
+        position = (437.5, 2, 130)
+        self.player.pos = position
+        state = Resources.from_dict({"coins": 10, "markets": {"m2:stall": {
+            "position": position, "stock": {"ore": 1}, "prices": {"ore": 2},
+        }}})
+        args = {"item": "ore", "amount": 1, "side": "buy"}
+        self.world.cultivation_runtime = CultivationRuntime.from_dict(self.world, {"society": {}})
+        self.assertFalse(self.action(state, "exchange_goods", "m2:stall", **args)["ok"])
+        self.assertEqual(state.to_dict()["coins"], 10)
+        self.world.cultivation_runtime = CultivationRuntime.from_dict(self.world, {
+            "society": {"actors": {"player": {"trader": True}}},
+        })
+        self.player.pos = (438.5, 2, 130)
+        self.assertFalse(self.action(state, "exchange_goods", "m2:stall", **args)["ok"])
+        self.player.pos = position
+        self.assertTrue(self.action(state, "exchange_goods", "m2:stall", **args)["ok"])
+
+    def test_herbs_and_meditation_share_same_air_cell_supply(self):
+        state = Resources.from_dict({"plants": {
+            "m2:one": {"position": [4, 2, 4], "growth_ticks": 1},
+            "m2:two": {"position": [5, 2, 4], "growth_ticks": 1},
+            "m2:elsewhere": {"position": [12, 2, 4], "growth_ticks": 1},
+        }})
+        self.world.tick += 1
+        state.breathe(self.world, self.ledger, 1.)
+        state.advance(self.world, self.ledger)
+        plants = state.to_dict()["plants"]
+        self.assertAlmostEqual(plants["m2:one"]["progress"], 1. / 3)
+        self.assertAlmostEqual(plants["m2:two"]["progress"], 1. / 3)
+        self.assertAlmostEqual(self.world.cultivation_practice.mana, 93. + 1. / 18)
+        self.assertEqual(plants["m2:elsewhere"]["progress"], 1.)
+
+    def test_mature_herb_does_not_claim_spirit_from_its_neighbor(self):
+        state = Resources.from_dict({"plants": {
+            "m2:mature": {"position": [4, 2, 4], "progress": 1, "growth_ticks": 1},
+            "m2:young": {"position": [5, 2, 4], "growth_ticks": 1},
+        }})
+        self.tick(state)
+        self.assertEqual(state.to_dict()["plants"]["m2:young"]["progress"], 1.)
