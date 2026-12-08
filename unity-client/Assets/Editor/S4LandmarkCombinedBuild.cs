@@ -43,6 +43,8 @@ public static partial class S4LandmarkLab
         PutCloud(combined.cloudDeck.transform, 72f);
         if (inputs.hanLiDisplay is { bones: > 0 })
             combined.hanLiDisplay = CreateHanLiDisplay(actor.transform, inputs.hanLiDisplay);
+        if (inputs.hanLiSwordFlight is { sword: { Length: > 0 } })
+            BindHanLiSwordFlight(combined, inputs.hanLiSwordFlight);
         if (inputs.spiritPouch is { Length: > 0 })
             combined.spiritPouch = CreateSpiritPouch(inputs.spiritPouch, combined.hanLiDisplay, combined.transform);
         combined.inputsSha = fingerprint;

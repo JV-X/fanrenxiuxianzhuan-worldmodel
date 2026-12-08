@@ -9,18 +9,53 @@ public sealed partial class S4LandmarkCombined
     [Serializable] sealed class ManualFlightAudit
     {
         public float rise, horizontalTravel, landingGap;
+        public SwordRiderAudit sword;
         public bool refusedMidAir, groundedAfterSwitch, cameraClear, pass;
     }
 
+    [Serializable] sealed class SwordRiderAudit
+    {
+        public string swordSha256, stanceSha256;
+        public int supportSamples, completeContacts, bladeVisiblePixels;
+        public float minimumShoeGap, maximumShoeGap, maxFollowError, maxHeadingError, settleMilliseconds;
+        public bool stance, idleRestored, pass;
+    }
+
+    public Transform flightSword;
+    public AnimationClip swordStance;
+    public string flightSwordSha256, swordStanceSha256;
     bool manualFlying;
     Color manualSky;
     (bool Enabled, FogMode Mode, Color Color, float Density) manualFog;
+    S0SwordFlight swordRider;
+    Vector3 groundedRigPosition;
+    Quaternion groundedRigRotation;
 
     void BeginManualFlight()
     {
         manualFlying = true;
         manualSky = cameraView.backgroundColor;
         manualFog = (RenderSettings.fog, RenderSettings.fogMode, RenderSettings.fogColor, RenderSettings.fogDensity);
+        if (flightSword)
+        {
+            hanLiDisplay.SetOnSword(true);
+            var rig = hanLiDisplay.motionRig;
+            groundedRigPosition = rig.localPosition;
+            groundedRigRotation = rig.localRotation;
+            flightSword.gameObject.SetActive(true);
+            swordRider = S0SwordFlight.Create(rig, flightSword, hanLiDisplay.motionAnimator, swordStance);
+            if (swordRider == null)
+            {
+                flightSword.gameObject.SetActive(false);
+                hanLiDisplay.SetOnSword(false);
+            }
+            else
+            {
+                foreach (var blade in flightSword.GetComponentsInChildren<MeshCollider>())
+                    Physics.IgnoreCollision(actor, blade);
+                PoseSwordRider();
+            }
+        }
     }
 
     void RestoreManualSky()
@@ -35,6 +70,14 @@ public sealed partial class S4LandmarkCombined
             return;
         manualFlying = false;
         RestoreManualSky();
+        if (swordRider != null)
+        {
+            swordRider.Dispose();
+            swordRider = null;
+            hanLiDisplay.motionRig.SetLocalPositionAndRotation(groundedRigPosition, groundedRigRotation);
+            flightSword.gameObject.SetActive(false);
+            hanLiDisplay.SetOnSword(false);
+        }
     }
 
     bool TryLandManualFlight()
@@ -56,19 +99,50 @@ public sealed partial class S4LandmarkCombined
             look = direction;
         var rise = Mathf.Min(actor.transform.position.y + lift * 27f * delta, 205f) - actor.transform.position.y;
         actor.Move(direction * (16f * delta) + Vector3.up * rise);
-        if (hanLiDisplay)
-            hanLiDisplay.Face(look);
-        EaseHanLiIdle();
+        if (swordRider != null)
+            PoseSwordRider();
+        else
+        {
+            if (hanLiDisplay)
+                hanLiDisplay.Face(look);
+            EaseHanLiIdle();
+        }
         FollowFlight(look, manualSky);
     }
 
-    void CheckManualFlight(Report report, Tile market)
+    Vector3 SwordCenter => actor.transform.position + Vector3.up * .08f;
+    float SwordYaw => Vector3.SignedAngle(swordRider.BladeAxis, look, Vector3.up);
+
+    void PoseSwordRider() => swordRider.SetPositionAndHeading(SwordCenter, SwordYaw);
+
+    void CheckSwordContact(SwordRiderAudit row)
+    {
+        Physics.SyncTransforms();
+        var contact = swordRider.Probe(SwordYaw);
+        row.supportSamples++;
+        if (contact.leftSupport && contact.rightSupport && contact.heelAndForefootSupported == 4)
+            row.completeContacts++;
+        row.minimumShoeGap = Mathf.Min(row.minimumShoeGap, contact.leftClearance, contact.rightClearance, contact.minHeelAndForefootClearance);
+        row.maximumShoeGap = Mathf.Max(row.maximumShoeGap, contact.leftClearance, contact.rightClearance, contact.maxHeelAndForefootClearance);
+        var body = hanLiDisplay.motionAnimator.GetBoneTransform(HumanBodyBones.Hips);
+        var blade = flightSword.GetComponentsInChildren<MeshRenderer>().Select(renderer => renderer.bounds)
+            .Aggregate((bounds, next) => { bounds.Encapsulate(next); return bounds; });
+        row.maxFollowError = Mathf.Max(row.maxFollowError, Vector3.Distance(SwordCenter, blade.center));
+        var direction = blade.size.z > blade.size.x ? Vector3.forward : Vector3.right;
+        row.maxHeadingError = Mathf.Max(row.maxHeadingError, Mathf.Min(Vector3.Angle(direction, look), Vector3.Angle(-direction, look)));
+        if (!body || Vector3.Distance(body.position, SwordCenter) > 1.4f)
+            row.completeContacts--;
+    }
+
+    IEnumerable<YieldInstruction> CheckManualFlight(Report report, Tile market, string output)
     {
         var row = new ManualFlightAudit();
         report.manualFlight = row;
         Place(market.junction + Vector3.left * 6f);
         var start = actor.transform.position;
-        Follow(Vector3.left);
+        look = Vector3.back;
+        Follow(look);
+        var beforeTakeoff = Time.realtimeSinceStartupAsDouble;
         BeginManualFlight();
         try
         {
@@ -76,17 +150,50 @@ public sealed partial class S4LandmarkCombined
                 MoveManualFlight(Vector3.zero, 1, .016f);
             row.rise = actor.transform.position.y - start.y;
             row.refusedMidAir = !TryLandManualFlight() && manualFlying;
+            if (swordRider != null)
+            {
+                row.sword = new SwordRiderAudit
+                {
+                    swordSha256 = flightSwordSha256, stanceSha256 = swordStanceSha256,
+                    stance = swordRider.StandPoseSupplied, settleMilliseconds = (float)((Time.realtimeSinceStartupAsDouble - beforeTakeoff) * 1000),
+                };
+                CheckSwordContact(row.sword);
+            }
             for (var step = 0; step < 20; step++)
                 MoveManualFlight(Vector3.left, 0, .016f);
             row.horizontalTravel = Flat(actor.transform.position - start).magnitude;
+            if (swordRider != null)
+            {
+                CheckSwordContact(row.sword);
+                var aim = SwordCenter + Vector3.up * .85f;
+                Show(aim + new Vector3(2.8f, 1.15f, -3.2f), aim);
+                yield return new WaitForEndOfFrame();
+                var present = S4LandmarkTour.CaptureFrame(cameraView, output, "han-li-manual-sword-flight.png", report.width, report.height);
+                flightSword.gameObject.SetActive(false);
+                try
+                {
+                    var hidden = S4LandmarkTour.CaptureFrame(cameraView, output, "han-li-manual-sword-hidden.png", report.width, report.height);
+                    row.sword.bladeVisiblePixels = S4LandmarkTour.PixelDifference(present, hidden);
+                }
+                finally { flightSword.gameObject.SetActive(true); }
+            }
             for (var step = 0; step < 25; step++)
                 MoveManualFlight(Vector3.zero, -1, .016f);
             row.groundedAfterSwitch = TryLandManualFlight() && !manualFlying && actor.isGrounded;
             row.landingGap = Ground(actor.transform.position, out var floor) ? actor.transform.position.y - floor.point.y : 99f;
             row.cameraClear = !Physics.CheckSphere(cameraView.transform.position, S4LandmarkCamera.Radius - .03f,
                 followCamera.blockingLayers, QueryTriggerInteraction.Ignore);
+            if (row.sword != null)
+            {
+                row.sword.idleRestored = !flightSword.gameObject.activeSelf && !hanLiDisplay.OnSword
+                    && hanLiDisplay.CurrentMotion == "idle";
+                row.sword.pass = row.sword.stance && row.sword.supportSamples == 2 && row.sword.completeContacts == 2
+                    && row.sword.minimumShoeGap >= -.015f && row.sword.maximumShoeGap <= .04f && row.sword.maxFollowError < .02f
+                    && row.sword.maxHeadingError < 1f && row.sword.bladeVisiblePixels > 100 && row.sword.idleRestored;
+            }
             row.pass = row.rise > 7f && row.horizontalTravel > 4.9f && row.refusedMidAir
-                && row.groundedAfterSwitch && Mathf.Abs(row.landingGap) < .09f && row.cameraClear;
+                && row.groundedAfterSwitch && Mathf.Abs(row.landingGap) < .09f && row.cameraClear
+                && (!flightSword || row.sword is { pass: true });
         }
         finally { EndManualFlight(); }
     }

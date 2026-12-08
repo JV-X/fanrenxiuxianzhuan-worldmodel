@@ -33,6 +33,7 @@ public static partial class S4LandmarkLab
         public TransitionInput starSeaTransition;
         public ModelInput[] spiritPouch;
         public ModelInput nascentSoul;
+        public SwordFlightInput hanLiSwordFlight;
     }
 
     [Serializable]
@@ -48,6 +49,12 @@ public static partial class S4LandmarkLab
     {
         public string model, sha256;
         public int triangles;
+    }
+
+    [Serializable]
+    sealed class SwordFlightInput
+    {
+        public string sword, stance;
     }
 
     [Serializable]

@@ -18,6 +18,7 @@ public sealed class S4LandmarkHanLiDisplay : MonoBehaviour
     public MotionSource[] motionSources;
     public Transform motionRig;
     public bool HasMotion => motionAnimator && motionController;
+    public bool OnSword { get; private set; }
     public const float WalkMetersPerSecond = 2.8f;
     public const float RunMetersPerSecond = 5.5f;
 
@@ -52,7 +53,7 @@ public sealed class S4LandmarkHanLiDisplay : MonoBehaviour
 
     public void AdvanceMotion(float speed, float dt)
     {
-        if (!HasMotion)
+        if (!HasMotion || OnSword)
             return;
         if (!graph.IsValid())
             InitializeMotion();
@@ -71,7 +72,7 @@ public sealed class S4LandmarkHanLiDisplay : MonoBehaviour
 
     public void ResetMotion()
     {
-        if (!HasMotion)
+        if (!HasMotion || OnSword)
             return;
         if (!graph.IsValid())
             InitializeMotion();
@@ -80,6 +81,23 @@ public sealed class S4LandmarkHanLiDisplay : MonoBehaviour
         requestedState = Idle;
         graph.Evaluate(0);
         feet.Place(0f);
+    }
+
+    public void SetOnSword(bool value)
+    {
+        if (value == OnSword)
+            return;
+        OnSword = value;
+        if (value)
+        {
+            feet.Restore(true);
+            graph.Stop();
+        }
+        else
+        {
+            graph.Play();
+            ResetMotion();
+        }
     }
 
     void InitializeMotion()

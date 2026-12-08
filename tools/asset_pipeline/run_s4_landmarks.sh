@@ -23,12 +23,13 @@ forbidden_transition=0
 star_sea_transition=0
 spirit_pouch=0
 nascent_soul=0
+han_li_sword_flight=0
 xutian=0
 luoyun=0
 huanglong=0
 yan=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--breakage] [--crying-soul-hammer] [--1080p] [--han-li-display] [--han-li-motion] [--tiannan-transition] [--forbidden-transition] [--star-sea-transition] [--spirit-pouch] [--nascent-soul] [--build-only|--play-only]。啼魂、四态件、1080p、韩立展示和地貌过渡均需配合 --combined。锤柄验收需同时启用啼魂和四态件。韩立动作需启用韩立展示。灵兽袋需启用韩立展示和啼魂。幼态元婴用于合体或落云宗独立场。'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--breakage] [--crying-soul-hammer] [--1080p] [--han-li-display] [--han-li-motion] [--han-li-sword-flight] [--tiannan-transition] [--forbidden-transition] [--star-sea-transition] [--spirit-pouch] [--nascent-soul] [--build-only|--play-only]。啼魂、四态件、1080p、韩立展示和地貌过渡均需配合 --combined。锤柄验收需同时启用啼魂和四态件。韩立动作需启用韩立展示，御剑另需韩立动作。灵兽袋需启用韩立展示和啼魂。幼态元婴用于合体或落云宗独立场。'
 }
 while (( $# )); do
     case "$1" in
@@ -44,6 +45,7 @@ while (( $# )); do
         --1080p) full_hd=1; shift ;;
         --han-li-display) han_li_display=1; shift ;;
         --han-li-motion) han_li_motion=1; shift ;;
+        --han-li-sword-flight) han_li_sword_flight=1; shift ;;
         --tiannan-transition) tiannan_transition=1; shift ;;
         --forbidden-transition) forbidden_transition=1; shift ;;
         --star-sea-transition) star_sea_transition=1; shift ;;
@@ -73,6 +75,7 @@ if (( (baseline && extended) || (single_modes && (baseline || extended)) || sing
       (soul_hammer && !(crying_soul && breakage)) ||
       (spirit_pouch && !(han_li_display && crying_soul)) ||
       (nascent_soul && !(combined || luoyun)) ||
+      (han_li_sword_flight && !han_li_motion) ||
       (han_li_motion && !han_li_display) )); then
     usage >&2; exit 2
 fi
@@ -98,6 +101,7 @@ if [[ -z "$output" ]]; then
     if (( huanglong )); then output="$area/unity-landmarks-huanglong-defense"; fi
     if (( yan )); then output="$area/unity-landmarks-yan-fortress"; fi
     if (( nascent_soul )); then output="$output-nascent-soul"; fi
+    if (( han_li_sword_flight )); then output="$output-sword-flight"; fi
 fi
 output="$(python3 - "$area" "$output" <<'PY'
 import sys
@@ -137,7 +141,7 @@ if [[ "$mode" != play ]]; then
     for file in "$src/Assets/Editor"/S0HumanoidPose.cs{,.meta}; do
         install -m 0644 "$file" "$project/Assets/Editor/"
     done
-    for file in "$src/Assets/Scripts"/S0ShoeIk.cs{,.meta}; do
+    for file in "$src/Assets/Scripts"/S0ShoeIk.cs{,.meta} "$src/Assets/Scripts"/S0SwordFlight.cs{,.meta}; do
         install -m 0644 "$file" "$project/Assets/Scripts/"
     done
     for path in Editor/S4BreakageAssembly.cs Scripts/S4BreakageLane.cs Scripts/S4Breakable.cs \
@@ -145,7 +149,7 @@ if [[ "$mode" != play ]]; then
         install -m 0644 "$src/Assets/$path" "$project/Assets/$path"
         install -m 0644 "$src/Assets/$path.meta" "$project/Assets/$path.meta"
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" <<'PY'
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" "$han_li_sword_flight" <<'PY'
 import hashlib
 import json
 import math
@@ -178,6 +182,7 @@ forbidden_transition = sys.argv[21] == "1"
 star_sea_transition = sys.argv[22] == "1"
 spirit_pouch = sys.argv[23] == "1"
 nascent_soul = sys.argv[24] == "1"
+han_li_sword_flight = sys.argv[25] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -429,6 +434,22 @@ if luoyun or combined:
                     destination.write_bytes(data)
                 rows.append({"name": motion, "sha256": hashlib.sha256(data).hexdigest()})
             manifest["hanLiDisplay"]["motions"] = rows
+            if han_li_sword_flight:
+                stance_inputs = motions.parent
+                reference = {
+                    "sword": ("FlyingSword.glb", "han-li-flight-sword.glb",
+                              "bc67b44b261dbdceef0a3204f3a472412fe4143c37cd5d83fac70d9079fbd686"),
+                    "stance": ("Motions/sword-stance.fbx", "han-li-flight-stance.fbx",
+                               "74c89c7830388a0cb679b0c086dd93f1965e74a425b7e5c5dc37cdc1562f6268"),
+                }
+                fingerprints = {}
+                for kind, (source, export, approved) in reference.items():
+                    payload = (stance_inputs / source).read_bytes()
+                    if hashlib.sha256(payload).hexdigest() != approved:
+                        raise SystemExit(f"御剑输入与 S0 验收指纹不一致：{source}")
+                    (imports / export).write_bytes(payload)
+                    fingerprints[kind] = approved
+                manifest["hanLiSwordFlight"] = fingerprints
 if xutian or huanglong or combined:
     if xutian or huanglong:
         manifest["xutianPalace" if xutian else "huanglongDefense"] = True
@@ -480,7 +501,7 @@ if [[ "$mode" == build ]]; then
     printf '已构建群系巡游程序：%s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$full_hd" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" <<'PY'
+python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$full_hd" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" "$han_li_sword_flight" <<'PY'
 import hashlib
 import json
 import math
@@ -524,6 +545,8 @@ if sys.argv[17] == "1" and not manifest.get("spiritPouch"):
     raise SystemExit("当前输出目录缺少灵兽袋三档，请重新构建。")
 if sys.argv[18] == "1" and not manifest.get("nascentSoul"):
     raise SystemExit("当前输出目录缺少第 156 集小元婴，请重新构建。")
+if sys.argv[19] == "1" and not manifest.get("hanLiSwordFlight"):
+    raise SystemExit("当前输出目录缺少韩立御剑站姿，请重新构建。")
 scene_count = len(manifest["biomes"])
 resolution = (1920, 1080) if sys.argv[11] == "1" else (1280, 720)
 report = output / "unity-report.json"
@@ -565,6 +588,11 @@ if soul := manifest.get("nascentSoul"):
     if (not checked.get("pass") or checked.get("sha256") != soul["sha256"]
             or checked.get("triangles") != soul["triangles"]):
         raise SystemExit(f"落云宗未能实拍同指纹幼态元婴升起、变姿和复位：{report}")
+if flight_inputs := manifest.get("hanLiSwordFlight"):
+    rider = (verdict.get("manualFlight") or {}).get("sword") or {}
+    if (not rider.get("pass") or rider.get("swordSha256") != flight_inputs["sword"]
+            or rider.get("stanceSha256") != flight_inputs["stance"]):
+        raise SystemExit(f"韩立御剑踩剑、转向或着陆姿势未通过：{report}")
 if manifest.get("combined"):
     flight = verdict.get("flight") or {}
     mountain = next(row for row in manifest["biomes"] if row["id"] == "celestial-sacred-mountain")

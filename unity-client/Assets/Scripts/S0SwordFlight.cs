@@ -24,9 +24,11 @@ public sealed class S0SwordFlight : IDisposable
     readonly Vector3 swordPivotOffset;
     readonly Vector3 riderPosition;
     readonly Quaternion riderRotation;
+    Vector3 center = Staging;
     PlayableGraph graph;
 
     public bool StandPoseSupplied { get; }
+    public Vector3 BladeAxis { get; }
     public Vector3 ViewTarget { get; private set; }
     public float PlacementYawAdjustment { get; }
     public Vector3[] NeutralContactLocations => soles.Concat(edgeProbes).Select(point => point - Staging).ToArray();
@@ -69,6 +71,7 @@ public sealed class S0SwordFlight : IDisposable
 
         var blade = BoundsOfModel(sword);
         var bladeLongAxis = blade.size.z >= blade.size.x ? Vector3.forward : Vector3.right;
+        BladeAxis = bladeLongAxis;
         swordPivotOffset = blade.center - sword.position;
         sword.position = Staging - swordPivotOffset;
         var left = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
@@ -132,10 +135,16 @@ public sealed class S0SwordFlight : IDisposable
 
     public void SetHeading(float yaw)
     {
-        var heading = Quaternion.Euler(0, yaw, 0);
-        sword.SetPositionAndRotation(Staging - heading * swordPivotOffset, heading * previousSwordRotation);
-        hero.SetPositionAndRotation(Staging + heading * riderPosition, heading * riderRotation);
+        SetPositionAndHeading(Staging, yaw);
         Physics.SyncTransforms();
+    }
+
+    public void SetPositionAndHeading(Vector3 position, float yaw)
+    {
+        center = position;
+        var heading = Quaternion.Euler(0, yaw, 0);
+        sword.SetPositionAndRotation(center - heading * swordPivotOffset, heading * previousSwordRotation);
+        hero.SetPositionAndRotation(center + heading * riderPosition, heading * riderRotation);
     }
 
     public Contact Probe(float yaw)
@@ -201,7 +210,7 @@ public sealed class S0SwordFlight : IDisposable
 
     (bool support, float clearance) ProbeFoot(Quaternion heading, Vector3 restSole)
     {
-        var worldSole = Staging + heading * (restSole - Staging);
+        var worldSole = center + heading * (restSole - Staging);
         var ray = new Ray(worldSole + Vector3.up * .55f, Vector3.down);
         var best = float.PositiveInfinity;
         foreach (var surface in surfaces)

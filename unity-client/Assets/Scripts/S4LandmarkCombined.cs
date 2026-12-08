@@ -398,7 +398,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         }
         foreach (var instruction in CheckFlight(report, output, draws))
             yield return instruction;
-        CheckManualFlight(report, market);
+        foreach (var instruction in CheckManualFlight(report, market, output))
+            yield return instruction;
         if (spiritPouch)
             foreach (var instruction in CheckSpiritPouch(report, output, market))
                 yield return instruction;
