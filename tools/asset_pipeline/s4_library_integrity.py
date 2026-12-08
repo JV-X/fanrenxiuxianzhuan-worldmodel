@@ -38,7 +38,28 @@ def indexed(rows, key, name):
     return records
 
 
-def crowd(root):
+def verify_crowd_library(root, variants):
+    report = read(root / 'unity-library-check' / 'unity-library-check.json')
+    expected_count = len(variants) * len(LEVELS)
+    require(report['passed'] and report['tested'] == report['passedCount'] == expected_count
+            and report['blenderReportSha256'] == digest(root / 'crowd-report.json'),
+            '群演全库基础蒙皮回执未通过或 Blender 交接指纹已变。')
+    levels = indexed(report['levels'], lambda level: level['lod'], '群演全库档位')
+    require(levels.keys() == set(LEVELS), '群演全库基础蒙皮回执缺少档位。')
+    for index, lod in enumerate(LEVELS):
+        level = levels[lod]
+        rows = indexed(level['rows'], lambda row: row['asset'], f'群演 {lod}')
+        require(level['passed'] and level['passedCount'] == len(variants) and rows.keys() == variants.keys(),
+                f'群演 {lod} 的 Unity 回执须覆盖每套输入。')
+        for asset, row in rows.items():
+            source = variants[asset]['levels'][index]
+            require(row['passed'] and row['sourceSha256'] == source['sha256']
+                    and row['triangles'] == source['triangles'],
+                    f'群演 {lod} 的 Unity 回执与 Blender 交接不符：{asset}')
+    return expected_count
+
+
+def crowd(root, *, require_library=False):
     report = read(root / 'crowd-report.json')
     variants = indexed(report['variants'], lambda variant: variant['recipe']['key'], '群演')
     require(report['count'] == len(variants) == 120, '群演清单应有 120 套。')
@@ -61,8 +82,11 @@ def crowd(root):
             {variant['recipe']['faction'] for variant in variants.values()}, '群演实机缺少五个门派的样本。')
     require(all(row['motion']['passed'] and row['sourceSha256'] == models[asset] for asset, row in samples.items()),
             '群演实机样本与当前资产不符。')
-    return {'套数': len(variants), '模型档数': sum(len(variant['levels']) for variant in variants.values()),
-            '独立包通过样本': len(samples)}
+    results = {'套数': len(variants), '模型档数': sum(len(variant['levels']) for variant in variants.values()),
+               '独立包通过样本': len(samples)}
+    if require_library:
+        results['Unity 基础蒙皮通过档数'] = verify_crowd_library(root, variants)
+    return results
 
 
 def breakage(root):
@@ -151,11 +175,13 @@ def props(root, *, include_spirit_pouch=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=ROOT)
+    parser.add_argument('--crowd-library', action='store_true', help='逐档核对群演全库 Unity 基础蒙皮回执')
     parser.add_argument('--spirit-pouch', action='store_true', help='核对含灵兽袋的道具园回执')
     args = parser.parse_args()
     kit = args.root.resolve() / 'assets/production/s4_common_kit'
     try:
-        results = {'群演': crowd(kit / 'crowd'), '四态件': breakage(kit),
+        results = {'群演': crowd(kit / 'crowd', require_library=args.crowd_library),
+                   '四态件': breakage(kit),
                    '法宝': props(kit / 'props', include_spirit_pouch=args.spirit_pouch)}
     except (KeyError, OSError, TypeError, ValueError) as error:
         parser.exit(1, f'资产交接复核失败：{error}\n')

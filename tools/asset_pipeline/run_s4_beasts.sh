@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+if [[ "${1:-}" == --crow-perch ]]; then
+    shift
+    exec python3 -B "$root/tools/asset_pipeline/s4_crow_perch/run.py" "$@"
+fi
 area="$root/assets/production/s4_common_kit"
 output="$area/unity-beasts"
 mode=both
@@ -11,7 +15,10 @@ tiger_finish=
 crow_finish=
 spider_source="${S4_CAVE_SPIDER_ASSET_DIR:-}"
 spider_lod="${S4_CAVE_SPIDER_LOD:-0}"
-usage() { printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_beasts.sh [--tiger-armor | --tiger-finish 0|1|2] [--crow-finish 0|1|2] [--spider-shape] [--blood-jade] [--build-only|--play-only] [--output 本地目录]'; }
+usage() {
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_beasts.sh [--tiger-armor | --tiger-finish 0|1|2] [--crow-finish 0|1|2] [--spider-shape] [--blood-jade] [--build-only|--play-only] [--output 本地目录]'
+    printf '%s\n' '山鸦栖落验收：bash tools/asset_pipeline/run_s4_beasts.sh --crow-perch --help'
+}
 while (( $# )); do
     case "$1" in
         --build-only) mode=build; shift ;;
