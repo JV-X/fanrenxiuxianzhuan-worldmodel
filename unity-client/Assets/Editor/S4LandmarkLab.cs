@@ -29,6 +29,7 @@ public static partial class S4LandmarkLab
         public bool cryingSoulHammer;
         public HanLiDisplayInput hanLiDisplay;
         public TransitionInput tiannanTransition;
+        public TransitionInput forbiddenTransition;
     }
 
     [Serializable]
@@ -36,6 +37,7 @@ public static partial class S4LandmarkLab
     {
         public string sha256;
         public int renderers;
+        public Vector3[] route;
     }
 
     [Serializable]

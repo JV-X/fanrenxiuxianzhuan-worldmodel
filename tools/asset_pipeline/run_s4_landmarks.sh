@@ -19,12 +19,13 @@ full_hd=0
 han_li_display=0
 han_li_motion=0
 tiannan_transition=0
+forbidden_transition=0
 xutian=0
 luoyun=0
 huanglong=0
 yan=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--breakage] [--crying-soul-hammer] [--1080p] [--han-li-display] [--han-li-motion] [--tiannan-transition] [--build-only|--play-only]。啼魂、四态件、1080p、韩立展示和林缘过渡均需配合 --combined。锤柄验收需同时启用啼魂和四态件。韩立动作需启用韩立展示。'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--breakage] [--crying-soul-hammer] [--1080p] [--han-li-display] [--han-li-motion] [--tiannan-transition] [--forbidden-transition] [--build-only|--play-only]。啼魂、四态件、1080p、韩立展示和地貌过渡均需配合 --combined。锤柄验收需同时启用啼魂和四态件。韩立动作需启用韩立展示。'
 }
 while (( $# )); do
     case "$1" in
@@ -41,6 +42,7 @@ while (( $# )); do
         --han-li-display) han_li_display=1; shift ;;
         --han-li-motion) han_li_motion=1; shift ;;
         --tiannan-transition) tiannan_transition=1; shift ;;
+        --forbidden-transition) forbidden_transition=1; shift ;;
         --xutian-palace) xutian=1; shift ;;
         --luoyun-breakthrough) luoyun=1; shift ;;
         --huanglong-defense) huanglong=1; shift ;;
@@ -61,7 +63,8 @@ while (( $# )); do
 done
 single_modes=$((xutian + luoyun + huanglong + yan))
 if (( (baseline && extended) || (single_modes && (baseline || extended)) || single_modes > 1 ||
-      ((crying_soul || breakage || full_hd || han_li_display || tiannan_transition) && !combined) || (soul_hammer && !(crying_soul && breakage)) ||
+      ((crying_soul || breakage || full_hd || han_li_display || tiannan_transition || forbidden_transition) && !combined) ||
+      (soul_hammer && !(crying_soul && breakage)) ||
       (han_li_motion && !han_li_display) )); then
     usage >&2; exit 2
 fi
@@ -79,6 +82,7 @@ if [[ -z "$output" ]]; then
     if (( han_li_display )); then output="$output-han-li"; fi
     if (( han_li_motion )); then output="$output-motion"; fi
     if (( tiannan_transition )); then output="$output-tiannan-transition"; fi
+    if (( forbidden_transition )); then output="$output-forbidden-transition"; fi
     if (( xutian )); then output="$area/unity-landmarks-xutian-palace"; fi
     if (( luoyun )); then output="$area/unity-landmarks-luoyun-breakthrough"; fi
     if (( huanglong )); then output="$area/unity-landmarks-huanglong-defense"; fi
@@ -130,7 +134,7 @@ if [[ "$mode" != play ]]; then
         install -m 0644 "$src/Assets/$path" "$project/Assets/$path"
         install -m 0644 "$src/Assets/$path.meta" "$project/Assets/$path.meta"
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$han_li_display" "$han_li_motion" "$tiannan_transition" <<'PY'
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" <<'PY'
 import hashlib
 import json
 import math
@@ -159,6 +163,7 @@ soul_hammer = sys.argv[17] == "1"
 han_li_display = sys.argv[18] == "1"
 han_li_motion = sys.argv[19] == "1"
 tiannan_transition = sys.argv[20] == "1"
+forbidden_transition = sys.argv[21] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -270,6 +275,23 @@ if tiannan_transition:
         raise SystemExit("林缘过渡样板的指纹或道路保护带校验失败。")
     (imports / asset).write_bytes(model)
     manifest["tiannanTransition"] = {"sha256": sha, "renderers": report["glb_nodes"]}
+if forbidden_transition:
+    source = sources / "landmark-transition-forbidden"
+    report = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
+    asset = "tiannan-pine-forbidden-edge.glb"
+    tile_inputs = {row["id"]: row["sha256"] for row in biomes if row["id"] in ("pine-valley", "forbidden-swamp")}
+    model = (source / asset).read_bytes()
+    sha = hashlib.sha256(model).hexdigest()
+    if (report["asset"] != asset or report["visual_only"] is not True or report["unity_origin_m"] != [0, 0, 0]
+            or len(tile_inputs) != 2 or any(report["source_sha256"][key] != value for key, value in tile_inputs.items())
+            or report["sha256"] != sha or report["route_overlay_samples"] != 0 or report["water_overlay_samples"] != 0):
+        raise SystemExit("禁地过渡样板的地块、指纹或道路及水面保护带校验失败。")
+    route = report["walk_unity_m"]
+    if len(route) < 4 or any(len(point) != 3 or not all(math.isfinite(v) for v in point) for point in route):
+        raise SystemExit("禁地过渡样板缺少可走的实机航点。")
+    (imports / asset).write_bytes(model)
+    manifest["forbiddenTransition"] = {"sha256": sha, "renderers": report["renderer_count"],
+                                      "route": [{"x": x, "y": y, "z": z} for x, y, z in route]}
 if breakage:
     manifest["breakage"] = True
     manifest["breakageInputs"] = prepare_breakage(output / "project",
@@ -404,9 +426,10 @@ if [[ "$mode" == build ]]; then
     printf '已构建群系巡游程序：%s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$full_hd" "$han_li_display" "$han_li_motion" "$tiannan_transition" <<'PY'
+python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$full_hd" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" <<'PY'
 import hashlib
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -439,6 +462,8 @@ if sys.argv[13] == "1" and not (manifest.get("hanLiDisplay") or {}).get("motions
     raise SystemExit("当前输出目录缺少正式韩立 Humanoid 动作，请重新构建。")
 if sys.argv[14] == "1" and not manifest.get("tiannanTransition"):
     raise SystemExit("当前输出目录缺少天南林缘过渡样板，请重新构建。")
+if sys.argv[15] == "1" and not manifest.get("forbiddenTransition"):
+    raise SystemExit("当前输出目录缺少禁地过渡样板，请重新构建。")
 scene_count = len(manifest["biomes"])
 resolution = (1920, 1080) if sys.argv[11] == "1" else (1280, 720)
 report = output / "unity-report.json"
@@ -481,10 +506,20 @@ if manifest.get("combined"):
             or len(captures) != 4 or len(set(captures)) != 4
             or any(not name or Path(name).name != name or not (output / name).is_file() for name in captures)):
         raise SystemExit(f"合体场缺少完整圣山飞行及穿云实拍，请重新构建并复验：{report}")
-if expected_transition := manifest.get("tiannanTransition"):
-    transition = verdict.get("tiannanTransition") or {}
-    if not transition.get("pass") or any(transition.get(key) != value for key, value in expected_transition.items()):
-        raise SystemExit(f"天南林缘过渡实拍、渲染节点或碰撞隔离未通过：{report}")
+for key, name in (("tiannanTransition", "天南林缘"), ("forbiddenTransition", "禁地过渡")):
+    if expected_transition := manifest.get(key):
+        transition = verdict.get(key) or {}
+        if not transition.get("pass") or any(transition.get(field) != expected_transition[field]
+                                             for field in ("sha256", "renderers")):
+            raise SystemExit(f"{name}实拍、渲染节点、碰撞隔离或通行未通过：{report}")
+        if "route" in expected_transition:
+            walks = [row for row in verdict["walks"] if row["name"] == "山脚古道转入禁地沼泽"]
+            route = expected_transition["route"]
+            if (len(walks) != 1 or not walks[0]["pass"] or walks[0]["waypointsReached"] != len(route)
+                    or len(walks[0]["route"]) != len(route)
+                    or any(not math.isclose(actual[axis], expected[axis], abs_tol=1e-5)
+                           for actual, expected in zip(walks[0]["route"], route) for axis in ("x", "y", "z"))):
+                raise SystemExit(f"{name}实测航点与本地清单不一致：{report}")
 if manifest.get("breakage"):
     rows = verdict.get("breakage") or []
     if {row["asset"] for row in rows if row.get("pass")} != {"rock", "pine", "shed", "pillar"} or len(rows) != 4:

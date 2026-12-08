@@ -52,19 +52,14 @@ public static partial class S4LandmarkLab
         links.SetParent(combined.transform, false);
         if (inputs.tiannanTransition is { renderers: > 0 })
         {
-            const string transitionId = "tiannan-pine-yue-edge";
-            var transition = inputs.tiannanTransition;
-            using var digest = SHA256.Create();
-            var sha = BitConverter.ToString(digest.ComputeHash(File.ReadAllBytes($"{Root}/Imports/{transitionId}.glb")))
-                .Replace("-", "").ToLowerInvariant();
-            if (sha != transition.sha256)
-                throw new InvalidOperationException("天南林缘过渡模型与清单指纹不符。");
-            var layer = Fixture(Load(transitionId), combined.transform, Vector3.zero);
-            if (layer.GetComponentsInChildren<MeshRenderer>().Length != transition.renderers
-                || layer.GetComponentInChildren<Collider>(true))
-                throw new InvalidOperationException("天南林缘的渲染节点数或碰撞隔离不符。");
-            combined.tiannanTransition = layer;
-            combined.transitionSha256 = sha;
+            combined.tiannanTransition = LoadTransition("tiannan-pine-yue-edge", inputs.tiannanTransition, combined.transform);
+            combined.transitionSha256 = inputs.tiannanTransition.sha256;
+        }
+        if (inputs.forbiddenTransition is { renderers: > 0 })
+        {
+            combined.forbiddenTransition = LoadTransition("tiannan-pine-forbidden-edge", inputs.forbiddenTransition, combined.transform);
+            combined.forbiddenTransitionSha256 = inputs.forbiddenTransition.sha256;
+            combined.forbiddenTransitionRoute = inputs.forbiddenTransition.route;
         }
         var soil = Surface("Inter-tile soil", new Color(.22f, .25f, .22f));
         var road = Surface("Inter-tile road", new Color(.34f, .31f, .24f));
@@ -192,6 +187,20 @@ public static partial class S4LandmarkLab
         wall.layer = SolidLayer;
         combined.testWall = wall.GetComponent<Collider>();
         camera.farClipPlane = 920f;
+    }
+
+    static GameObject LoadTransition(string id, TransitionInput transition, Transform parent)
+    {
+        using var digest = SHA256.Create();
+        var sha = BitConverter.ToString(digest.ComputeHash(File.ReadAllBytes($"{Root}/Imports/{id}.glb")))
+            .Replace("-", "").ToLowerInvariant();
+        if (sha != transition.sha256)
+            throw new InvalidOperationException($"{id} 与本地回执的模型指纹不一致。");
+        var layer = Fixture(Load(id), parent, Vector3.zero);
+        if (transition.renderers <= 0 || layer.GetComponentsInChildren<MeshRenderer>().Length != transition.renderers
+            || layer.GetComponentInChildren<Collider>(true))
+            throw new InvalidOperationException($"{id} 的渲染节点与碰撞隔离未通过。");
+        return layer;
     }
 
     static S4LandmarkHanLiDisplay CreateHanLiDisplay(Transform actor, HanLiDisplayInput input)

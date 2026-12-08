@@ -88,6 +88,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public HanLiDisplayAudit hanLiDisplay;
         public HanLiMotionAudit hanLiMotion;
         public TransitionAudit tiannanTransition;
+        public TransitionAudit forbiddenTransition;
         public FlightAudit flight;
         public List<BreakageAudit> breakage = new();
         public List<MapPoint> map = new();
@@ -115,13 +116,16 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     [Serializable] sealed class TransitionAudit
     {
         public string sha256;
-        public int renderers, colliders, changedPixels;
+        public int renderers, colliders, changedPixels, overlookChangedPixels;
         public bool pass;
     }
 
     public S4LandmarkHanLiDisplay hanLiDisplay;
     public GameObject tiannanTransition;
     public string transitionSha256;
+    public GameObject forbiddenTransition;
+    public string forbiddenTransitionSha256;
+    public Vector3[] forbiddenTransitionRoute;
 
     const float WalkSpeed = 7f;
     const float TestSpeed = 15f;
@@ -250,7 +254,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         if (report.standalonePlayer && report.graphicsDevice == "Metal" && report.oneLoadedScene
             && report.continuousActivation && report.activeBiomeCount == 8 && report.activeLandmarkCount == 15
             && report.map.Count == tiles.Length && report.map.All(point => point.activeFromStart && point.activeAtEnd && point.seamPass)
-            && report.walks.Count == 8 + breakageSites.Length && report.walks.All(walk => walk.pass)
+            && report.walks.Count == 8 + breakageSites.Length + (forbiddenTransition ? 1 : 0)
+            && report.walks.All(walk => walk.pass)
             && report.breakage.Count == breakageSites.Length && report.breakage.All(row => row.pass)
             && report.views.Count == 3 && report.views.All(view => view.pass)
             && report.lanternsPass && report.wardPass && report.breakthroughPass && report.cauldronPass
@@ -258,6 +263,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && (!hanLiDisplay || report.hanLiDisplay is { pass: true })
             && (!hanLiDisplay || !hanLiDisplay.HasMotion || report.hanLiMotion is { pass: true })
             && (!tiannanTransition || report.tiannanTransition is { pass: true })
+            && (!forbiddenTransition || report.forbiddenTransition is { pass: true })
             && report.flight is { pass: true }
             && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
@@ -326,35 +332,61 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             overviewTarget, tiles.Select(tile => tile.id).ToArray(), draws))
             yield return instruction;
         if (tiannanTransition)
-            foreach (var instruction in CheckTiannanTransition(report, output))
+        {
+            var row = MeasureTransition(tiannanTransition, transitionSha256);
+            report.tiannanTransition = row;
+            foreach (var instruction in CheckTransitionView(tiannanTransition, output, "tiannan-transition",
+                         new Vector3(32.5f, 1.72f, 44.5f), new Vector3(48f, 1.22f, 31f), pixels => row.changedPixels = pixels))
+                yield return instruction;
+            row.pass = row.renderers > 0 && row.colliders == 0 && row.changedPixels > 5000;
+        }
+        if (forbiddenTransition)
+            foreach (var instruction in CheckForbiddenTransition(report, output, swamp, draws))
                 yield return instruction;
         foreach (var instruction in CheckFlight(report, output, draws))
             yield return instruction;
     }
 
-    IEnumerable<YieldInstruction> CheckTiannanTransition(Report report, string output)
+    IEnumerable<YieldInstruction> CheckForbiddenTransition(Report report, string output, Tile swamp, ProfilerRecorder draws)
     {
-        var row = new TransitionAudit
-        {
-            sha256 = transitionSha256,
-            renderers = tiannanTransition.GetComponentsInChildren<MeshRenderer>().Length,
-            colliders = tiannanTransition.GetComponentsInChildren<Collider>(true).Length,
-        };
-        report.tiannanTransition = row;
-        Show(new Vector3(32.5f, 1.72f, 44.5f), new Vector3(48f, 1.22f, 31f));
+        var row = MeasureTransition(forbiddenTransition, forbiddenTransitionSha256);
+        report.forbiddenTransition = row;
+        foreach (var instruction in CheckWalk(report, "山脚古道转入禁地沼泽", forbiddenTransitionRoute, new[] { swamp }, draws, 5.5f))
+            yield return instruction;
+        var walking = report.walks.Last();
+        foreach (var instruction in CheckTransitionView(forbiddenTransition, output, "forbidden-transition-trail",
+                     new Vector3(-.72f, 1.69f, -53.7f), new Vector3(3.1f, 1.1f, -73f), pixels => row.changedPixels = pixels))
+            yield return instruction;
+        foreach (var instruction in CheckTransitionView(forbiddenTransition, output, "forbidden-transition-overlook",
+                     new Vector3(-38f, 60f, -30f), new Vector3(1f, -.3f, -54f), pixels => row.overlookChangedPixels = pixels))
+            yield return instruction;
+        row.pass = row.renderers > 0 && row.colliders == 0 && row.changedPixels > 5000
+            && row.overlookChangedPixels > 5000 && walking.pass && walking.forwardBlockedSteps == 0;
+    }
+
+    static TransitionAudit MeasureTransition(GameObject layer, string sha256) => new TransitionAudit
+    {
+        sha256 = sha256,
+        renderers = layer.GetComponentsInChildren<MeshRenderer>().Length,
+        colliders = layer.GetComponentsInChildren<Collider>(true).Length,
+    };
+
+    IEnumerable<YieldInstruction> CheckTransitionView(GameObject layer, string output, string name,
+        Vector3 eye, Vector3 target, Action<int> onMeasured)
+    {
+        Show(eye, target);
         yield return new WaitForEndOfFrame();
-        var withTransition = ReadCryingSoulFrame(output, "tiannan-transition-with");
+        var withTransition = ReadCryingSoulFrame(output, name + "-with");
         try
         {
-            tiannanTransition.SetActive(false);
+            layer.SetActive(false);
             yield return null;
             yield return new WaitForEndOfFrame();
-            var withoutTransition = ReadCryingSoulFrame(output, "tiannan-transition-without");
-            row.changedPixels = withTransition.Zip(withoutTransition, (a, b) => Math.Abs(a.r - b.r)
-                + Math.Abs(a.g - b.g) + Math.Abs(a.b - b.b) > 30).Count(changed => changed);
+            var withoutTransition = ReadCryingSoulFrame(output, name + "-without");
+            onMeasured(withTransition.Zip(withoutTransition, (a, b) => Math.Abs(a.r - b.r)
+                + Math.Abs(a.g - b.g) + Math.Abs(a.b - b.b) > 30).Count(changed => changed));
         }
-        finally { tiannanTransition.SetActive(true); }
-        row.pass = row.renderers > 0 && row.colliders == 0 && row.changedPixels > 5000;
+        finally { layer.SetActive(true); }
     }
 
     IEnumerable<YieldInstruction> CheckDetailedLandmarks(Report report, string output, ProfilerRecorder draws,
