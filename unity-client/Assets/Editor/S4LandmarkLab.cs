@@ -30,6 +30,8 @@ public static partial class S4LandmarkLab
         public HanLiDisplayInput hanLiDisplay;
         public TransitionInput tiannanTransition;
         public TransitionInput forbiddenTransition;
+        public TransitionInput starSeaTransition;
+        public PouchInput[] spiritPouch;
     }
 
     [Serializable]
@@ -38,6 +40,13 @@ public static partial class S4LandmarkLab
         public string sha256;
         public int renderers;
         public Vector3[] route;
+    }
+
+    [Serializable]
+    sealed class PouchInput
+    {
+        public string model, sha256;
+        public int triangles;
     }
 
     [Serializable]

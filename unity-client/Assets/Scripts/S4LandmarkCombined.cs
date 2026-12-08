@@ -89,7 +89,9 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public HanLiMotionAudit hanLiMotion;
         public TransitionAudit tiannanTransition;
         public TransitionAudit forbiddenTransition;
+        public TransitionAudit starSeaTransition;
         public FlightAudit flight;
+        public SpiritPouchAudit spiritPouch;
         public List<BreakageAudit> breakage = new();
         public List<MapPoint> map = new();
         public List<Walk> walks = new();
@@ -113,6 +115,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     public S4OuterSeaTransportRoute transport;
     public S4LandmarkCryingSoul cryingSoul;
     public GameObject cloudDeck;
+    public S4LandmarkSpiritPouch spiritPouch;
     [Serializable] sealed class TransitionAudit
     {
         public string sha256;
@@ -126,6 +129,9 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     public GameObject forbiddenTransition;
     public string forbiddenTransitionSha256;
     public Vector3[] forbiddenTransitionRoute;
+    public GameObject starSeaTransition;
+    public string starSeaTransitionSha256;
+    public Vector3[] starSeaTransitionRoute;
 
     const float WalkSpeed = 7f;
     const float TestSpeed = 15f;
@@ -163,6 +169,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             transport.ResetRoute();
             if (cryingSoul)
                 cryingSoul.ResetPose();
+            if (spiritPouch)
+                spiritPouch.ResetPocket();
             Place(tiles[1].entrance);
         }
         if (transport.InTransit)
@@ -201,6 +209,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             TryBreakage(look, true);
         if (keyboard.hKey.wasPressedThisFrame)
             TryBreakage(look, false);
+        if (spiritPouch && keyboard.pKey.wasPressedThisFrame)
+            spiritPouch.TryBegin(actor.transform.position, look);
         var speed = hanLiDisplay && hanLiDisplay.HasMotion
             ? (keyboard.leftShiftKey.isPressed ? S4LandmarkHanLiDisplay.RunMetersPerSecond : S4LandmarkHanLiDisplay.WalkMetersPerSecond)
             : (keyboard.leftShiftKey.isPressed ? TestSpeed : WalkSpeed);
@@ -208,6 +218,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         MoveActor(direction * (speed * delta) + Vector3.down * .12f, delta);
         if (cryingSoul)
             cryingSoul.Advance(Mathf.Min(Time.unscaledDeltaTime, .05f));
+        if (spiritPouch)
+            spiritPouch.Advance(delta);
         Follow(look);
     }
 
@@ -254,7 +266,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         if (report.standalonePlayer && report.graphicsDevice == "Metal" && report.oneLoadedScene
             && report.continuousActivation && report.activeBiomeCount == 8 && report.activeLandmarkCount == 15
             && report.map.Count == tiles.Length && report.map.All(point => point.activeFromStart && point.activeAtEnd && point.seamPass)
-            && report.walks.Count == 8 + breakageSites.Length + (forbiddenTransition ? 1 : 0)
+            && report.walks.Count == 8 + breakageSites.Length + (forbiddenTransition ? 1 : 0) + (starSeaTransition ? 1 : 0)
             && report.walks.All(walk => walk.pass)
             && report.breakage.Count == breakageSites.Length && report.breakage.All(row => row.pass)
             && report.views.Count == 3 && report.views.All(view => view.pass)
@@ -264,7 +276,9 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && (!hanLiDisplay || !hanLiDisplay.HasMotion || report.hanLiMotion is { pass: true })
             && (!tiannanTransition || report.tiannanTransition is { pass: true })
             && (!forbiddenTransition || report.forbiddenTransition is { pass: true })
+            && (!starSeaTransition || report.starSeaTransition is { pass: true })
             && report.flight is { pass: true }
+            && (!spiritPouch || report.spiritPouch is { pass: true })
             && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
 
@@ -341,24 +355,44 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             row.pass = row.renderers > 0 && row.colliders == 0 && row.changedPixels > 5000;
         }
         if (forbiddenTransition)
-            foreach (var instruction in CheckForbiddenTransition(report, output, swamp, draws))
+        {
+            report.forbiddenTransition = MeasureTransition(forbiddenTransition, forbiddenTransitionSha256);
+            foreach (var instruction in CheckWalkingTransition(report, output, draws, report.forbiddenTransition,
+                         forbiddenTransition, forbiddenTransitionRoute, new[] { swamp }, 5.5f,
+                         "山脚古道转入禁地沼泽", "forbidden-transition",
+                         new Vector3(-.72f, 1.69f, -53.7f), new Vector3(3.1f, 1.1f, -73f),
+                         new Vector3(-38f, 60f, -30f), new Vector3(1f, -.3f, -54f)))
                 yield return instruction;
+        }
+        if (starSeaTransition)
+        {
+            report.starSeaTransition = MeasureTransition(starSeaTransition, starSeaTransitionSha256);
+            foreach (var instruction in CheckWalkingTransition(report, output, draws, report.starSeaTransition,
+                         starSeaTransition, starSeaTransitionRoute, new[] { sea, port }, TestSpeed,
+                         "星海北岸沿旧道至魁星岛港", "star-sea-transition",
+                         new Vector3(61f, 1.81f, -141.65f), new Vector3(74f, 1.24f, -165f),
+                         new Vector3(40f, 44f, -114f), new Vector3(38f, 1.3f, -162f)))
+                yield return instruction;
+        }
         foreach (var instruction in CheckFlight(report, output, draws))
             yield return instruction;
+        if (spiritPouch)
+            foreach (var instruction in CheckSpiritPouch(report, output, market))
+                yield return instruction;
     }
 
-    IEnumerable<YieldInstruction> CheckForbiddenTransition(Report report, string output, Tile swamp, ProfilerRecorder draws)
+    IEnumerable<YieldInstruction> CheckWalkingTransition(Report report, string output, ProfilerRecorder draws,
+        TransitionAudit row, GameObject layer, Vector3[] route, Tile[] visits, float speed, string title, string prefix,
+        Vector3 trailEye, Vector3 trailTarget, Vector3 overlookEye, Vector3 overlookTarget)
     {
-        var row = MeasureTransition(forbiddenTransition, forbiddenTransitionSha256);
-        report.forbiddenTransition = row;
-        foreach (var instruction in CheckWalk(report, "山脚古道转入禁地沼泽", forbiddenTransitionRoute, new[] { swamp }, draws, 5.5f))
+        foreach (var instruction in CheckWalk(report, title, route, visits, draws, speed))
             yield return instruction;
         var walking = report.walks.Last();
-        foreach (var instruction in CheckTransitionView(forbiddenTransition, output, "forbidden-transition-trail",
-                     new Vector3(-.72f, 1.69f, -53.7f), new Vector3(3.1f, 1.1f, -73f), pixels => row.changedPixels = pixels))
+        foreach (var instruction in CheckTransitionView(layer, output, prefix + "-trail",
+                     trailEye, trailTarget, pixels => row.changedPixels = pixels))
             yield return instruction;
-        foreach (var instruction in CheckTransitionView(forbiddenTransition, output, "forbidden-transition-overlook",
-                     new Vector3(-38f, 60f, -30f), new Vector3(1f, -.3f, -54f), pixels => row.overlookChangedPixels = pixels))
+        foreach (var instruction in CheckTransitionView(layer, output, prefix + "-overlook",
+                     overlookEye, overlookTarget, pixels => row.overlookChangedPixels = pixels))
             yield return instruction;
         row.pass = row.renderers > 0 && row.colliders == 0 && row.changedPixels > 5000
             && row.overlookChangedPixels > 5000 && walking.pass && walking.forwardBlockedSteps == 0;
@@ -376,15 +410,12 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     {
         Show(eye, target);
         yield return new WaitForEndOfFrame();
-        var withTransition = ReadCryingSoulFrame(output, name + "-with");
+        var withTransition = S4LandmarkTour.CaptureFrame(cameraView, output, name + "-with.png", Screen.width, Screen.height);
         try
         {
             layer.SetActive(false);
-            yield return null;
-            yield return new WaitForEndOfFrame();
-            var withoutTransition = ReadCryingSoulFrame(output, name + "-without");
-            onMeasured(withTransition.Zip(withoutTransition, (a, b) => Math.Abs(a.r - b.r)
-                + Math.Abs(a.g - b.g) + Math.Abs(a.b - b.b) > 30).Count(changed => changed));
+            var withoutTransition = S4LandmarkTour.CaptureFrame(cameraView, output, name + "-without.png", Screen.width, Screen.height);
+            onMeasured(S4LandmarkTour.PixelDifference(withTransition, withoutTransition));
         }
         finally { layer.SetActive(true); }
     }

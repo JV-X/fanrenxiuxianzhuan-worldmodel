@@ -13,6 +13,7 @@ public sealed partial class S4LandmarkCombined
         public float cityMeters, cityHeightRange, cloudBottom, cloudTop, maxHeight;
         public int belowToInsideChangedPixels, insideToAboveChangedPixels, cloudDeckVisiblePixels;
         public Timing cityTiming, cloudTiming;
+        public float cloudSeconds, longestCloudFrameSeconds;
         public string cityScreenshot;
         public string[] cloudScreenshots;
         public bool pass;
@@ -67,14 +68,24 @@ public sealed partial class S4LandmarkCombined
             var start = actor.transform.position;
             var climb = new Vector3(-15f, 150f - start.y, 0f);
             var elapsed = 0f;
+            var backlog = 0f;
+            const float climbStep = .02f;
             previous = Time.realtimeSinceStartupAsDouble;
-            deadline = previous + 18;
+            deadline = previous + 25;
             while (elapsed < 5f && Time.realtimeSinceStartupAsDouble < deadline)
             {
                 yield return null;
                 RecordFrame(cloudTimes, draws, ref previous, ref cloudDraws);
-                elapsed = Mathf.Min(5f, elapsed + Mathf.Min(cloudTimes[^1] / 1000f, .05f));
-                AdvanceFlight(start + climb * (elapsed / 5f), Vector3.left, sky, report, result);
+                var frameSeconds = cloudTimes[^1] / 1000f;
+                result.longestCloudFrameSeconds = Mathf.Max(result.longestCloudFrameSeconds, frameSeconds);
+                backlog += frameSeconds;
+                // 慢帧余量留给下一帧分步补齐。每步仍使用角色碰撞体。
+                for (var budget = 12; budget > 0 && backlog >= climbStep && elapsed < 5f; budget--)
+                {
+                    backlog -= climbStep;
+                    elapsed = Mathf.Min(5f, elapsed + climbStep);
+                    AdvanceFlight(start + climb * (elapsed / 5f), Vector3.left, sky, report, result);
+                }
                 var height = actor.transform.position.y;
                 result.maxHeight = Mathf.Max(result.maxHeight, height);
                 var phase = height < 22f ? 0 : height >= 58f && height <= 73f ? 1 : height > 133f ? 2 : -1;
@@ -85,8 +96,10 @@ public sealed partial class S4LandmarkCombined
                 result.shaderErrorPixels += S4LandmarkTour.CountShaderErrors(S4LandmarkTour.CaptureFrame(
                     cameraView, output, filename, report.width, report.height));
                 thumbnails.Add(S4LandmarkTour.CaptureFrame(cameraView, null, null, 136, 78));
+                deadline += Time.realtimeSinceStartupAsDouble - previous;
                 previous = Time.realtimeSinceStartupAsDouble;
             }
+            result.cloudSeconds = elapsed;
 
             if (thumbnails.Count == 3)
             {

@@ -18,6 +18,8 @@ public sealed partial class S4LandmarkCombined
     {
         var presentation = hanLiDisplay.transform;
         var skin = hanLiDisplay.skin;
+        var actorRenderers = actor.GetComponentsInChildren<Renderer>()
+            .Where(renderer => !spiritPouch || !renderer.transform.IsChildOf(spiritPouch.transform));
         var row = new HanLiDisplayAudit
         {
             sha256 = hanLiDisplay.sha256, bones = skin.bones.Length,
@@ -26,7 +28,7 @@ public sealed partial class S4LandmarkCombined
             originalController = Mathf.Abs(actor.height - 1.84f) < .0001f && Mathf.Abs(actor.radius - .34f) < .0001f
                 && Mathf.Abs(actor.center.y - .92f) < .0001f && Mathf.Abs(actor.stepOffset - .34f) < .0001f
                 && Mathf.Abs(actor.skinWidth - .045f) < .0001f && Mathf.Abs(actor.slopeLimit - 50f) < .0001f,
-            onlyFormalSkin = actor.GetComponentsInChildren<Renderer>().SequenceEqual(new Renderer[] { skin })
+            onlyFormalSkin = actorRenderers.SequenceEqual(new Renderer[] { skin })
                 && actor.GetComponentsInChildren<Collider>().SequenceEqual(new Collider[] { actor }),
             movesWithActor = presentation.parent == actor.transform && presentation.localPosition.sqrMagnitude < .0001f,
             headingAlignment = Vector3.Dot(presentation.forward, look.normalized),

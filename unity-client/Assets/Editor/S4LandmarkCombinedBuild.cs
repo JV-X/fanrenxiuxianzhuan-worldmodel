@@ -43,6 +43,8 @@ public static partial class S4LandmarkLab
         PutCloud(combined.cloudDeck.transform, 72f);
         if (inputs.hanLiDisplay is { bones: > 0 })
             combined.hanLiDisplay = CreateHanLiDisplay(actor.transform, inputs.hanLiDisplay);
+        if (inputs.spiritPouch is { Length: > 0 })
+            combined.spiritPouch = CreateSpiritPouch(inputs.spiritPouch, combined.hanLiDisplay, combined.transform);
         combined.inputsSha = fingerprint;
         combined.coverageShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Scripts/S4LandmarkCoverage.shader");
         if (!combined.coverageShader)
@@ -60,6 +62,12 @@ public static partial class S4LandmarkLab
             combined.forbiddenTransition = LoadTransition("tiannan-pine-forbidden-edge", inputs.forbiddenTransition, combined.transform);
             combined.forbiddenTransitionSha256 = inputs.forbiddenTransition.sha256;
             combined.forbiddenTransitionRoute = inputs.forbiddenTransition.route;
+        }
+        if (inputs.starSeaTransition is { renderers: > 0 })
+        {
+            combined.starSeaTransition = LoadTransition("xinghai-star-sea-kuixing-port-edge", inputs.starSeaTransition, combined.transform);
+            combined.starSeaTransitionSha256 = inputs.starSeaTransition.sha256;
+            combined.starSeaTransitionRoute = inputs.starSeaTransition.route;
         }
         var soil = Surface("Inter-tile soil", new Color(.22f, .25f, .22f));
         var road = Surface("Inter-tile road", new Color(.34f, .31f, .24f));
@@ -201,6 +209,62 @@ public static partial class S4LandmarkLab
             || layer.GetComponentInChildren<Collider>(true))
             throw new InvalidOperationException($"{id} 的渲染节点与碰撞隔离未通过。");
         return layer;
+    }
+
+    static S4LandmarkSpiritPouch CreateSpiritPouch(PouchInput[] inputs, S4LandmarkHanLiDisplay hero, Transform destination)
+    {
+        if (inputs.Length != 3 || !hero)
+            throw new InvalidOperationException("灵兽袋需要韩立展示模型及道具三档。");
+        var hips = hero.skin.bones.Single(bone => bone.name == "Hips");
+        var mount = new GameObject("Han Li spirit pouch");
+        mount.transform.SetPositionAndRotation(hips.position + hero.transform.rotation * new Vector3(-.222f, .075f, .12f),
+            hero.transform.rotation);
+        mount.transform.SetParent(hips, true);
+        var group = mount.AddComponent<LODGroup>();
+        var lods = new LOD[3];
+        var sha256 = new string[3];
+        var thresholds = new[] { .055f, .023f, .004f };
+        Transform opening = null;
+        for (var index = 0; index < inputs.Length; index++)
+        {
+            var input = inputs[index];
+            var path = $"{Root}/Imports/{input.model}.glb";
+            using var hash = SHA256.Create();
+            var sha = BitConverter.ToString(hash.ComputeHash(File.ReadAllBytes(path))).Replace("-", "").ToLowerInvariant();
+            var fixture = Fixture(Load(input.model), mount.transform, new Vector3(0, -.182f, .04f));
+            var renderers = fixture.GetComponentsInChildren<MeshRenderer>();
+            var triangles = fixture.GetComponentsInChildren<MeshFilter>().Sum(filter =>
+                Enumerable.Range(0, filter.sharedMesh.subMeshCount).Sum(sub => (int)filter.sharedMesh.GetIndexCount(sub) / 3));
+            if (sha != input.sha256 || triangles != input.triangles || renderers.Length == 0)
+                throw new InvalidOperationException($"灵兽袋 LOD{index} 指纹或渲染网格不符。");
+            sha256[index] = sha;
+            lods[index] = new LOD(thresholds[index], renderers);
+            if (index == 0)
+                opening = fixture.GetComponentsInChildren<Transform>().Single(node => node.name == "PouchMouth");
+        }
+        group.SetLODs(lods);
+        group.RecalculateBounds();
+
+        var pet = Fixture(Load("crying-soul-LOD0"), mount.transform, Vector3.zero);
+        pet.name = "Pouch familiar";
+        pet.layer = SolidLayer;
+        var shape = pet.AddComponent<CapsuleCollider>();
+        shape.radius = .23f;
+        shape.height = .55f;
+        shape.center = Vector3.up * .29f;
+        var release = mount.AddComponent<S4SpiritPouch>();
+        release.Bind(opening);
+        var trial = mount.AddComponent<S4LandmarkSpiritPouch>();
+        trial.release = release;
+        trial.opening = opening;
+        trial.pet = pet;
+        trial.shape = shape;
+        trial.releasedParent = destination;
+        trial.solidLayers = 1 << SolidLayer;
+        trial.lodGroup = group;
+        trial.sha256 = sha256;
+        trial.ResetPocket();
+        return trial;
     }
 
     static S4LandmarkHanLiDisplay CreateHanLiDisplay(Transform actor, HanLiDisplayInput input)
