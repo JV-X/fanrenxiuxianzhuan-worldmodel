@@ -7,14 +7,23 @@ mode=both
 tiger_armor=0
 spider_shape=0
 blood_jade=0
+tiger_finish=
+crow_finish=
 spider_source="${S4_CAVE_SPIDER_ASSET_DIR:-}"
 spider_lod="${S4_CAVE_SPIDER_LOD:-0}"
-usage() { printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_beasts.sh [--tiger-armor] [--spider-shape] [--blood-jade] [--build-only|--play-only] [--output 本地目录]'; }
+usage() { printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_beasts.sh [--tiger-armor | --tiger-finish 0|1|2] [--crow-finish 0|1|2] [--spider-shape] [--blood-jade] [--build-only|--play-only] [--output 本地目录]'; }
 while (( $# )); do
     case "$1" in
         --build-only) mode=build; shift ;;
         --play-only) mode=play; shift ;;
         --tiger-armor) tiger_armor=1; shift ;;
+        --tiger-finish|--crow-finish)
+            if [[ "${2:-}" != 0 && "${2:-}" != 1 && "${2:-}" != 2 ]]; then
+                usage >&2
+                exit 2
+            fi
+            if [[ "$1" == --tiger-finish ]]; then tiger_finish="$2"; else crow_finish="$2"; fi
+            shift 2 ;;
         --spider-shape) spider_shape=1; shift ;;
         --blood-jade) blood_jade=1; shift ;;
         --output) (( $# >= 2 )) || { usage >&2; exit 2; }; output="$2"; shift 2 ;;
@@ -22,6 +31,10 @@ while (( $# )); do
         *) usage >&2; exit 2 ;;
     esac
 done
+if (( tiger_armor )) && [[ -n "$tiger_finish" ]]; then
+    printf '%s\n' '虎形甲片版与成品候选只可选择一项' >&2
+    exit 2
+fi
 if [[ "$spider_lod" != 0 && "$spider_lod" != 1 && "$spider_lod" != 2 ]]; then
     printf '%s\n' '赤蛛档位须为 0、1 或 2' >&2
     exit 2
@@ -46,6 +59,49 @@ trap 'rmdir "$lock"' EXIT
 
 project="$output/project"
 app="$output/S4Beasts.app"
+
+verify_finished_candidates() {
+    python3 - "$root" "$output" "$tiger_finish" "$crow_finish" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import struct
+import sys
+
+root, output = (Path(value) for value in sys.argv[1:3])
+selection = dict(zip(("tiger-puppet", "mountain-crow"), sys.argv[3:5], strict=True))
+folder = root / "assets/production/s4_batch1_tiannan/beasts/finish-candidates"
+inputs = json.loads((output / "inputs.json").read_text(encoding="utf-8"))
+try:
+    for key, number in selection.items():
+        entry = next(item for item in inputs["beasts"] if item["id"] == key)
+        source = root / entry["source"]
+        reported_candidate = source.is_relative_to(folder / key)
+        if not number and not reported_candidate:
+            continue
+        if not number:
+            raise ValueError(f"{key} 的独立程序使用成品候选，请显式指定原档位")
+        tag = f"LOD{number}"
+        expected = folder / key / f"{tag}.glb"
+        if source != expected:
+            raise ValueError(f"{key} 的构建清单未使用 {tag} 成品候选，请重新构建")
+        data = expected.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        gate = json.loads((expected.parent / "gate-a" / f"{tag}-result.json").read_text(encoding="utf-8"))
+        if digest != entry["sha256"] or digest != gate["asset_sha256"] or gate["asset_status"] != "PASS":
+            raise ValueError(f"{key} {tag} 的实际文件、入场指纹或 Blender 关卡 A 回执不符")
+        magic, version, size, length, chunk = struct.unpack_from("<4sIII4s", data)
+        if (magic, version, size, chunk) != (b"glTF", 2, len(data), b"JSON") or length > size - 20:
+            raise ValueError(f"{key} {tag} 不是有效 GLB")
+        glb = json.loads(data[20:20 + length])
+        moves = [clip["name"] for clip in glb["animations"]]
+        if len(glb["skins"]) != 1 or len(glb["skins"][0]["joints"]) != entry["expectedBones"] or moves != entry["moves"]:
+            raise ValueError(f"{key} {tag} 的 GLB 骨骼或动作表与入场清单不符")
+except (KeyError, OSError, StopIteration, ValueError, struct.error) as error:
+    raise SystemExit(f"妖兽成品候选校验失败：{error}") from None
+PY
+}
+
 if [[ "$mode" != play ]]; then
     src="$root/unity-client"
     for directory in Packages ProjectSettings Assets/Settings; do
@@ -62,7 +118,7 @@ if [[ "$mode" != play ]]; then
     for file in "$src/Assets/Scripts"/S0MoJiaoMotion.cs{,.meta} "$src/Assets/Scripts"/S0Ragdoll.cs{,.meta}; do
         install -m 0644 "$file" "$project/Assets/Scripts/"
     done
-    python3 - "$root" "$output" "$tiger_armor" "$spider_shape" "$blood_jade" "$spider_source" "$spider_lod" <<'PY'
+    python3 - "$root" "$output" "$tiger_armor" "$spider_shape" "$blood_jade" "$spider_source" "$spider_lod" "$tiger_finish" "$crow_finish" <<'PY'
 import hashlib
 import json
 import sys
@@ -74,6 +130,7 @@ spider_shape = sys.argv[4] == "1"
 blood_jade = sys.argv[5] == "1"
 spider_source = sys.argv[6]
 spider_lod = sys.argv[7]
+finish = dict(zip(("tiger-puppet", "mountain-crow"), sys.argv[8:10], strict=True))
 imports = output / "project/Assets/S4BeastsGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 beast_dir = root / "assets/production/s4_batch1_tiannan/beasts"
@@ -83,6 +140,9 @@ if blood_jade:
     keys.append("blood-jade-spider")
 for key in keys:
     folder = beast_dir / "armor-candidates" / key if tiger_armor and key == "tiger-puppet" else beast_dir / key
+    finish_lod = finish.get(key, "")
+    if finish_lod:
+        folder = beast_dir / "finish-candidates" / key
     shaped_spider = spider_shape and key == "cave-spider"
     if shaped_spider:
         folder = Path(spider_source).resolve() if spider_source else beast_dir / "shape-candidates" / key
@@ -91,7 +151,8 @@ for key in keys:
     if key == "blood-jade-spider":
         folder = root / "assets/production/s4_batch2_xinghai/beasts" / key
     report = json.loads((folder / "rig_prototype_report.json").read_text())
-    lod = report["levels"][f"LOD{spider_lod}" if shaped_spider else "LOD0"]
+    number = finish_lod or (spider_lod if shaped_spider else "0")
+    lod = report["levels"][f"LOD{number}"]
     model = folder / lod["file"]
     bone_data = lod.get("bones_blender_xyz_m", report["bones_blender_xyz_m"])
     feet = [{"chain": [f"{prefix}.{i:02}" for i in range(3)],
@@ -130,13 +191,19 @@ payload = json.dumps({"beasts": [entry for _, entry in entries]}, ensure_ascii=F
 (imports / "inputs.json").write_bytes(payload)
 (imports / "inputs-sha.txt").write_text(hashlib.sha256(payload).hexdigest(), encoding="ascii")
 PY
+    verify_finished_candidates
+    editor_graphics=()
+    if [[ -n "$tiger_finish" || -n "$crow_finish" ]]; then
+        editor_graphics=(-nographics)
+    fi
     unity run "$project" --timeout 600 --log-file "$output/unity-editor.log" --no-tail \
-        -- -executeMethod S4BeastLab.Build -s4BeastPlayer "$app"
+        -- "${editor_graphics[@]+${editor_graphics[@]}}" -executeMethod S4BeastLab.Build -s4BeastPlayer "$app"
 fi
 if [[ "$mode" == build ]]; then
     printf '已构建非人形验收程序 %s\n' "$app"
     exit 0
 fi
+verify_finished_candidates
 python3 - "$app/Contents/MacOS/S4Beasts" "$output" "$blood_jade" "$root" "$spider_source" "$spider_lod" <<'PY'
 import hashlib
 import json
@@ -173,6 +240,8 @@ if verdict["inputsSha256"] != hashlib.sha256(inputs).hexdigest():
     raise SystemExit("独立程序与输入指纹不符，请重新构建")
 if verdict["status"] == "PASS" and [entry["id"] for entry in verdict["beasts"]] != expected:
     raise SystemExit("实机报告缺少输入清单中的妖兽")
+if verdict["status"] == "PASS" and [entry["modelSha256"] for entry in verdict["beasts"]] != [entry["sha256"] for entry in entries]:
+    raise SystemExit("实机模型指纹与输入清单不符")
 print(f"Unity 非人形验收 {verdict['status']}。{report}")
 sys.exit(0 if result.returncode == 0 and verdict["status"] == "PASS" else 1)
 PY
