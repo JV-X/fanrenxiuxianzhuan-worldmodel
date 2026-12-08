@@ -91,6 +91,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public TransitionAudit forbiddenTransition;
         public TransitionAudit starSeaTransition;
         public FlightAudit flight;
+        public ManualFlightAudit manualFlight;
         public SpiritPouchAudit spiritPouch;
         public List<BreakageAudit> breakage = new();
         public List<MapPoint> map = new();
@@ -162,6 +163,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         var keyboard = Keyboard.current;
         if (keyboard.rKey.wasPressedThisFrame)
         {
+            EndManualFlight();
             overview = false;
             palace.ResetSequence();
             cave.ResetDisplay();
@@ -181,11 +183,31 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             return;
         }
         if (keyboard.gKey.wasPressedThisFrame)
+        {
             overview = !overview;
+            if (overview && manualFlying)
+                RestoreManualSky();
+        }
         if (overview)
         {
             EaseHanLiIdle();
             Show(overviewEye, overviewTarget);
+            return;
+        }
+        var direction = new Vector3((keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0), 0,
+            (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0)).normalized;
+        var delta = Mathf.Min(Time.unscaledDeltaTime, .05f);
+        if (keyboard.vKey.wasPressedThisFrame && !palace.ShowSequence() && !cave.ShowDisplay())
+        {
+            if (manualFlying)
+                TryLandManualFlight();
+            else
+                BeginManualFlight();
+        }
+        if (manualFlying)
+        {
+            var lift = (keyboard.spaceKey.isPressed ? 1 : 0) - (keyboard.leftCtrlKey.isPressed ? 1 : 0);
+            MoveManualFlight(direction, lift, delta);
             return;
         }
         if (keyboard.nKey.wasPressedThisFrame)
@@ -201,8 +223,6 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             return;
         }
 
-        var direction = new Vector3((keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0), 0,
-            (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0)).normalized;
         if (direction.sqrMagnitude > .01f)
             look = direction;
         if (keyboard.fKey.wasPressedThisFrame)
@@ -214,7 +234,6 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         var speed = hanLiDisplay && hanLiDisplay.HasMotion
             ? (keyboard.leftShiftKey.isPressed ? S4LandmarkHanLiDisplay.RunMetersPerSecond : S4LandmarkHanLiDisplay.WalkMetersPerSecond)
             : (keyboard.leftShiftKey.isPressed ? TestSpeed : WalkSpeed);
-        var delta = Mathf.Min(Time.unscaledDeltaTime, .05f);
         MoveActor(direction * (speed * delta) + Vector3.down * .12f, delta);
         if (cryingSoul)
             cryingSoul.Advance(Mathf.Min(Time.unscaledDeltaTime, .05f));
@@ -278,6 +297,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && (!forbiddenTransition || report.forbiddenTransition is { pass: true })
             && (!starSeaTransition || report.starSeaTransition is { pass: true })
             && report.flight is { pass: true }
+            && report.manualFlight is { pass: true }
             && (!spiritPouch || report.spiritPouch is { pass: true })
             && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
@@ -376,6 +396,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         }
         foreach (var instruction in CheckFlight(report, output, draws))
             yield return instruction;
+        CheckManualFlight(report, market);
         if (spiritPouch)
             foreach (var instruction in CheckSpiritPouch(report, output, market))
                 yield return instruction;

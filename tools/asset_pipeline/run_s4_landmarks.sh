@@ -549,6 +549,8 @@ if manifest.get("combined"):
             or len(captures) != 4 or len(set(captures)) != 4
             or any(not name or Path(name).name != name or not (output / name).is_file() for name in captures)):
         raise SystemExit(f"合体场缺少完整圣山飞行及穿云实拍，请重新构建并复验：{report}")
+    if not (verdict.get("manualFlight") or {}).get("pass"):
+        raise SystemExit(f"合体场缺少手动起飞、空中转向及落地复验：{report}")
 for key, name, walk_name in (("tiannanTransition", "天南林缘", ""),
                              ("forbiddenTransition", "禁地过渡", "山脚古道转入禁地沼泽"),
                              ("starSeaTransition", "星海北岸", "星海北岸沿旧道至魁星岛港")):

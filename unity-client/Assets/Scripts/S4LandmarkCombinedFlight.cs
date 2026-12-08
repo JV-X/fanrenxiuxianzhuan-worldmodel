@@ -6,6 +6,91 @@ using UnityEngine;
 
 public sealed partial class S4LandmarkCombined
 {
+    [Serializable] sealed class ManualFlightAudit
+    {
+        public float rise, horizontalTravel, landingGap;
+        public bool refusedMidAir, groundedAfterSwitch, cameraClear, pass;
+    }
+
+    bool manualFlying;
+    Color manualSky;
+    (bool Enabled, FogMode Mode, Color Color, float Density) manualFog;
+
+    void BeginManualFlight()
+    {
+        manualFlying = true;
+        manualSky = cameraView.backgroundColor;
+        manualFog = (RenderSettings.fog, RenderSettings.fogMode, RenderSettings.fogColor, RenderSettings.fogDensity);
+    }
+
+    void RestoreManualSky()
+    {
+        cameraView.backgroundColor = manualSky;
+        (RenderSettings.fog, RenderSettings.fogMode, RenderSettings.fogColor, RenderSettings.fogDensity) = manualFog;
+    }
+
+    void EndManualFlight()
+    {
+        if (!manualFlying)
+            return;
+        manualFlying = false;
+        RestoreManualSky();
+    }
+
+    bool TryLandManualFlight()
+    {
+        if (!Physics.Raycast(actor.transform.position + Vector3.up * .08f, Vector3.down, out var floor, .52f,
+                followCamera.blockingLayers, QueryTriggerInteraction.Ignore) || floor.normal.y < .7f)
+            return false;
+        var distance = actor.transform.position.y - floor.point.y + .08f;
+        if ((actor.Move(Vector3.down * distance) & CollisionFlags.Below) == 0)
+            return false;
+        EndManualFlight();
+        Follow(look);
+        return true;
+    }
+
+    void MoveManualFlight(Vector3 direction, int lift, float delta)
+    {
+        if (direction.sqrMagnitude > .01f)
+            look = direction;
+        var rise = Mathf.Min(actor.transform.position.y + lift * 27f * delta, 205f) - actor.transform.position.y;
+        actor.Move(direction * (16f * delta) + Vector3.up * rise);
+        if (hanLiDisplay)
+            hanLiDisplay.Face(look);
+        EaseHanLiIdle();
+        FollowFlight(look, manualSky);
+    }
+
+    void CheckManualFlight(Report report, Tile market)
+    {
+        var row = new ManualFlightAudit();
+        report.manualFlight = row;
+        Place(market.junction + Vector3.left * 6f);
+        var start = actor.transform.position;
+        Follow(Vector3.left);
+        BeginManualFlight();
+        try
+        {
+            for (var step = 0; step < 18; step++)
+                MoveManualFlight(Vector3.zero, 1, .016f);
+            row.rise = actor.transform.position.y - start.y;
+            row.refusedMidAir = !TryLandManualFlight() && manualFlying;
+            for (var step = 0; step < 20; step++)
+                MoveManualFlight(Vector3.left, 0, .016f);
+            row.horizontalTravel = Flat(actor.transform.position - start).magnitude;
+            for (var step = 0; step < 25; step++)
+                MoveManualFlight(Vector3.zero, -1, .016f);
+            row.groundedAfterSwitch = TryLandManualFlight() && !manualFlying && actor.isGrounded;
+            row.landingGap = Ground(actor.transform.position, out var floor) ? actor.transform.position.y - floor.point.y : 99f;
+            row.cameraClear = !Physics.CheckSphere(cameraView.transform.position, S4LandmarkCamera.Radius - .03f,
+                followCamera.blockingLayers, QueryTriggerInteraction.Ignore);
+            row.pass = row.rise > 7f && row.horizontalTravel > 4.9f && row.refusedMidAir
+                && row.groundedAfterSwitch && Mathf.Abs(row.landingGap) < .09f && row.cameraClear;
+        }
+        finally { EndManualFlight(); }
+    }
+
     [Serializable] sealed class FlightAudit
     {
         public Vector3[] cityWaypoints;
