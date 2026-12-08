@@ -395,7 +395,8 @@ payload = json.dumps(manifest, ensure_ascii=False,
 (imports / "manifest-sha.txt").write_text(hashlib.sha256(payload).hexdigest(), encoding="ascii")
 PY
     build_timeout=420
-    if (( single_modes || combined )); then build_timeout=600; fi
+    if (( single_modes )); then build_timeout=600; fi
+    if (( combined )); then build_timeout=1500; fi
     unity run "$project" --timeout "$build_timeout" --log-file "$output/unity-editor.log" --no-tail \
         -- -executeMethod S4LandmarkLab.Build -s4LandmarkPlayer "$app"
 fi
@@ -470,6 +471,16 @@ if manifest.get("hanLiDisplay"):
             raise SystemExit(f"正式韩立 Humanoid 走跑、真实骨骼或蒙皮复验未通过：{report}")
 if manifest.get("combined") and (not verdict.get("transportPass") or verdict.get("transportCount") != 1):
     raise SystemExit(f"合体场缺少步行登阵、一次传送和落脚后续走的通过记录：{report}")
+if manifest.get("combined"):
+    flight = verdict.get("flight") or {}
+    mountain = next(row for row in manifest["biomes"] if row["id"] == "celestial-sacred-mountain")
+    captures = [flight.get("cityScreenshot"), *(flight.get("cloudScreenshots") or [])]
+    waypoints = flight.get("cityWaypoints") or []
+    if (not flight.get("pass") or len(waypoints) != len(mountain["flightUnity"])
+            or flight.get("completedCityWaypoints") != len(waypoints)
+            or len(captures) != 4 or len(set(captures)) != 4
+            or any(not name or Path(name).name != name or not (output / name).is_file() for name in captures)):
+        raise SystemExit(f"合体场缺少完整圣山飞行及穿云实拍，请重新构建并复验：{report}")
 if expected_transition := manifest.get("tiannanTransition"):
     transition = verdict.get("tiannanTransition") or {}
     if not transition.get("pass") or any(transition.get(key) != value for key, value in expected_transition.items()):

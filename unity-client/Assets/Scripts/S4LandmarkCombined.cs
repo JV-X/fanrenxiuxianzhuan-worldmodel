@@ -16,7 +16,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public string id, title, kind;
         public GameObject root;
         public Vector3 center, junction, boundary, entrance;
-        public Vector3[] detailedRoute;
+        public Vector3[] detailedRoute, flightRoute;
         public int solids, renderers;
         public bool roadFacesSouth;
     }
@@ -88,6 +88,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public HanLiDisplayAudit hanLiDisplay;
         public HanLiMotionAudit hanLiMotion;
         public TransitionAudit tiannanTransition;
+        public FlightAudit flight;
         public List<BreakageAudit> breakage = new();
         public List<MapPoint> map = new();
         public List<Walk> walks = new();
@@ -110,6 +111,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     public S4LandmarkXutian palace;
     public S4OuterSeaTransportRoute transport;
     public S4LandmarkCryingSoul cryingSoul;
+    public GameObject cloudDeck;
     [Serializable] sealed class TransitionAudit
     {
         public string sha256;
@@ -256,6 +258,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && (!hanLiDisplay || report.hanLiDisplay is { pass: true })
             && (!hanLiDisplay || !hanLiDisplay.HasMotion || report.hanLiMotion is { pass: true })
             && (!tiannanTransition || report.tiannanTransition is { pass: true })
+            && report.flight is { pass: true }
             && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
 
@@ -325,6 +328,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         if (tiannanTransition)
             foreach (var instruction in CheckTiannanTransition(report, output))
                 yield return instruction;
+        foreach (var instruction in CheckFlight(report, output, draws))
+            yield return instruction;
     }
 
     IEnumerable<YieldInstruction> CheckTiannanTransition(Report report, string output)

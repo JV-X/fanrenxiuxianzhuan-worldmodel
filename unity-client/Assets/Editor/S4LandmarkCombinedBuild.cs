@@ -37,6 +37,10 @@ public static partial class S4LandmarkLab
         combined.cameraView = camera;
         combined.followCamera = avoid;
         combined.actor = actor;
+        combined.cloudDeck = new GameObject("Clouds over the connected world");
+        combined.cloudDeck.transform.SetParent(combined.transform, false);
+        PutCloud(combined.cloudDeck.transform, 59f);
+        PutCloud(combined.cloudDeck.transform, 72f);
         if (inputs.hanLiDisplay is { bones: > 0 })
             combined.hanLiDisplay = CreateHanLiDisplay(actor.transform, inputs.hanLiDisplay);
         combined.inputsSha = fingerprint;
@@ -147,7 +151,8 @@ public static partial class S4LandmarkLab
                 id = entry.id, title = entry.title, kind = entry.kind, root = tileRoot,
                 center = center, junction = junction, boundary = boundary,
                 entrance = center + entry.routeUnity[1], solids = solid, renderers = renderers,
-                detailedRoute = detailed ? entry.routeUnity.Select(point => center + point).ToArray() : null
+                detailedRoute = detailed ? entry.routeUnity.Select(point => center + point).ToArray() : null,
+                flightRoute = entry.flightUnity?.Select(point => center + point).ToArray()
             });
         }
         var transportEntry = entries[TransportId];

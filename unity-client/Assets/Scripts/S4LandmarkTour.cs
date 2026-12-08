@@ -152,8 +152,8 @@ public sealed class S4LandmarkTour : MonoBehaviour
     public int expectedLandmarkCount;
     public Biome[] biomes;
 
-    const float CloudBottom = 50f;
-    const float CloudTop = 81f;
+    internal const float CloudBottom = 50f;
+    internal const float CloudTop = 81f;
     const float WalkSpeed = 6.6f;
     int selected;
     bool automated;
@@ -554,10 +554,10 @@ public sealed class S4LandmarkTour : MonoBehaviour
             && result.cloudDeckVisiblePixels >= 1600 && result.shaderErrorPixels < 15;
     }
 
-    static int CountShaderErrors(Color32[] rows) =>
+    internal static int CountShaderErrors(Color32[] rows) =>
         rows.Count(pixel => pixel.r >= 245 && pixel.b >= 245 && pixel.g <= 9);
 
-    static int PixelDifference(Color32[] first, Color32[] second) => first.Where((a, index) =>
+    internal static int PixelDifference(Color32[] first, Color32[] second) => first.Where((a, index) =>
     {
         var b = second[index];
         return Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) > 36;
@@ -609,15 +609,17 @@ public sealed class S4LandmarkTour : MonoBehaviour
     }
 
     void Atmosphere(float altitude)
+        => ApplyFlightAtmosphere(airCamera, biomes[selected].skyColor, altitude);
+
+    internal static void ApplyFlightAtmosphere(Camera camera, Color sky, float altitude)
     {
         var murk = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(CloudBottom - 10f, 64f, altitude))
             * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(CloudTop + 12f, 70f, altitude));
-        var sky = biomes[selected].skyColor;
         RenderSettings.fog = murk > .01f;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
         RenderSettings.fogColor = Color.Lerp(sky, new Color(.64f, .68f, .72f), murk);
         RenderSettings.fogDensity = .054f * murk;
-        airCamera.backgroundColor = Color.Lerp(sky, RenderSettings.fogColor, murk);
+        camera.backgroundColor = Color.Lerp(sky, RenderSettings.fogColor, murk);
     }
 
     bool CameraClear() => !Physics.CheckSphere(followCamera.transform.position, S4LandmarkCamera.Radius - .03f,
@@ -638,13 +640,16 @@ public sealed class S4LandmarkTour : MonoBehaviour
     }
 
     Color32[] SaveFrame(string output, string filename, int width, int height)
+        => CaptureFrame(airCamera, output, filename, width, height);
+
+    internal static Color32[] CaptureFrame(Camera camera, string output, string filename, int width, int height)
     {
         var target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
         var image = new Texture2D(width, height, TextureFormat.RGB24, false);
         var previous = RenderTexture.active;
         try
         {
-            RenderPipeline.SubmitRenderRequest(airCamera, new RenderPipeline.StandardRequest { destination = target });
+            RenderPipeline.SubmitRenderRequest(camera, new RenderPipeline.StandardRequest { destination = target });
             RenderTexture.active = target;
             image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
             if (output != null)
