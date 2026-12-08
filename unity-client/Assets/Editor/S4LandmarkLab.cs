@@ -28,6 +28,14 @@ public static partial class S4LandmarkLab
         public CryingSoulInput[] cryingSoul;
         public bool cryingSoulHammer;
         public HanLiDisplayInput hanLiDisplay;
+        public TransitionInput tiannanTransition;
+    }
+
+    [Serializable]
+    sealed class TransitionInput
+    {
+        public string sha256;
+        public int renderers;
     }
 
     [Serializable]

@@ -18,12 +18,13 @@ soul_hammer=0
 full_hd=0
 han_li_display=0
 han_li_motion=0
+tiannan_transition=0
 xutian=0
 luoyun=0
 huanglong=0
 yan=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--breakage] [--crying-soul-hammer] [--1080p] [--han-li-display] [--han-li-motion] [--build-only|--play-only]。啼魂、四态件、1080p 和韩立展示均需配合 --combined。锤柄验收需同时启用啼魂和四态件。韩立动作需启用韩立展示。'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--breakage] [--crying-soul-hammer] [--1080p] [--han-li-display] [--han-li-motion] [--tiannan-transition] [--build-only|--play-only]。啼魂、四态件、1080p、韩立展示和林缘过渡均需配合 --combined。锤柄验收需同时启用啼魂和四态件。韩立动作需启用韩立展示。'
 }
 while (( $# )); do
     case "$1" in
@@ -39,6 +40,7 @@ while (( $# )); do
         --1080p) full_hd=1; shift ;;
         --han-li-display) han_li_display=1; shift ;;
         --han-li-motion) han_li_motion=1; shift ;;
+        --tiannan-transition) tiannan_transition=1; shift ;;
         --xutian-palace) xutian=1; shift ;;
         --luoyun-breakthrough) luoyun=1; shift ;;
         --huanglong-defense) huanglong=1; shift ;;
@@ -59,7 +61,7 @@ while (( $# )); do
 done
 single_modes=$((xutian + luoyun + huanglong + yan))
 if (( (baseline && extended) || (single_modes && (baseline || extended)) || single_modes > 1 ||
-      ((crying_soul || breakage || full_hd || han_li_display) && !combined) || (soul_hammer && !(crying_soul && breakage)) ||
+      ((crying_soul || breakage || full_hd || han_li_display || tiannan_transition) && !combined) || (soul_hammer && !(crying_soul && breakage)) ||
       (han_li_motion && !han_li_display) )); then
     usage >&2; exit 2
 fi
@@ -76,6 +78,7 @@ if [[ -z "$output" ]]; then
     if (( full_hd )); then output="$output-1080p"; fi
     if (( han_li_display )); then output="$output-han-li"; fi
     if (( han_li_motion )); then output="$output-motion"; fi
+    if (( tiannan_transition )); then output="$output-tiannan-transition"; fi
     if (( xutian )); then output="$area/unity-landmarks-xutian-palace"; fi
     if (( luoyun )); then output="$area/unity-landmarks-luoyun-breakthrough"; fi
     if (( huanglong )); then output="$area/unity-landmarks-huanglong-defense"; fi
@@ -127,7 +130,7 @@ if [[ "$mode" != play ]]; then
         install -m 0644 "$src/Assets/$path" "$project/Assets/$path"
         install -m 0644 "$src/Assets/$path.meta" "$project/Assets/$path.meta"
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$han_li_display" "$han_li_motion" <<'PY'
+    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$han_li_display" "$han_li_motion" "$tiannan_transition" <<'PY'
 import hashlib
 import json
 import math
@@ -155,6 +158,7 @@ breakage = sys.argv[16] == "1"
 soul_hammer = sys.argv[17] == "1"
 han_li_display = sys.argv[18] == "1"
 han_li_motion = sys.argv[19] == "1"
+tiannan_transition = sys.argv[20] == "1"
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -252,6 +256,20 @@ else:
 sources = root / "assets/production/s4_common_kit"
 auxiliary = {}
 manifest = {"baseline": baseline, "landmarkCount": landmark_count, "biomes": biomes, "auxiliary": auxiliary}
+if tiannan_transition:
+    source = sources / "landmark-transition-tiannan"
+    report = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
+    asset = "tiannan-pine-yue-edge.glb"
+    tile_inputs = {row["id"]: row["sha256"] for row in biomes if row["id"] in ("pine-valley", "yue-town")}
+    if (report["asset"] != asset or report["visual_only"] is not True or report["origin_unity_m"] != [0, 0, 0]
+            or len(tile_inputs) != 2 or any(report["input_sha256"][key] != value for key, value in tile_inputs.items())):
+        raise SystemExit("林缘过渡样板与当前松桃山谷或越国城镇地块不匹配。")
+    model = (source / asset).read_bytes()
+    sha = hashlib.sha256(model).hexdigest()
+    if sha != report["glb_sha256"] or report["route_overlay_samples"] != 0:
+        raise SystemExit("林缘过渡样板的指纹或道路保护带校验失败。")
+    (imports / asset).write_bytes(model)
+    manifest["tiannanTransition"] = {"sha256": sha, "renderers": report["glb_nodes"]}
 if breakage:
     manifest["breakage"] = True
     manifest["breakageInputs"] = prepare_breakage(output / "project",
@@ -385,7 +403,7 @@ if [[ "$mode" == build ]]; then
     printf '已构建群系巡游程序：%s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$full_hd" "$han_li_display" "$han_li_motion" <<'PY'
+python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$full_hd" "$han_li_display" "$han_li_motion" "$tiannan_transition" <<'PY'
 import hashlib
 import json
 import subprocess
@@ -418,6 +436,8 @@ if sys.argv[12] == "1" and not manifest.get("hanLiDisplay"):
     raise SystemExit("当前输出目录缺少正式韩立展示模型，请重新构建。")
 if sys.argv[13] == "1" and not (manifest.get("hanLiDisplay") or {}).get("motions"):
     raise SystemExit("当前输出目录缺少正式韩立 Humanoid 动作，请重新构建。")
+if sys.argv[14] == "1" and not manifest.get("tiannanTransition"):
+    raise SystemExit("当前输出目录缺少天南林缘过渡样板，请重新构建。")
 scene_count = len(manifest["biomes"])
 resolution = (1920, 1080) if sys.argv[11] == "1" else (1280, 720)
 report = output / "unity-report.json"
@@ -450,6 +470,10 @@ if manifest.get("hanLiDisplay"):
             raise SystemExit(f"正式韩立 Humanoid 走跑、真实骨骼或蒙皮复验未通过：{report}")
 if manifest.get("combined") and (not verdict.get("transportPass") or verdict.get("transportCount") != 1):
     raise SystemExit(f"合体场缺少步行登阵、一次传送和落脚后续走的通过记录：{report}")
+if expected_transition := manifest.get("tiannanTransition"):
+    transition = verdict.get("tiannanTransition") or {}
+    if not transition.get("pass") or any(transition.get(key) != value for key, value in expected_transition.items()):
+        raise SystemExit(f"天南林缘过渡实拍、渲染节点或碰撞隔离未通过：{report}")
 if manifest.get("breakage"):
     rows = verdict.get("breakage") or []
     if {row["asset"] for row in rows if row.get("pass")} != {"rock", "pine", "shed", "pillar"} or len(rows) != 4:

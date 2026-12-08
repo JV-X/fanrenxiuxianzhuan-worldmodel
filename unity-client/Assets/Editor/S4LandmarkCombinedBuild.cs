@@ -46,6 +46,22 @@ public static partial class S4LandmarkLab
 
         var links = new GameObject("Inter-tile terrain and roads").transform;
         links.SetParent(combined.transform, false);
+        if (inputs.tiannanTransition is { renderers: > 0 })
+        {
+            const string transitionId = "tiannan-pine-yue-edge";
+            var transition = inputs.tiannanTransition;
+            using var digest = SHA256.Create();
+            var sha = BitConverter.ToString(digest.ComputeHash(File.ReadAllBytes($"{Root}/Imports/{transitionId}.glb")))
+                .Replace("-", "").ToLowerInvariant();
+            if (sha != transition.sha256)
+                throw new InvalidOperationException("天南林缘过渡模型与清单指纹不符。");
+            var layer = Fixture(Load(transitionId), combined.transform, Vector3.zero);
+            if (layer.GetComponentsInChildren<MeshRenderer>().Length != transition.renderers
+                || layer.GetComponentInChildren<Collider>(true))
+                throw new InvalidOperationException("天南林缘的渲染节点数或碰撞隔离不符。");
+            combined.tiannanTransition = layer;
+            combined.transitionSha256 = sha;
+        }
         var soil = Surface("Inter-tile soil", new Color(.22f, .25f, .22f));
         var road = Surface("Inter-tile road", new Color(.34f, .31f, .24f));
         var stone = Surface("Inter-tile low wall", new Color(.32f, .34f, .34f));
