@@ -291,7 +291,19 @@ def restore(
             replay_tick(tick)
     else:
         boundaries = {*crossings, world.tick + 1}
-        boundaries.update(tick for tick in records.actions_by_tick if saved.tick < tick <= world.tick)
+        # 航点坐标是目的地。玩家既不在影子区，也不会通过流水进入时，
+        # 只给玩家下达的航点仍保留在账本里，但不需要切开这个影子区的快进。
+        player_can_enter = "player" in replay.entities or any(
+            event.entity is not None and event.entity.id == "player"
+            for incoming in crossings.values() for event, _ in incoming
+        )
+        boundaries.update(
+            tick for tick, actions in records.actions_by_tick.items()
+            if saved.tick < tick <= world.tick and (
+                player_can_enter or any(action.kind != "waypoint" or action.target != "player" or action.source
+                                        for action in actions)
+            )
+        )
         ordered = sorted(boundaries)
         heat_ticks = (iter(_heat_boundaries(ordered[:-1], crossings, records.actions_by_tick, replayed, replay.entities))
                       if settle_before_heat else iter(()))
