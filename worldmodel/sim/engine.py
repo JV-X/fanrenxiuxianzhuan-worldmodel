@@ -116,6 +116,10 @@ class Simulator:
 
         actions = tuple(actions)
         rejected_flights = ()
+        if ledger is not None and actions:
+            from worldmodel.sim.m2_signals import filter_natural
+
+            actions = filter_natural(self.world, self.records, actions)
         if scene is not None:
             actions, rejected_flights = scene.restrict_natural(self.world, actions)
         context = StepContext(actions, records=self.records)

@@ -41,18 +41,23 @@ class SceneAction:
 
 
 class CultivationRuntime:
-    def __init__(self, components: dict, *, geography: bool = False, casting: CastQueue | None = None) -> None:
+    def __init__(self, components: dict, *, geography: bool = False, geography_seafloor: bool = True,
+                 casting: CastQueue | None = None) -> None:
         self.components = components
         self.geography = geography
+        self.geography_seafloor = geography_seafloor
         self.casting = casting
 
     @classmethod
     def from_dict(cls, world: "WorldState", data: object, *, saved: bool = False) -> "CultivationRuntime":
-        if not isinstance(data, dict) or data.keys() - (_COMPONENTS.keys() | {"geography", "casting"}):
+        if not isinstance(data, dict) or data.keys() - (_COMPONENTS.keys() | {"geography", "geography_seafloor", "casting"}):
             raise ValueError("m2_world 含未知参考领域")
         geography = data.get("geography", False)
         if type(geography) is not bool:
             raise ValueError("geography 必须为布尔值")
+        geography_seafloor = data.get("geography_seafloor", not saved)
+        if "geography_seafloor" in data and (not saved or not geography or type(geography_seafloor) is not bool):
+            raise ValueError("存档中的海床配置不匹配")
         if "casting" in data and (not saved or "magic" not in data):
             raise ValueError("casting 只有已保存的施法场景可以恢复")
         casting = CastQueue.from_dict(data["casting"]) if "casting" in data else None
@@ -60,7 +65,7 @@ class CultivationRuntime:
             raise ValueError("存档仍有已到期的前摇")
         components = {}
         for name, config in data.items():
-            if name in {"geography", "casting"}:
+            if name in {"geography", "geography_seafloor", "casting"}:
                 continue
             if not saved and name == "society" and isinstance(config, dict) and "state" in config:
                 raise ValueError("开局不能注入已结算的事件状态")
@@ -77,12 +82,13 @@ class CultivationRuntime:
                 ):
                     raise ValueError("开局不能注入已登记或死亡的生态生物")
                 components[name] = component
-        return cls(components, geography=geography, casting=casting)
+        return cls(components, geography=geography, geography_seafloor=geography_seafloor, casting=casting)
 
     def to_dict(self, world: "WorldState") -> dict:
         state = {name: component.to_dict() for name, component in self.components.items()}
         if self.geography:
             state["geography"] = True
+            state["geography_seafloor"] = self.geography_seafloor
         if self.casting is not None:
             state["casting"] = self.casting.to_dict()
         if world.magic_state is not None:

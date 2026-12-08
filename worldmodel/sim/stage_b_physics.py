@@ -399,16 +399,23 @@ def _integrate(
     supported = on_terrain or entity.support_parent is not None
     runtime = world.cultivation_runtime
     if runtime is not None and runtime.geography:
-        from worldmodel.sim.m2_motion import flight_wind, integrate_m2_motion, motion_controls_player
+        from worldmodel.sim.m2_motion import (
+            flight_wind, integrate_m2_motion, motion_controls_player, natural_ocean_for_player,
+        )
 
         if motion_controls_player(world, entity):
             wind = flight_wind(entity.pos, surface, wind)
+            ocean = natural_ocean_for_player(world, entity, surface)
             handled, control = integrate_m2_motion(
-                world, entity, control, force, payload.get(entity.id, 0.), surface, wind, supported=supported,
+                world, entity, control, force, payload.get(entity.id, 0.), surface, wind,
+                supported=supported, ocean=ocean,
             )
             if handled:
                 entity.acc = scale(subtract(entity.vel, original_velocity), 1 / DT)
                 return
+            if ocean is not None and entity.pos[1] >= ocean["sea_surface_m"]:
+                # 玩家中心出海后切回空气力学，仍保留碰撞和随后结算的脚部润湿。
+                old_immersion = 0.
     mode = control.kind if control is not None else ""
     if mode == "fly" and entity.stance != "flying":
         entity.stance = "flying"

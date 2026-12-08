@@ -2,11 +2,13 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from math import cos, hypot, sin
+from functools import lru_cache
+from math import cos, floor, sin
 from types import MappingProxyType
 
 import numpy as np
 
+from worldmodel.chunks.collision import GroundCollider
 from worldmodel.chunks.macro_map import climate_grid, coordinate_value
 from worldmodel.schema.cultivation_field import CultivationField
 from worldmodel.schema.units import CHUNK_SIZE_M, SURFACE_CELL_M, SURFACE_CELLS, ChunkCoord, Position, chunk_at
@@ -23,7 +25,8 @@ type ChunkGenerator = Callable[[WorldKey, ChunkCoord], TerrainChunk]
 _BIOME_INDEX = {biome: index for index, biome in enumerate(M2_BIOMES)}
 _BIOME_BASIS = np.eye(len(M2_BIOMES))
 _BIOME_SPACING_M = 8 * CHUNK_SIZE_M
-_VERTICES = np.arange(SURFACE_CELLS + 1) * SURFACE_CELL_M
+_SEA_VERTICES = np.arange(-1, SURFACE_CELLS + 2) * SURFACE_CELL_M
+_INTERIOR = np.s_[1:-1, 1:-1]
 _STAR_SEA_CENTER_XZ = (5504., 1152.)
 _SEA_SURFACE_M = 0.
 
@@ -87,9 +90,6 @@ LANDMARKS = MappingProxyType({landmark.id: landmark for landmark in (
 )})
 
 _PERMISSION_LANDMARKS = tuple(landmark for landmark in LANDMARKS.values() if landmark.permission_zone is not None)
-_ISLAND_LANDMARKS = tuple(LANDMARKS[key] for key in (
-    "coastal-mountain-port", "celestial-city-watergate", "celestial-sacred-mountain", "outer-sea-transport-hall",
-))
 
 
 def _spirit_field(*sources: tuple[Position, float, float]) -> CultivationField:
@@ -163,14 +163,72 @@ def _world_biome_weights(key: WorldKey, x, z, climate: SurfaceGrid) -> SurfaceGr
     return weights / weights.sum(axis=-1, keepdims=True)
 
 
-def decorate_m2_generator(generate: ChunkGenerator) -> ChunkGenerator:
-    """为 M2 专用生成器补上八群系格点，沿用原生成器的地表碰撞与物件。"""
+def _sea_bed_grid(x, z, elevation, weights) -> tuple[SurfaceGrid, SurfaceGrid]:
+    sea_weight = weights[..., _BIOME_INDEX["star-sea"]]
+    ocean_slope = _smoothstep(np.clip((sea_weight - .15) / .85, 0., 1.))
+    cut = 480. * ocean_slope
+    protection = np.ones_like(cut)
+    for landmark in LANDMARKS.values():
+        lx, lz = landmark.center_xz
+        half_x, half_z = landmark.half_size_xz
+        relative = np.maximum(abs(x - lx) / half_x, abs(z - lz) / half_z)
+        # 整个蓝图占地保留原地形，再沿周围两倍占地宽度逐步下切。
+        protection = np.minimum(protection, _smoothstep(np.clip((relative - 1.) / 2., 0., 1.)))
+    cut *= protection
+    return elevation - cut, cut
+
+
+def _cell_heights(height: SurfaceGrid) -> SurfaceGrid:
+    return .25 * (height[:-1, :-1] + height[:-1, 1:] + height[1:, :-1] + height[1:, 1:])
+
+
+def _with_sea(terrain: TerrainChunk, bed: SurfaceGrid, cut: SurfaceGrid) -> TerrainChunk:
+    # 含湿竖点的整格须使用同一套四角高度，湿区相邻处也保留正高程岸坡。
+    # 外圈多算一格使共享竖点的临水判定与加载方向无关。
+    wet = bed < _SEA_SURFACE_M
+    wet_nearby = np.logical_or.reduce(tuple(
+        wet[row:row + SURFACE_CELLS + 1, col:col + SURFACE_CELLS + 1]
+        for row in range(3) for col in range(3)
+    ))
+    bed = bed[_INTERIOR]
+    cut = cut[_INTERIOR]
+    coast = _smoothstep(np.clip((20. - bed) / 10., 0., 1.)) * _smoothstep(np.clip(cut / 4., 0., 1.))
+    coast[wet_nearby] = 1.
+    if not coast.any():
+        return terrain
+    height = terrain.height * (1 - coast) + bed * coast
+    center_height = _cell_heights(height)
+    center_coast = _cell_heights(coast)
+    sea_depth = np.where(center_coast > 0, np.maximum(0., _SEA_SURFACE_M - center_height), 0.)
+    river_fraction = np.where(sea_depth > 0, 0., 1. - center_coast * (1. - np.clip(center_height / 4., 0., 1.)))
+    water_depth = np.maximum(terrain.water_depth * river_fraction, sea_depth)
+    flow = terrain.water_flow * river_fraction[..., None]
+    for grid in (height, water_depth, flow):
+        grid.flags.writeable = False
+    modified = replace(terrain, height=height, water_depth=water_depth, water_flow=flow)
+
+    before, after = GroundCollider.from_chunk(terrain), GroundCollider.from_chunk(modified)
+    objects = tuple(
+        replace(obj, position=(x, y + after.height_at(x, z) - before.height_at(x, z), z))
+        for obj in terrain.objects for x, y, z in (obj.position,)
+    )
+    return replace(modified, objects=objects)
+
+
+def decorate_m2_generator(generate: ChunkGenerator, *, seafloor: bool = True) -> ChunkGenerator:
+    """为 M2 专用生成器补上八群系、可碰撞海床与海平面下的水量。"""
     def generate_m2(key: WorldKey, coord: ChunkCoord) -> TerrainChunk:
         terrain = generate(key, coord)
         cx, cz = coord
-        x = cx * CHUNK_SIZE_M + _VERTICES[None, :]
-        z = cz * CHUNK_SIZE_M + _VERTICES[:, None]
-        weights = _world_biome_weights(key, x, z, climate_grid(key, x, z))
+        vertices = _SEA_VERTICES if seafloor else _SEA_VERTICES[_INTERIOR[0]]
+        x = cx * CHUNK_SIZE_M + vertices[None, :]
+        z = cz * CHUNK_SIZE_M + vertices[:, None]
+        climate = climate_grid(key, x, z)
+        weights = _world_biome_weights(key, x, z, climate)
+        if seafloor:
+            bed, cut = _sea_bed_grid(x, z, climate[..., 0], weights)
+            terrain = _with_sea(terrain, bed, cut)
+            weights = weights[_INTERIOR].copy()
         weights.flags.writeable = False
         return replace(terrain, biome_weights=weights)
 
@@ -219,8 +277,8 @@ def landmarks_in_chunk(coord: ChunkCoord) -> tuple[dict, ...]:
     return tuple(parts)
 
 
-def _sea_at(x: float, y: float, z: float, elevation: float, sea_weight: float) -> dict:
-    # 海盆从基准高程下切，岛屿附近的切深沿外缘平滑恢复。
+def _legacy_sea_at(x: float, y: float, z: float, elevation: float, sea_weight: float) -> dict:
+    # 早期地理存档的海深只供查询，海床仍沿用原始碰撞地面。
     slope = _smoothstep(max(0., (sea_weight - .15) / .85))
     island_cut = 1.
     for landmark in _ISLAND_LANDMARKS:
@@ -228,7 +286,9 @@ def _sea_at(x: float, y: float, z: float, elevation: float, sea_weight: float) -
         radius = max(landmark.half_size_xz)
         distance = hypot(x - lx, z - lz)
         island_cut = min(island_cut, _smoothstep(min(1., max(0., (distance - radius) / (2 * radius)))))
-    seabed = elevation - 480. * slope * island_cut
+    return _sea_record(x, y, z, elevation - 480. * slope * island_cut)
+
+def _sea_record(x: float, y: float, z: float, seabed: float) -> dict:
     column = max(0., _SEA_SURFACE_M - seabed)
     submerged = column > 0 and seabed <= y < _SEA_SURFACE_M
     current = (0., 0.)
@@ -244,7 +304,29 @@ def _sea_at(x: float, y: float, z: float, elevation: float, sea_weight: float) -
     }
 
 
-def geography_at(key: WorldKey, position: Position) -> dict:
+@lru_cache(maxsize=256)
+def _sea_cell_bed(key: WorldKey, left: int, south: int) -> SurfaceGrid:
+    xs = np.array([[left, left + SURFACE_CELL_M]], dtype=float)
+    zs = np.array([[south], [south + SURFACE_CELL_M]], dtype=float)
+    climate = climate_grid(key, xs, zs)
+    weights = _world_biome_weights(key, xs, zs, climate)
+    bed, _ = _sea_bed_grid(xs, zs, climate[..., 0], weights)
+    bed.flags.writeable = False
+    return bed
+
+
+def sea_at(key: WorldKey, position: Position) -> dict:
+    """在独立的世界坐标海图上查询海面、海床、水深与水下流速。"""
+    x, y, z = vector3(position)
+    left = floor(x / SURFACE_CELL_M) * SURFACE_CELL_M
+    south = floor(z / SURFACE_CELL_M) * SURFACE_CELL_M
+    bed = _sea_cell_bed(key, left, south)
+    u, v = (x - left) / SURFACE_CELL_M, (z - south) / SURFACE_CELL_M
+    seabed = (1 - v) * ((1 - u) * bed[0, 0] + u * bed[0, 1]) + v * ((1 - u) * bed[1, 0] + u * bed[1, 1])
+    return _sea_record(x, y, z, float(seabed))
+
+
+def geography_at(key: WorldKey, position: Position, *, seafloor: bool = True) -> dict:
     """查询世界坐标对应的群系、灵气底场、地标、城池管辖与参考海深。"""
     x, y, z = vector3(position)
     climate = climate_grid(key, x, z)
@@ -265,5 +347,6 @@ def geography_at(key: WorldKey, position: Position) -> dict:
         "spirit_background": min(1., .1 + vein + eye),
         "spirit_vein": vein,
         "spirit_eye": eye,
-        **_sea_at(x, y, z, float(climate[0]), weights["star-sea"]),
+        **(sea_at(key, (x, y, z)) if seafloor else
+           _legacy_sea_at(x, y, z, float(climate[0]), weights["star-sea"])),
     }

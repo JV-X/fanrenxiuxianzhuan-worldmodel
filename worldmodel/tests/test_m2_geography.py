@@ -157,3 +157,45 @@ class M2GeographyTests(unittest.TestCase):
         for position in ((0., 0.), (float("nan"), 0., 0.), (0., 0., 2**54)):
             with self.subTest(position=position), self.assertRaises(ValueError):
                 geography_at(WorldKey(14), position)
+
+    def test_natural_sea_collision_and_water_grids_share_reference_heights(self):
+        key = WorldKey(86)
+        x, z = 5504., 1152.
+        generate = decorate_m2_generator(generate_chunk)
+        west, east = (generate(key, coord) for coord in ((42, 9), (43, 9)))
+        np.testing.assert_array_equal(west.height[:, -1], east.height[:, 0])
+        at_seam = geography_at(key, (x, -20., z))
+        self.assertEqual(at_seam["seabed_m"], east.height[0, 0])
+        self.assertLess(at_seam["seabed_m"], -75.)
+        at_center = geography_at(key, (x + 2., -20., z + 2.))
+        self.assertAlmostEqual(at_center["sea_depth_m"], east.water_depth[0, 0], delta=1e-6)
+        self.assertAlmostEqual(at_center["seabed_m"], east.height[:2, :2].mean(), delta=1e-6)
+        self.assertTrue(all(not array.flags.writeable for array in (east.height, east.water_depth, east.water_flow)))
+        self.assertEqual(east.objects[0].id, generate_chunk(key, (43, 9)).objects[0].id)
+        self.assertLess(east.objects[0].position[1], -75.)
+
+    def test_natural_island_landmarks_keep_their_land_collision_and_no_sea(self):
+        key = WorldKey(86)
+        generate = decorate_m2_generator(generate_chunk)
+        for name in ("coastal-mountain-port", "celestial-sacred-mountain", "outer-sea-transport-hall"):
+            with self.subTest(landmark=name):
+                x, z = LANDMARKS[name].center_xz
+                coord = chunk_at(x, z)
+                base = generate_chunk(key, coord)
+                decorated = generate(key, coord)
+                col, row = (int((axis % 128) / 4) for axis in (x, z))
+                self.assertEqual(decorated.height[row, col], base.height[row, col])
+                self.assertIsNone(geography_at(key, (x, 0., z))["seabed_m"])
+
+
+    def test_shallow_shore_uses_the_same_zero_crossing_as_the_collision_floor(self):
+        from worldmodel.chunks.collision import GroundCollider
+
+        key = WorldKey(412)
+        natural = decorate_m2_generator(generate_chunk)(key, (57, 12))
+        collider = GroundCollider.from_chunk(natural)
+        shore = geography_at(key, (7362., 0., 1634.))
+        self.assertGreater(shore["sea_depth_m"], 0.)
+        self.assertLess(shore["sea_depth_m"], .1)
+        self.assertEqual(shore["seabed_m"], collider.height_at(7362., 1634.))
+        self.assertAlmostEqual(shore["sea_depth_m"], natural.water_depth[24, 16])

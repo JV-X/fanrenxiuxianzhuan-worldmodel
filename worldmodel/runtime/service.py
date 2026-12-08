@@ -358,7 +358,7 @@ class SimulationService:
         if isinstance(scene_config, dict) and scene_config.get("geography") is True:
             from worldmodel.chunks.m2_geography import decorate_m2_generator
 
-            generator = decorate_m2_generator(generator)
+            generator = decorate_m2_generator(generator, seafloor=scene_config.get("geography_seafloor") is True)
         simulator = Simulator.from_dict(
             data, stages=self._stages(selection), generator=generator, time_skip=self._backend("T", selection["T"]),
         )
@@ -521,12 +521,23 @@ class SimulationService:
 
             if self._simulator.records.cultivation is None:
                 raise ValueError("修仙地理查询仅用于 M2 世界")
-            return {"tick": world.tick, "geography": geography_at(world.key, _position(request.get("position")))}
+            scene = world.cultivation_runtime
+            seafloor = scene.geography_seafloor if scene is not None else True
+            return {"tick": world.tick, "geography": geography_at(
+                world.key, _position(request.get("position")), seafloor=seafloor,
+            )}
         if request["op"] == "m2_state":
             scene = world.cultivation_runtime
+            domain = request.get("domain")
+            if domain == "signals":
+                from worldmodel.sim.m2_signals import entity_signals
+
+                records = self._simulator.records
+                if records.cultivation is None:
+                    raise ValueError("修仙信号仅用于 M2 世界")
+                return {"tick": world.tick, "scene": entity_signals(world, records)}
             if scene is None:
                 raise ValueError("当前世界未配置 M2 场景")
-            domain = request.get("domain")
             creature_id = request.get("creature_id")
             if domain == "ecology" and creature_id is not None:
                 ecology = scene.components.get("ecology")
@@ -594,7 +605,24 @@ class SimulationService:
             field = world.cultivation_field
             if field is None:
                 raise ValueError("修仙灵场查询仅用于 M2 世界")
-            return {"tick": world.tick, "field": [sample_field(field, world, pos) for pos in positions]}
+            signals = request.get("signals", False)
+            if type(signals) is not bool:
+                raise ValueError("signals 必须为布尔值")
+            samples = [sample_field(field, world, pos) for pos in positions]
+            if signals:
+                from worldmodel.sim.m2_signals import field_signals, sample_scent
+
+                thresholds = request.get("thresholds", {})
+                channels = {"spirit", "scent", "miasma", "ghost"}
+                if not isinstance(thresholds, dict) or thresholds.keys() - channels or any(
+                    not finite_number(value) or not 0 <= value <= 1 for value in thresholds.values()
+                ):
+                    raise ValueError("thresholds 必须为已知场名到 0～1 阈值的映射")
+                for sample, position in zip(samples, positions, strict=True):
+                    sample["signals"] = field_signals(
+                        {**sample, "scent": sample_scent(world, position)}, thresholds=thresholds,
+                    )
+            return {"tick": world.tick, "field": samples}
         return {"tick": world.tick, "ambient": [asdict(world.ambient(pos)) for pos in positions]}
 
     def handle(self, request, *, step_timings=None):

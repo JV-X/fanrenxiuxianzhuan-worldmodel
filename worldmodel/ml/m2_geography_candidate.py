@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from worldmodel.chunks.m2_geography import LANDMARKS, M2_BIOMES, ChunkGenerator, _landmark_record, _sea_at, permission_zone_at
+from worldmodel.chunks.m2_geography import LANDMARKS, M2_BIOMES, ChunkGenerator, _landmark_record, sea_at, permission_zone_at
 from worldmodel.chunks.macro_map import climate_grid
 from worldmodel.ml.m2_candidate_trace import CandidateTrace
 from worldmodel.schema.units import CHUNK_SIZE_M, SURFACE_CELL_M, SURFACE_CELLS, ChunkCoord, Position
@@ -57,7 +57,7 @@ class GeographyCandidate:
             "spirit_background": background,
             "spirit_vein": vein,
             "spirit_eye": eye,
-            **_sea_at(x, y, z, float(climate[0]), weights["star-sea"]),
+            **sea_at(key, (x, y, z)),
         }
 
     def decorate(self, generate: ChunkGenerator, *, tick: Callable[[], int]) -> ChunkGenerator:

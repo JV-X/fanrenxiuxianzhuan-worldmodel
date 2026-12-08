@@ -69,6 +69,18 @@ class EnvironmentPaperTests(unittest.TestCase):
         self.assertTrue(metrics["sea_crossed_up"])
         self.assertTrue(metrics["sea_false_depth_grounded"])
 
+    def test_natural_star_sea_keeps_current_across_chunks_and_switches_force_at_surface(self):
+        metrics = self.run_scenario("environment_sea", 94, {
+            "position": [5556, 0, 1196], "low_floor": -160, "high_floor": 6,
+            "deep_y": -72, "air_y": 8, "ticks": 12, "natural_position": [5503.88, 0, 1196],
+        })
+        self.assertLess(metrics["sea_native_bed"], -75)
+        self.assertLess(metrics["sea_native_bed_map_error"], .01)
+        self.assertLess(metrics["sea_native_waterline_error"], .1)
+        self.assertTrue(metrics["sea_native_current_crosses_chunk"])
+        self.assertGreater(metrics["sea_native_current_drift"], .1)
+        self.assertTrue(metrics["sea_native_air_then_resubmerges"])
+
     def test_four_approaches_agree_on_biomes_and_natural_terrain_at_a_corner(self):
         inputs = {
             "start": {"position": [-1100, 70, 3100], "active_radius": 0, "m2_world": {"geography": True}},

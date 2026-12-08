@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 from worldmodel.exams import (
     m2_cases_environment, m2_cases_extra, m2_cases_life, m2_cases_player_sense,
+    m2_cases_relics, m2_cases_signals, m2_cases_society,
 )
 from worldmodel.runtime.service import SimulationService, serve
 
@@ -644,7 +645,10 @@ COMPLETE_RULE_CRITERIA = {
 }
 
 
-for extra in (m2_cases_environment, m2_cases_extra, m2_cases_life, m2_cases_player_sense):
+for extra in (
+    m2_cases_environment, m2_cases_extra, m2_cases_life, m2_cases_player_sense,
+    m2_cases_relics, m2_cases_signals, m2_cases_society,
+):
     if SCENARIOS.keys() & extra.SCENARIOS.keys() or COMPLETE_RULE_CRITERIA.keys() & extra.COMPLETE_RULE_CRITERIA.keys():
         raise ValueError("重复登记的 M2 场景或完整规则判据")
     SCENARIOS.update(extra.SCENARIOS)
