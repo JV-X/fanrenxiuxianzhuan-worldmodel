@@ -238,9 +238,19 @@ namespace S3
                 float u = x / (float)cells, v = z / (float)cells;
                 float noise = Mathf.PerlinNoise(u * 5.7f + 7, v * 5.7f + 13) * .7f +
                     Mathf.PerlinNoise(u * 16f + 2, v * 16f + 8) * .3f;
-                float px = (u - .5f) * size.x, pz = (v - .5f) * size.z;
-                vertices[index] = new Vector3(px, -size.y * (.49f - .30f * noise), pz);
-                vertices[index + layer] = new Vector3(px, size.y * (.22f + .27f * noise), pz);
+                float sx = 2 * u - 1, sz = 2 * v - 1;
+                float radius = Mathf.Max(Mathf.Abs(sx), Mathf.Abs(sz));
+                float angle = Mathf.Atan2(sz, sx);
+                float erosion = .026f * Mathf.Sin(5 * angle + .8f) + .021f * Mathf.Sin(9 * angle + 1.2f);
+                // 圆钝外圈覆盖方形遮雨范围，起伏集中在岩檐。
+                float roundedRadius = Mathf.Pow(Mathf.Pow(sx * sx, 3) + Mathf.Pow(sz * sz, 3), 1f / 6);
+                float scale = radius / Mathf.Max(.0001f, roundedRadius) * (1.14f + (.045f + erosion) * radius);
+                float px = sx * size.x * .5f * scale, pz = sz * size.z * .5f * scale;
+                float rim = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.65f, 1, radius));
+                float lower = -.49f + .30f * noise + rim * (.08f + erosion);
+                float upper = .22f + .27f * noise - rim * (.11f - erosion);
+                vertices[index] = new Vector3(px, size.y * lower, pz);
+                vertices[index + layer] = new Vector3(px, size.y * upper, pz);
                 colors[index] = colors[index + layer] = Color.Lerp(new Color(.31f,.34f,.35f), new Color(.49f,.48f,.42f), noise);
             }
             for (int z = 0; z < cells; z++)

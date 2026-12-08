@@ -60,6 +60,7 @@ namespace S3
                 var recycled = Add(bridge, stream, stream.Next().Value);
                 S3BridgeCheck.Require(recycled == center || recycled == east, "地形对象未从池中复用");
                 VerifyCamera(host.transform);
+                VerifyShelterRoof(host.transform, snapshot);
                 Debug.Log("S3_TERRAIN_PASS");
             }
             finally
@@ -67,6 +68,34 @@ namespace S3
                 Object.DestroyImmediate(host);
                 Object.DestroyImmediate(material);
             }
+        }
+
+        static void VerifyShelterRoof(Transform parent, JToken snapshot)
+        {
+            var surface = new Material(Shader.Find("S3/Terrain"));
+            try
+            {
+                using var views = new S3WorldViews(parent, Shader.Find("Universal Render Pipeline/Lit"), surface);
+                views.Sync((JObject)snapshot);
+                var ceiling = parent.Find("World views/0:0:shelter_roof:trial:12:17/Natural rock shelter/Continuous rock ceiling");
+                S3BridgeCheck.Require(ceiling, "场景缺少连续岩顶");
+                var mesh = ceiling.GetComponent<MeshFilter>().sharedMesh;
+                var probe = ceiling.gameObject.AddComponent<MeshCollider>();
+                probe.sharedMesh = mesh;
+                var shelter = ceiling.parent.parent.GetComponent<BoxCollider>();
+                Physics.SyncTransforms();
+                var half = shelter.size * .5f;
+                for (int z = -4; z <= 4; z++)
+                for (int x = -4; x <= 4; x++)
+                {
+                    var point = ceiling.position + new Vector3(x * half.x * .245f, 2, z * half.z * .245f);
+                    S3BridgeCheck.Require(probe.Raycast(new Ray(point, Vector3.down), out _, 4), "岩面未覆盖遮雨范围");
+                }
+                var corner = mesh.bounds.max;
+                var outsideCorner = ceiling.position + new Vector3(corner.x - .1f, 2, corner.z - .1f);
+                S3BridgeCheck.Require(!probe.Raycast(new Ray(outsideCorner, Vector3.down), out _, 4), "岩顶外沿仍为直角矩形");
+            }
+            finally { Object.DestroyImmediate(surface); }
         }
 
         static void VerifyCamera(Transform parent)
