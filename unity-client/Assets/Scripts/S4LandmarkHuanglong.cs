@@ -18,6 +18,7 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
     public BoxCollider shield;
     public MeshRenderer shieldVisual;
     public Light shieldLight, discLight;
+    public S4LandmarkHuangling huangling;
     public Material beamMaterial;
     public Vector3[] route;
     public TextAsset inputsSha;
@@ -39,6 +40,7 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
         public float discAnchorSpacingMeters, maxTowerBeamOriginError;
         public string[] support;
         public List<string> screenshots = new();
+        public S4LandmarkHuangling.Audit huanglingDing;
     }
 
     const float InteractionRadius = 2.2f;
@@ -82,9 +84,13 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
             Place(route[0]);
             facing = Vector3.back;
             SetWard(true);
+            if (huangling)
+                huangling.ResetEffect();
         }
         if (keyboard.eKey.wasPressedThisFrame)
             ToggleNearby();
+        if (huangling && keyboard.tKey.wasPressedThisFrame)
+            huangling.TryPlay(actor.transform.position);
         var direction = new Vector3((keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0),
             0, (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0)).normalized;
         if (direction.sqrMagnitude > .01f)
@@ -98,7 +104,10 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
     void OnGUI()
     {
         if (!embedded && !testing)
-            GUI.Box(new Rect(14, 14, 237, 32), InReach() ? "W A S D    E    R" : "W A S D    R");
+        {
+            var action = InReach() ? "    E" : huangling && huangling.InReach(actor.transform.position) ? "    T" : "";
+            GUI.Box(new Rect(14, 14, 237, 32), "W A S D" + action + "    R");
+        }
     }
 
     bool InReach()
@@ -120,6 +129,9 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
         && towerBeams.All(beam => beam.enabled == shield.enabled) && shieldLight.enabled == shield.enabled;
 
     internal void ResetWard() => SetWard(true);
+
+    internal IEnumerable<YieldInstruction> CheckHuangling(S4LandmarkHuangling.Audit audit, string output) =>
+        huangling.Measure(audit, cameraView, actor, followCamera.blockingLayers, this, output);
 
     void SetWard(bool closed)
     {
@@ -180,7 +192,8 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
             yield return wait;
         }
         if (report.standalonePlayer && report.graphicsDevice == "Metal" && report.seamPass && report.routePass
-            && report.shieldPass && report.stoneOcclusionPass && report.towerCount == 3 && string.IsNullOrEmpty(report.error))
+            && report.shieldPass && report.stoneOcclusionPass && report.towerCount == 3
+            && (!huangling || report.huanglingDing is { pass: true }) && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
         File.WriteAllText(Path.Combine(output, "unity-report.json"), JsonUtility.ToJson(report, true));
         Debug.Log($"S4 黄龙山边关阵区验收 {report.status}。");
@@ -310,6 +323,12 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
         yield return null;
         yield return new WaitForEndOfFrame();
         Capture(output, report, "05-towers-and-formation-nodes");
+        if (huangling)
+        {
+            report.huanglingDing = new S4LandmarkHuangling.Audit();
+            foreach (var wait in CheckHuangling(report.huanglingDing, output))
+                yield return wait;
+        }
     }
 
     void CheckClosedShield(Report report, float front)

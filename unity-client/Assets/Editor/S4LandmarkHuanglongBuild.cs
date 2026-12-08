@@ -1,5 +1,7 @@
 using System;
+using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -7,7 +9,7 @@ using UnityEngine.Rendering;
 public static partial class S4LandmarkLab
 {
     static S4LandmarkHuanglong CreateHuanglongDefense(Entry entry, Camera camera, S4LandmarkCamera avoid,
-        CharacterController actor, Light daylight, TextAsset fingerprint, Transform tile = null)
+        CharacterController actor, Light daylight, TextAsset fingerprint, HuanglingInput huangling, Transform tile = null)
     {
         var root = new GameObject("Huanglong defense");
         var stage = root.AddComponent<S4LandmarkHuanglong>();
@@ -85,8 +87,52 @@ public static partial class S4LandmarkLab
             new Color(.18f, .63f, 1f), 9f, 7.6f);
         stage.discLight = LuoyunPointLight(root.transform, stage.discFocus.position + new Vector3(.2f, .48f, .46f),
             new Color(1f, .66f, .25f), 3.8f, 5.4f);
+        if (huangling != null)
+            stage.huangling = CreateHuangling(root.transform, huangling);
         if (tile)
             root.transform.SetParent(tile, false);
         return stage;
+    }
+
+    static S4LandmarkHuangling CreateHuangling(Transform parent, HuanglingInput input)
+    {
+        if (input.model != "huangling-ding-ep194" || input.scale <= 0f || input.radius <= 0f ||
+            input.verticalTolerance <= 0f || input.shotFov is < 1f or > 179f)
+            throw new InvalidOperationException("黄龙山黄灵鼎的场景参数无效。");
+        using var digest = SHA256.Create();
+        var actualSha = string.Concat(digest.ComputeHash(File.ReadAllBytes($"{Root}/Imports/{input.model}.glb"))
+            .Select(value => value.ToString("x2")));
+        if (actualSha != input.sha256)
+            throw new InvalidOperationException("黄龙山黄灵鼎导入素材与清单指纹不符。");
+
+        var anchor = new GameObject("Defense_HuanglingRest").transform;
+        anchor.SetParent(parent, false);
+        anchor.localPosition = input.origin;
+        anchor.localRotation = Quaternion.Euler(0f, input.yaw, 0f);
+        var ding = Fixture(Load(input.model), anchor, Vector3.zero);
+        ding.transform.localScale = Vector3.one * input.scale;
+        var triangles = ding.GetComponentsInChildren<MeshFilter>().Sum(part =>
+            Enumerable.Range(0, part.sharedMesh.subMeshCount).Sum(index => (int)part.sharedMesh.GetIndexCount(index) / 3));
+        if (triangles != input.triangles || ding.GetComponentsInChildren<Collider>(true).Length != 0)
+            throw new InvalidOperationException("黄龙山黄灵鼎网格面数或通路碰撞状态与清单不符。");
+        _ = Anchor(ding, "TripodGrip");
+        var shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Scripts/S4LandmarkHuanglingLight.shader");
+        if (!shader)
+            throw new InvalidOperationException("黄龙山黄灵鼎缺少 URP 青光与金色粒子材质。");
+        var material = new Material(shader);
+        AssetDatabase.CreateAsset(material, Root + "/Generated/Huangling field.mat");
+        var cast = anchor.gameObject.AddComponent<S4LandmarkHuangling>();
+        cast.ding = ding.AddComponent<S4HuanglingDing>();
+        cast.effectAnchor = Anchor(ding, "TripodVfx");
+        cast.material = material;
+        cast.sha256 = actualSha;
+        cast.triangles = triangles;
+        cast.approach = input.approach;
+        cast.shotEye = input.shotEye;
+        cast.shotTarget = input.shotTarget;
+        cast.shotFov = input.shotFov;
+        cast.interactionRadius = input.radius;
+        cast.verticalTolerance = input.verticalTolerance;
+        return cast;
     }
 }

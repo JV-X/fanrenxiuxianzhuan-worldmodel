@@ -80,6 +80,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public int width, height, activeBiomeCount, activeLandmarkCount, cameraCorrections;
         public float cameraRequestedDistance, cameraResolvedDistance, actorWallStopDistance;
         public bool lanternsPass, wardPass, breakthroughPass, cauldronPass;
+        public S4LandmarkHuangling.Audit huanglingDing;
         public float tripodRiseMeters, heldPalmGapMeters, omenHeightMeters;
         public bool transportPass, transportFarRejected, transportBlockedRejected, transportEffectsReset;
         public int transportCount, transportLitLods;
@@ -169,6 +170,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             palace.ResetSequence();
             cave.ResetDisplay();
             defense.ResetWard();
+            if (defense.huangling)
+                defense.huangling.ResetEffect();
             transport.ResetRoute();
             if (cryingSoul)
                 cryingSoul.ResetPose();
@@ -223,6 +226,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             EaseHanLiIdle();
             return;
         }
+        if (defense.huangling && keyboard.tKey.wasPressedThisFrame)
+            defense.huangling.TryPlay(actor.transform.position);
 
         if (direction.sqrMagnitude > .01f)
             look = direction;
@@ -291,6 +296,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && report.breakage.Count == breakageSites.Length && report.breakage.All(row => row.pass)
             && report.views.Count == 3 && report.views.All(view => view.pass)
             && report.lanternsPass && report.wardPass && report.breakthroughPass && report.cauldronPass
+            && (!defense.huangling || report.huanglingDing is { pass: true })
             && report.transportPass && (!cryingSoul || report.cryingSoul is { pass: true })
             && (!hanLiDisplay || report.hanLiDisplay is { pass: true })
             && (!hanLiDisplay || !hanLiDisplay.HasMotion || report.hanLiMotion is { pass: true })
@@ -476,6 +482,12 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             yield return instruction;
         report.wardPass = rejectedFar && wardOpened && actor.transform.position.z < defense.shield.transform.position.z - .8f;
         defense.ResetWard();
+        if (defense.huangling)
+        {
+            report.huanglingDing = new S4LandmarkHuangling.Audit();
+            foreach (var wait in defense.CheckHuangling(report.huanglingDing, output))
+                yield return wait;
+        }
 
         foreach (var instruction in CheckWalk(report, luoyun.title, LocalRoute(luoyun), new[] { luoyun }, draws, 7.6f))
             yield return instruction;

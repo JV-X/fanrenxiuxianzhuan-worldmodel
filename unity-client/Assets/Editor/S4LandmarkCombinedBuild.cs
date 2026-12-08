@@ -132,7 +132,8 @@ public static partial class S4LandmarkLab
                         inputs.nascentSoul, tileRoot.transform);
                     break;
                 case "huanglong-defense":
-                    combined.defense = CreateHuanglongDefense(entry, camera, avoid, actor, daylight, fingerprint, tileRoot.transform);
+                    combined.defense = CreateHuanglongDefense(entry, camera, avoid, actor, daylight, fingerprint,
+                        inputs.huanglingDing, tileRoot.transform);
                     break;
                 case "xutian-inner-hall":
                     combined.palace = CreateXutianPalace(entry, camera, avoid, actor, daylight, fingerprint, tileRoot.transform);

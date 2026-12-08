@@ -34,6 +34,7 @@ public static partial class S4LandmarkLab
         public ModelInput[] spiritPouch;
         public ModelInput nascentSoul;
         public SwordFlightInput hanLiSwordFlight;
+        public HuanglingInput huanglingDing;
     }
 
     [Serializable]
@@ -55,6 +56,15 @@ public static partial class S4LandmarkLab
     sealed class SwordFlightInput
     {
         public string sword, stance;
+    }
+
+    [Serializable]
+    sealed class HuanglingInput
+    {
+        public string model, sha256;
+        public int triangles;
+        public Vector3 origin, approach, shotEye, shotTarget;
+        public float scale, yaw, radius, verticalTolerance, shotFov;
     }
 
     [Serializable]
@@ -134,7 +144,7 @@ public static partial class S4LandmarkLab
         if (inputs.yanFortress)
             CreateYanFortress(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint);
         else if (inputs.huanglongDefense)
-            CreateHuanglongDefense(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint);
+            CreateHuanglongDefense(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint, inputs.huanglingDing);
         else if (inputs.luoyunBreakthrough)
             CreateLuoyunBreakthrough(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint, inputs.nascentSoul);
         else if (inputs.xutianPalace)
