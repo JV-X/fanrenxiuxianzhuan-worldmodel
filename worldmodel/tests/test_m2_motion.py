@@ -193,3 +193,41 @@ class M2MotionTests(unittest.TestCase):
         before_contact = 15. + player.acc[0] * DT
         self.assertAlmostEqual(ctx.collision_impulses["player"], player.mass * (before_contact - player.vel[0]))
         self.assertEqual(ctx.collision_impulses["wall"], ctx.collision_impulses["player"])
+
+    def test_service_natural_ocean_supports_dive_and_drift_between_real_chunks(self):
+        service = SimulationService()
+        self.addCleanup(service.close)
+        x, z = 5503.9, 1154.
+        snapshot = service.handle({"op": "start", "ruleset": "m2", "seed": 86, "active_radius": 1,
+                                   "m2_world": {"geography": True}, "position": [x, -8., z]})
+        reference = service.query({"op": "m2_geography", "position": [x, -8., z]})["geography"]
+        self.assertLess(snapshot["base_collision_height"], -75.)
+        self.assertAlmostEqual(reference["seabed_m"], snapshot["base_collision_height"])
+        self.assertAlmostEqual(snapshot["surface"]["height"] + snapshot["surface"]["water_depth"], 0., delta=.1)
+        self.assertTrue(snapshot["collision_ready"])
+        self.assertEqual(snapshot["current_chunk"][0], 42)
+        for _ in range(48):
+            snapshot = service.handle({"op": "step", "actions": [
+                {"kind": "move", "target": "player", "vector": [0., -1., 0.]},
+            ]})
+        self.assertEqual(snapshot["player"]["stance"], "swimming")
+        self.assertLess(snapshot["player"]["pos"][1], -11.)
+        self.assertGreater(snapshot["player"]["pos"][0], 5504.)
+        self.assertEqual(snapshot["current_chunk"][0], 43)
+        self.assertTrue(snapshot["collision_prefetched"])
+
+        service.handle({"op": "teleport", "position": [x, -.02, z]})
+        for _ in range(2):
+            snapshot = service.handle({"op": "step", "actions": [
+                {"kind": "move", "target": "player", "vector": [0., 1., 0.]},
+            ]})
+        self.assertGreater(snapshot["player"]["pos"][1], 0.)
+        snapshot = service.handle({"op": "step"})
+        self.assertEqual(snapshot["player"]["stance"], "airborne")
+        self.assertGreater(snapshot["player"]["pos"][1], 0.)
+        for _ in range(12):
+            snapshot = service.handle({"op": "step", "actions": [
+                {"kind": "move", "target": "player", "vector": [0., -1., 0.]},
+            ]})
+        self.assertEqual(snapshot["player"]["stance"], "swimming")
+        self.assertLess(snapshot["player"]["pos"][1], -.2)

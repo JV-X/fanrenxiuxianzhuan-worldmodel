@@ -253,3 +253,55 @@ class M2ReferenceRuntimeTests(unittest.TestCase):
         present, away = route(False), route(True)
         self.assertEqual(present[0], 0.)
         self.assertEqual(away, present)
+
+    def test_dead_actor_controls_are_filtered_and_one_final_state_is_reported(self):
+        self.send(op="start", ruleset="m2", flat_ground=0, active_radius=0, m2_world={}, m2_entities=[
+            {"id": "m2:corpse", "material": "flesh", "kind": "character", "pos": [72, .5, 64], "health": 0},
+        ])
+        step = self.send(op="step", actions=[
+            {"kind": "waypoint", "target": "m2:corpse", "vector": [1, 0, 0], "amount": 55},
+        ])["snapshot"]
+        corpse = next(entity for entity in step["entities"] if entity["id"] == "m2:corpse")
+        self.assertAlmostEqual(corpse["pos"][0], 72., places=4)
+        self.assertNotEqual(corpse["stance"], "flying")
+        signals = self.send(op="m2_state", domain="signals")["scene"]
+        self.assertEqual(signals["entities"]["m2:corpse"]["action"], "death")
+        self.assertEqual(signals["entities"]["m2:corpse"]["death"], 1.)
+
+    def test_field_signals_keep_thresholded_colors_and_original_strengths(self):
+        self.send(op="start", ruleset="m2", flat_ground=0, active_radius=0, m2_world={},
+                  m2_field={"base_spirit": .7, "sources": [
+                      {"kind": "miasma", "position": [64, 1, 64], "radius": 16, "strength": .01},
+                  ]})
+        sample = self.send(op="m2_environment", positions=[[64, 1, 64]], signals=True)["field"][0]
+        self.assertEqual(sample["miasma"], .01)
+        self.assertEqual(sample["signals"]["miasma"]["strength"], 0.)
+        self.assertEqual(sample["signals"]["spirit"], {"strength": .7, "color": "cyan"})
+        alternate = self.send(op="m2_environment", positions=[[64, 1, 64]], signals=True,
+                              thresholds={"miasma": .01, "spirit": .8})["field"][0]
+        self.assertEqual(alternate["signals"]["miasma"]["strength"], .01)
+        self.assertEqual(alternate["signals"]["spirit"]["strength"], 0.)
+        self.assertFalse(self.request(op="m2_environment", positions=[[64, 1, 64]], signals=True,
+                                      thresholds={"spirit": True})["ok"])
+
+    def test_geography_save_keeps_legacy_land_profile_for_unvisited_ocean_chunks(self):
+        from worldmodel.chunks.generator_ref import generate_chunk
+        from worldmodel.schema.world_state import WorldKey
+
+        start = self.send(op="start", ruleset="m2", active_radius=0, seed=78,
+                          m2_world={"geography": True})["snapshot"]
+        with TemporaryDirectory() as directory:
+            path = Path(directory, "pre-bathymetry.json")
+            self.send(op="save", path=str(path))
+            data = json.loads(path.read_text())
+            self.assertIs(data["world"]["cultivation_runtime"].pop("geography_seafloor"), True)
+            path.write_text(json.dumps(data))
+            self.send(op="load", path=str(path), active_radius=0)
+            ocean = self.send(op="teleport", position=[5500, 30, 1151])["snapshot"]
+            coord = ocean["current_chunk"]
+            actual = self.send(op="chunk_data", coord=coord)["chunk"]
+            expected = generate_chunk(WorldKey(start["seed"]), tuple(coord))
+            self.assertEqual(actual["height"], expected.height.tolist())
+            self.send(op="save", path=str(path))
+            saved = json.loads(path.read_text())
+            self.assertIs(saved["world"]["cultivation_runtime"]["geography_seafloor"], False)

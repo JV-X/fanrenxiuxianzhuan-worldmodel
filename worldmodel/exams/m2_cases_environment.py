@@ -234,6 +234,46 @@ def _drive(request, kind, vector, ticks):
     return [request(op="step", actions=actions)["snapshot"]["player"] for _ in range(ticks)]
 
 
+def _natural_sea(request, position, depth, ticks):
+    def start(y):
+        return request(op="start", position=_offset(position, 1, y), active_radius=0,
+                       m2_world={"geography": True})["snapshot"]
+
+    initial = start(depth)
+    reference = _geography(request, initial["player"]["pos"])
+    track = [request(op="step")["snapshot"] for _ in range(ticks)]
+    first_chunk, last_chunk = initial["current_chunk"], track[-1]["current_chunk"]
+    east_flow, north_flow = reference["deep_current_mps"]
+    end = track[-1]["player"]
+    cell_center = [((coordinate // SURFACE_CELL_M) + .5) * SURFACE_CELL_M if axis != 1 else depth
+                   for axis, coordinate in enumerate(position)]
+    water = request(op="teleport", position=cell_center)["snapshot"]["surface"]
+
+    start(-.02)
+    ascent = _drive(request, "move", [0, 1, 0], 2)
+    air = request(op="step")["snapshot"]["player"]
+    descent = _drive(request, "move", [0, -1, 0], 12)
+
+    return {
+        "sea_native_bed": initial["base_collision_height"],
+        "sea_native_bed_map_error": abs(initial["base_collision_height"] - reference["seabed_m"]),
+        "sea_native_waterline_error": abs(water["height"] + water["water_depth"] - reference["sea_surface_m"]),
+        "sea_native_current_drift": hypot(end["pos"][0] - position[0], end["pos"][2] - position[2]),
+        "sea_native_current_crosses_chunk": (
+            last_chunk == [first_chunk[0] + 1, first_chunk[1]]
+            and all(frame["player"]["stance"] == "swimming" and frame["collision_prefetched"]
+                    and frame["player"]["vel"][0] * east_flow + frame["player"]["vel"][2] * north_flow > 0
+                    for frame in track)
+        ),
+        "sea_native_air_then_resubmerges": (
+            ascent[0]["stance"] == "swimming" and ascent[-1]["pos"][1] > 0
+            and air["stance"] == "airborne" and air["pos"][1] > 0 and air["acc"][1] < 0
+            and descent[0]["stance"] == "airborne" and descent[-1]["stance"] == "swimming"
+            and descent[-1]["pos"][1] < -.2
+        ),
+    }
+
+
 def _sea_water(request, inputs):
     position = inputs["position"]
     low, high = inputs["low_floor"], inputs["high_floor"]
@@ -264,7 +304,9 @@ def _sea_water(request, inputs):
     blocked = _drive(request, "move", [0, -1, 0], ticks)[-1]
     start(low + 1)
     bottom = _drive(request, "move", [0, -1, 0], ticks)[-1]
+    natural = _natural_sea(request, inputs["natural_position"], inputs["deep_y"], ticks) if "natural_position" in inputs else {}
     return {
+        **natural,
         "sea_depth_minimum": min(above["sea_depth_m"], below["sea_depth_m"], dry["sea_depth_m"]),
         "sea_depth_matches_column": (above["sea_surface_m"] == 0 and above["sea_depth_m"] == -above["seabed_m"]
                                      and above["sea_depth_m"] > abs(inputs["deep_y"]) and dry["sea_depth_m"] == 0),
@@ -490,6 +532,15 @@ COMPLETE_RULE_CRITERIA = {
         ("geo_blueprint_classifications", "eq", True),
         ("geo_seam_height_delta", "lt", .01), ("geo_seam_weight_delta", "lt", 1e-9),
         ("geo_reverse_entry", "eq", True),
+    )},
+    "R01-12": {"environment_sea": (
+        ("sea_depth_minimum", "ge", 0), ("sea_depth_matches_column", "eq", True),
+        ("sea_current_water_only", "eq", True), ("sea_open_drift", "gt", .1), ("sea_air_drift", "lt", .02),
+        ("sea_airborne", "eq", True), ("sea_crossed_down", "eq", True), ("sea_crossed_up", "eq", True),
+        ("sea_false_depth_grounded", "eq", True), ("sea_bed_collision_error", "lt", .01),
+        ("sea_native_bed", "lt", -75), ("sea_native_bed_map_error", "lt", .01),
+        ("sea_native_waterline_error", "lt", .1), ("sea_native_current_drift", "gt", .1),
+        ("sea_native_current_crosses_chunk", "eq", True), ("sea_native_air_then_resubmerges", "eq", True),
     )},
     "R01-13": {"environment_gale": (
         ("gale_threshold_x_velocity_gain", "gt", .01), ("gale_normal_rise", "gt", .3),

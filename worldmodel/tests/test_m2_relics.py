@@ -1,10 +1,13 @@
 import json
 import unittest
 
+from worldmodel.chunks.m2_geography import LANDMARKS
 from worldmodel.schema.cultivation_ledger import CultivationLedger
 from worldmodel.schema.cultivation_practice import CultivationPractice
+from worldmodel.schema.units import chunk_at
 from worldmodel.schema.world_state import Entity, WorldKey, WorldState
 from worldmodel.sim.m2_relics import Relics
+from worldmodel.sim.m2_runtime import CultivationRuntime
 
 
 class RelicsTests(unittest.TestCase):
@@ -255,6 +258,28 @@ class RelicsTests(unittest.TestCase):
         self.advance()
         self.use("command_soul", item="m2:cry", target="foe", applied=False)
 
+    def test_soul_strike_respects_owners_faction_and_explicit_treaties(self):
+        self.item("m2:cry")
+        for target in ("ally", "neutral", "friendly", "hostile"):
+            self.world.add(Entity(target, "flesh", (33, 1, 32), kind="yin_soul"))
+        self.world.cultivation_runtime = CultivationRuntime.from_dict(self.world, {
+            "society": {
+                "actors": {key: {"faction": faction} for key, faction in (
+                    ("player", "home"), ("ally", "home"), ("neutral", "truce"),
+                    ("friendly", "friend"), ("hostile", "enemy"),
+                )},
+                "relations": [["truce", "home", 0], ["home", "friend", .5], ["enemy", "home", -.5]],
+            },
+            "relics": {"last_tick": self.world.tick, "items": {"m2:cry": {"kind": "cry_soul"}}},
+        })
+        self.relics = self.world.cultivation_runtime.components["relics"]
+        for target in ("ally", "neutral", "friendly"):
+            with self.subTest(target=target):
+                self.use("command_soul", item="m2:cry", target=target, applied=False)
+                self.assertEqual(self.world.entities[target].health, 100.)
+        self.use("command_soul", item="m2:cry", target="hostile")
+        self.assertEqual(self.world.entities["hostile"].health, 80.)
+
     def test_ruin_requires_earlier_gates_and_broken_inner_core_for_unique_tripod(self):
         self.relics = Relics.from_dict({
             "formations": {"m2:core": {"position": [36, 1, 32], "half": [1, 1, 1], "channels": {}}},
@@ -275,3 +300,56 @@ class RelicsTests(unittest.TestCase):
             self.world.entities["player"].pos = (x, 1, 32)
             self.use("pass_ruin_gate", ruin="m2:ruin", gate=gate)
         self.use("claim_ruin", ruin="m2:ruin", applied=False)
+
+    def test_ruin_gates_core_and_tripod_require_current_window_admission(self):
+        x, z = LANDMARKS["xutian-inner-hall"].entrance_xz
+        gates = ((x, 1, z), (x + 2, 1, z), (x + 4, 1, z))
+        self.write("move_creature", "m2:player", region=chunk_at(x, z))
+        self.world.cultivation_runtime = CultivationRuntime.from_dict(self.world, {
+            "society": {"windows": {"xutian": {"opens": 2, "closes": 5, "period": 10}}},
+            "relics": {
+                "last_tick": self.world.tick,
+                "formations": {"m2:core": {"position": gates[-1], "half": [1, 1, 1], "channels": {}}},
+                "ruins": {"m2:ruin": {"gates": gates, "inner_formation": "m2:core", "tripod": "m2:tripod"}},
+            },
+        })
+        society = self.world.cultivation_runtime.components["society"]
+        self.relics = self.world.cultivation_runtime.components["relics"]
+        player = self.world.entities["player"]
+
+        def tick(number, location):
+            self.world.tick = number
+            player.pos = location
+            society.advance(self.world, self.ledger)
+
+        def admit():
+            result = society.apply(self.world, self.ledger, {"kind": "enter_event", "event": "xutian"})
+            self.assertTrue(result["accepted"], result)
+            return result
+
+        tick(2, gates[0])
+        self.use("pass_ruin_gate", ruin="m2:ruin", gate=1, applied=False)
+        first = admit()
+        self.use("pass_ruin_gate", ruin="m2:ruin", gate=1)
+        tick(5, gates[1])
+        self.use("pass_ruin_gate", ruin="m2:ruin", gate=2, applied=False)
+        tick(12, gates[1])
+        self.use("pass_ruin_gate", ruin="m2:ruin", gate=2, applied=False)
+        admit()
+        self.use("pass_ruin_gate", ruin="m2:ruin", gate=2)
+        tick(15, gates[2])
+        self.use("pass_ruin_gate", ruin="m2:ruin", gate=3, applied=False)
+        self.use("break_formation", formation="m2:core", applied=False)
+        tick(22, gates[2])
+        admit()
+        self.use("pass_ruin_gate", ruin="m2:ruin", gate=3)
+        self.use("break_formation", formation="m2:core")
+        tick(25, gates[2])
+        self.use("claim_ruin", ruin="m2:ruin", applied=False)
+        self.use("reset_ruin", ruin="m2:ruin", applied=False)
+        self.assertIsNone(self.ledger.inspect("m2:tripod", self.world.tick))
+        self.assertEqual(self.ledger.inspect(first["event_id"], self.world.tick)["tick"], 2)
+        tick(32, gates[2])
+        admit()
+        self.use("claim_ruin", ruin="m2:ruin")
+        self.assertEqual(self.ledger.inspect("m2:tripod", self.world.tick)["holder"], "m2:player")

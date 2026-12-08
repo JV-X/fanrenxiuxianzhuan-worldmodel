@@ -15,6 +15,7 @@ _CHANNELS = ("physical", "visible", "spirit")
 _EQUIPMENT = {"relic", "sword_set", "wind_thunder_wings"}
 _DURABLE = _EQUIPMENT | {"sword"}
 _TALISMAN_EFFECTS = {"attack", "shield", "escape", "concealment", "message"}
+_RUIN_ACTIONS = {"pass_ruin_gate", "claim_ruin", "reset_ruin"}
 _STONE_ENERGY = 20
 
 
@@ -235,6 +236,39 @@ def _entity_id(actor: str) -> str:
     return "player" if actor == "m2:player" else actor
 
 
+def _society(world: WorldState):
+    runtime = world.cultivation_runtime
+    return runtime.components.get("society") if runtime is not None else None
+
+
+def _non_hostile_soul(world: WorldState, actor: Entity, target: Entity) -> bool:
+    society = _society(world)
+    if society is None:
+        return False
+    source, recipient = society.actors.get(actor.id), society.actors.get(target.id)
+    if source is None or recipient is None or not source.faction or not recipient.faction:
+        return False
+    if source.faction == recipient.faction:
+        return True
+    pair = tuple(sorted((source.faction, recipient.faction)))
+    return pair in society.relations and society.relation(*pair) >= 0.
+
+
+def _xutian_admitted(world: WorldState, ledger: CultivationLedger, actor: Entity) -> bool:
+    society = _society(world)
+    if society is None:
+        return True
+    window = society.windows["xutian"]
+    round_id, phase = window.phase(world.tick)
+    if round_id < 0 or phase >= window.closes - window.opens:
+        return False
+    opening = f"m2:{window.opening}:{round_id}"
+    admission = f"m2:xutian-admission:{round_id}:{actor.id}"
+    return (admission in society.state["admissions"]
+            and (ledger.inspect(opening, world.tick) or {}).get("kind") == "milestone"
+            and (ledger.inspect(admission, world.tick) or {}).get("kind") == "milestone")
+
+
 def _entity_region(entity: Entity) -> tuple[int, int]:
     return chunk_at(entity.pos[0], entity.pos[2])
 
@@ -370,6 +404,11 @@ class Relics:
             return _reject("无可行动的修仙角色")
         if kind == "teleport":
             args["landing_entities"] = landing_entities
+        inner_core = kind == "break_formation" and any(
+            ruin["inner_formation"] == args["formation"] for ruin in self.ruins.values()
+        )
+        if (kind in _RUIN_ACTIONS or inner_core) and not _xutian_admitted(world, ledger, actor):
+            return {"kind": kind, **_reject("虚天殿须持本轮有效的入场资格")}
         handler = getattr(self, f"_{kind}")
         return {"kind": kind, **handler(world, ledger, actor_id, actor, **args)}
 
@@ -619,6 +658,8 @@ class Relics:
                 or enemy.kind != "yin_soul" or enemy.integrity <= 0 or enemy.health <= 0
                 or dist(actor.pos, enemy.pos) > 64. or self.occlusion(world, actor.pos, enemy.pos)["spirit"] >= 1.):
             return _reject("啼魂未受当前主人有效控制，或目标不可攻击")
+        if _non_hostile_soul(world, actor, enemy):
+            return _reject("啼魂不能攻击同阵营或有非敌对条约的阴魂")
         spec["last_attack"] = world.tick
         enemy.health = max(0., enemy.health - 20.)
         return {"applied": True, "target": enemy.id, "event_id": f"relic:soul:{item}:{world.tick}"}

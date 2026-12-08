@@ -109,20 +109,18 @@ class Materials:
         return brittleness
 
     def advance(self, world, atmosphere):
-        if atmosphere is None:
+        if atmosphere is None and not self.targets:
             return
         for entity in world.entities.values():
-            if entity.integrity <= 0.:
-                continue
             resistance = self.resistances.get(entity.id, 0.)
-            if resistance >= 1.:
-                continue
-            concentration = atmosphere.sample(world, entity.pos)["miasma"]
+            dose_possible = atmosphere is not None and resistance < 1. and entity.integrity > 0.
+            concentration = atmosphere.sample(world, entity.pos)["miasma"] if dose_possible else 0.
             exposure = concentration - resistance
-            if exposure <= 0. or _sealed_in(world, entity):
-                continue
             actor = entity.material == "flesh" or entity.kind in {"player", "character"}
-            if actor and entity.health <= 0.:
+            if exposure <= 0. or _sealed_in(world, entity) or (actor and entity.health <= 0.):
+                state = self.targets.get(entity.id)
+                if actor and state is not None and state.toxin > 0.:
+                    state.toxin = max(0., state.toxin - .01 * DT)
                 continue
             state = self.targets.setdefault(entity.id, _Target())
             dose = exposure * _MIASMA_RATE * DT

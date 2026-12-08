@@ -17,7 +17,7 @@ class M2GraderTests(unittest.TestCase):
         self.assertEqual(report["status"], "draft")
         self.assertFalse(report["coverage"]["complete"])
         self.assertEqual(report["coverage"]["required"], 132)
-        self.assertIn("R13-02", report["coverage"]["missing"])
+        self.assertIn("R11-08", report["coverage"]["missing"])
         self.assertIn("R11-06", report["coverage"]["partial"])
         self.assertEqual([paper["id"] for paper in report["papers"]], ["A", "B"])
         self.assertTrue(all(paper["checks_passed"] for paper in report["papers"]), report)

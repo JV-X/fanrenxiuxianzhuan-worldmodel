@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from math import hypot
 
-from worldmodel.chunks.m2_geography import geography_at
+from worldmodel.chunks.m2_geography import geography_at, sea_at
 from worldmodel.schema.protocol import Action
 from worldmodel.schema.units import DT, Position
 from worldmodel.schema.world_state import ZERO_VECTOR, Entity, Surface, WorldState
@@ -71,14 +71,24 @@ def _top_extent(world: WorldState, entity: Entity) -> float:
     return entity.half[1] + 2 * world.entities["player"].half[1]
 
 
-def _swim(world: WorldState, entity: Entity, control: Action | None, force: Position,
-          motion_mass: float, surface: Surface) -> bool:
-    # 只有实际碰撞面低于海面且玩家中心进入参考水体时才改用海水动力。
-    if entity.id != "player" or entity.pos[1] > 0. or surface.height >= -1.4:
+def natural_ocean_for_player(world: WorldState, entity: Entity, surface: Surface) -> dict | None:
+    """在海面附近与海中查询水柱，实际地形始终限制有效深度。"""
+    if entity.id != "player" or entity.pos[1] > entity.half[1] or surface.height >= 0.:
+        return None
+    scene = world.cultivation_runtime
+    if scene is not None and not scene.geography_seafloor:
+        sea = geography_at(world.key, entity.pos, seafloor=False)
+    else:
+        sea = sea_at(world.key, entity.pos)
+    return sea if sea["sea_depth_m"] > 0. else None
+
+
+def _swim(entity: Entity, control: Action | None, force: Position,
+          motion_mass: float, surface: Surface, sea: dict | None) -> bool:
+    if sea is None or not sea["submerged"]:
         return False
-    sea = geography_at(world.key, entity.pos)
-    usable_depth = min(sea["sea_depth_m"], -surface.height)
-    if usable_depth <= 1.4 or entity.pos[1] < -usable_depth:
+    usable_depth = min(sea["sea_depth_m"], sea["sea_surface_m"] - surface.height)
+    if usable_depth <= 1.4 or entity.pos[1] < sea["sea_surface_m"] - usable_depth:
         return False
 
     direction = _unit(control.vector) if control is not None and control.kind in {"move", "run", "crouch"} else ZERO_VECTOR
@@ -105,13 +115,13 @@ def _requested_flight(entity: Entity, control: Action | None, speed_limit: float
 
 def integrate_m2_motion(
     world: WorldState, entity: Entity, control: Action | None, force: Position, payload_mass: float,
-    surface: Surface, wind: Position, *, supported: bool,
+    surface: Surface, wind: Position, *, supported: bool, ocean: dict | None,
 ) -> tuple[bool, Action | None]:
     """结算受控速度，或把经许可检查的控制交还原空气和地面动力。"""
     mass = entity.mass + payload_mass
     flight_requested = control is not None and control.kind in _FLIGHT_CONTROLS
     landing = control is not None and control.kind == "land"
-    if _swim(world, entity, control, force, mass, surface):
+    if _swim(entity, control, force, mass, surface, ocean):
         return True, control
     if landing or (entity.stance != "flying" and not flight_requested):
         return False, control
