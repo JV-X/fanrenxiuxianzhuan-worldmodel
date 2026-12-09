@@ -24,6 +24,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
     public Camera cameraView;
     public Collider floor, wall;
     public string sourceSha256;
+    public string character;
     public string[] clipHashes;
     public Transform swordHandle, swordGrip, swordTip;
     public Collider swordTarget, swordMiss;
@@ -37,17 +38,21 @@ public sealed class HanLiGameCheck : MonoBehaviour
         public string action, clip;
         public float seconds, clipSeconds, x, y, z, requestedMoveM, actualMoveM;
         public float soleLeftM, soleRightM, meshGroundM, supportM, plantDriftM;
+        public float gaitSoleLiftM;
         public float thighBefore, kneeBefore, thighAfter, kneeAfter, capsuleGroundM, ragdollGroundM;
         public float elapsedWallSeconds;
         public int plantedFeet;
         public bool floorRay, grounded, blocked, airborne, ragdoll, cameraOccluded;
         public Vector3 bladeStart, bladeTip;
+        public string lowestSkin;
     }
 
     [Serializable]
     sealed class Receipt
     {
         public string sourceSha256, graphics, unity, error;
+        public string character;
+        public string cameraAngle;
         public string[] clipNames, clipHashes;
         public int frames, ragdollBones, fittedShapes;
         public int fallSubsteps;
@@ -92,11 +97,13 @@ public sealed class HanLiGameCheck : MonoBehaviour
     const float Gravity = 8.4f;
     float vertical, actionTime;
     int oneShot = -1;
-    float groundLift;
+    float groundLift, gaitSoleLift;
     Vector3 rigRest;
     Animator animator;
     Leg[] legs;
     SkinnedMeshRenderer skin;
+    SkinnedMeshRenderer[] otherSkins;
+    string lowestSkin;
     Mesh scratch;
     int[][] soles;
     readonly List<Vector3> meshPoints = new();
@@ -113,6 +120,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
     SwordReceipt strike;
     Vector3 previousBlade, previousTip;
     bool hasPreviousBlade;
+    bool frontView;
 
     public static string Digest(string path)
     {
@@ -126,13 +134,15 @@ public sealed class HanLiGameCheck : MonoBehaviour
         Application.runInBackground = true;
         animator = display.motionAnimator;
         skin = display.skin;
+        otherSkins = model.GetComponentsInChildren<SkinnedMeshRenderer>().Where(part => part != skin).ToArray();
         rigRest = display.motionRig.localPosition;
         legs = new[] { new Leg(animator, true), new Leg(animator, false) };
         scratch = new Mesh();
         soles = SelectSoles();
+        var args = Environment.GetCommandLineArgs();
+        frontView = args.Contains("-s4GameFrontView");
         display.ResetMotion();
         SetCamera();
-        var args = Environment.GetCommandLineArgs();
         var at = Array.IndexOf(args, "-hanLiGameOutput");
         if (at < 0)
         {
@@ -147,6 +157,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
     IEnumerator Capture(string path)
     {
         var receipt = new Receipt { unity = Application.unityVersion, graphics = SystemInfo.graphicsDeviceType.ToString(),
+            character = character, cameraAngle = frontView ? "front-oblique" : "rear-oblique",
             sourceSha256 = sourceSha256, clipNames = ClipNames, clipHashes = clipHashes };
         Physics.simulationMode = SimulationMode.Script;
         Time.captureFramerate = 30;
@@ -177,6 +188,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
                         Physics.Simulate(Step / FallSubsteps);
                     row.ragdollGroundM = ragdoll.shapes.Min(shape => shape.bounds.min.y);
                     row.supportM = ReadGround(out row.soleLeftM, out row.soleRightM, out row.meshGroundM, out row.floorRay);
+                    row.lowestSkin = lowestSkin;
                 }
                 row.cameraOccluded = SetCamera();
             }
@@ -238,11 +250,12 @@ public sealed class HanLiGameCheck : MonoBehaviour
     void Begin(int index)
     {
         if (oneShot >= 0) return;
+        ClearGaitSoleLift();
         oneShot = index;
         actionTime = 0;
         groundLift = 0;
         display.SetOnSword(true);
-        if (index == 4)
+        if (index == 4 && swordHandle)
         {
             strike = new SwordReceipt { sourceSha256 = swordSha256 };
             hasPreviousBlade = false;
@@ -272,6 +285,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
     void Tick(Vector3 requested, float dt, Frame row)
     {
         if (dt <= 0) return;
+        ClearGaitSoleLift();
         var speed = requested.magnitude;
         var start = transform.position;
         var move = requested;
@@ -286,7 +300,18 @@ public sealed class HanLiGameCheck : MonoBehaviour
             if ((flags & CollisionFlags.Below) != 0 && vertical < 0) vertical = -2f;
         }
         if (active < 0)
+        {
             display.AdvanceMotion(((flags & CollisionFlags.Sides) == 0 ? speed : 0), dt);
+            if (character == "wang-chan" && (flags & CollisionFlags.Below) != 0)
+            {
+                var support = ReadGround(out _, out _, out _, out _, wholeCostume: false);
+                if (support < -.020f)
+                {
+                    gaitSoleLift = Mathf.Min(.040f, -.010f - support);
+                    display.motionRig.localPosition += Vector3.up * gaitSoleLift;
+                }
+            }
+        }
         else
         {
             actionTime += dt;
@@ -298,7 +323,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
                     controller.enabled = false;
                     ragdoll = impact.Transfer(out handoff);
                     if (ragdoll == null) throw new InvalidOperationException("受击动作未能交接到物理碰撞。");
-                    fitted = S4CrowdTunicCollision.FitFullBody(ragdoll, skin);
+                    fitted = S4CrowdTunicCollision.FitFullBody(ragdoll, otherSkins.Prepend(skin).ToArray());
                     Physics.SyncTransforms();
                 }
             }
@@ -323,11 +348,11 @@ public sealed class HanLiGameCheck : MonoBehaviour
                         row.kneeAfter = legs.Max(leg => leg.Knee());
                     }
                 }
-                var clearance = ReadGround(out _, out _, out _, out _);
+                var clearance = ReadGround(out _, out _, out _, out _, wholeCostume: false);
                 var liftTarget = Mathf.Clamp(.012f - clearance, 0, .24f);
                 groundLift = Mathf.MoveTowards(groundLift, liftTarget, 2.4f * dt);
                 display.motionRig.localPosition = rigRest + Vector3.up * groundLift;
-                if (active == 4) MeasureSword(row, clipTime);
+                if (active == 4 && swordHandle) MeasureSword(row, clipTime);
                 if (active == 3 && actionTime >= 1.10f && controller.isGrounded || active == 4 && clipTime >= clips[4].length)
                     EndOneShot();
             }
@@ -346,10 +371,21 @@ public sealed class HanLiGameCheck : MonoBehaviour
             row.blocked ? "wall" : speed > 3.8f ? "run" : speed > .25f ? "walk" : "idle";
         row.clip = active >= 0 ? ClipNames[active] : display.CurrentMotion;
         if (!row.ragdoll)
+        {
             row.supportM = ReadGround(out row.soleLeftM, out row.soleRightM, out row.meshGroundM, out row.floorRay);
+            row.lowestSkin = lowestSkin;
+        }
         row.capsuleGroundM = transform.position.y - floor.bounds.max.y;
         row.plantedFeet = display.PlantedFeet;
         row.plantDriftM = display.PlantAnchorDrift;
+        row.gaitSoleLiftM = gaitSoleLift;
+    }
+
+    void ClearGaitSoleLift()
+    {
+        if (gaitSoleLift <= 0) return;
+        display.motionRig.localPosition -= Vector3.up * gaitSoleLift;
+        gaitSoleLift = 0;
     }
 
     void MeasureSword(Frame row, float clipTime)
@@ -431,7 +467,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
         return samples.Select(group => group.ToArray()).ToArray();
     }
 
-    float ReadGround(out float left, out float right, out float mesh, out bool found)
+    float ReadGround(out float left, out float right, out float mesh, out bool found, bool wholeCostume = true)
     {
         found = floor.Raycast(new Ray(transform.position + Vector3.up, Vector3.down), out var contact, 2.6f);
         var floorY = found ? contact.point.y : floor.bounds.max.y;
@@ -443,6 +479,23 @@ public sealed class HanLiGameCheck : MonoBehaviour
             mesh = Mathf.Min(mesh, toWorld.MultiplyPoint3x4(meshPoints[index]).y - floorY);
         foreach (var index in soles[0]) left = Mathf.Min(left, toWorld.MultiplyPoint3x4(meshPoints[index]).y - floorY);
         foreach (var index in soles[1]) right = Mathf.Min(right, toWorld.MultiplyPoint3x4(meshPoints[index]).y - floorY);
+        lowestSkin = skin.name;
+        if (wholeCostume)
+        {
+            foreach (var part in otherSkins)
+            {
+                part.BakeMesh(scratch);
+                scratch.GetVertices(meshPoints);
+                var matrix = part.localToWorldMatrix;
+                foreach (var point in meshPoints)
+                {
+                    float height = matrix.MultiplyPoint3x4(point).y - floorY;
+                    if (height >= mesh) continue;
+                    mesh = height;
+                    lowestSkin = part.name;
+                }
+            }
+        }
         return Mathf.Min(left, right);
     }
 
@@ -450,9 +503,12 @@ public sealed class HanLiGameCheck : MonoBehaviour
     {
         var direction = ragdoll == null ? model.forward : handoffLook;
         var place = transform.position + Vector3.up * .85f;
-        var offset = Quaternion.LookRotation(direction) * new Vector3(3.85f, 1.16f, -2.35f);
+        float depth = frontView ? 2.35f : -2.35f;
+        var offset = Quaternion.LookRotation(direction) * new Vector3(3.85f, 1.16f, depth);
         if (Physics.Linecast(place, place + offset, 1 << 8, QueryTriggerInteraction.Ignore))
-            offset = Quaternion.LookRotation(direction) * new Vector3(-3.85f, 1.16f, -2.35f);
+            offset = Quaternion.LookRotation(direction) * new Vector3(-3.85f, 1.16f, depth);
+        if (frontView && Physics.Linecast(place, place + offset, 1 << 8, QueryTriggerInteraction.Ignore))
+            offset = Quaternion.LookRotation(direction) * new Vector3(3.85f, 1.16f, -2.35f);
         cameraView.transform.position = place + offset;
         cameraView.transform.LookAt(place, Vector3.up);
         return Physics.Linecast(place, cameraView.transform.position, 1 << 8, QueryTriggerInteraction.Ignore);
@@ -463,14 +519,18 @@ public sealed class HanLiGameCheck : MonoBehaviour
         if (graph.IsValid()) graph.Destroy();
         display.motionRig.localPosition = rigRest;
         display.SetOnSword(false);
-        swordHandle.gameObject.SetActive(false);
-        swordTarget.gameObject.SetActive(false);
-        swordMiss.gameObject.SetActive(false);
+        if (swordHandle)
+        {
+            swordHandle.gameObject.SetActive(false);
+            swordTarget.gameObject.SetActive(false);
+            swordMiss.gameObject.SetActive(false);
+        }
         oneShot = -1;
     }
 
     void ResetActor()
     {
+        ClearGaitSoleLift();
         fitted?.Dispose();
         fitted = null;
         ragdoll?.Dispose();

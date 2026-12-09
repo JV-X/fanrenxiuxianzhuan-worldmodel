@@ -14,6 +14,9 @@ public static class HanLiGameBuilder
 
     public static void Build()
     {
+        var args = Environment.GetCommandLineArgs();
+        var characterIndex = Array.IndexOf(args, "-s4GameCharacter");
+        var character = characterIndex >= 0 ? args[characterIndex + 1] : "han-li";
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var pipeline = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>("Assets/Settings/PC_RPAsset.asset");
         if (!pipeline) throw new InvalidOperationException("隔离场缺少 URP。");
@@ -22,8 +25,8 @@ public static class HanLiGameBuilder
         Directory.CreateDirectory("Assets/Game");
         AssetDatabase.Refresh();
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Asset);
-        if (!prefab) throw new InvalidOperationException("未导入正式韩立。");
-        var actor = new GameObject("Han Li physics");
+        if (!prefab) throw new InvalidOperationException($"未导入角色 {character}。");
+        var actor = new GameObject(character + " physics");
         actor.layer = 2;
         var controller = actor.AddComponent<CharacterController>();
         controller.center = Vector3.up * .92f;
@@ -33,12 +36,13 @@ public static class HanLiGameBuilder
         controller.slopeLimit = 50f;
         controller.skinWidth = .045f;
         controller.minMoveDistance = 0f;
-        var facing = new GameObject("Han Li display");
+        var facing = new GameObject(character + " display");
         facing.transform.SetParent(actor.transform, false);
-        var model = new GameObject("Han Li formal LOD0");
+        var model = new GameObject(character + " formal model");
         model.transform.SetParent(facing.transform, false);
         PrefabUtility.InstantiatePrefab(prefab, model.transform);
-        var skin = model.GetComponentsInChildren<SkinnedMeshRenderer>().Single();
+        var skins = model.GetComponentsInChildren<SkinnedMeshRenderer>();
+        var skin = character == "wang-chan" ? skins.Single(part => part.name == "WangChan_01") : skins.Single();
         var bones = skin.bones.ToDictionary(b => b.name);
         var forward = Vector3.Cross(Vector3.up, bones["Right_UpperLeg"].position - bones["Left_UpperLeg"].position).normalized;
         if (Vector3.Dot(bones["Right_Toes"].position - bones["Right_Foot"].position, forward) < 0)
@@ -48,11 +52,12 @@ public static class HanLiGameBuilder
         skin.BakeMesh(scratch);
         model.transform.position -= Vector3.up * scratch.vertices.Min(v => skin.transform.TransformPoint(v).y);
         UnityEngine.Object.DestroyImmediate(scratch);
-        skin.updateWhenOffscreen = true;
+        foreach (var part in skins) part.updateWhenOffscreen = true;
         var animator = S0HumanoidPose.EnsureAvatar(model.transform, "Assets/Game/HanLiAvatar.asset");
         if (!animator || !animator.GetBoneTransform(HumanBodyBones.LeftToes) || !animator.GetBoneTransform(HumanBodyBones.RightToes))
-            throw new InvalidOperationException("正式韩立不能映射双鞋尖。");
+            throw new InvalidOperationException($"角色 {character} 不能映射双鞋尖。");
         var check = actor.AddComponent<HanLiGameCheck>();
+        check.character = character;
         check.sourceSha256 = HanLiGameCheck.Digest(Asset);
         check.clips = HanLiGameCheck.ClipNames.Select(LoadMotion).ToArray();
         check.clipHashes = HanLiGameCheck.ClipNames.Select(name => HanLiGameCheck.Digest(MotionPath(name))).ToArray();
@@ -68,7 +73,7 @@ public static class HanLiGameBuilder
             new Color(.27f, .32f, .32f));
         check.wall = Solid("Test wall", new Vector3(0, .63f, 12), new Vector3(1.9f, 1.26f, .28f),
             new Color(.49f, .42f, .34f));
-        AddSword(check, animator, facing.transform);
+        if (character == "han-li") AddSword(check, animator, facing.transform);
         var stripColor = new Color(.44f, .51f, .49f);
         for (var row = -2; row <= 17; row++)
             for (var side = -1; side <= 1; side += 2)
@@ -93,7 +98,6 @@ public static class HanLiGameBuilder
         EditorSceneManager.SaveScene(scene, scenePath);
         PlayerSettings.productName = "S4HanLiGame";
         PlayerSettings.runInBackground = true;
-        var args = Environment.GetCommandLineArgs();
         var app = args[Array.IndexOf(args, "-hanLiGameApp") + 1];
         var build = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {

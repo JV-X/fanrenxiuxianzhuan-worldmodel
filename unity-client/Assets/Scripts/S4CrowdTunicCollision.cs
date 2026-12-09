@@ -22,15 +22,18 @@ public sealed class S4CrowdTunicCollision : IDisposable
     {
         if (!skin || skin.name != "S4_Base")
             throw new ArgumentException("短衣贴形需要有效的 S4_Base 蒙皮与受击刚体。");
-        return FitSections(ragdoll, skin, fullBody: false);
+        return FitSections(ragdoll, new[] { skin }, fullBody: false);
     }
 
     public static S4CrowdTunicCollision FitFullBody(S0Ragdoll ragdoll, SkinnedMeshRenderer skin) =>
-        FitSections(ragdoll, skin, fullBody: true);
+        FitFullBody(ragdoll, new[] { skin });
 
-    static S4CrowdTunicCollision FitSections(S0Ragdoll ragdoll, SkinnedMeshRenderer skin, bool fullBody)
+    public static S4CrowdTunicCollision FitFullBody(S0Ragdoll ragdoll, IReadOnlyList<SkinnedMeshRenderer> skins) =>
+        FitSections(ragdoll, skins, fullBody: true);
+
+    static S4CrowdTunicCollision FitSections(S0Ragdoll ragdoll, IReadOnlyList<SkinnedMeshRenderer> skins, bool fullBody)
     {
-        if (ragdoll == null || !skin || !skin.sharedMesh || !skin.sharedMesh.isReadable)
+        if (ragdoll == null || skins.Count == 0 || skins.Any(skin => !skin || !skin.sharedMesh || !skin.sharedMesh.isReadable))
             throw new ArgumentException("蒙皮贴形需要可读网格和受击刚体。");
         var bodies = ragdoll.bodies.Select(body => body.transform).ToHashSet();
         var sections = bodies.Where(bone => fullBody || FitBones.Contains(bone.name))
@@ -42,18 +45,21 @@ public sealed class S4CrowdTunicCollision : IDisposable
         var posed = new Mesh();
         try
         {
-            skin.BakeMesh(posed);
-            var vertices = posed.vertices;
-            var weights = skin.sharedMesh.boneWeights;
-            var owners = skin.bones.Select(bone => {
-                while (bone && !bodies.Contains(bone)) bone = bone.parent;
-                return bone;
-            }).ToArray();
-            for (int i = 0; i < vertices.Length; i++)
+            foreach (var skin in skins)
             {
-                var owner = owners[weights[i].boneIndex0];
-                if (owner && sections.TryGetValue(owner, out var samples))
-                    samples.Add(owner.InverseTransformPoint(skin.transform.TransformPoint(vertices[i])));
+                skin.BakeMesh(posed);
+                var vertices = posed.vertices;
+                var weights = skin.sharedMesh.boneWeights;
+                var owners = skin.bones.Select(bone => {
+                    while (bone && !bodies.Contains(bone)) bone = bone.parent;
+                    return bone;
+                }).ToArray();
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    var owner = owners[weights[i].boneIndex0];
+                    if (owner && sections.TryGetValue(owner, out var samples))
+                        samples.Add(owner.InverseTransformPoint(skin.transform.TransformPoint(vertices[i])));
+                }
             }
             for (int slot = 0; slot < fit.shapes.Length; slot++)
             {
