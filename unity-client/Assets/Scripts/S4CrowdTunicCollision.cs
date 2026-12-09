@@ -20,14 +20,25 @@ public sealed class S4CrowdTunicCollision : IDisposable
 
     public static S4CrowdTunicCollision Fit(S0Ragdoll ragdoll, SkinnedMeshRenderer skin)
     {
-        if (ragdoll == null || !skin || skin.name != "S4_Base" || !skin.sharedMesh.isReadable)
+        if (!skin || skin.name != "S4_Base")
             throw new ArgumentException("短衣贴形需要有效的 S4_Base 蒙皮与受击刚体。");
-        var fit = new S4CrowdTunicCollision(ragdoll.shapes);
-        var bodies = ragdoll.bodies.Select(body => body.transform).ToHashSet();
-        var sections = bodies.Where(bone => FitBones.Contains(bone.name))
-            .ToDictionary(bone => bone, _ => new List<Vector3>());
-        if (sections.Count != FitBones.Count) throw new InvalidOperationException("短衣缺少肩、胸、髋、大腿或头部刚体。");
+        return FitSections(ragdoll, skin, fullBody: false);
+    }
 
+    public static S4CrowdTunicCollision FitFullBody(S0Ragdoll ragdoll, SkinnedMeshRenderer skin) =>
+        FitSections(ragdoll, skin, fullBody: true);
+
+    static S4CrowdTunicCollision FitSections(S0Ragdoll ragdoll, SkinnedMeshRenderer skin, bool fullBody)
+    {
+        if (ragdoll == null || !skin || !skin.sharedMesh || !skin.sharedMesh.isReadable)
+            throw new ArgumentException("蒙皮贴形需要可读网格和受击刚体。");
+        var bodies = ragdoll.bodies.Select(body => body.transform).ToHashSet();
+        var sections = bodies.Where(bone => fullBody || FitBones.Contains(bone.name))
+            .ToDictionary(bone => bone, _ => new List<Vector3>());
+        if (!fullBody && sections.Count != FitBones.Count)
+            throw new InvalidOperationException("短衣缺少肩、胸、髋、大腿或头部刚体。");
+
+        var fit = new S4CrowdTunicCollision(ragdoll.shapes);
         var posed = new Mesh();
         try
         {
@@ -68,7 +79,7 @@ public sealed class S4CrowdTunicCollision : IDisposable
         var capsule = shapes[slot];
         var body = capsule.attachedRigidbody;
         if (!body) throw new InvalidOperationException($"原碰撞体缺少刚体：{capsule.name}");
-        if (samples.Count < 8) throw new InvalidOperationException($"短衣贴形样本不足：{capsule.name}");
+        if (samples.Count < 8) throw new InvalidOperationException($"蒙皮贴形样本不足：{capsule.name}");
         var support = new HashSet<Vector3>();
         const int rays = 94;
         for (int i = 0; i < rays; i++)
@@ -87,7 +98,7 @@ public sealed class S4CrowdTunicCollision : IDisposable
             }
             support.Add(tip);
         }
-        if (support.Count < 8) throw new InvalidOperationException($"短衣贴形样本不足：{capsule.name}");
+        if (support.Count < 8) throw new InvalidOperationException($"蒙皮贴形样本不足：{capsule.name}");
 
         var vertices = support.ToArray();
         var triangles = new int[(vertices.Length - 2) * 3];
@@ -97,7 +108,7 @@ public sealed class S4CrowdTunicCollision : IDisposable
             triangles[i * 3 + 2] = i + 2;
         }
         // 用与 S0 凸体相同的取样方向和烹饪设置提取凸包。
-        var mesh = new Mesh { name = capsule.name + " 短衣贴形", vertices = vertices, triangles = triangles };
+        var mesh = new Mesh { name = capsule.name + " 蒙皮贴形", vertices = vertices, triangles = triangles };
         var collider = capsule.gameObject.AddComponent<MeshCollider>();
         fitted.Add((slot, capsule, body, body.collisionDetectionMode, collider, mesh));
         Physics.BakeMesh(mesh.GetEntityId(), true, Cooking);

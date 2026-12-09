@@ -1,0 +1,109 @@
+"""核对韩立实拍、动作来源和身体支撑数据。"""
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+from PIL import Image, ImageDraw, ImageFont
+
+
+HERE = Path(__file__).resolve().parent
+ROOT = next(parent for parent in HERE.parents if (parent / ".git").exists())
+FORMAL = ROOT / "assets/production/s4_batch1_tiannan/han-li/formal"
+BENCHMARK = ROOT / "assets/production/s0_benchmarks/unity-input"
+ROUTE = ROOT / "assets/production/s4_common_kit/unity-landmarks-combined-gold-swarm-1080p/unity-report.json"
+PHASES = ("idle", "walk", "run", "jump", "wall", "sword-swing", "hit-reaction", "ragdoll")
+KEYS = [(45, "走"), (84, "跑"), (100, "轻跳"), (109, "落地前"), (111, "落地后"), (148, "挡板"),
+        (207, "挥剑"), (230, "收势"), (285, "受击"), (310, "倒地中"), (345, "倒地后"), (359, "静止")]
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def write_keyframes(folder, extension):
+    board = Image.new("RGB", (1200, 958), "#EFF2F3")
+    draw = ImageDraw.Draw(board)
+    font = ImageFont.truetype("/System/Library/Fonts/STHeiti Medium.ttc", 18)
+    for index, (frame, phase) in enumerate(KEYS):
+        x = 12 + index % 3 * 398
+        y = 12 + index // 3 * 235
+        source = Image.open(folder / "frames" / f"{frame:04d}.{extension}").convert("RGB")
+        board.paste(source.resize((382, 215), Image.Resampling.LANCZOS), (x, y))
+        draw.text((x, y + 217), f"{phase} · {frame:03d}", fill="#233440", font=font)
+    board.save(folder / "关键帧对照.jpg", quality=94, subsampling=0)
+
+
+def summary(folder):
+    player = json.loads((folder / "gameplay.json").read_text())
+    route = json.loads(ROUTE.read_text())
+    assert player["graphics"] == "Metal" and player["captured"] and not player["error"]
+    frames = player["samples"]
+    assert len(frames) == player["frames"] == 360
+    assert player["sourceSha256"] == sha(FORMAL / "lods/LOD0.glb") == route["hanLiDisplay"]["sha256"]
+    assert player["clipHashes"] == [sha(BENCHMARK / "Motions" / f"{name}.fbx") for name in player["clipNames"]]
+    assert route["hanLiMotion"]["pass"] and route["manualFlight"]["pass"] and route["flight"]["pass"]
+
+    extension = "jpg" if (folder / "frames/0000.jpg").exists() else "png"
+    for index, row in enumerate(frames):
+        assert row["frame"] == index and abs(row["seconds"] - index / 30) < .00001
+        with Image.open(folder / "frames" / f"{index:04d}.{extension}") as shot:
+            assert shot.size == (1280, 720)
+            assert len(shot.getcolors(32)) > 6 if shot.getcolors(32) else True
+
+    phases = {}
+    for name in PHASES:
+        rows = [row for row in frames if row["action"] == name]
+        assert rows, name
+        travel = sum(row["actualMoveM"] for row in rows)
+        phases[name] = {
+            "frames": len(rows),
+            "grounded": sum(row["grounded"] for row in rows),
+            "blocked": sum(row["blocked"] for row in rows),
+            "distance_m": travel,
+            "mean_speed_m_s": travel * 30 / len(rows),
+            "minimum_sole_m": min(row["supportM"] for row in rows),
+            "maximum_sole_m": max(row["supportM"] for row in rows),
+            "minimum_mesh_m": min(row["meshGroundM"] for row in rows),
+            "maximum_plant_drift_m": max(row["plantDriftM"] for row in rows),
+            "visible_mesh_below_2_5_cm": sum(row["meshGroundM"] < -.025 for row in rows),
+        }
+    jump = [row for row in frames if row["action"] == "jump"]
+    landing = next(row["frame"] for row in jump if row["grounded"])
+    output = {
+        "source_sha256": player["sourceSha256"],
+        "clip_hashes": dict(zip(player["clipNames"], player["clipHashes"], strict=True)),
+        "phases": phases,
+        "capture_wall_seconds": frames[-1]["elapsedWallSeconds"],
+        "camera_occluded_frames": sum(row.get("cameraOccluded", False) for row in frames) if extension == "jpg" else None,
+        "jump": {
+            "thigh_before": max(row["thighBefore"] for row in jump),
+            "thigh_after": max(row["thighAfter"] for row in jump),
+            "knee_before": max(row["kneeBefore"] for row in jump),
+            "knee_after": max(row["kneeAfter"] for row in jump),
+            "air_frames": sum(row["airborne"] for row in jump),
+            "landing_frame": landing,
+            "landing_clearance_m": [frames[index]["supportM"] for index in range(landing - 1, landing + 2)],
+        },
+        "ragdoll": {
+            "bones": player["ragdollBones"],
+            "fitted_shapes": player["fittedShapes"],
+            "position_jump_m": player["handoffPositionM"],
+            "rotation_jump_deg": player["handoffRotationDegrees"],
+            "minimum_collider_m": min(row["ragdollGroundM"] for row in frames if row["ragdoll"]),
+        },
+        "flight_reference": {"route_m": route["flight"]["cityMeters"], "waypoints": route["flight"]["completedCityWaypoints"],
+                             "actor_overlaps": route["flight"]["actorOverlaps"], "camera_overlaps": route["flight"]["cameraOverlaps"],
+                             "sword": route["manualFlight"]["sword"]},
+    }
+    assert phases["wall"]["blocked"] > 0 and output["jump"]["air_frames"] > 0 and output["ragdoll"]["bones"] == 12
+    assert all(abs(phases[name]["mean_speed_m_s"] - speed) < .02 for name, speed in (("walk", 2.8), ("run", 5.5)))
+    assert output["ragdoll"]["fitted_shapes"] == 12, "韩立倒地须有 12 处贴形碰撞。"
+    assert phases["ragdoll"]["visible_mesh_below_2_5_cm"] == 0, phases["ragdoll"]
+    (folder / "summary.json").write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n")
+    write_keyframes(folder, extension)
+    print(json.dumps(output, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    summary(Path(sys.argv[1]).resolve())
