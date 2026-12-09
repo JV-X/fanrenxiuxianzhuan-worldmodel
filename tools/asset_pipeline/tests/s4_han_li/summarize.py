@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = next(parent for parent in HERE.parents if (parent / ".git").exists())
 FORMAL = ROOT / "assets/production/s4_batch1_tiannan/han-li/formal"
 BENCHMARK = ROOT / "assets/production/s0_benchmarks/unity-input"
+SWORD = ROOT / "assets/production/s4_common_kit/props/bamboo-cloud-swords-ep087/LOD0.glb"
 ROUTE = ROOT / "assets/production/s4_common_kit/unity-landmarks-combined-gold-swarm-1080p/unity-report.json"
 PHASES = ("idle", "walk", "run", "jump", "wall", "sword-swing", "hit-reaction", "ragdoll")
 KEYS = [(45, "走"), (84, "跑"), (100, "轻跳"), (109, "落地前"), (111, "落地后"), (148, "挡板"),
@@ -21,11 +22,12 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def write_keyframes(folder, extension):
+def write_keyframes(folder, extension, hit):
     board = Image.new("RGB", (1200, 958), "#EFF2F3")
     draw = ImageDraw.Draw(board)
     font = ImageFont.truetype("/System/Library/Fonts/STHeiti Medium.ttc", 18)
-    for index, (frame, phase) in enumerate(KEYS):
+    keys = [(hit, "挥剑命中") if phase == "挥剑" else (frame, phase) for frame, phase in KEYS]
+    for index, (frame, phase) in enumerate(keys):
         x = 12 + index % 3 * 398
         y = 12 + index // 3 * 235
         source = Image.open(folder / "frames" / f"{frame:04d}.{extension}").convert("RGB")
@@ -43,6 +45,13 @@ def summary(folder):
     assert player["sourceSha256"] == sha(FORMAL / "lods/LOD0.glb") == route["hanLiDisplay"]["sha256"]
     assert player["clipHashes"] == [sha(BENCHMARK / "Motions" / f"{name}.fbx") for name in player["clipNames"]]
     assert route["hanLiMotion"]["pass"] and route["manualFlight"]["pass"] and route["flight"]["pass"]
+    sword = player.get("sword")
+    assert sword and sword["sourceSha256"] == sha(SWORD), "缺少与已验收青竹蜂云剑一致的武器指纹。"
+    assert sword["hits"] == 1 and sword["targetHp"] == 76 and sword["missHp"] == 100, sword
+    assert sword["contactFrames"] > 1 and sword["missContacts"] == 0, sword
+    assert sword["maximumGripErrorM"] <= .005 and sword["tipTravelM"] >= .4, sword
+    hit = sword["hitFrame"]
+    assert frames[hit]["action"] == "sword-swing" and not frames[hit]["cameraOccluded"], sword
 
     extension = "jpg" if (folder / "frames/0000.jpg").exists() else "png"
     for index, row in enumerate(frames):
@@ -74,6 +83,7 @@ def summary(folder):
         "source_sha256": player["sourceSha256"],
         "clip_hashes": dict(zip(player["clipNames"], player["clipHashes"], strict=True)),
         "phases": phases,
+        "sword": sword,
         "capture_wall_seconds": frames[-1]["elapsedWallSeconds"],
         "camera_occluded_frames": sum(row.get("cameraOccluded", False) for row in frames) if extension == "jpg" else None,
         "jump": {
@@ -86,6 +96,7 @@ def summary(folder):
             "landing_clearance_m": [frames[index]["supportM"] for index in range(landing - 1, landing + 2)],
         },
         "ragdoll": {
+            "physics_steps_per_frame": player["fallSubsteps"],
             "bones": player["ragdollBones"],
             "fitted_shapes": player["fittedShapes"],
             "position_jump_m": player["handoffPositionM"],
@@ -101,7 +112,7 @@ def summary(folder):
     assert output["ragdoll"]["fitted_shapes"] == 12, "韩立倒地须有 12 处贴形碰撞。"
     assert phases["ragdoll"]["visible_mesh_below_2_5_cm"] == 0, phases["ragdoll"]
     (folder / "summary.json").write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n")
-    write_keyframes(folder, extension)
+    write_keyframes(folder, extension, hit)
     print(json.dumps(output, ensure_ascii=False, indent=2))
 
 

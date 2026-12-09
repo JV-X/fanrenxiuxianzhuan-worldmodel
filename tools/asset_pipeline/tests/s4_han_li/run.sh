@@ -6,7 +6,7 @@ root="$(git -C "$sources" rev-parse --show-toplevel)"
 formal="$root/assets/production/s4_batch1_tiannan/han-li/formal"
 folder="$formal/gameplay-check"
 check="$folder/UnityCheck"
-app="$folder/S4HanLiGameFitted.app"
+app="$folder/S4HanLiGameSword.app"
 revision=dbfd9117e78af5002d0a69ec4cff81ef69325777
 
 case "${1:-}" in
@@ -20,6 +20,13 @@ build)
     cp "$sources/HanLiGameBuilder.cs" "$check/Assets/Editor/"
     cp "$sources/HanLiGameCheck.cs" "$check/Assets/"
     cp "$formal/lods/LOD0.glb" "$check/Assets/Character/HanLi.glb"
+    sword="$root/assets/production/s4_common_kit/props/bamboo-cloud-swords-ep087"
+    sword_hash="$(shasum -a 256 "$sword/LOD0.glb" | cut -d ' ' -f 1)"
+    if [[ "$sword_hash" != "$(jq -er '.lods[0].sha256' "$sword/asset_report.json")" ]]; then
+        printf '%s\n' '青竹蜂云剑 LOD0 与道具验收指纹不一致。' >&2
+        exit 1
+    fi
+    cp "$sword/LOD0.glb" "$check/Assets/Character/BambooSword.glb"
     for clip in idle walk run jump sword-swing hit-reaction; do
         cp "$root/assets/production/s0_benchmarks/unity-input/Motions/$clip.fbx" "$check/Assets/Motions/"
     done
