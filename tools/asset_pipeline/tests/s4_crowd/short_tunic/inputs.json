@@ -1,0 +1,13 @@
+{
+  "levels": [
+    {"asset": "LOD0", "sourceSha256": "c96fcabde507fa4a5261aacf425707a87fb989d221f57d5b6b5a513949f891b8", "triangles": 13134},
+    {"asset": "LOD1", "sourceSha256": "d7a0db70022524595512ea78f01afb0898a2381b54d109e0ef811b524d43c271", "triangles": 8952},
+    {"asset": "LOD2", "sourceSha256": "d9bd2aaa23a19f16d16478c9a2d008a51346f3c61da70f91660fefb82ffde5fa", "triangles": 5892}
+  ],
+  "motions": [
+    {"action": "idle", "sourceSha256": "af083b2e5e86ecd0869b533d82fd5767cfe151a5307474c11966565d4af1564b", "samples": 597},
+    {"action": "walk", "sourceSha256": "98d1a93a0aebf34e254a00b645830ba9f6e9d9103200515d4ac616c16097e17c", "samples": 64},
+    {"action": "run", "sourceSha256": "8ed38406239f90027dc505e79bdb43e1a03b74a5e507a5f928de97c6c3c6b834", "samples": 33},
+    {"action": "hit-reaction", "sourceSha256": "827067bfb5eee7cd8dda8e12de67d85d9ee150e465806dd5210341714b6a4dde"}
+  ]
+}
