@@ -53,6 +53,8 @@ public static class TunicBuild
     {
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         var inputs = JsonUtility.FromJson<TunicAudit.Inputs>(File.ReadAllText(Argument("-tunicInputs")));
+        var skinNames = inputs.skinNames is { Length: > 0 } ? inputs.skinNames :
+            new[] { "S4_Base", "S4_Eyes", "S4_Hair" };
         if (!inputs.motions.Select(motion => motion.action).SequenceEqual(new[] { "idle", "walk", "run", "hit-reaction" }))
             throw new InvalidOperationException("缺少四项短衣动作。");
         foreach (var level in inputs.levels)
@@ -66,7 +68,7 @@ public static class TunicBuild
             var actor = ((GameObject)PrefabUtility.InstantiatePrefab(prefab)).transform;
             var skins = actor.GetComponentsInChildren<SkinnedMeshRenderer>();
             if (!skins.Select(skin => skin.name).OrderBy(name => name, StringComparer.Ordinal)
-                    .SequenceEqual(new[] { "S4_Base", "S4_Eyes", "S4_Hair" }) ||
+                    .SequenceEqual(skinNames) ||
                 skins.Sum(skin => Enumerable.Range(0, skin.sharedMesh.subMeshCount)
                     .Sum(part => (int)skin.sharedMesh.GetIndexCount(part) / 3)) != level.triangles)
                 throw new InvalidOperationException($"短衣部件或三角面不符合交接：{level.asset}");
@@ -98,7 +100,8 @@ public static class TunicBuild
         var byLabel = nodes.ToDictionary(node => Label(node.name));
         var mapped = HumanTrait.BoneName.Where(name => byLabel.ContainsKey(Label(name)))
             .ToDictionary(name => name, name => byLabel[Label(name)]);
-        if (mapped.Count != 21) throw new InvalidOperationException($"短衣缺少原 21 根人形骨：{asset}");
+        if (mapped.Count != 21 || !mapped.ContainsKey("LeftToes") || !mapped.ContainsKey("RightToes"))
+            throw new InvalidOperationException($"短衣缺少 21 根人形骨或双鞋尖：{asset}");
         var restore = new Action[nodes.Length];
         for (int i = 0; i < nodes.Length; i++)
         {

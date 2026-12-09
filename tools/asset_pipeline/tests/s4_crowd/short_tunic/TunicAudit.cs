@@ -28,6 +28,7 @@ public sealed class TunicAudit : MonoBehaviour
     {
         public Level[] levels;
         public Motion[] motions;
+        public string[] skinNames;
     }
 
     [Serializable] public sealed class Report
@@ -57,6 +58,7 @@ public sealed class TunicAudit : MonoBehaviour
         public string action;
         public int samples, penetrated, supportGap;
         public float minimumHeight, maximumHeight, shoeTravel;
+        public string[] pictures;
     }
 
     [Serializable] public sealed class Fall
@@ -93,7 +95,8 @@ public sealed class TunicAudit : MonoBehaviour
                 }).ToArray(),
                 levels = input.levels.Select(level => new LevelReport {
                     asset = level.asset, sourceSha256 = level.sourceSha256, triangles = level.triangles,
-                    surfaces = new[] { 0f, 13f }.Select(slope => Measure(level, input.motions, slope, path, capture)).ToArray()
+                    surfaces = new[] { 0f, 13f }.Select(slope =>
+                        Measure(level, input.motions, input.skinNames?.Length == 1, slope, path, capture)).ToArray()
                 }).ToArray()
             };
             File.WriteAllText(path, JsonUtility.ToJson(report, true) + "\n");
@@ -101,7 +104,7 @@ public sealed class TunicAudit : MonoBehaviour
         finally { Physics.simulationMode = prior; }
     }
 
-    static Surface Measure(Level level, Motion[] motions, float slope, string reportPath, TunicCapture capture)
+    static Surface Measure(Level level, Motion[] motions, bool fullBody, float slope, string reportPath, TunicCapture capture)
     {
         var actor = Instantiate(level.actor);
         actor.gameObject.SetActive(true);
@@ -118,11 +121,15 @@ public sealed class TunicAudit : MonoBehaviour
         try
         {
             var feet = new CrowdClothProbe.FootSamples(animator, skin, scratch);
+            var output = Path.GetDirectoryName(reportPath);
+            var prefix = $"{level.asset}-{slope:0}";
             return new Surface {
                 slopeDegrees = slope,
-                gaits = motions.Take(3).Select(motion => MeasureGait(actor, animator, ground, feet, bind, motion)).ToArray(),
-                fall = MeasureFall(actor, animator, skin, ground, feet, bind, scratch, motions[3].clip,
-                    capture ? () => capture.Shoot(actor, floor, Path.GetDirectoryName(reportPath), $"{level.asset}-{slope:0}-hit-rest.png") : null)
+                gaits = motions.Take(3).Select(motion => MeasureGait(actor, animator, ground, feet, bind, motion,
+                    capture ? frame => capture.Shoot(actor, floor, output,
+                        $"{prefix}-{motion.action}-{frame:D3}.png") : null)).ToArray(),
+                fall = MeasureFall(actor, animator, skin, ground, feet, bind, scratch, motions[3].clip, fullBody,
+                    capture ? () => capture.Shoot(actor, floor, output, $"{prefix}-hit-rest.png") : null)
             };
         }
         finally
@@ -134,7 +141,7 @@ public sealed class TunicAudit : MonoBehaviour
     }
 
     static Gait MeasureGait(Transform actor, Animator animator, Collider floor,
-        CrowdClothProbe.FootSamples feet, Action bind, Motion motion)
+        CrowdClothProbe.FootSamples feet, Action bind, Motion motion, Func<int, string> capture)
     {
         bind();
         animator.Rebind();
@@ -148,6 +155,7 @@ public sealed class TunicAudit : MonoBehaviour
         var row = new Gait { action = motion.action, samples = Mathf.CeilToInt(motion.clip.length * 60) + 1,
             minimumHeight = float.PositiveInfinity, maximumHeight = float.NegativeInfinity };
         var firstShoe = Vector3.zero;
+        var pictures = new List<string>();
         try
         {
             for (int frame = 0; frame < row.samples; frame++)
@@ -167,14 +175,18 @@ public sealed class TunicAudit : MonoBehaviour
                 row.shoeTravel = Mathf.Max(row.shoeTravel, Vector3.Distance(shoe, firstShoe));
                 if (height < -.03f) row.penetrated++;
                 if (height > .04f) row.supportGap++;
+                if (capture != null && (frame == row.samples / 4 || frame == row.samples / 2 ||
+                                        frame == row.samples * 3 / 4))
+                    pictures.Add(capture(frame));
             }
+            row.pictures = pictures.ToArray();
             return row;
         }
         finally { graph.Destroy(); bind(); }
     }
 
     static Fall MeasureFall(Transform actor, Animator animator, SkinnedMeshRenderer skin, Collider floor,
-        CrowdClothProbe.FootSamples feet, Action bind, Mesh scratch, AnimationClip clip, Func<string> capture)
+        CrowdClothProbe.FootSamples feet, Action bind, Mesh scratch, AnimationClip clip, bool fullBody, Func<string> capture)
     {
         bind();
         animator.Rebind();
@@ -184,7 +196,8 @@ public sealed class TunicAudit : MonoBehaviour
         if (transition == null) throw new InvalidOperationException("短衣受击动画未能初始化。");
         using var ragdoll = transition.Transfer(out var handoff);
         if (ragdoll == null) throw new InvalidOperationException("短衣受击未产生刚体。");
-        using var fit = S4CrowdTunicCollision.Fit(ragdoll, skin);
+        using var fit = fullBody ? S4CrowdTunicCollision.FitFullBody(ragdoll, skin) :
+            S4CrowdTunicCollision.Fit(ragdoll, skin);
         var boots = feet.AddFallContacts(ragdoll);
         var shapes = ragdoll.shapes.Concat(boots).ToHashSet();
         foreach (var shape in shapes) shape.providesContacts = true;

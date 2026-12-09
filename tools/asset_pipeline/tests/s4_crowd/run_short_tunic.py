@@ -82,14 +82,23 @@ def check_report(report, inputs, metal):
                         gait["penetrated"] == gait["supportGap"] == 0 and
                         -.03 <= gait["minimumHeight"] <= gait["maximumHeight"] <= .04 and
                         (motion["action"] == "idle" or gait["shoeTravel"] > .1), f"脚底支撑未通过：{label} {motion['action']}")
+                if metal:
+                    pictures = gait.get("pictures", [])
+                    require(len(pictures) == 3 and all(Path(name).name == name and name.endswith(".png")
+                                                       for name in pictures),
+                            f"缺少 {label} {gait['action']} 姿态图")
             fall = surface["fall"]
-            require(fall["bodies"] == 12 and fall["fittedShapes"] == 7 and fall["boots"] == 2 and
+            fitted_shapes = 12 if inputs.get("skinNames") == ["S4_Base"] else 7
+            require(fall["bodies"] == 12 and fall["fittedShapes"] == fitted_shapes and fall["boots"] == 2 and
                     fall["simulatedSteps"] == 360 and fall["finalContacts"] >= 2 and
                     math.isclose(fall["handoffSeconds"], .752, abs_tol=.0001) and
                     0 <= fall["handoffShift"] < .005 and 0 <= fall["handoffAngle"] < 1 and
                     fall["inheritedSpeed"] > .05 and fall["hipsDrop"] > .18 and
                     0 <= fall["restAngle"] < 35 and fall["lowestDuring"] >= -.045 and fall["lowestRest"] >= -.045,
                     f"受击落地未通过：{label} {fall}")
+            if metal:
+                name = fall.get("picture", "")
+                require(Path(name).name == name and name.endswith(".png"), f"缺少 {label} 受击实拍")
             print(f"{label} 脚底已检查 {sum(motion['samples'] for motion in motions[:3])} 帧，"
                   f"最终接地 {fall['finalContacts']} 处，最低点 {fall['lowestRest'] * 100:.2f} 厘米")
 
@@ -100,6 +109,13 @@ def run(args, output):
     app = output / "S4CrowdShortTunic.app"
     require(not project.is_symlink() and not app.is_symlink(), "输出工程和独立包须使用实际目录。")
     inputs = read_json(HERE / "short_tunic/inputs.json")
+    if args.inputs is not None:
+        model = read_json(args.inputs)
+        require([level["asset"] for level in model["levels"]] == ["LOD0", "LOD1", "LOD2"],
+                "短衣输入须依次提供 LOD0、LOD1 和 LOD2。")
+        require(model["skinNames"] in (["S4_Base"], ["S4_Base", "S4_Eyes", "S4_Hair"]),
+                "短衣输入的蒙皮分件不符合约定。")
+        inputs.update(levels=model["levels"], skinNames=model["skinNames"])
     payloads = {}
     for level in inputs["levels"]:
         filename = level["asset"] + ".glb"
@@ -158,28 +174,36 @@ def run(args, output):
     if is_metal:
         for level in result["levels"]:
             for surface in level["surfaces"]:
-                filename = surface["fall"]["picture"]
-                require(Path(filename).name == filename, "落地图片文件名无效。")
-                png = (output / filename).read_bytes()
-                require(png.startswith(b"\x89PNG\r\n\x1a\n") and
-                        int.from_bytes(png[16:20], "big") == 1280 and int.from_bytes(png[20:24], "big") == 720,
-                        f"缺少有效 Metal 落地图：{filename}")
+                pictures = [surface["fall"]["picture"]]
+                for gait in surface["gaits"]:
+                    require(len(gait["pictures"]) == 3, f"缺少 {gait['action']} 姿态图。")
+                    pictures.extend(gait["pictures"])
+                for filename in pictures:
+                    require(Path(filename).name == filename and filename.endswith(".png"), "动作图片文件名无效。")
+                    png = (output / filename).read_bytes()
+                    require(png.startswith(b"\x89PNG\r\n\x1a\n") and
+                            int.from_bytes(png[16:20], "big") == 1280 and int.from_bytes(png[20:24], "big") == 720,
+                            f"缺少有效 Metal 动作图：{filename}")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="女弟子独立短衣复跑验收")
+    parser = argparse.ArgumentParser(description="群演独立短衣复跑验收")
     phase = parser.add_mutually_exclusive_group()
     for name in ("prepare", "headless", "build-player", "play-player"):
         phase.add_argument(f"--{name}", dest="phase", action="store_const", const=name)
     parser.set_defaults(phase="prepare")
     parser.add_argument("--lod", type=int, choices=(0, 1, 2), help="仅运行指定档位，默认三档")
     parser.add_argument("--source", type=Path, default=PILOT, help="包含三档 GLB 的目录")
+    parser.add_argument("--inputs", type=Path, help="其他短衣母型的三档指纹、三角面数与蒙皮分件")
     parser.add_argument("--output", type=Path, default=PILOT / "unity-validation", help="验收工程及回执目录")
     args = parser.parse_args()
     output = args.output.resolve()
     lock = output / ".run-lock"
     try:
-        require(output != args.source.resolve() and not output.is_relative_to(UNITY), "请使用独立的验收输出目录。")
+        require(output != args.source.resolve() and not output.is_relative_to(UNITY),
+                "请使用独立的验收输出目录。")
+        require(args.inputs is None or output != (PILOT / "unity-validation").resolve(),
+                "其他母型须通过 --output 指定独立的验收目录。")
         output.mkdir(parents=True, exist_ok=True)
         lock.mkdir()
         try:
