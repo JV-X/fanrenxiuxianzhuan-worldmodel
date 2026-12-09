@@ -172,6 +172,7 @@ if [[ "$mode" != play ]]; then
 import hashlib
 import json
 import math
+import os
 import re
 import struct
 import sys
@@ -218,6 +219,7 @@ names = {
     "ice-fire-palace": "极寒熔岩古殿", "nether-wastes": "阴冥鬼雾荒域",
 }
 def append_models(folder, group, expected):
+    folder = folder.resolve()
     manifest = folder / "manifest.json"
     if not manifest.is_file():
         raise SystemExit(f"缺少 {group} 素材清单 {manifest}")
@@ -409,6 +411,21 @@ if breakage:
                                                  [sources / name for name in ASSET_DIRS])
 if combined:
     manifest["combined"] = True
+    override = os.environ.get("S4_LANDMARK_CROWD_ROOT")
+    crowd_root = Path(override).resolve(strict=True) if override else sources / "crowd"
+    crowd_handoff = crowd_root / "crowd-report.json"
+    if override or (crowd_handoff.is_file() and json.loads(crowd_handoff.read_bytes()).get("mother_inputs")):
+        sys.path.insert(0, str(root))
+        from tools.asset_pipeline.s4_library_integrity import crowd_landmark_sample
+        model, sha, triangles = crowd_landmark_sample(crowd_root)
+        payload = model.read_bytes()
+        if hashlib.sha256(payload).hexdigest() != sha:
+            raise SystemExit("合体群演文件在验收后发生变化。")
+        (imports / "huang-feng-crowd.glb").write_bytes(payload)
+        manifest["crowdSample"] = {"model": "huang-feng-crowd", "sha256": sha, "triangles": triangles}
+        auxiliary["huang_feng_crowd"] = sha
+    else:
+        (imports / "huang-feng-crowd.glb").unlink(missing_ok=True)
     transport = xinghai / "outer-sea-transport"
     transport_manifest = json.loads((transport / "manifest.json").read_text(encoding="utf-8"))
     asset_id = "outer-sea-transport-hall-ep121"
@@ -667,6 +684,9 @@ if manifest.get("cityGateTransition"):
     for name in ("junction", "gate-walk", "sacred-foot"):
         for state in ("with", "without"):
             (output / f"city-gate-transition-{name}-{state}.png").unlink(missing_ok=True)
+if manifest.get("crowdSample"):
+    for state in ("with", "without"):
+        (output / f"huang-feng-crowd-{state}.png").unlink(missing_ok=True)
 try:
     completed = subprocess.run([str(app), "-screen-fullscreen", "0", "-screen-width", str(resolution[0]),
                                 "-screen-height", str(resolution[1]), "-logFile", str(log),
@@ -683,6 +703,12 @@ if manifest.get("combined") and verdict.get("mode") != "combined":
     raise SystemExit("Unity 程序未运行合体场验收。")
 if manifest.get("combined") and (verdict.get("width"), verdict.get("height")) != resolution:
     raise SystemExit(f"Unity 实测分辨率 {verdict.get('width')}×{verdict.get('height')} 与要求 {resolution[0]}×{resolution[1]} 不一致。")
+if crowd := manifest.get("crowdSample"):
+    checked = verdict.get("crowdSample") or {}
+    if (not checked.get("pass") or checked.get("sha256") != crowd["sha256"]
+            or checked.get("triangles") != crowd["triangles"]
+            or any(not (output / f"huang-feng-crowd-{state}.png").is_file() for state in ("with", "without"))):
+        raise SystemExit(f"合体场写实群演模型或截图与当前输入不符：{report}")
 if manifest.get("hanLiDisplay"):
     hero = verdict.get("hanLiDisplay") or {}
     if not hero.get("pass") or any(hero.get(key) != manifest["hanLiDisplay"][key] for key in ("sha256", "triangles", "bones")):

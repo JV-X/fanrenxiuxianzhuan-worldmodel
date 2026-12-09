@@ -200,6 +200,8 @@ public static partial class S4LandmarkLab
             renderers = transportRoot.GetComponentsInChildren<MeshRenderer>().Count(renderer => renderer.enabled),
         });
         combined.tiles = tiles.ToArray();
+        if (inputs.crowdSample is { triangles: > 0 })
+            PlaceCrowdSample(combined, inputs.crowdSample, tiles.Single(tile => tile.id == "yellow-maple-terrace"));
         if (inputs.goldSwarm is { site: { Length: > 0 } })
             combined.goldSwarm = CreateGoldSwarm(inputs.goldSwarm, tiles.Single(tile => tile.id == inputs.goldSwarm.site));
         if (inputs.breakage)
@@ -214,6 +216,25 @@ public static partial class S4LandmarkLab
         wall.layer = SolidLayer;
         combined.testWall = wall.GetComponent<Collider>();
         camera.farClipPlane = 920f;
+    }
+
+    static void PlaceCrowdSample(S4LandmarkCombined combined, ModelInput input, S4LandmarkCombined.Tile tile)
+    {
+        using var digest = SHA256.Create();
+        var sha = BitConverter.ToString(digest.ComputeHash(File.ReadAllBytes($"{Root}/Imports/{input.model}.glb")))
+            .Replace("-", "").ToLowerInvariant();
+        if (sha != input.sha256)
+            throw new InvalidOperationException("黄枫谷群演与独立 Metal 回执的模型指纹不一致。");
+
+        var at = tile.junction + new Vector3(4.2f, 0, 2f);
+        Physics.SyncTransforms();
+        if (!Physics.Raycast(at + Vector3.up, Vector3.down, out var ground, 2f, 1 << SolidLayer))
+            throw new InvalidOperationException("黄枫谷群演路旁站位缺少合体地图地面。");
+        var sample = Fixture(Load(input.model), tile.root.transform, tile.root.transform.InverseTransformPoint(ground.point));
+        sample.transform.rotation = Quaternion.Euler(0, 180, 0);
+        combined.crowdSample = sample;
+        combined.crowdSampleSha256 = sha;
+        combined.crowdSampleTriangles = input.triangles;
     }
 
     static GameObject LoadTransition(string id, TransitionInput transition, Transform parent)

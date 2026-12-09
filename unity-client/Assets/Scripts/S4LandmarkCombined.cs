@@ -97,6 +97,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public ManualFlightAudit manualFlight;
         public SpiritPouchAudit spiritPouch;
         public GoldSwarmAudit goldSwarm;
+        public CrowdAudit crowdSample;
         public S4LandmarkLuoyun.NascentSoulAudit nascentSoul;
         public List<BreakageAudit> breakage = new();
         public List<MapPoint> map = new();
@@ -123,6 +124,15 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     public GameObject cloudDeck;
     public S4LandmarkSpiritPouch spiritPouch;
     public S4LandmarkGoldSwarm goldSwarm;
+    public GameObject crowdSample;
+    public string crowdSampleSha256;
+    public int crowdSampleTriangles;
+    [Serializable] sealed class CrowdAudit
+    {
+        public string sha256;
+        public int triangles, changedPixels;
+        public bool pass;
+    }
     GUIStyle goldSwarmPrompt;
     [Serializable] sealed class TransitionAudit
     {
@@ -346,6 +356,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && report.manualFlight is { pass: true }
             && (!spiritPouch || report.spiritPouch is { pass: true })
             && (!goldSwarm || report.goldSwarm is { pass: true })
+            && (!crowdSample || report.crowdSample is { pass: true })
             && (string.IsNullOrEmpty(cave.nascentSoulSha) || report.nascentSoul is { pass: true })
             && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
@@ -371,6 +382,19 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         var swamp = Find("forbidden-swamp");
         var sea = Find("star-sea");
         var port = Find("coastal-mountain-port");
+        if (crowdSample)
+        {
+            var skins = crowdSample.GetComponentsInChildren<SkinnedMeshRenderer>();
+            var triangles = skins.Sum(skin => Enumerable.Range(0, skin.sharedMesh.subMeshCount)
+                .Sum(part => (int)skin.sharedMesh.GetIndexCount(part) / 3));
+            var audit = new CrowdAudit { sha256 = crowdSampleSha256, triangles = triangles };
+            var target = crowdSample.transform.position + Vector3.up * .86f;
+            foreach (var instruction in CheckTransitionView(crowdSample, output, "huang-feng-crowd",
+                target + new Vector3(2.8f, .65f, -3.3f), target, pixels => audit.changedPixels = pixels))
+                yield return instruction;
+            audit.pass = triangles == crowdSampleTriangles && audit.changedPixels > 2000;
+            report.crowdSample = audit;
+        }
         var westFirst = new Vector3(westRoad, 0, swamp.junction.z);
         var westSecond = new Vector3(westRoad, 0, sea.junction.z);
         var densePath = new[] { yue.entrance, yue.junction, market.junction, market.entrance,

@@ -36,6 +36,7 @@ public static partial class S4LandmarkLab
         public GoldSwarmInput goldSwarm;
         public TianlanInput tianlanAvatar;
         public ModelInput nascentSoul;
+        public ModelInput crowdSample;
         public SwordFlightInput hanLiSwordFlight;
         public HuanglingInput huanglingDing;
     }
