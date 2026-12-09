@@ -20,6 +20,7 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
     public Light shieldLight, discLight;
     public S4LandmarkHuangling huangling;
     public S4LandmarkTianlan tianlan;
+    public S4LandmarkHanLiDisplay hanLiDisplay;
     public Material beamMaterial;
     public Vector3[] route;
     public TextAsset inputsSha;
@@ -43,6 +44,32 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
         public List<string> screenshots = new();
         public S4LandmarkHuangling.Audit huanglingDing;
         public S4LandmarkTianlan.Audit tianlanAvatar;
+        public HanLiDisplayAudit hanLiDisplay;
+        public HanLiMotionAudit hanLiMotion;
+    }
+
+    [Serializable]
+    sealed class HanLiDisplayAudit
+    {
+        public string sha256, screenshot;
+        public bool pass, originalController, onlyFormalSkin;
+        public int triangles, bones, visiblePixels;
+    }
+
+    [Serializable]
+    sealed class HanLiMotionAudit
+    {
+        public S4LandmarkHanLiDisplay.MotionSource[] clips;
+        public bool pass, humanoid, rootMotionDisabled;
+        public string settledState;
+        public List<HanLiMotionPhase> phases = new();
+    }
+
+    [Serializable]
+    sealed class HanLiMotionPhase
+    {
+        public string state, screenshot;
+        public float meters, stateTime, footTravel;
     }
 
     const float InteractionRadius = 2.2f;
@@ -104,7 +131,7 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
             0, (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0)).normalized;
         if (direction.sqrMagnitude > .01f)
             facing = direction;
-        actor.Move(direction * WalkSpeed * Mathf.Min(Time.deltaTime, .052f) + Vector3.down * .15f);
+        MoveWithInput(direction, keyboard.leftShiftKey.isPressed, Mathf.Min(Time.deltaTime, .052f));
         if (actor.transform.position.y < -2.2f)
             Place(route[0]);
         Follow();
@@ -214,7 +241,9 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
         if (report.standalonePlayer && report.graphicsDevice == "Metal" && report.seamPass && report.routePass
             && report.shieldPass && report.stoneOcclusionPass && report.towerCount == 3
             && (!huangling || report.huanglingDing is { pass: true })
-            && (!tianlan || report.tianlanAvatar is { pass: true }) && string.IsNullOrEmpty(report.error))
+            && (!tianlan || report.tianlanAvatar is { pass: true })
+            && (!hanLiDisplay || (report.hanLiDisplay is { pass: true } && report.hanLiMotion is { pass: true }))
+            && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
         File.WriteAllText(Path.Combine(output, "unity-report.json"), JsonUtility.ToJson(report, true));
         Debug.Log($"S4 黄龙山边关阵区验收 {report.status}。");
@@ -275,7 +304,7 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
                     continue;
                 }
                 facing = delta.normalized;
-                actor.Move(facing * Mathf.Min(WalkSpeed * .018f, delta.magnitude) + Vector3.down * .135f);
+                MoveActor(facing * Mathf.Min(WalkSpeed * .018f, delta.magnitude) + Vector3.down * .135f, .018f);
                 var next = actor.transform.position;
                 report.metersWalked += Flat(next - at).magnitude;
                 if (opened && next.z < shieldBack - .8f)
@@ -356,6 +385,9 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
             foreach (var wait in tianlan.Measure(report.tianlanAvatar, this, cameraView, actor, output))
                 yield return wait;
         }
+        if (hanLiDisplay)
+            foreach (var wait in CheckHanLi(output, report))
+                yield return wait;
     }
 
     void CheckClosedShield(Report report, float front)
@@ -371,6 +403,100 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
         report.closedActorStopMeters = actor.transform.position.z - front;
         report.actorBlocked = sides && report.closedActorStopMeters is >= .14f and <= .42f;
         Place(restore);
+    }
+
+    IEnumerable<YieldInstruction> CheckHanLi(string output, Report report)
+    {
+        var skin = hanLiDisplay.skin;
+        var display = new HanLiDisplayAudit
+        {
+            sha256 = hanLiDisplay.sha256,
+            bones = skin.bones.Length,
+            triangles = Enumerable.Range(0, skin.sharedMesh.subMeshCount)
+                .Sum(index => (int)skin.sharedMesh.GetIndexCount(index) / 3),
+            originalController = actor.gameObject.layer == 2 && actor.center == Vector3.up * .92f
+                && Mathf.Approximately(actor.height, 1.84f) && Mathf.Approximately(actor.radius, .34f)
+                && Mathf.Approximately(actor.stepOffset, .34f) && Mathf.Approximately(actor.slopeLimit, 50f)
+                && Mathf.Approximately(actor.skinWidth, .045f) && actor.minMoveDistance == 0f,
+            onlyFormalSkin = hanLiDisplay.transform.parent == actor.transform
+                && actor.GetComponentsInChildren<Renderer>(true).SequenceEqual(new Renderer[] { skin })
+                && actor.GetComponentsInChildren<Collider>(true).SequenceEqual(new Collider[] { actor }),
+            screenshot = "han-li-formal.png"
+        };
+        report.hanLiDisplay = display;
+        Place(route[0]);
+        facing = Flat(route[1] - route[0]).normalized;
+        hanLiDisplay.Face(facing);
+        ShowHanLi();
+        yield return new WaitForEndOfFrame();
+        var shown = Capture(output, report, "han-li-formal");
+        var forceRenderingOff = skin.forceRenderingOff;
+        try
+        {
+            skin.forceRenderingOff = true;
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            var hidden = Capture(output, report, "han-li-hidden");
+            display.visiblePixels = Difference(shown, hidden);
+        }
+        finally { skin.forceRenderingOff = forceRenderingOff; }
+        display.pass = display.originalController && display.onlyFormalSkin && display.visiblePixels > 6000;
+
+        if (!hanLiDisplay.HasMotion)
+            yield break;
+        var animator = hanLiDisplay.motionAnimator;
+        var motion = new HanLiMotionAudit
+        {
+            clips = hanLiDisplay.motionSources, humanoid = animator.isHuman,
+            rootMotionDisabled = !animator.applyRootMotion
+        };
+        report.hanLiMotion = motion;
+        var foot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+        if (!foot)
+            yield break;
+        const float frameStep = 1f / 60f;
+        foreach (var (state, run, speed) in new[] { ("walk", false, S4LandmarkHanLiDisplay.WalkMetersPerSecond),
+                     ("run", true, S4LandmarkHanLiDisplay.RunMetersPerSecond) })
+        {
+            Place(route[0]);
+            var start = actor.transform.position;
+            var phase = new HanLiMotionPhase { screenshot = $"han-li-{state}.png" };
+            motion.phases.Add(phase);
+            var firstFoot = Vector3.zero;
+            for (var frame = 0; frame < 40; frame++)
+            {
+                yield return null;
+                MoveWithInput(facing, run, frameStep);
+                var footInActor = actor.transform.InverseTransformPoint(foot.position);
+                if (frame == 15)
+                    firstFoot = footInActor;
+                if (frame > 15)
+                    phase.footTravel = Mathf.Max(phase.footTravel, Vector3.Distance(footInActor, firstFoot));
+            }
+            phase.meters = Flat(actor.transform.position - start).magnitude;
+            phase.state = hanLiDisplay.CurrentMotion;
+            phase.stateTime = hanLiDisplay.MotionTime;
+            ShowHanLi();
+            yield return new WaitForEndOfFrame();
+            Capture(output, report, $"han-li-{state}");
+            if (phase.state != state || phase.footTravel <= .06f || phase.stateTime <= 0f
+                || Mathf.Abs(phase.meters - speed * 40 * frameStep) > .06f)
+                yield break;
+        }
+        for (var frame = 0; frame < 18; frame++)
+        {
+            yield return null;
+            MoveWithInput(Vector3.zero, false, frameStep);
+        }
+        motion.settledState = hanLiDisplay.CurrentMotion;
+        motion.pass = motion.humanoid && motion.rootMotionDisabled && motion.settledState == "idle";
+    }
+
+    void ShowHanLi()
+    {
+        var presentation = hanLiDisplay.transform;
+        var aim = actor.transform.position + Vector3.up * .86f;
+        Show(aim + presentation.forward * 1.45f + presentation.right * 2.35f + Vector3.up * .72f, aim);
     }
 
     void CheckStoneOcclusion(Report report)
@@ -425,7 +551,28 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
         actor.enabled = false;
         actor.transform.position = position;
         actor.enabled = true;
+        if (hanLiDisplay)
+            hanLiDisplay.ResetMotion();
         Physics.SyncTransforms();
+    }
+
+    void MoveWithInput(Vector3 direction, bool running, float dt)
+    {
+        var speed = hanLiDisplay && hanLiDisplay.HasMotion
+            ? (running ? S4LandmarkHanLiDisplay.RunMetersPerSecond : S4LandmarkHanLiDisplay.WalkMetersPerSecond)
+            : WalkSpeed;
+        MoveActor(direction * (speed * dt) + Vector3.down * .15f, dt);
+    }
+
+    void MoveActor(Vector3 displacement, float dt)
+    {
+        var start = actor.transform.position;
+        actor.Move(displacement);
+        if (hanLiDisplay && dt > 0f)
+        {
+            hanLiDisplay.Face(facing);
+            hanLiDisplay.AdvanceMotion(Flat(actor.transform.position - start).magnitude / dt, dt);
+        }
     }
 
     void Follow()

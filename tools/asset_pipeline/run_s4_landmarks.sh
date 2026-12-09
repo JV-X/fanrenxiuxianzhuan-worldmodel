@@ -33,7 +33,7 @@ luoyun=0
 huanglong=0
 yan=0
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--gold-swarm] [--tianlan-avatar] [--breakage] [--crying-soul-hammer] [--1080p] [--han-li-display] [--han-li-motion] [--han-li-sword-flight] [--tiannan-transition] [--forbidden-transition] [--star-sea-transition] [--city-gate-transition] [--spirit-pouch] [--nascent-soul] [--huangling-ding] [--build-only|--play-only]。啼魂、噬金虫、四态件、1080p、韩立展示和地貌过渡均需配合 --combined。锤柄验收需同时启用啼魂和四态件。韩立动作需启用韩立展示，御剑另需韩立动作。灵兽袋需启用韩立展示和啼魂。幼态元婴用于合体或落云宗独立场。黄灵鼎与天澜圣兽可用于合体或黄龙山独立场。水门与圣山脚过渡需同时启用星海北岸过渡。'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_landmarks.sh [--input 群系目录] [--landmarks 天南局部地标目录] [--output 本地目录] [--baseline|--extended|--ports|--core|--sacred-mountain|--combined|--xutian-palace|--luoyun-breakthrough|--huanglong-defense|--yan-fortress] [--crying-soul] [--gold-swarm] [--tianlan-avatar] [--breakage] [--crying-soul-hammer] [--1080p] [--han-li-display] [--han-li-motion] [--han-li-sword-flight] [--tiannan-transition] [--forbidden-transition] [--star-sea-transition] [--city-gate-transition] [--spirit-pouch] [--nascent-soul] [--huangling-ding] [--build-only|--play-only]。啼魂、噬金虫、四态件、1080p、韩立展示选项和地貌过渡均需配合 --combined。锤柄验收需同时启用啼魂和四态件。韩立动作需启用韩立展示，御剑另需韩立动作。灵兽袋需启用韩立展示和啼魂。幼态元婴用于合体或落云宗独立场。黄灵鼎与天澜圣兽可用于合体或黄龙山独立场。黄龙山独立场启用天澜圣兽时自动加入正式韩立及走跑。水门与圣山脚过渡需同时启用星海北岸过渡。'
 }
 while (( $# )); do
     case "$1" in
@@ -196,8 +196,6 @@ yan = sys.argv[14] == "1"
 crying_soul = sys.argv[15] == "1"
 breakage = sys.argv[16] == "1"
 soul_hammer = sys.argv[17] == "1"
-han_li_display = sys.argv[18] == "1"
-han_li_motion = sys.argv[19] == "1"
 tiannan_transition = sys.argv[20] == "1"
 forbidden_transition = sys.argv[21] == "1"
 star_sea_transition = sys.argv[22] == "1"
@@ -208,6 +206,9 @@ huangling_ding = sys.argv[26] == "1"
 city_gate_transition = sys.argv[27] == "1"
 gold_swarm = sys.argv[28] == "1"
 tianlan_avatar = sys.argv[29] == "1"
+huanglong_tianlan = huanglong and tianlan_avatar
+han_li_display = sys.argv[18] == "1" or huanglong_tianlan
+han_li_motion = sys.argv[19] == "1" or huanglong_tianlan
 imports = output / "project/Assets/S4LandmarksGenerated/Imports"
 imports.mkdir(parents=True, exist_ok=True)
 names = {
@@ -464,7 +465,7 @@ if crying_soul:
         manifest["cryingSoulHammer"] = True
 if yan:
     manifest["yanFortress"] = True
-if luoyun or combined:
+if luoyun or combined or han_li_display:
     if luoyun:
         manifest["luoyunBreakthrough"] = True
     source = root / "assets/production/s4_batch1_tiannan/han-li/formal"
@@ -472,7 +473,7 @@ if luoyun or combined:
     expected = report["lods"]["LOD0"]["sha256"]
     model = (source / "lods/LOD0.glb").read_bytes()
     if hashlib.sha256(model).hexdigest() != expected:
-        raise SystemExit("落云宗韩立复用资产的指纹与清单不符。")
+        raise SystemExit("正式韩立复用资产的指纹与清单不符。")
     (imports / "luoyun-hanli.glb").write_bytes(model)
     auxiliary["luoyun-hanli"] = expected
     if nascent_soul:
@@ -585,7 +586,7 @@ payload = json.dumps(manifest, ensure_ascii=False,
 PY
     build_timeout=420
     if (( single_modes )); then build_timeout=600; fi
-    if (( combined )); then build_timeout=1500; fi
+    if (( combined || (huanglong && tianlan_avatar) )); then build_timeout=1500; fi
     unity run "$project" --timeout "$build_timeout" --log-file "$output/unity-editor.log" --no-tail \
         -- -executeMethod S4LandmarkLab.Build -s4LandmarkPlayer "$app"
 fi
@@ -648,8 +649,11 @@ if sys.argv[21] == "1" and not manifest.get("cityGateTransition"):
     raise SystemExit("当前输出目录缺少魁星岛港至水门与圣山脚过渡，请重新构建。")
 if sys.argv[22] == "1" and not manifest.get("goldSwarm"):
     raise SystemExit("当前输出目录缺少冰火道石庭噬金虫试玩，请重新构建。")
-if sys.argv[23] == "1" and not manifest.get("tianlanAvatar"):
-    raise SystemExit("当前输出目录缺少黄龙山天澜圣兽试玩，请重新构建。")
+if sys.argv[23] == "1":
+    if not manifest.get("tianlanAvatar"):
+        raise SystemExit("当前输出目录缺少黄龙山天澜圣兽试玩，请重新构建。")
+    if sys.argv[6] == "1" and not (manifest.get("hanLiDisplay") or {}).get("motions"):
+        raise SystemExit("当前黄龙山天澜独立包缺少正式韩立和走跑，请重新构建。")
 scene_count = len(manifest["biomes"])
 resolution = (1920, 1080) if sys.argv[11] == "1" else (1280, 720)
 report = output / "unity-report.json"
@@ -688,6 +692,14 @@ if manifest.get("hanLiDisplay"):
         motion = verdict.get("hanLiMotion") or {}
         if not motion.get("pass") or motion.get("clips") != motions:
             raise SystemExit(f"正式韩立 Humanoid 走跑、真实骨骼或蒙皮复验未通过：{report}")
+    if manifest.get("huanglongDefense"):
+        phases = (verdict.get("hanLiMotion") or {}).get("phases", [])
+        captures = [hero.get("screenshot"), "han-li-hidden.png", *(phase["screenshot"] for phase in phases)]
+        if (not hero.get("originalController") or not hero.get("onlyFormalSkin")
+                or [phase.get("state") for phase in phases] != ["walk", "run"]
+                or captures != ["han-li-formal.png", "han-li-hidden.png", "han-li-walk.png", "han-li-run.png"]
+                or any(not (output / name).is_file() for name in captures)):
+            raise SystemExit(f"黄龙山独立场缺少正式韩立、原有碰撞体或走跑实拍：{report}")
 if manifest.get("combined") and (not verdict.get("transportPass") or verdict.get("transportCount") != 1):
     raise SystemExit(f"合体场缺少步行登阵、一次传送和落脚后续走的通过记录：{report}")
 if pouch := manifest.get("spiritPouch"):

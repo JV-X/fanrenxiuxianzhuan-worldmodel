@@ -149,7 +149,12 @@ public static partial class S4LandmarkLab
         if (inputs.yanFortress)
             CreateYanFortress(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint);
         else if (inputs.huanglongDefense)
-            CreateHuanglongDefense(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint, inputs.huanglingDing, inputs.tianlanAvatar);
+        {
+            var stage = CreateHuanglongDefense(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint,
+                inputs.huanglingDing, inputs.tianlanAvatar);
+            if (inputs.hanLiDisplay is { bones: > 0 })
+                stage.hanLiDisplay = CreateHanLiDisplay(rig.transform, inputs.hanLiDisplay);
+        }
         else if (inputs.luoyunBreakthrough)
             CreateLuoyunBreakthrough(inputs.biomes.Single(), camera, avoid, collision, light, inputFingerprint, inputs.nascentSoul);
         else if (inputs.xutianPalace)
