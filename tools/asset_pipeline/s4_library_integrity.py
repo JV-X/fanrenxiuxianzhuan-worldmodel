@@ -113,17 +113,13 @@ def breakage(root):
     return {'样件': len(assets), '四态外观模型': len(expected) - len(assets), '实体碰撞模型': len(assets)}
 
 
-def props(root, *, include_spirit_pouch=False):
-    if include_spirit_pouch:
-        output = root / 'unity-anchor-check-spirit-pouch'
-        inputs = output / 'inputs.json'
-        checked = read(output / 'unity-prop-anchor-check.json')
-        require({row['lod'] for row in checked['spiritPouches'] if row['passed']} == {0, 1, 2},
-                '灵兽袋须通过三档放出和重复触发拦截。')
-    else:
-        output = root / 'ice-eruption-evidence'
-        inputs = output / 'unity-inputs.json'
-        checked = read(output / 'unity-results.json')
+def props(root):
+    output = root / 'unity-anchor-check-spirit-pouch'
+    inputs = output / 'inputs.json'
+    checked = read(output / 'unity-prop-anchor-check.json')
+    pouches = indexed(checked['spiritPouches'], lambda row: row['lod'], '灵兽袋实机')
+    require(pouches.keys() == set(range(len(LEVELS))) and all(row['passed'] for row in pouches.values()),
+            '灵兽袋须通过三档放出和重复触发拦截。')
     require(checked['passed'] and checked['manifestSha256'] == digest(inputs), '法宝 Unity 回执失败或输入有变化。')
     manifest = read(inputs)
     def key(row):
@@ -137,10 +133,9 @@ def props(root, *, include_spirit_pouch=False):
         require(asset == receipt.parent.name and asset not in models, f'法宝资产编号无效：{receipt}')
         models[asset] = report
     checked_assets = {key[0] for key in unity_inputs}
-    if include_spirit_pouch:
-        require('spirit-pouch' in checked_assets and
-                models['spirit-pouch']['shape_provenance'] == ['小说补全', '自由视角补全'],
-                '灵兽袋形体必须明确标记小说及自由视角来源。')
+    require('spirit-pouch' in checked_assets and
+            models['spirit-pouch']['shape_provenance'] == ['小说补全', '自由视角补全'],
+            '灵兽袋形体必须明确标记小说及自由视角来源。')
     expected = {(asset, index) for asset in checked_assets for index in range(len(LEVELS))}
     require(set(unity_inputs) == set(unity_results) == expected, '法宝 Unity 验收应覆盖每件的三个档位。')
     for asset in sorted(checked_assets):
@@ -176,13 +171,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--crowd-library', action='store_true', help='逐档核对群演全库 Unity 基础蒙皮回执')
-    parser.add_argument('--spirit-pouch', action='store_true', help='核对含灵兽袋的道具园回执')
+    parser.add_argument('--spirit-pouch', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     kit = args.root.resolve() / 'assets/production/s4_common_kit'
     try:
         results = {'群演': crowd(kit / 'crowd', require_library=args.crowd_library),
                    '四态件': breakage(kit),
-                   '法宝': props(kit / 'props', include_spirit_pouch=args.spirit_pouch)}
+                   '法宝': props(kit / 'props')}
     except (KeyError, OSError, TypeError, ValueError) as error:
         parser.exit(1, f'资产交接复核失败：{error}\n')
     print(json.dumps(results, ensure_ascii=False, indent=2))

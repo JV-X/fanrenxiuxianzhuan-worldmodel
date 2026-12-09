@@ -6,6 +6,22 @@ import unittest
 from tools.asset_pipeline import s4_library_integrity as integrity
 
 
+class PropLibraryReceiptTests(unittest.TestCase):
+    def test_default_requires_spirit_pouch_on_each_lod(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / 'unity-anchor-check-spirit-pouch'
+            output.mkdir()
+            receipt = output / 'unity-prop-anchor-check.json'
+            receipt.write_text(json.dumps({'spiritPouches': [
+                {'lod': 0, 'passed': True},
+                {'lod': 1, 'passed': True},
+                {'lod': 2, 'passed': False},
+            ]}), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, '灵兽袋须通过三档'):
+                integrity.props(root)
+
+
 class CrowdLibraryReceiptTests(unittest.TestCase):
     def test_checks_every_lod_against_current_blender_handoff(self):
         with tempfile.TemporaryDirectory() as directory:
