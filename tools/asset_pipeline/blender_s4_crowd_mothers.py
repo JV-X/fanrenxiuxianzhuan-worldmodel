@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.asset_pipeline.blender_qc import file_sha256, glb_document, load_glb, object_mesh_report, pbr_check
 from tools.asset_pipeline.blender_rig import HUMAN_BONES
+from tools.asset_pipeline.blender_s4_props import furnace_strut, lathe, prop_material
 from tools.asset_pipeline.s4_crowd_catalog import FACTIONS, FACES, HAIR, PROFILES, RECIPES
 from tools.asset_pipeline.s4_crowd_mothers import (
     LEVELS, appearance_for_recipe, mother_for_recipe, sample_recipes, source_levels, verify_source_levels,
@@ -158,29 +159,7 @@ def _adjust_head_and_hair(meshes, appearance, mother):
                 vertex.co.z = top_anchor + (vertex.co.z - top_anchor) * top_scale
 
 
-def _attach_weighted_primitive(armature, bone, material, kind, location, dimensions, lod):
-    if kind == "box":
-        bpy.ops.mesh.primitive_cube_add(size=1, location=location)
-        obj = bpy.context.object
-        obj.dimensions = dimensions
-        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-        bevel = obj.modifiers.new("Rounded accessory edges", "BEVEL")
-        bevel.width = min(dimensions) * 0.12
-        bevel.segments = 2 if lod == 0 else 1
-        bpy.context.view_layer.objects.active = obj
-        bpy.ops.object.modifier_apply(modifier=bevel.name)
-    else:
-        segments = (16, 10, 8)[lod]
-        rings = (10, 7, 6)[lod]
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings, radius=1, location=location)
-        obj = bpy.context.object
-        obj.dimensions = dimensions
-        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-        for polygon in obj.data.polygons:
-            polygon.use_smooth = True
-
-    obj.name = "S4_Crowd_Accessory"
-    obj.data.materials.append(material)
+def _bind_accessory(obj, armature, bone):
     group = obj.vertex_groups.new(name=bone)
     group.add([vertex.index for vertex in obj.data.vertices], 1.0, "REPLACE")
     obj.parent = armature
@@ -188,7 +167,36 @@ def _attach_weighted_primitive(armature, bone, material, kind, location, dimensi
     obj.matrix_parent_inverse = armature.matrix_world.inverted()
     modifier = obj.modifiers.new("Armature", "ARMATURE")
     modifier.object = armature
-    return obj
+
+
+def _make_waist_pendant(base_mesh, x, belt_height, accessory, lod):
+    radius = .031 if accessory == "satchel" else .023
+    jade = prop_material("Waist Jade Pendant", (.18, .36, .25), .02, .39, "stone")
+    cord = prop_material("Waist Pendant Cord", (.14, .093, .045), .0, .82, "flag_cloth")
+    vertices = [base_mesh.matrix_world @ vertex.co for vertex in base_mesh.data.vertices]
+    belt = [point for point in vertices
+            if abs(point.x - x) < .030 and abs(point.z - belt_height) < .028]
+    if not belt:
+        raise ValueError(f"{base_mesh.name} 没有可定位的腰带挂点")
+    y = min(point.y for point in belt)
+    center_z = belt_height - radius - .027
+    pendant = lathe("Waist Jade Pendant", [
+        (radius, -.0018), (radius, .0018), (.93 * radius, .0035),
+        (.29 * radius, .0035), (.22 * radius, .0019), (.22 * radius, -.0019),
+        (.29 * radius, -.0035), (.93 * radius, -.0035),
+    ], (20, 14, 10)[lod], jade, angle_uv=False, annular=True)
+    pendant.location = (x, y - .018, center_z)
+    pendant.rotation_euler.x = math.pi / 2
+    pendant.scale.y = 1.12
+    cord_mesh = furnace_strut("Waist Pendant Cord", [
+        (x - .006, y + .005, belt_height + .006),
+        (x + .002, y - .012, belt_height - .005),
+        (x, y - .022, center_z + radius * 1.12),
+        (x, y - .023, center_z + radius * .16),
+        (x - .005, y - .013, center_z + radius * .15),
+        (x - .005, y - .013, center_z + radius * .45),
+    ], [.0028] * 6, (8, 6, 5)[lod], cord)
+    return pendant, cord_mesh
 
 
 def _add_accessory(armature, base_mesh, material, recipe, appearance, lod):
@@ -197,27 +205,27 @@ def _add_accessory(armature, base_mesh, material, recipe, appearance, lod):
     scale_y = profile["waist"] / SOURCE_PROFILES[mother_for_recipe(recipe)]["waist"]
     height = profile["height"]
 
-    accessories = []
-    if recipe.accessory == "satchel":
-        accessories.append(_attach_weighted_primitive(
-            armature, "Hips", material, "box",
-            (0.17 * scale_x, -0.095 * scale_y, 0.53 * height),
-            (0.135 * scale_x, 0.072 * scale_y, 0.15 * height), lod,
-        ))
-    elif recipe.accessory == "talisman":
-        accessories.append(_attach_weighted_primitive(
-            armature, "Chest", material, "box",
-            (0.075 * scale_x, -0.14 * scale_y, 0.65 * height),
-            (0.048 * scale_x, 0.012 * scale_y, 0.105 * height), lod,
-        ))
+    if recipe.accessory in {"satchel", "talisman"}:
+        x = (.122 if recipe.accessory == "satchel" else -.107) * scale_x
+        accessories = _make_waist_pendant(base_mesh, x, .561 * height, recipe.accessory, lod)
+        bone = "Hips"
     else:
+        accessories = []
+        bone = "Chest"
         for index in range(5):
             offset = (index - 2) * 0.024 * scale_x
-            accessories.append(_attach_weighted_primitive(
-                armature, "Chest", material, "sphere",
-                (offset, -0.13 * scale_y, 0.73 * height - abs(index - 2) * 0.012 * height),
-                (0.018 * scale_x, 0.014 * scale_y, 0.018 * height), lod,
-            ))
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=(16, 10, 8)[lod], ring_count=(10, 7, 6)[lod],
+                radius=1, location=(offset, -0.13 * scale_y, 0.73 * height - abs(index - 2) * 0.012 * height))
+            bead = bpy.context.object
+            bead.dimensions = (0.018 * scale_x, 0.014 * scale_y, 0.018 * height)
+            bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+            bead.data.materials.append(material)
+            for polygon in bead.data.polygons:
+                polygon.use_smooth = True
+            accessories.append(bead)
+
+    for accessory in accessories:
+        _bind_accessory(accessory, armature, bone)
 
     bpy.ops.object.select_all(action="DESELECT")
     base_mesh.select_set(True)

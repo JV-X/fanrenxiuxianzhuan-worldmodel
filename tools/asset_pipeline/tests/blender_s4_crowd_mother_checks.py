@@ -154,6 +154,10 @@ def check_glb(path, level, variant):
             require("baseColorTexture" in pbr and "metallicRoughnessTexture" in pbr
                     and "normalTexture" in material, f"{path.name} 缺少完整 PBR 通道")
     require(material_slots, f"{path.name} 没有可渲染网格")
+    if variant["recipe"]["accessory"] in {"satchel", "talisman"}:
+        material_names = {doc["materials"][index]["name"] for index in material_slots}
+        require({"Waist Jade Pendant", "Waist Pendant Cord"} <= material_names,
+                f"{path.name} 的旧方盒未换成带系绳的玉佩")
 
     level_index = int(level[-1])
     row = variant["levels"][level_index]
