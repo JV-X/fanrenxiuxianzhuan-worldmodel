@@ -15,7 +15,7 @@ LEVELS = ("LOD0", "LOD1", "LOD2")
 def create_source_fixture(crowd_root):
     visual_pilot = crowd_root / "visual-pilot"
     male_root = visual_pilot / "male-base/local-material-v4/rig"
-    female_root = visual_pilot / "realistic-crowd-pilot/hem-fall-repair"
+    female_root = visual_pilot / "realistic-crowd-pilot/hem-fall-repair/short-tunic"
     male_root.mkdir(parents=True)
     female_root.mkdir(parents=True)
     receipts = {"male": [], "female": []}
@@ -34,7 +34,7 @@ def create_source_fixture(crowd_root):
     male_receipt = visual_pilot / "male-base/local-material-v4/unity-validation/inputs.json"
     male_receipt.parent.mkdir(parents=True)
     male_receipt.write_text(json.dumps({"levels": receipts["male"]}), encoding="utf-8")
-    female_receipt = visual_pilot / "realistic-crowd-pilot/hem-fall-repair/female-handoff.json"
+    female_receipt = female_root / "female-handoff.json"
     female_receipt.write_text(json.dumps(receipts["female"]), encoding="utf-8")
     return receipts
 
@@ -90,7 +90,7 @@ class CrowdMotherMappingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             crowd_root = Path(temporary) / "crowd"
             create_source_fixture(crowd_root)
-            receipt = crowd_root / "visual-pilot/realistic-crowd-pilot/hem-fall-repair/female-handoff.json"
+            receipt = crowd_root / "visual-pilot/realistic-crowd-pilot/hem-fall-repair/short-tunic/female-handoff.json"
             rows = json.loads(receipt.read_text(encoding="utf-8"))
             rows[-1]["asset"] = "LOD1"
             receipt.write_text(json.dumps(rows), encoding="utf-8")

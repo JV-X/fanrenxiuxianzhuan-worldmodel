@@ -14,8 +14,8 @@ sys.path.insert(0, str(ROOT))
 from tools.asset_pipeline.blender_qc import glb_document, load_glb
 from tools.asset_pipeline.blender_s4_crowd_mothers import (
     audit_male_cloth_regions,
+    bake_profile_scale,
     enforce_skin_influence_limit,
-    sample_recipes,
     _tint_female_materials,
 )
 from tools.asset_pipeline.blender_rig import HUMAN_BONES
@@ -23,6 +23,7 @@ from tools.asset_pipeline.s4_crowd_catalog import FACTIONS, PROFILES, RECIPES
 from tools.asset_pipeline.s4_crowd_mothers import (
     LEVELS,
     appearance_for_recipe,
+    sample_recipes,
     source_levels,
     verify_source_levels,
 )
@@ -109,6 +110,29 @@ def check_female_material_protection():
                 f"{mesh_name} 的受保护材质区域被门派布色改写")
 
 
+def check_profile_bake():
+    for mother in ("male", "female"):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        load_glb(source_levels(CROWD_ROOT, mother)[0])
+        armature = next(obj for obj in bpy.context.scene.objects if obj.type == "ARMATURE")
+        meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+        armature.scale = (1.20, 1.31, 1.06)
+        bpy.context.view_layer.update()
+        points = {mesh.name: [mesh.matrix_world @ v.co for v in mesh.data.vertices] for mesh in meshes}
+        joints = {bone.name: armature.matrix_world @ bone.head_local for bone in armature.data.bones}
+
+        bake_profile_scale(armature, meshes)
+
+        require(tuple(armature.scale) == (1, 1, 1), f"{mother} 骨架仍带运行时缩放")
+        for bone in armature.data.bones:
+            require((armature.matrix_world @ bone.head_local - joints[bone.name]).length < .00001,
+                    f"{mother} {bone.name} 烘焙后偏离原关节位置")
+        for mesh in meshes:
+            require(all((mesh.matrix_world @ v.co - original).length < .00001
+                        for v, original in zip(mesh.data.vertices, points[mesh.name])),
+                    f"{mother} {mesh.name} 的静态体形在烘焙后发生变化")
+
+
 def check_glb(path, level, variant):
     doc = glb_document(path)
     require(len(doc.get("skins", [])) == 1, f"{path.name} 必须保留一套蒙皮")
@@ -145,6 +169,8 @@ def check_output(output, expected_count):
     report_path = output / "crowd-report.json"
     require(report_path.is_file(), "缺少 Blender 群演交接报告")
     report = json.loads(report_path.read_text(encoding="utf-8"))
+    mother_inputs = verify_source_levels(CROWD_ROOT)
+    require(report.get("mother_inputs") == mother_inputs, "群演交接与当前男女母型输入不符")
     variants = report.get("variants", [])
     require(report.get("count") == expected_count == len(variants),
             f"报告应含 {expected_count} 套配方")
@@ -171,9 +197,12 @@ def check_output(output, expected_count):
         levels = variant.get("levels", [])
         require(len(levels) == 3, f"{recipe.key} 缺少三档")
         triangles = []
-        for lod, row in zip(("LOD0", "LOD1", "LOD2"), levels):
+        sources = mother_inputs["mothers"][variant["mother"]]["levels"]
+        for lod, row, source in zip(LEVELS, levels, sources):
             require(row["file"] == f"variants/{recipe.key}/{lod}.glb",
                     f"{recipe.key} 的档位路径不规范")
+            require(row.get("sourceSha256") == source["sha256"],
+                    f"{recipe.key} {lod} 未使用当前母型")
             path = output / row["file"]
             require(path.is_file(), f"{recipe.key} 缺少 {lod} 模型")
             require(row["sha256"] == __import__("hashlib").sha256(path.read_bytes()).hexdigest(),
@@ -209,6 +238,7 @@ def main():
     check_source_contract()
     check_skin_influence_budget()
     check_female_material_protection()
+    check_profile_bake()
     print("写实群演配方和母型输入合同检查通过")
 
 

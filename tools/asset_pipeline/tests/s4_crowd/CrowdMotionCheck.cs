@@ -13,6 +13,8 @@ public static class CrowdMotionCheck
     const float GroundTolerance = .03f;
     const float SupportHoverLimit = .040f;
     public static readonly string[] ClipNames = { "walk", "run", "jump", "sword-swing", "hit-reaction" };
+    public static IEnumerable<string> MotionNames(bool mother) =>
+        mother ? ClipNames.Append("idle") : ClipNames;
 
     [Serializable]
     public sealed class ActorResult
@@ -58,6 +60,7 @@ public static class CrowdMotionCheck
         public int physicsSteps;
         public int bodies;
         public int bootColliders;
+        public int fittedColliders;
         public int contactBones;
         public int finalContactBones;
         public float animationSeconds;
@@ -87,7 +90,8 @@ public static class CrowdMotionCheck
     }
 
     public static ActorResult Measure(Transform actor, Animator animator, SkinnedMeshRenderer baseMesh,
-        SkinnedMeshRenderer robe, Dictionary<string, AnimationClip> clips, Action bind, Action<string, Transform, Collider> preview = null)
+        SkinnedMeshRenderer robe, Dictionary<string, AnimationClip> clips, Action bind,
+        Action<string, Transform, Collider> preview = null, bool mother = false)
     {
         const float slopeDegrees = 13f;
         var ramp = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -111,9 +115,11 @@ public static class CrowdMotionCheck
             clearance.Configure(animator, robe);
             clearance.Prepare();
             var result = new ActorResult { slopeDegrees = slopeDegrees, clothRest = cloth.Sample() };
-            foreach (var action in ClipNames.Where(name => name != "hit-reaction"))
-                result.clips.Add(MeasureClip(actor, animator, action, clips[action], ground, feet, cloth, clearance, bind, result.clothRest, preview));
-            result.fall = MeasureFall(actor, animator, clips["hit-reaction"], ground, feet, bind, scratch);
+            foreach (var action in MotionNames(mother).Where(name => name != "hit-reaction"))
+                result.clips.Add(MeasureClip(actor, animator, action, clips[action], ground, feet, cloth, clearance,
+                    bind, result.clothRest, preview, mother));
+            result.fall = MeasureFall(actor, animator, clips["hit-reaction"], ground, feet, bind, scratch,
+                mother ? baseMesh : null, robe == baseMesh, mother ? preview : null);
             result.clothIssues = result.clips.Sum(clip => clip.cloth.overThresholdFrames);
             result.passed = result.clips.All(clip => clip.passed) && result.fall.passed && result.clothIssues == 0;
             return result;
@@ -130,10 +136,11 @@ public static class CrowdMotionCheck
 
     static ClipResult MeasureClip(Transform actor, Animator animator, string action, AnimationClip clip,
         Collider ground, CrowdClothProbe.FootSamples feet, CrowdClothProbe cloth, S4CrowdHemClearance clearance, Action bind,
-        CrowdClothProbe.Counts clothRest, Action<string, Transform, Collider> preview)
+        CrowdClothProbe.Counts clothRest, Action<string, Transform, Collider> preview, bool captureAll)
     {
         var walking = action == "walk" || action == "run";
         var jump = action == "jump";
+        var idle = action == "idle";
         var moving = walking || jump;
         var travel = action == "run" ? 1.7f : action == "walk" ? .84f : jump ? .65f : 0;
         var count = Mathf.Clamp(Mathf.CeilToInt(clip.length / Step) + 1, 18, 100);
@@ -154,7 +161,8 @@ public static class CrowdMotionCheck
             bind();
         }
         // 剑击在斜坡静止位仅用于衣物抽样。跳跃独立记录离地，不用走跑悬浮阈值。
-        row.passed = !moving || (row.maxBakedShoeMovementM > .10f &&
+        row.passed = idle ? row.penetratedFramesAfter == 0 && row.hoveredSupportFramesAfter <= count / 4
+            : !moving || (row.maxBakedShoeMovementM > .10f &&
             row.penetratedFramesAfter == 0 &&
             row.worstSoleBelowAfterM < (jump ? .065f : .045f) &&
             (jump ? row.airborneFramesAfter > 0 : row.hoveredSupportFramesAfter <= count / 4));
@@ -221,7 +229,9 @@ public static class CrowdMotionCheck
                         row.maxCorrectedHemVertices = Mathf.Max(row.maxCorrectedHemVertices, clearance.CorrectedVertices);
                         row.maxHemCorrectionM = Mathf.Max(row.maxHemCorrectionM, clearance.MaximumDisplacement);
                         row.cloth.Include(cloth.Sample(), clothRest, frame, seconds);
-                        if ((action == "run" || action == "jump") && frame == (jump ? count / 2 : count - 1))
+                        bool capture = captureAll ? frame == count / 2 :
+                            (action == "run" || jump) && frame == (jump ? count / 2 : count - 1);
+                        if (capture)
                             preview?.Invoke(action, actor, ground);
                     }
                     last = seconds;
@@ -235,10 +245,12 @@ public static class CrowdMotionCheck
                 bind();
             }
         }
+
     }
 
     static FallResult MeasureFall(Transform actor, Animator animator, AnimationClip clip, Collider ground,
-        CrowdClothProbe.FootSamples feet, Action bind, Mesh scratch)
+        CrowdClothProbe.FootSamples feet, Action bind, Mesh scratch, SkinnedMeshRenderer fittedSkin, bool fullBody,
+        Action<string, Transform, Collider> preview)
     {
         bind();
         animator.Rebind();
@@ -248,10 +260,14 @@ public static class CrowdMotionCheck
         using var transition = S0HitTransition.Create(actor, animator, clip);
         if (transition == null)
             throw new InvalidOperationException("无法初始化 S0 受击动画");
-        transition.Sample(transition.HandoffSeconds * .5f);
+        if (!fittedSkin)
+            transition.Sample(transition.HandoffSeconds * .5f);
         using var ragdoll = transition.Transfer(out var handoff);
         if (ragdoll == null)
             throw new InvalidOperationException("S0 受击后未生成布娃娃刚体");
+        using var fit = fittedSkin
+            ? (fullBody ? S4CrowdTunicCollision.FitFullBody(ragdoll, fittedSkin) : S4CrowdTunicCollision.Fit(ragdoll, fittedSkin))
+            : null;
         var firstHips = ragdoll.mainBody.position;
         var leftShoulder = ragdoll.bodies.First(body => body.name == "Left_UpperArm");
         var initialShoulder = leftShoulder.position;
@@ -259,7 +275,7 @@ public static class CrowdMotionCheck
         var moved = new FallResult {
             clip = "hit-reaction", sourceClip = clip.name, bodies = ragdoll.bodies.Length, animationSeconds = transition.HandoffSeconds,
             handoffPositionJumpM = handoff.positionJumpMetres, handoffRotationJumpDegrees = handoff.rotationJumpDegrees,
-            inheritedSpeedMps = handoff.maximumInheritedSpeed,
+            inheritedSpeedMps = handoff.maximumInheritedSpeed, fittedColliders = fit?.Count ?? 0,
         };
         var touched = new HashSet<Rigidbody>();
         var active = new HashSet<Collider>();
@@ -304,6 +320,7 @@ public static class CrowdMotionCheck
                 moved.handoffPositionJumpM < .005f && moved.handoffRotationJumpDegrees < 1.0f &&
                 moved.inheritedSpeedMps > .05f && moved.hipsDropM > .18f && moved.shoulderMotionM > .20f &&
                 moved.finalTorsoAngleFromSlopeDegrees < 35 && moved.lowestSkinVsSlopeM >= -.12f;
+            preview?.Invoke("hit-reaction", actor, ground);
         }
         finally
         {

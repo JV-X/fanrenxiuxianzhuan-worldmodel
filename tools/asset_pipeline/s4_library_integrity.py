@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from .catalog_s4 import ROOT
+from .s4_crowd_mothers import sample_recipes
 
 STATES = {'intact', 'burning', 'fractured', 'burning_fractured'}
 LEVELS = ('LOD0', 'LOD1', 'LOD2')
@@ -38,7 +39,45 @@ def indexed(rows, key, name):
     return records
 
 
-def verify_crowd_library(root, variants):
+def crowd_motion_samples(variants, *, mother_library):
+    if mother_library:
+        keys = {recipe.key for recipe in sample_recipes()}
+        require(keys <= variants.keys(), '群演母型交接缺少十套指定动作样本。')
+    else:
+        keys = {asset for asset, variant in variants.items() if variant['pose_check'] is not None}
+        require(len(keys) == 5 and len({variants[asset]['recipe']['faction'] for asset in keys}) == 5,
+                '群演交接缺少五个门派的动作样本。')
+    return {asset: variants[asset]['levels'][0]['sha256'] for asset in sorted(keys)}
+
+
+def bind_crowd_motion(report, expected, handoff):
+    rows = indexed(report['rows'], lambda row: row['asset'], '群演动作样本')
+    require(rows.keys() == expected.keys(), 'Unity 动作回执须覆盖指定的全部群演样本。')
+    for asset, row in rows.items():
+        require(row['sourceSha256'] == expected[asset], f'Unity 动作回执与 Blender 模型指纹不符：{asset}')
+    report['blenderReportSha256'] = digest(handoff)
+    report['assetSha256s'] = expected
+
+
+def crowd_landmark_sample(root):
+    asset = 'man-lean-huangfeng-oval-1'
+    handoff = root / 'crowd-report.json'
+    source = read(handoff)
+    require(bool(source.get('mother_inputs')), '合体群演须使用写实母型库。')
+    variants = indexed(source['variants'], lambda row: row['recipe']['key'], '群演')
+    level = variants[asset]['levels'][0]
+    require(level['file'] == f'variants/{asset}/LOD0.glb', '合体群演模型路径不符。')
+    sha = check_file(root, level)
+    player = read(root / 'unity-player-motion-check.json')
+    require(player['standalone'] and player['graphics'] == 'Metal' and player['passed'] and player['motionPassed'],
+            '合体群演须先通过独立 Metal 动作验收。')
+    row = indexed(player['rows'], lambda item: item['asset'], '群演动作样本')[asset]
+    require(player['blenderReportSha256'] == digest(handoff) and player['assetSha256s'][asset] == sha
+            and row['sourceSha256'] == sha and row['motion']['passed'], '合体群演与独立 Metal 回执指纹不符。')
+    return root / level['file'], sha, level['triangles']
+
+
+def verify_crowd_library(root, variants, *, mother_library=False):
     report = read(root / 'unity-library-check' / 'unity-library-check.json')
     expected_count = len(variants) * len(LEVELS)
     require(report['passed'] and report['tested'] == report['passedCount'] == expected_count
@@ -56,11 +95,20 @@ def verify_crowd_library(root, variants):
             require(row['passed'] and row['sourceSha256'] == source['sha256']
                     and row['triangles'] == source['triangles'],
                     f'群演 {lod} 的 Unity 回执与 Blender 交接不符：{asset}')
+            if mother_library:
+                skinned_meshes = row.get('skinnedMeshes', 0)
+                require(type(skinned_meshes) is int and 1 <= skinned_meshes <= 6,
+                        f'群演 {lod} 的母型蒙皮网格数量无效：{asset}')
+                require(row.get('baseMeshFound') and row.get('toesMapped')
+                        and row.get('allRequired') and row.get('isHuman') and row.get('isValid'),
+                        f'群演 {lod} 的母型主网格或鞋尖映射未通过：{asset}')
     return expected_count
 
 
 def crowd(root, *, require_library=False):
-    report = read(root / 'crowd-report.json')
+    handoff = root / 'crowd-report.json'
+    report = read(handoff)
+    mother_library = bool(report.get('mother_inputs'))
     variants = indexed(report['variants'], lambda variant: variant['recipe']['key'], '群演')
     require(report['count'] == len(variants) == 120, '群演清单应有 120 套。')
     models = {}
@@ -78,14 +126,20 @@ def crowd(root, *, require_library=False):
     require(player['standalone'] and player['graphics'] == 'Metal' and player['passed'] and player['motionPassed'],
             '群演独立实机动作未通过。')
     samples = indexed(player['rows'], lambda row: row['asset'], '群演实机')
-    require(len(samples) == 5 and {variants[asset]['recipe']['faction'] for asset in samples} ==
-            {variant['recipe']['faction'] for variant in variants.values()}, '群演实机缺少五个门派的样本。')
+    if mother_library:
+        expected = crowd_motion_samples(variants, mother_library=True)
+        require(player.get('blenderReportSha256') == digest(handoff)
+                and player.get('assetSha256s') == expected and samples.keys() == expected.keys(),
+                '群演实机须覆盖十套母型样本并绑定当前 Blender 交接。')
+    else:
+        require(len(samples) == 5 and {variants[asset]['recipe']['faction'] for asset in samples} ==
+                {variant['recipe']['faction'] for variant in variants.values()}, '群演实机缺少五个门派的样本。')
     require(all(row['motion']['passed'] and row['sourceSha256'] == models[asset] for asset, row in samples.items()),
             '群演实机样本与当前资产不符。')
     results = {'套数': len(variants), '模型档数': sum(len(variant['levels']) for variant in variants.values()),
                '独立包通过样本': len(samples)}
     if require_library:
-        results['Unity 基础蒙皮通过档数'] = verify_crowd_library(root, variants)
+        results['Unity 基础蒙皮通过档数'] = verify_crowd_library(root, variants, mother_library=mother_library)
     return results
 
 
@@ -170,12 +224,14 @@ def props(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=ROOT)
+    parser.add_argument('--crowd-root', type=Path, help='显式指定待复核群演库目录')
     parser.add_argument('--crowd-library', action='store_true', help='逐档核对群演全库 Unity 基础蒙皮回执')
     parser.add_argument('--spirit-pouch', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     kit = args.root.resolve() / 'assets/production/s4_common_kit'
+    crowd_root = args.crowd_root.resolve() if args.crowd_root else kit / 'crowd'
     try:
-        results = {'群演': crowd(kit / 'crowd', require_library=args.crowd_library),
+        results = {'群演': crowd(crowd_root, require_library=args.crowd_library),
                    '四态件': breakage(kit),
                    '法宝': props(kit / 'props')}
     except (KeyError, OSError, TypeError, ValueError) as error:

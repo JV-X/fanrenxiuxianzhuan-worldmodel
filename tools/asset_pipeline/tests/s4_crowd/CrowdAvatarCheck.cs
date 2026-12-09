@@ -20,6 +20,7 @@ public static class CrowdAvatarCheck
         public bool allRequired;
         public bool isHuman;
         public bool isValid;
+        public bool baseMeshFound;
         public bool toesMapped;
         public int skinnedMeshes;
         public float upperArmRotation;
@@ -53,15 +54,21 @@ public static class CrowdAvatarCheck
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         var args = Environment.GetCommandLineArgs();
         var libraryIndex = Array.IndexOf(args, "-s4CrowdLibrary");
-        var library = libraryIndex >= 0;
-        var lod = library && libraryIndex + 1 < args.Length ? args[libraryIndex + 1] : "";
+        var motherLibraryIndex = Array.IndexOf(args, "-s4CrowdMotherLibrary");
+        var motherLibrary = motherLibraryIndex >= 0;
+        var motherMotion = args.Contains("-s4CrowdMotherMotion");
+        var library = libraryIndex >= 0 || motherLibrary;
+        if (libraryIndex >= 0 && motherLibrary)
+            throw new ArgumentException("群演全库验收只能选择一种模型布局。");
+        var libraryIndexForLod = motherLibrary ? motherLibraryIndex : libraryIndex;
+        var lod = library && libraryIndexForLod + 1 < args.Length ? args[libraryIndexForLod + 1] : "";
         var playerIndex = Array.IndexOf(args, "-s4CrowdPlayer");
         var buildingPlayer = playerIndex >= 0 && playerIndex + 1 < args.Length;
-        var motionRequested = args.Contains("-s4CrowdMotion") || buildingPlayer;
+        var motionRequested = args.Contains("-s4CrowdMotion") || motherMotion || buildingPlayer;
         if (library && (motionRequested || lod != "LOD0" && lod != "LOD1" && lod != "LOD2"))
             throw new ArgumentException("群演全库快验需要指定 LOD0、LOD1 或 LOD2。");
         var scene = buildingPlayer ? EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single) : default;
-        var clips = motionRequested ? LoadClips() : null;
+        var clips = motionRequested ? LoadClips(motherMotion) : null;
         var people = new List<CrowdPlayerCheck.Person>();
         var result = new Result { unity = Application.unityVersion, lod = lod, motionRequested = motionRequested };
         foreach (var path in Directory.GetFiles("Assets/Pilot", "*.glb").OrderBy(p => p, StringComparer.Ordinal))
@@ -74,25 +81,31 @@ public static class CrowdAvatarCheck
             };
             try
             {
-                Check(path, row, library, buildingPlayer, clips, people);
-                row.passed = row.allRequired && row.isHuman && row.isValid && row.toesMapped &&
-                    row.skinnedMeshes == 4 && row.upperArmRotation > 1 && row.maxMeshMotion > .01f &&
+                var motherLayout = motherLibrary || motherMotion;
+                var strictSkin = library || motherMotion;
+                Check(path, row, strictSkin, motherMotion, buildingPlayer, clips, people);
+                var validMeshCount = motherLayout
+                    ? row.skinnedMeshes >= 1 && row.skinnedMeshes <= 6
+                    : row.skinnedMeshes == 4;
+                row.passed = row.allRequired && row.isHuman && row.isValid && row.baseMeshFound && row.toesMapped &&
+                    validMeshCount && row.upperArmRotation > 1 && row.maxMeshMotion > .01f &&
                     row.toeRotation > 1 && row.maxToeMeshMotion > .002f &&
-                    (!library || row.rightToeRotation > 1 && row.maxRightToeMeshMotion > .002f);
+                    (!strictSkin || row.rightToeRotation > 1 && row.maxRightToeMeshMotion > .002f);
                 if (!row.passed)
-                    row.error = "Humanoid、四个蒙皮部件或肩部、足趾位移未过门槛。";
+                    row.error = "Humanoid、主网格、蒙皮布局或肩部、左右足趾位移未过门槛。";
             }
-            catch (Exception error) when (library)
+            catch (Exception error) when (library || motherMotion)
             {
                 row.error = error.Message;
             }
             result.rows.Add(row);
         }
-        result.passed = result.rows.Count == (library ? 120 : 5) && result.rows.All(row => row.passed);
+        var expectedRows = library ? 120 : motherMotion ? 10 : 5;
+        result.passed = result.rows.Count == expectedRows && result.rows.All(row => row.passed);
         result.motionPassed = motionRequested && result.rows.All(row => row.motion != null && row.motion.passed);
         if (buildingPlayer)
         {
-            if (!result.passed || people.Count != 5)
+            if (!result.passed || people.Count != expectedRows)
                 throw new InvalidOperationException("玩家包的人形 Avatar 快验有失败项。");
             BuildPlayer(scene, args[playerIndex + 1], people, clips);
             return;
@@ -105,7 +118,7 @@ public static class CrowdAvatarCheck
             throw new InvalidOperationException("人形 Avatar 快验有失败项。");
     }
 
-    static void Check(string path, Row row, bool library, bool buildingPlayer,
+    static void Check(string path, Row row, bool strictSkin, bool motherMotion, bool buildingPlayer,
         Dictionary<string, AnimationClip> clips, List<CrowdPlayerCheck.Person> people)
     {
         GameObject model = null;
@@ -139,14 +152,27 @@ public static class CrowdAvatarCheck
 
             row.mappedBones = human.Count;
             row.allRequired = required;
-            var skeleton = root.GetComponentsInChildren<Transform>().Select(bone => new SkeletonBone {
-                name = bone.name, position = bone.localPosition, rotation = bone.localRotation,
-                scale = bone.localScale
-            }).ToArray();
-            avatar = AvatarBuilder.BuildHumanAvatar(root.gameObject, new HumanDescription {
-                human = human.ToArray(), skeleton = skeleton, armStretch = .05f, legStretch = .05f,
-                upperArmTwist = .35f, lowerArmTwist = .35f, upperLegTwist = .5f, lowerLegTwist = .5f
-            });
+            var bones = root.GetComponentsInChildren<Transform>();
+            var rotations = bones.Select(bone => bone.localRotation).ToArray();
+            try
+            {
+                if (motherMotion)
+                    S0HumanoidPose.AlignArms(root, human.ToDictionary(bone =>
+                        bone.humanName, bone => byName[Normalized(bone.boneName)]));
+                var skeleton = bones.Select(bone => new SkeletonBone {
+                    name = bone.name, position = bone.localPosition, rotation = bone.localRotation,
+                    scale = bone.localScale
+                }).ToArray();
+                avatar = AvatarBuilder.BuildHumanAvatar(root.gameObject, new HumanDescription {
+                    human = human.ToArray(), skeleton = skeleton, armStretch = .05f, legStretch = .05f,
+                    upperArmTwist = .35f, lowerArmTwist = .35f, upperLegTwist = .5f, lowerLegTwist = .5f
+                });
+            }
+            finally
+            {
+                for (var index = 0; index < bones.Length; index++)
+                    bones[index].localRotation = rotations[index];
+            }
             row.isHuman = avatar && avatar.isHuman;
             row.isValid = avatar && avatar.isValid;
 
@@ -164,33 +190,39 @@ public static class CrowdAvatarCheck
                     throw new InvalidOperationException($"{path} 缓存了内置管线材质，无法用于 URP 独立验收。");
                 var bind = CrowdMotionCheck.BindPose(animator);
                 row.skinnedMeshes = meshes.Length;
+                var baseMeshes = meshes.Where(mesh => mesh.name == "S4_Base").ToArray();
+                if (baseMeshes.Length != 1)
+                    throw new InvalidOperationException($"{path} 必须有且只有一个 S4_Base 主网格。");
+                row.baseMeshFound = true;
                 (row.upperArmRotation, row.maxMeshMotion) = MeasureSkin(
-                    animator, root, meshes, HumanBodyBones.LeftUpperArm, 1, .72f, library);
-                var baseMesh = meshes.Single(mesh => mesh.name == "S4_Base");
-                if (library)
+                    animator, root, meshes, HumanBodyBones.LeftUpperArm, 1, .72f, strictSkin);
+                var baseMesh = baseMeshes[0];
+                if (strictSkin)
                     bind();
                 (row.toeRotation, row.maxToeMeshMotion) = MeasureSkin(
-                    animator, root, new[] { baseMesh }, HumanBodyBones.LeftToes, -1, .65f, library);
+                    animator, root, new[] { baseMesh }, HumanBodyBones.LeftToes, -1, .65f, strictSkin);
                 bind();
-                if (library)
+                if (strictSkin)
                 {
                     (row.rightToeRotation, row.maxRightToeMeshMotion) = MeasureSkin(
                         animator, root, new[] { baseMesh }, HumanBodyBones.RightToes, -1, .65f, true);
+                    bind();
                 }
                 if (buildingPlayer)
                 {
+                    var robe = FindRobe(meshes, baseMesh);
                     var avatarPath = $"Assets/Pilot/{row.asset}.asset";
                     AssetDatabase.DeleteAsset(avatarPath);
                     AssetDatabase.CreateAsset(avatar, avatarPath);
                     people.Add(new CrowdPlayerCheck.Person {
                         asset = row.asset, sourceSha256 = row.sourceSha256, actor = model.transform,
-                        body = animator, baseMesh = baseMesh, robe = meshes.Single(mesh => mesh.name == "S4_SectRobe")
+                        body = animator, baseMesh = baseMesh, robe = robe, mother = motherMotion
                     });
                     model.SetActive(false);
                 }
                 else if (clips != null)
                     row.motion = CrowdMotionCheck.Measure(model.transform, animator, baseMesh,
-                        meshes.Single(mesh => mesh.name == "S4_SectRobe"), clips, bind);
+                        FindRobe(meshes, baseMesh), clips, bind, mother: motherMotion);
             }
         }
         finally
@@ -202,10 +234,13 @@ public static class CrowdAvatarCheck
         }
     }
 
-    static Dictionary<string, AnimationClip> LoadClips()
+    static SkinnedMeshRenderer FindRobe(SkinnedMeshRenderer[] meshes, SkinnedMeshRenderer baseMesh) =>
+        meshes.FirstOrDefault(mesh => mesh.name == "S4_SectRobe" || mesh.name == "IndependentRobePanels") ?? baseMesh;
+
+    static Dictionary<string, AnimationClip> LoadClips(bool mother)
     {
         var result = new Dictionary<string, AnimationClip>();
-        foreach (var name in CrowdMotionCheck.ClipNames)
+        foreach (var name in CrowdMotionCheck.MotionNames(mother))
         {
             var path = $"Assets/Motions/{name}.fbx";
             if (AssetImporter.GetAtPath(path) is not ModelImporter importer)
@@ -234,7 +269,7 @@ public static class CrowdAvatarCheck
         QualitySettings.renderPipeline = pipeline;
         var observer = new GameObject("Crowd test").AddComponent<CrowdPlayerCheck>();
         observer.people = people.ToArray();
-        observer.clips = CrowdMotionCheck.ClipNames.Select(name => clips[name]).ToArray();
+        observer.clips = CrowdMotionCheck.MotionNames(people[0].mother).Select(name => clips[name]).ToArray();
         observer.preview = new GameObject("Preview camera").AddComponent<Camera>();
         observer.preview.clearFlags = CameraClearFlags.SolidColor;
         observer.preview.backgroundColor = new Color(.35f, .42f, .48f);

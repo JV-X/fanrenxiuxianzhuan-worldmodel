@@ -19,6 +19,7 @@ public sealed class CrowdPlayerCheck : MonoBehaviour
         public Animator body;
         public SkinnedMeshRenderer baseMesh;
         public SkinnedMeshRenderer robe;
+        public bool mother;
     }
 
     [Serializable]
@@ -78,7 +79,8 @@ public sealed class CrowdPlayerCheck : MonoBehaviour
         };
         var reportPath = args[index + 1];
         var directory = Path.GetDirectoryName(reportPath);
-        var actions = CrowdMotionCheck.ClipNames.Zip(clips, (name, clip) => (name, clip))
+        var mother = people.All(person => person.mother);
+        var actions = CrowdMotionCheck.MotionNames(mother).Zip(clips, (name, clip) => (name, clip))
             .ToDictionary(pair => pair.name, pair => pair.clip);
         foreach (var person in people)
         {
@@ -90,7 +92,7 @@ public sealed class CrowdPlayerCheck : MonoBehaviour
                 person.actor.gameObject.SetActive(true);
                 var bind = CrowdMotionCheck.BindPose(person.body);
                 row.motion = CrowdMotionCheck.Measure(person.actor, person.body, person.baseMesh, person.robe, actions, bind,
-                    (action, actor, floor) => frames.Add(Snapshot(actor, floor, $"{person.asset}-{action}.png")));
+                    (action, actor, floor) => frames.Add(Snapshot(actor, floor, $"{person.asset}-{action}.png")), person.mother);
                 person.actor.gameObject.SetActive(false);
             }
             catch (Exception error)
@@ -126,9 +128,10 @@ public sealed class CrowdPlayerCheck : MonoBehaviour
         }
         if (string.IsNullOrEmpty(report.error))
         {
-            report.passed = report.standalone && report.graphics == "Metal" && report.rows.Count == 5;
+            var expectedShots = mother ? CrowdMotionCheck.MotionNames(true).Count() : 2;
+            report.passed = report.standalone && report.graphics == "Metal" && report.rows.Count == (mother ? 10 : 5);
             report.motionPassed = report.passed && report.rows.All(row =>
-                row.motion.passed && row.screenshots.Count == 2 && row.magentaPixels < 15 &&
+                row.motion.passed && row.screenshots.Count == expectedShots && row.magentaPixels < 15 &&
                 row.visibleActorPixels.All(count => count > 2000));
         }
         File.WriteAllText(reportPath, JsonUtility.ToJson(report, true));

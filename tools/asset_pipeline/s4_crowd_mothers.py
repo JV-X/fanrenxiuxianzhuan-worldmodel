@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from .s4_crowd_catalog import FACTIONS, FACES, PROFILES
+from .s4_crowd_catalog import FACTIONS, FACES, PROFILES, RECIPES
 
 
 LEVELS = ("LOD0", "LOD1", "LOD2")
@@ -17,8 +17,8 @@ MOTHERS = {
         "hash_field": "sourceSha256",
     },
     "female": {
-        "directory": Path("visual-pilot/realistic-crowd-pilot/hem-fall-repair"),
-        "receipt": Path("visual-pilot/realistic-crowd-pilot/hem-fall-repair/female-handoff.json"),
+        "directory": Path("visual-pilot/realistic-crowd-pilot/hem-fall-repair/short-tunic"),
+        "receipt": Path("visual-pilot/realistic-crowd-pilot/hem-fall-repair/short-tunic/female-handoff.json"),
         "hash_field": "sha256",
     },
 }
@@ -36,6 +36,18 @@ def mother_for_recipe(recipe):
     if body_type == "女":
         return "female"
     raise ValueError(f"群演身形性别无效：{body_type}")
+
+
+def sample_recipes():
+    """选择覆盖五个门派、男女母型和四类身形的十套样本。"""
+    profiles = tuple(PROFILES)
+    selected = []
+    for index, faction in enumerate(FACTIONS):
+        for gender in ("man", "woman"):
+            profile = next(name for name in profiles[index % 2::2] if name.startswith(gender + "-"))
+            selected.append(next(recipe for recipe in RECIPES
+                                 if recipe.profile == profile and recipe.faction == faction))
+    return tuple(selected)
 
 
 def source_levels(crowd_root, mother):

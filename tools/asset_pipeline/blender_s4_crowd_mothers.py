@@ -9,7 +9,7 @@ from pathlib import Path
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -17,7 +17,7 @@ from tools.asset_pipeline.blender_qc import file_sha256, glb_document, load_glb,
 from tools.asset_pipeline.blender_rig import HUMAN_BONES
 from tools.asset_pipeline.s4_crowd_catalog import FACTIONS, FACES, HAIR, PROFILES, RECIPES
 from tools.asset_pipeline.s4_crowd_mothers import (
-    LEVELS, appearance_for_recipe, mother_for_recipe, source_levels, verify_source_levels,
+    LEVELS, appearance_for_recipe, mother_for_recipe, sample_recipes, source_levels, verify_source_levels,
 )
 
 
@@ -30,19 +30,6 @@ PROTECTED_MALE_REGIONS = {
     "Head", "Neck", "Left_Hand", "Right_Hand", "Left_Foot", "Right_Foot",
     "Left_Toes", "Right_Toes",
 }
-
-
-def sample_recipes():
-    """选择覆盖五个门派、男女母型和四类身形的十套样本。"""
-    profiles = tuple(PROFILES)
-    selected = []
-    for index, faction in enumerate(FACTIONS):
-        for gender in ("man", "woman"):
-            profile = next(name for name in profiles
-                           if name.startswith(gender + "-") and profiles.index(name) % 2 == index % 2)
-            selected.append(next(recipe for recipe in RECIPES
-                                 if recipe.profile == profile and recipe.faction == faction))
-    return tuple(selected)
 
 
 def _vertex_group_weights(obj, vertex):
@@ -288,6 +275,19 @@ def _scale_for_profile(armature, appearance, mother):
     }
 
 
+def bake_profile_scale(armature, meshes):
+    """将身形比例写入绑定骨位置和网格，清除骨架对象的拉伸。"""
+    rig_world = armature.matrix_world.copy()
+    mesh_worlds = [mesh.matrix_world.copy() for mesh in meshes]
+    armature.scale = (1, 1, 1)
+    bpy.context.view_layer.update()
+    armature.data.transform(armature.matrix_world.inverted() @ rig_world)
+    for mesh, previous in zip(meshes, mesh_worlds):
+        mesh.data.transform(mesh.matrix_world.inverted() @ previous)
+        mesh.data.update()
+    bpy.context.view_layer.update()
+
+
 def enforce_skin_influence_limit(meshes, bone_names, max_influences):
     """保留每个顶点权重最高的骨骼并重新归一化。"""
     if max_influences < 1:
@@ -459,6 +459,7 @@ def build_variant(recipe, crowd_root, output_root):
 
         _add_accessory(armature, base_mesh, accessory_material, recipe, appearance, lod)
         meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+        bake_profile_scale(armature, meshes)
         bone_names = {bone.name for bone in armature.data.bones}
         enforce_skin_influence_limit(meshes, bone_names, 4)
         mesh_report = _audit_model(armature, meshes)
@@ -502,9 +503,10 @@ def _make_render_material(name, color):
 
 
 def create_preview(sample_variants, output_root):
-    """渲染十套已导出模型的正面同场预览。"""
+    """渲染十套已导出模型的正、侧、背三视图。"""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
+    poses = []
     for index, variant in enumerate(sample_variants):
         before = set(bpy.data.objects)
         path = output_root / variant["levels"][0]["file"]
@@ -514,6 +516,8 @@ def create_preview(sample_variants, output_root):
         if armature is None:
             raise ValueError(f"{path.name} 预览导入缺少骨架")
         armature.location.x = (index - 4.5) * 1.30
+        armature.rotation_mode = "QUATERNION"
+        poses.append((armature, armature.rotation_quaternion.copy()))
 
     ground_mesh = bpy.data.meshes.new("Crowd Preview Ground")
     ground_mesh.from_pydata([(-9, -4, -0.025), (9, -4, -0.025), (9, 4, -0.025), (-9, 4, -0.025)], [], [(0, 1, 2, 3)])
@@ -560,8 +564,12 @@ def create_preview(sample_variants, output_root):
         light.data.size = size
         light.rotation_euler = (target - light.location).to_track_quat("-Z", "Y").to_euler()
 
-    scene.render.filepath = str((output_root / "crowd-preview.png").resolve())
-    bpy.ops.render.render(write_still=True)
+    for name, angle in (("crowd-preview", 0), ("crowd-preview-side", 90), ("crowd-preview-back", 180)):
+        orientation = Quaternion((0, 0, 1), math.radians(angle))
+        for armature, rest in poses:
+            armature.rotation_quaternion = orientation @ rest
+        scene.render.filepath = str((output_root / f"{name}.png").resolve())
+        bpy.ops.render.render(write_still=True)
 
 
 def main():
@@ -570,9 +578,11 @@ def main():
     parser.add_argument("--crowd-root", type=Path,
                         default=Path("assets/production/s4_common_kit/crowd"))
     parser.add_argument("--samples", action="store_true", help="只生成覆盖五门派与男女的十套样本")
-    parser.add_argument("--preview", action="store_true", help="为十套样本渲染正面同场预览")
+    parser.add_argument("--preview", action="store_true", help="为十套代表样本渲染三视图")
     parser.add_argument("--recipe", choices=[recipe.key for recipe in RECIPES], help="只生成指定配方")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    if args.preview and args.recipe:
+        parser.error("--preview 需要十套样本或完整库")
 
     crowd_root = args.crowd_root.resolve(strict=True)
     output_root = args.output.resolve()
@@ -608,9 +618,8 @@ def main():
         "recipes": [asdict(recipe) for recipe in recipes],
     })
     if args.preview:
-        if not args.samples:
-            parser.error("--preview 必须与 --samples 一起使用")
-        create_preview(variants, output_root)
+        by_key = {variant["recipe"]["key"]: variant for variant in variants}
+        create_preview([by_key[recipe.key] for recipe in samples], output_root)
     print(json.dumps({"produced": len(variants), "lods": len(LEVELS), "cost_points": 0}, ensure_ascii=False))
 
 
