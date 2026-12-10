@@ -6,13 +6,17 @@ import math
 from pathlib import Path
 import sys
 
+import bmesh
 import bpy
 import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from blender_qc import file_sha256
-from blender_rig import import_asset
+from blender_rig import import_asset, mesh_snapshot
 from blender_s4_fracture import image_texture
+from blender_s4_qu_hun_rig import limb_masks
 
 SIZE = 1536
 
@@ -98,6 +102,148 @@ def sample_face(reference,x,z):
     dx,dy=(u-a)[:,None],(v-b)[:,None]
     return ((1-dy)*((1-dx)*reference[b,a]+dx*reference[b,a+1])+
             dy*((1-dx)*reference[b+1,a]+dx*reference[b+1,a+1]))
+
+
+def eye_shape(points):
+    x, _, z = points.T
+    across = (abs(x) - .032) / .016
+    center = 1.643 + .0030 * across
+    return across, z - center
+
+
+def refine_profile(mesh, body_surface):
+    snapshot = mesh_snapshot(mesh)
+    points = snapshot.points
+    x, y, z = points.T
+    if mesh.name == "QuHun_Body":
+        _, source, lookup = np.unique(np.round(points * 1e6).astype(np.int64), axis=0,
+                                      return_index=True, return_inverse=True)
+        edges = np.unique(np.sort(lookup[snapshot.edges], axis=1), axis=0)
+        arm, _ = limb_masks(points[source], edges)
+        hand = smooth(.310, .362, abs(x)) * (1 - smooth(.868, .934, z))
+        taper = .40 * arm[lookup] * (1 - hand) * smooth(.797, .896, z) * (1 - smooth(1.101, 1.275, z))
+        arm_axis = np.interp(z, (.84, .906, 1.163, 1.417), (.352, .331, .246, .180))
+        cuffs = taper * (1 - smooth(.887, .987, z))
+        points[:, 0] = np.sign(x) * (abs(x) + (arm_axis - abs(x)) * taper)
+        points[:, 1] += (.013 - y) * taper
+        points[:, 2] += cuffs * .112
+        eye, eye_height = eye_shape(points)
+        eye_region = np.exp(-.65 * eye ** 4) * (1 - smooth(-.058, -.025, y))
+        socket = np.exp(-(eye_height / .0105) ** 2)
+        upper_lid = np.exp(-((eye_height - .007) / .0061) ** 2)
+        lower_lid = np.exp(-((eye_height + .007) / .0068) ** 2)
+        brow = np.exp(-((eye_height - .017) / .0068) ** 2)
+        points[:, 1] += eye_region * (.0040 * socket - .0023 * upper_lid - .0013 * lower_lid - .0017 * brow)
+    elif mesh.name.startswith("QuHun_Shoulder_") or mesh.name == "QuHun_ChestCollar":
+        collar = mesh.name == "QuHun_ChestCollar"
+        old_y = y.copy()
+        if collar:
+            points[:, 2] += .019 * (1 - smooth(1.287, 1.395, z))
+        else:
+            shoulder = smooth(.114, .203, abs(x))
+            # 收合外端角，使肩片沿肩线倾斜。
+            lower_edge = 1 - smooth(1.320, 1.406, z)
+            points[:, 0] -= np.sign(x) * shoulder * (.006 + .017 * lower_edge)
+            points[:, 2] += .012 + .008 * (1 - shoulder) + .010 * lower_edge
+        for index, (px, _, pz) in enumerate(points):
+            body, _, _, _ = body_surface.ray_cast(Vector((px, -1, pz)), Vector((0, 1, 0)))
+            if body is None:
+                continue
+            clearance = body.y - old_y[index]
+            margin, thickness = (.0040, .57) if collar else (.0017, .52)
+            points[index, 1] = body.y - margin - clearance * thickness
+    elif mesh.name == "QuHun_Hat":
+        radius = np.hypot(x, (y - .025) / .94)
+        angle = np.arctan2(x, -((y - .025) / .94))
+        level = z - .018 - .015 * np.cos(angle) * radius / .25
+        brim = smooth(.206, .246, radius)
+        points[:, 2] += .43 * brim * (level - 1.696)
+        edge = smooth(.223, .246, radius) * (1 - smooth(1.704, 1.716, level))
+        points[:, 0] *= 1 + .011 * edge
+        points[:, 1] += .011 * edge * (y - .025)
+    else:
+        return
+    inverse = mesh.matrix_world.inverted()
+    for vertex, point in zip(mesh.data.vertices, points, strict=True):
+        vertex.co = inverse @ Vector(point)
+    mesh.data.update()
+
+
+def waist_cord_x(height):
+    return .077 + .034 * np.sin(height * np.pi * .70) - .026 * height
+
+
+def add_waist_trim(mesh):
+    snapshot = mesh_snapshot(mesh)
+    surface = BVHTree.FromPolygons(snapshot.points, snapshot.triangles.tolist(), all_triangles=True)
+    inverse = mesh.matrix_world.inverted()
+    geometry = bmesh.new()
+    geometry.from_mesh(mesh.data)
+    rings = []
+    try:
+        # 两股绳沿前襟右侧垂落，末梢收至同一粒暗铜坠。
+        for strand in (0, 1):
+            rings.clear()
+            for index, fraction in enumerate(np.linspace(0, 1, 24)):
+                x = waist_cord_x(fraction) + .008 * strand * np.sin(fraction * np.pi)
+                z = 1.077 - .251 * fraction
+                point, _, _, _ = surface.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))
+                if point is None:
+                    raise ValueError("曲魂腰绳失去前襟底面")
+                y = point.y - .004 - .006 * np.sin(fraction * np.pi)
+                radius = .0023 if strand == 0 else .0017
+                if index >= 20 and strand == 0:
+                    radius += .006 * np.sin((index - 19) * np.pi / 5)
+                rings.append([
+                    geometry.verts.new(inverse @ Vector((x + radius * np.cos(angle),
+                                                         y + radius * np.sin(angle), z)))
+                    for angle in np.arange(8) * np.pi / 4
+                ])
+            geometry.faces.new(tuple(reversed(rings[0])))
+            for upper, lower in zip(rings, rings[1:]):
+                for index in range(8):
+                    after = (index + 1) % 8
+                    side = geometry.faces.new((upper[index], upper[after], lower[after], lower[index]))
+                    side.smooth = True
+            geometry.faces.new(rings[-1])
+        bmesh.ops.recalc_face_normals(geometry, faces=list(geometry.faces))
+        geometry.to_mesh(mesh.data)
+    finally:
+        geometry.free()
+
+
+def add_eyes(body_surface):
+    geometry = bmesh.new()
+    segments = 32
+    try:
+        for sign in (-1, 1):
+            def eye_point(radius, angle, depth):
+                x = sign * (.032 + radius * .0148 * np.cos(angle))
+                base_z = 1.643 + .003 * (abs(x) - .032) / .016
+                z = base_z + radius * .0055 * np.sin(angle)
+                hit, _, _, _ = body_surface.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))
+                if hit is None:
+                    raise ValueError("曲魂眼球缺少眼窝表面")
+                return geometry.verts.new((x, hit.y + depth, z))
+
+            rings = []
+            for radius, depth in ((.28, -.0025), (.53, -.0021), (.72, -.0016), (.89, -.0011), (1, -.0005), (1, .0008)):
+                rings.append([eye_point(radius, index * 2 * np.pi / segments, depth) for index in range(segments)])
+            center = eye_point(0, 0, -.0027)
+            for segment in range(segments):
+                after = (segment + 1) % segments
+                geometry.faces.new((center, rings[0][segment], rings[0][after])).smooth = True
+                for inner, outer in zip(rings, rings[1:]):
+                    geometry.faces.new((inner[segment], outer[segment], outer[after], inner[after])).smooth = True
+            geometry.faces.new(rings[-1])
+        bmesh.ops.recalc_face_normals(geometry, faces=list(geometry.faces))
+        mesh = bpy.data.meshes.new("QuHun_Eyes")
+        geometry.to_mesh(mesh)
+    finally:
+        geometry.free()
+    eyes = bpy.data.objects.new("QuHun_Eyes", mesh)
+    bpy.context.scene.collection.objects.link(eyes)
+    return eyes
 
 
 def channels(part,points,normals,reference):
@@ -191,6 +337,94 @@ def channels(part,points,normals,reference):
     return np.clip(color,0,1),np.clip(surface,.21,.93),metallic,relief
 
 
+def close_up_channels(part, points, normals, reference):
+    color, roughness, metal, relief = channels(part, points, normals, reference)
+    x, y, z = points.T
+    if part == "QuHun_Hat":
+        radius = np.hypot(x, (y - .025) / .94)
+        angle = np.arctan2(x, -((y - .025) / .94))
+        level = z - .018 - .015 * np.cos(angle) * radius / .25
+        band = smooth(.230, .246, radius) * smooth(1.675, 1.684, level) * (1 - smooth(1.713, 1.730, level))
+        stitch = (level - 1.681) / .010
+        rails = smooth(.72, .91, abs(np.cos(stitch * np.pi)))
+        row = np.floor(stitch)
+        warp = smooth(.36, .73, np.cos(55 * angle + np.pi * row))
+        weave = smooth(.26, .88, np.sin(540 * radius + 1.25 * np.cos(63 * angle)))
+        tiles = band * np.clip(.73 * rails + .91 * warp * (1 - .72 * rails), 0, 1)
+        color *= (.37 + .10 * weave[:, None]) * (1 - .65 * band[:, None])
+        color += tiles[:, None] * np.array((.053, .067, .081))
+        relief = .00019 * weave + .00175 * tiles
+        roughness = np.clip(.87 - .21 * tiles, .2, .9)
+    elif part == "QuHun_Eyes":
+        eye, height = eye_shape(points)
+        iris = 1 - smooth(.0046, .0059, np.hypot(abs(x) - .032, height))
+        pupil = 1 - smooth(.0022, .0030, np.hypot(abs(x) - .032, height))
+        edge = smooth(.56, 1, np.hypot(eye / .925, height / .0055))
+        clear = np.array((.203, .193, .184))
+        brown = np.array((.059, .041, .034))
+        color = (clear + iris[:, None] * (brown - clear)) * (1 - .83 * pupil[:, None])
+        color *= 1 - .46 * edge[:, None]
+        roughness = .67 - .16 * iris
+        metal[:] = 0
+        relief[:] = 0
+    elif part.startswith("QuHun_Shoulder_"):
+        width = abs(x)
+        strip = smooth(.80, .96, np.cos(208 * z + 73 * width))
+        pin = smooth(.971, .997, np.cos(220 * width - 40 * z)) * strip
+        color = np.array((.029, .033, .042)) + strip[:, None] * np.array((.065, .079, .094))
+        color += pin[:, None] * np.array((.104, .121, .138))
+        roughness = .76 - .17 * strip
+        metal = .025 + .52 * pin + .22 * strip
+        relief = .0010 * strip + .0005 * pin
+    elif part == "QuHun_ChestCollar":
+        cord = smooth(.67, .97, np.cos(364 * (z - 4.4 * x * x)))
+        color = color * .52 + cord[:, None] * np.array((.036, .044, .051))
+        relief += .00112 * cord
+    elif part == "QuHun_OuterApron":
+        height = np.clip((1.077 - z) / .251, 0, 1)
+        cord_x = waist_cord_x(height)
+        cord = (1 - smooth(.004, .011, abs(x - cord_x))) * smooth(.825, .836, z) * (1 - smooth(1.072, 1.079, z))
+        pendant = 1 - smooth(.54, 1.0, np.hypot((x - waist_cord_x(.95)) / .010, (z - .837) / .015))
+        color = color * .70 + cord[:, None] * np.array((.037, .030, .023))
+        color += pendant[:, None] * np.array((.119, .088, .049))
+        metal += pendant * .38
+        relief += .0003 * cord + .0007 * pendant
+    elif part == "QuHun_Body":
+        width = abs(x)
+        span = np.interp(z, (.84, .94, 1.08, 1.22, 1.40), (.30, .275, .222, .207, .195))
+        arm = smooth(span - .031, span + .009, width) * smooth(.852, .913, z) * (1 - smooth(1.357, 1.452, z))
+        turn = 290 * (z + .24 * width) + 19 * y
+        wraps = arm * smooth(.56, .94, np.cos(turn))
+        edge = arm * smooth(.86, .987, np.cos(turn + .51))
+        stitches = edge * smooth(.75, .98, np.cos(680 * y + 124 * width))
+        chest = (1 - smooth(.078, .151, width)) * (1 - smooth(-.087, -.049, y))
+        closure = (1 - smooth(.001, .0045, abs(x - (.022 + 1.00 * (1.22 - z))))) * chest
+        closure *= smooth(1.072, 1.091, z) * (1 - smooth(1.339, 1.362, z))
+        face_edge = np.interp(z, (1.49, 1.54, 1.61, 1.67, 1.703), (.025, .049, .068, .063, .043))
+        face = (1 - smooth(face_edge - .008, face_edge + .001, width)) * smooth(1.480, 1.526, z)
+        face *= (1 - smooth(-.005, .024, y)) * (1 - smooth(1.680, 1.708, z))
+        # 把原正面参考的眼线对准几何眼窝，补偿帽檐阴影下被低通的眼眉。
+        eye_shift = .011 * smooth(1.601, 1.637, z) * (1 - smooth(1.652, 1.684, z))
+        sample = sample_face(reference, x * 1.08, z + eye_shift)
+        local_average = (sample_face(reference, x - .0038, z + eye_shift) +
+                         sample_face(reference, x + .0038, z + eye_shift)) * .5
+        sample = np.clip(sample + .52 * (sample - local_average), 0, 1)
+        eye, lid_height = eye_shape(points)
+        lid_arch = np.maximum(0, 1 - eye ** 2)
+        lid_edge = np.exp(-((lid_height - .0040 * lid_arch) / .0018) ** 2)
+        lid_edge *= (1 - smooth(.82, 1.08, abs(eye)))
+        eyebrow = np.exp(-((lid_height - .014 - .0041 * lid_arch) / .0029) ** 2)
+        eyebrow *= (1 - smooth(.75, 1.20, abs(eye)))
+        sample *= 1 - (.38 * lid_edge + .43 * eyebrow)[:, None]
+        shade = 1 - .22 * smooth(1.645, 1.688, z)
+        projection = face * (.65 + .35 * smooth(-.06, .51, -normals[:, 1]))
+        cloth = color * (.73 + .27 * face[:, None])
+        cloth += (wraps * .023 + edge * .025 + stitches * .041 + closure * .029)[:, None]
+        color = cloth * (1 - projection[:, None]) + (projection * shade)[:, None] * sample
+        relief += .0018 * wraps + .0012 * edge + .0006 * stitches + .0010 * closure
+    return np.clip(color, 0, 1), roughness, np.clip(metal, 0, 1), relief
+
+
 def bleed(mask,frame,n=6):
     for _ in range(n):
         updated=mask.copy()
@@ -237,6 +471,7 @@ def main():
     parser.add_argument("whitebox",type=Path)
     parser.add_argument("generated_face_reference",type=Path)
     parser.add_argument("output",type=Path)
+    parser.add_argument("--close-up", action="store_true", help="细化斗笠、面部、肩袖及腰部近景")
     args=parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     meshes,rig=import_asset(args.whitebox.resolve())
     if rig or len(meshes)!=13:
@@ -245,15 +480,26 @@ def main():
     out.mkdir(parents=True,exist_ok=True)
     image=read_reference(args.generated_face_reference.resolve())
     meshes.sort(key=lambda obj:obj.name)
+    if args.close_up:
+        body = next(mesh for mesh in meshes if mesh.name == "QuHun_Body")
+        refine_profile(body, None)
+        snapshot = mesh_snapshot(body)
+        body_surface = BVHTree.FromPolygons(snapshot.points, snapshot.triangles.tolist(), all_triangles=True)
+        for mesh in meshes:
+            if mesh != body:
+                refine_profile(mesh, body_surface)
+        add_waist_trim(next(mesh for mesh in meshes if mesh.name == "QuHun_OuterApron"))
+        meshes.append(add_eyes(body_surface))
     smart_uv(meshes)
     position,normal,ids=raster_atlas(meshes)
     base=np.zeros_like(position)
     mr=np.zeros_like(position)
     relief=np.zeros(ids.shape,dtype=np.float32)
     counts={}
+    shade = close_up_channels if args.close_up else channels
     for index,mesh in enumerate(meshes,1):
         select=ids==index
-        color,roughness,metal,heights=channels(mesh.name,position[select],normal[select],image)
+        color,roughness,metal,heights=shade(mesh.name,position[select],normal[select],image)
         base[select]=color
         mr[select]=np.stack((np.ones_like(roughness),roughness,metal),axis=1)
         relief[select]=heights
@@ -277,7 +523,7 @@ def main():
     bpy.ops.export_scene.gltf(filepath=str(glb),export_format="GLB",use_selection=True,export_animations=False)
     report={"whitebox_sha256":file_sha256(args.whitebox),"output_sha256":file_sha256(glb),
             "generated_reference_sha256":file_sha256(args.generated_face_reference),
-            "atlas_size":SIZE,"covered_texels_per_mesh":counts,"paid_points":0,
+            "atlas_size":SIZE,"covered_texels_per_mesh":counts,"paid_points":0,"close_up":args.close_up,
             "reference_notes":"色服分区来自第078与089集设定板。脸部使用已生成正面图局部，帽檐、金属边、布纹及微表面依分件和几何坐标手工设定。",
             "heldout":"第078集 00:12:05.713、第089集 00:03:04.713 保留作图像复核。"}
     (out/"bake-report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n")

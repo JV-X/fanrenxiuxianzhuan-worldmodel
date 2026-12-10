@@ -1,18 +1,19 @@
 --- a/Assets/YuanYinGameCheck.cs
 +++ b/Assets/YuanYinGameCheck.cs
-@@ -130,6 +130,7 @@
+@@ -130,6 +130,8 @@
      Quaternion headRest;
      YinYueSpiritRobe robe;
      YuanYaoSkirt skirt;
 +    RagdollClothContact floorCloth;
++    bool IsQuHun => character is "qu-hun" or "qu-hun-closeup-v4" or "qu-hun-closeup-v5" or "qu-hun-closeup-v6";
 
      public static string Digest(string path)
      {
-@@ -145,7 +146,19 @@
+@@ -145,7 +147,19 @@
          skin = display.skin;
          otherSkins = model.GetComponentsInChildren<SkinnedMeshRenderer>().Where(part => part != skin).ToArray();
          rigRest = display.motionRig.localPosition;
-+        if (character == "qu-hun")
++        if (IsQuHun)
 +        {
 +            var clothes = otherSkins.Where(part => part.name is
 +                "QuHun_Body" or "QuHun_InnerSkirt" or "QuHun_OuterApron" or "QuHun_BackDrape").ToArray();
@@ -28,7 +29,7 @@
          attackLegs = new[] { HumanBodyBones.Hips,
              HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, HumanBodyBones.LeftToes,
              HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, HumanBodyBones.RightToes }
-@@ -341,16 +354,11 @@
+@@ -341,16 +355,11 @@
          if (active < 0)
          {
              display.AdvanceMotion(((flags & CollisionFlags.Sides) == 0 ? speed : 0), dt);
@@ -48,17 +49,17 @@
              }
              if ((flags & CollisionFlags.Below) != 0)
              {
-@@ -391,7 +399,8 @@
+@@ -391,7 +400,8 @@
                          row.thighBefore = legs.Max(leg => leg.Thigh(model.up));
                          row.kneeBefore = legs.Max(leg => leg.Knee());
                      }
 -                    foreach (var leg in legs) leg.Limit(model.up, 39, 68, 1);
 +                    foreach (var leg in legs)
-+                        leg.Limit(model.up, character != "qu-hun" ? 39f : 30f, character != "qu-hun" ? 68f : 48f, 1f);
++                        leg.Limit(model.up, IsQuHun ? 30f : 39f, IsQuHun ? 48f : 68f, 1f);
                      if (row != null)
                      {
                          row.thighAfter = legs.Max(leg => leg.Thigh(model.up));
-@@ -441,6 +450,15 @@
+@@ -441,6 +451,15 @@
          row.gaitSoleLiftM = gaitSoleLift;
      }
 
@@ -74,7 +75,7 @@
      void ApplyCostume()
      {
          var groundHeight = floor.bounds.max.y;
-@@ -449,6 +467,7 @@
+@@ -449,6 +468,7 @@
              robe?.Apply(groundHeight);
              return;
          }
@@ -82,7 +83,7 @@
          if (robe == null && skirt == null) return;
          var feetY = (attackLegs[3].position.y + attackLegs[7].position.y) * .5f;
          var drape = new FallSkirtPose(attackLegs[0].position.y, feetY, groundHeight);
-@@ -557,7 +576,9 @@
+@@ -557,7 +577,9 @@
              mesh = float.PositiveInfinity;
              foreach (var part in otherSkins)
              {
@@ -93,7 +94,7 @@
                  else if (skirt != null && skirt.Draped && part == skirt.Source) skirt.PosedMesh.GetVertices(meshPoints);
                  else
                  {
-@@ -586,8 +607,8 @@
+@@ -586,8 +608,8 @@
          var offset = Quaternion.LookRotation(direction) * new Vector3(side, 1.16f, depth);
          if (Physics.Linecast(place, place + offset, 1 << 8, QueryTriggerInteraction.Ignore))
              offset = Quaternion.LookRotation(direction) * new Vector3(-side, 1.16f, depth);
@@ -104,7 +105,7 @@
          cameraView.transform.position = place + offset;
          cameraView.transform.LookAt(place, Vector3.up);
          return Physics.Linecast(place, cameraView.transform.position, 1 << 8, QueryTriggerInteraction.Ignore);
-@@ -606,6 +627,7 @@
+@@ -606,6 +628,7 @@
      void ResetActor()
      {
          skirt?.Restore();
@@ -112,7 +113,7 @@
          ClearGaitSoleLift();
          fitted?.Dispose();
          fitted = null;
-@@ -624,6 +646,7 @@
+@@ -624,6 +647,7 @@
      {
          robe?.Dispose();
          skirt?.Dispose();

@@ -25,6 +25,7 @@ RIGID_PARTS = {
     "QuHun_HatCurtain_Right": "Right_HatCurtain",
     "QuHun_RearTie_Left": "Left_RearTie",
     "QuHun_RearTie_Right": "Right_RearTie",
+    "QuHun_Eyes": "Head",
 }
 GARMENT_PARTS = {"QuHun_InnerSkirt", "QuHun_OuterApron"}
 
@@ -302,8 +303,9 @@ def main():
     parser.add_argument("output",type=Path)
     args=parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     meshes, previous=import_asset(args.source.resolve())
-    if previous or len(meshes)!=13:
-        raise ValueError("曲魂绑骨需要已通过静态验收的 13 部件资产")
+    eye_meshes = sum(mesh.name == "QuHun_Eyes" for mesh in meshes)
+    if previous or len(meshes) != 13 + eye_meshes:
+        raise ValueError("曲魂绑骨需要完整的 13 个基础分件，近景可另带眼球分件")
     snapshots={mesh.name:mesh_snapshot(mesh) for mesh in meshes}
     rig=build_rig()
     groups={mesh.name:apply_weights(mesh,rig,snapshots[mesh.name]) for mesh in meshes}

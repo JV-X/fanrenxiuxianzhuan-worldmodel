@@ -114,6 +114,12 @@ public static class QuHunAvatarCheck
             report.mappedBones = bindings.Count;
             var skins = model.GetComponentsInChildren<SkinnedMeshRenderer>();
             report.skinnedMeshes = skins.Length;
+            var eyes = skins.SingleOrDefault(skin => skin.name == "QuHun_Eyes");
+            var expectedSkins = eyes ? 14 : 13;
+            if (report.skinnedMeshes != expectedSkins ||
+                (eyes && eyes.sharedMesh.boneWeights.Any(weight =>
+                    weight.weight0 < .999f || eyes.bones[weight.boneIndex0] != human["head"])))
+                throw new InvalidOperationException("曲魂蒙皮分件或眼球挂点无效");
             report.mappedPbr = skins.All(skin => skin.sharedMaterial.GetTexturePropertyNames()
                                          .Count(property => skin.sharedMaterial.GetTexture(property)) >= 3);
             report.independentAccessories = skins.Where(skin => skin.name is "QuHun_Hat" or "QuHun_HatCurtain_Left"
@@ -158,7 +164,7 @@ public static class QuHunAvatarCheck
         }
 
         File.WriteAllText(args[option + 1], JsonUtility.ToJson(report, true));
-        if (!report.valid || !report.humanoid || report.skinnedMeshes != 13 || report.tPoseMaxArmErrorDeg > .1f ||
+        if (!report.valid || !report.humanoid || report.tPoseMaxArmErrorDeg > .1f ||
             report.restoredPoseMaximumM > .00001f || report.restoredPoseMaximumDeg > .1f ||
             report.independentAccessories.Length != 5 || report.motions.Count != 5)
             throw new InvalidOperationException("曲魂 Unity 导入或人形构建失败");
