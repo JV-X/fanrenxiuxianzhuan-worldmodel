@@ -57,6 +57,13 @@
     "gameplay": "rig-local-v6/gameplay-check",
     "gameplay_patch": "../s4_ji_yin/gameplay.patch"
   },
+  "ji-yin-appearance": {
+    "folder": "s4_batch2_xinghai/character-boards/ji-yin-ancestor",
+    "source": "rig-appearance-v10/JiYin-rigged.glb",
+    "sha256": "2101bcebced6992feae85199fab157db56c566882043076c555fed7d0e3be0ac",
+    "gameplay": "rig-appearance-v10/gameplay-check",
+    "gameplay_patch": "../s4_ji_yin/gameplay.patch"
+  },
   "qu-hun-closeup-v6": {
     "folder": "s4_batch2_xinghai/character-boards/qu-hun",
     "source": "rig/closeup-v6/QuHun-rigged.glb",

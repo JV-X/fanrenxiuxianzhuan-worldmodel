@@ -25,7 +25,7 @@ public static class JiYinRigCheck
     sealed class Report
     {
         public string sourceSha256, unity;
-        public int meshes, triangles, mappedBones, leftSole, rightSole, innerLegs;
+        public int meshes, triangles, mappedBones, leftSole, rightSole, innerLegs, appearanceParts;
         public float heightM, bottomM;
         public Bones[] dominantPhysicsSamples;
         public bool passed;
@@ -40,7 +40,8 @@ public static class JiYinRigCheck
         {
             var actor = (GameObject)PrefabUtility.InstantiatePrefab(model, root.transform);
             var skins = actor.GetComponentsInChildren<SkinnedMeshRenderer>();
-            Require(skins.Length == 40, "极阴需要 38 个原件和两条内裤腿");
+            var appearanceParts = skins.Count(skin => skin.name is "JiYin_BeardTufts" or "JiYin_PauldronScales");
+            Require(appearanceParts is 0 or 2 && skins.Length == 40 + appearanceParts, "极阴蒙皮分件不全");
             var avatar = S0HumanoidPose.EnsureAvatar(root.transform, "Assets/Character/JiYinAvatar.asset");
             Require(avatar && avatar.avatar && avatar.avatar.isHuman && avatar.avatar.isValid, "极阴人形 Avatar 无效");
             var mapped = Enumerable.Range(0, (int)HumanBodyBones.LastBone)
@@ -48,20 +49,21 @@ public static class JiYinRigCheck
             Require(mapped == 21 && avatar.GetBoneTransform(HumanBodyBones.LeftToes)
                 && avatar.GetBoneTransform(HumanBodyBones.RightToes), "极阴人形映射或鞋尖不全");
             var materials = skins.Select(skin => skin.sharedMaterial).Distinct().ToArray();
-            Require(materials.Length == 3, "极阴绑定版缺少两套原 PBR 图集或裤腿材质");
+            Require(materials.Length == 3 + appearanceParts, "极阴绑定版 PBR 图集不全");
             foreach (var material in materials)
             {
                 Require(material && material.shader && material.shader.name != "Hidden/InternalErrorShader", "极阴着色器缺失");
                 foreach (var property in new[] { "baseColorTexture", "normalTexture", "metallicRoughnessTexture" })
                 {
                     var texture = material.HasProperty(property) ? material.GetTexture(property) : null;
-                    var size = material.name == "JiYin-inner-legs" ? 256 : 2048;
+                    var size = material.name is "JiYin-portrait-and-armor" or "JiYin-robe" ? 2048 : 256;
                     Require(texture && texture.width == size && texture.height == size, $"极阴材质缺少 {size} 像素的 {property}");
                 }
             }
             var report = ReadSkin(skins);
             CheckLegCoverage(skins, avatar);
             report.innerLegs = 2;
+            report.appearanceParts = appearanceParts;
             report.unity = Application.unityVersion;
             report.mappedBones = mapped;
             using var hash = SHA256.Create();
@@ -112,7 +114,7 @@ public static class JiYinRigCheck
         finally { UnityEngine.Object.DestroyImmediate(mesh); }
         report.heightM = top - report.bottomM;
         report.dominantPhysicsSamples = samples.Select(row => new Bones { name = row.Key, vertices = row.Value }).ToArray();
-        Require(report.triangles == 22416 && Mathf.Abs(report.heightM - 1.8f) < .01f && Mathf.Abs(report.bottomM) < .01f,
+        Require(report.triangles >= 22416 && Mathf.Abs(report.heightM - 1.8f) < .01f && Mathf.Abs(report.bottomM) < .01f,
             "极阴原网格面数、身高或脚底变化");
         Require(report.leftSole >= 20 && report.rightSole >= 20, "极阴鞋底样本不足");
         var shortBones = samples.Where(row => row.Value < 8).Select(row => row.Key).ToArray();
