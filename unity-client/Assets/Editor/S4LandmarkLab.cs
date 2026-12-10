@@ -38,6 +38,7 @@ public static partial class S4LandmarkLab
         public ModelInput nascentSoul;
         public ModelInput crowdSample;
         public CoreCharacterInput[] coreCharacters;
+        public S4LandmarkHanLiDisplay.MotionSource[] coreMotions;
         public SwordFlightInput hanLiSwordFlight;
         public HuanglingInput huanglingDing;
     }

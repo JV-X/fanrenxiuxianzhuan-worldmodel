@@ -414,7 +414,7 @@ if combined:
     manifest["combined"] = True
     if os.environ.get("S4_LANDMARK_CORE_CHARACTERS") == "1":
         from s4_core_landmark_inputs import prepare_core_characters
-        manifest["coreCharacters"] = prepare_core_characters(root, imports)
+        manifest["coreCharacters"], manifest["coreMotions"] = prepare_core_characters(root, imports)
         auxiliary.update({row["model"]: row["sha256"] for row in manifest["coreCharacters"]})
     override = os.environ.get("S4_LANDMARK_CROWD_ROOT")
     crowd_root = Path(override).resolve(strict=True) if override else sources / "crowd"
@@ -716,6 +716,10 @@ if not report.is_file():
     raise SystemExit(f"Unity 未生成报告：{log}")
 verdict = json.loads(report.read_text(encoding="utf-8"))
 expected = hashlib.sha256(inputs).hexdigest()
+if manifest.get("combined") and os.environ.get("S4_LANDMARK_REQUIRE_FOCUS") == "1":
+    walks = verdict.get("walks") or []
+    if not walks or any(walk.get("unfocusedFrames") != 0 for walk in walks):
+        raise SystemExit(f"合体性能复验含失焦路线。已保存报告与逐帧记录：{report}")
 if manifest.get("combined") and target_fps is not None and verdict.get("targetFrameRate") != int(target_fps):
     raise SystemExit("Unity 未应用请求的合体测试帧率上限。")
 if verdict["inputsSha256"] != expected:
@@ -732,12 +736,18 @@ if crowd := manifest.get("crowdSample"):
         raise SystemExit(f"合体场写实群演模型或截图与当前输入不符：{report}")
 if core := manifest.get("coreCharacters"):
     actual = verdict.get("coreCharacters") or []
+    motions = manifest.get("coreMotions", [])
     if (len(actual) != len(core) or any(
             not row.get("pass") or row.get("sha256") != expected["sha256"]
             or row.get("id") != expected["model"]
+            or (motions and ([phase.get("name") for phase in row.get("phases", [])]
+                             != [motion["name"] for motion in motions]
+                             or any(not phase.get("pass") or phase.get("sha256") != motion["sha256"]
+                                    or not (output / phase["screenshot"]).is_file()
+                                    for phase, motion in zip(row["phases"], motions))))
             or any(not (output / f"{row['id']}-{state}.png").is_file() for state in ("with", "without"))
             for row, expected in zip(actual, core))):
-        raise SystemExit(f"合体核心角色与独立验收指纹或待机实拍不符：{report}")
+        raise SystemExit(f"合体核心角色与独立验收指纹或动作实拍不符：{report}")
 if manifest.get("hanLiDisplay"):
     hero = verdict.get("hanLiDisplay") or {}
     if not hero.get("pass") or any(hero.get(key) != manifest["hanLiDisplay"][key] for key in ("sha256", "triangles", "bones")):

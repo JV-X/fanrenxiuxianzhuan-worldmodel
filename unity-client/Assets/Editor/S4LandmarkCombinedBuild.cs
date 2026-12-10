@@ -200,7 +200,7 @@ public static partial class S4LandmarkLab
             renderers = transportRoot.GetComponentsInChildren<MeshRenderer>().Count(renderer => renderer.enabled),
         });
         combined.tiles = tiles.ToArray();
-        PlaceCoreCharacters(combined, inputs.coreCharacters);
+        PlaceCoreCharacters(combined, inputs.coreCharacters, inputs.coreMotions);
         if (inputs.crowdSample is { triangles: > 0 })
             PlaceCrowdSample(combined, inputs.crowdSample, tiles.Single(tile => tile.id == "yellow-maple-terrace"));
         if (inputs.goldSwarm is { site: { Length: > 0 } })

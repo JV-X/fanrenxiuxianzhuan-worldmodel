@@ -14,20 +14,27 @@ public static partial class S4LandmarkLab
         public string model, title, site, sha256;
     }
 
-    static void PlaceCoreCharacters(S4LandmarkCombined combined, CoreCharacterInput[] entries)
+    static void PlaceCoreCharacters(S4LandmarkCombined combined, CoreCharacterInput[] entries,
+        S4LandmarkHanLiDisplay.MotionSource[] sources)
     {
         if (entries == null || entries.Length == 0) return;
-        if (!combined.hanLiDisplay || !combined.hanLiDisplay.HasMotion)
-            throw new InvalidOperationException("合体核心角色需要已导入的待机动作。");
-        var motion = combined.hanLiDisplay.motionController.animationClips.Single(clip => clip.name == "idle");
-        var path = Root + "/Generated/Core idle.controller";
+        var motionNames = new[] { "idle", "walk", "run", "jump", "sword-swing", "hit-reaction" };
+        if (sources == null || !sources.Select(source => source.name).SequenceEqual(motionNames))
+            throw new InvalidOperationException("合体核心角色缺少完整动作输入。");
+        using var digest = SHA256.Create();
+        var path = Root + "/Generated/Core motion.controller";
         AssetDatabase.DeleteAsset(path);
         var controller = AnimatorController.CreateAnimatorControllerAtPath(path);
         var machine = controller.layers[0].stateMachine;
-        var state = machine.AddState("idle");
-        state.motion = motion;
-        machine.defaultState = state;
-        using var digest = SHA256.Create();
+        foreach (var source in sources)
+        {
+            var clip = ReadHanLiClip($"{Root}/Imports/core-{source.name}.fbx", source.sha256, digest);
+            var state = machine.AddState(source.name);
+            state.motion = clip;
+            if (source.name == "idle")
+                machine.defaultState = state;
+        }
+        combined.coreMotionSources = sources;
         combined.coreActors = entries.Select(entry =>
         {
             var sha = BitConverter.ToString(digest.ComputeHash(File.ReadAllBytes($"{Root}/Imports/{entry.model}.glb")))
