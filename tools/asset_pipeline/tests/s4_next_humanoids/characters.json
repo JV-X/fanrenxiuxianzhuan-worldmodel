@@ -13,5 +13,23 @@
     "folder": "s4_batch1_tiannan/character-boards/li-feiyu",
     "source": "rig-motion-structure/weight-candidate/LiFeiyu-rig.glb",
     "sha256": "064f5b92de958ff57433d7271dea946639aff52f052a5b2e3adc10d307c36949"
+  },
+  "ling-xiao-feng-masked-lod0": {
+    "folder": "s4_batch2_xinghai/character-boards/twin-saints/source-completed/ling-xiao-feng",
+    "source": "masked-outfit/v5/lod/LOD0.glb",
+    "sha256": "ad8434673f871b4d81d975546f2ca671928b82ee110f990713f80d757e209f42",
+    "gameplay": "gameplay-check-masked-lod0"
+  },
+  "ling-xiao-feng-masked-lod1": {
+    "folder": "s4_batch2_xinghai/character-boards/twin-saints/source-completed/ling-xiao-feng",
+    "source": "masked-outfit/v5/lod/LOD1.glb",
+    "sha256": "d8657cb0250bdb6ef4a5c6a028eab49a8bdc16f1462be8e874186bdae8470e02",
+    "gameplay": "gameplay-check-masked-lod1"
+  },
+  "ling-xiao-feng-masked-lod2": {
+    "folder": "s4_batch2_xinghai/character-boards/twin-saints/source-completed/ling-xiao-feng",
+    "source": "masked-outfit/v5/lod/LOD2.glb",
+    "sha256": "6c09dfd718cecd3b97860ec4657dbb88ae627f713bb8b9bfef8dfae7e0c40275",
+    "gameplay": "gameplay-check-masked-lod2"
   }
 }

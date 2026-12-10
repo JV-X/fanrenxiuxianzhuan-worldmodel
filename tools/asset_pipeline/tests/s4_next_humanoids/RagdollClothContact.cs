@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-/// <summary>曲魂衣片的地面接触，仅在布娃娃开始后改动可见网格。</summary>
-public sealed class QuHunCloth : IDisposable
+/// <summary>人形衣片的地面接触，仅在布娃娃开始后改动可见网格。</summary>
+public sealed class RagdollClothContact : IDisposable
 {
     sealed class ClothPart
     {
@@ -18,11 +17,12 @@ public sealed class QuHunCloth : IDisposable
     readonly Mesh pose = new();
     readonly List<Vector3> vertices = new();
 
-    public QuHunCloth(SkinnedMeshRenderer[] skins)
+    public RagdollClothContact(SkinnedMeshRenderer[] skins)
     {
-        parts = skins.Where(part => part.name is "QuHun_Body" or "QuHun_InnerSkirt" or "QuHun_OuterApron" or "QuHun_BackDrape")
-            .Select(part => new ClothPart { source = part }).ToArray();
-        if (parts.Length != 4) throw new InvalidOperationException("曲魂缺少布面部件。");
+        if (skins.Length == 0) throw new ArgumentException("缺少需要处理的衣片。", nameof(skins));
+        parts = new ClothPart[skins.Length];
+        for (var index = 0; index < skins.Length; index++)
+            parts[index] = new ClothPart { source = skins[index] };
     }
 
     public void ApplyFloor(float ground)

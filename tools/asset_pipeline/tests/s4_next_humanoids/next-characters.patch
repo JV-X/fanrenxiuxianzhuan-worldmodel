@@ -4,26 +4,31 @@
      Quaternion headRest;
      YinYueSpiritRobe robe;
      YuanYaoSkirt skirt;
-+    QuHunCloth quHunCloth;
++    RagdollClothContact floorCloth;
 
      public static string Digest(string path)
      {
-@@ -145,7 +146,14 @@
+@@ -145,7 +146,19 @@
          skin = display.skin;
          otherSkins = model.GetComponentsInChildren<SkinnedMeshRenderer>().Where(part => part != skin).ToArray();
          rigRest = display.motionRig.localPosition;
 +        if (character == "qu-hun")
 +        {
-+            quHunCloth = new QuHunCloth(otherSkins);
++            var clothes = otherSkins.Where(part => part.name is
++                "QuHun_Body" or "QuHun_InnerSkirt" or "QuHun_OuterApron" or "QuHun_BackDrape").ToArray();
++            if (clothes.Length != 4) throw new InvalidOperationException("曲魂缺少布面部件。");
++            floorCloth = new RagdollClothContact(clothes);
 +            runThighLimitDegrees = 34f;
 +            runKneeLimitDegrees = 65f;
 +        }
++        if (character.StartsWith("ling-xiao-feng-masked-", StringComparison.Ordinal))
++            floorCloth = new RagdollClothContact(new[] { otherSkins.Single(part => part.name == "LingXiaoFeng_00") });
          legs = new[] { new Leg(animator, true), new Leg(animator, false) };
 +        display.BeforeFootPlacement = ApplyRunStride;
          attackLegs = new[] { HumanBodyBones.Hips,
              HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, HumanBodyBones.LeftToes,
              HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, HumanBodyBones.RightToes }
-@@ -341,16 +349,11 @@
+@@ -341,16 +354,11 @@
          if (active < 0)
          {
              display.AdvanceMotion(((flags & CollisionFlags.Sides) == 0 ? speed : 0), dt);
@@ -43,17 +48,17 @@
              }
              if ((flags & CollisionFlags.Below) != 0)
              {
-@@ -391,7 +394,8 @@
+@@ -391,7 +399,8 @@
                          row.thighBefore = legs.Max(leg => leg.Thigh(model.up));
                          row.kneeBefore = legs.Max(leg => leg.Knee());
                      }
 -                    foreach (var leg in legs) leg.Limit(model.up, 39, 68, 1);
 +                    foreach (var leg in legs)
-+                        leg.Limit(model.up, quHunCloth == null ? 39f : 30f, quHunCloth == null ? 68f : 48f, 1f);
++                        leg.Limit(model.up, character != "qu-hun" ? 39f : 30f, character != "qu-hun" ? 68f : 48f, 1f);
                      if (row != null)
                      {
                          row.thighAfter = legs.Max(leg => leg.Thigh(model.up));
-@@ -441,6 +445,15 @@
+@@ -441,6 +450,15 @@
          row.gaitSoleLiftM = gaitSoleLift;
      }
 
@@ -69,26 +74,26 @@
      void ApplyCostume()
      {
          var groundHeight = floor.bounds.max.y;
-@@ -449,6 +462,7 @@
+@@ -449,6 +467,7 @@
              robe?.Apply(groundHeight);
              return;
          }
-+        quHunCloth?.ApplyFloor(groundHeight);
++        floorCloth?.ApplyFloor(groundHeight);
          if (robe == null && skirt == null) return;
          var feetY = (attackLegs[3].position.y + attackLegs[7].position.y) * .5f;
          var drape = new FallSkirtPose(attackLegs[0].position.y, feetY, groundHeight);
-@@ -557,7 +571,9 @@
+@@ -557,7 +576,9 @@
              mesh = float.PositiveInfinity;
              foreach (var part in otherSkins)
              {
 -                if (robe != null && part == robe.Source) robe.PosedMesh.GetVertices(meshPoints);
-+                var quHunPart = quHunCloth?.FindVisible(part);
-+                if (quHunPart) quHunPart.GetVertices(meshPoints);
++                var floorClothMesh = floorCloth?.FindVisible(part);
++                if (floorClothMesh) floorClothMesh.GetVertices(meshPoints);
 +                else if (robe != null && part == robe.Source) robe.PosedMesh.GetVertices(meshPoints);
                  else if (skirt != null && skirt.Draped && part == skirt.Source) skirt.PosedMesh.GetVertices(meshPoints);
                  else
                  {
-@@ -586,8 +602,8 @@
+@@ -586,8 +607,8 @@
          var offset = Quaternion.LookRotation(direction) * new Vector3(side, 1.16f, depth);
          if (Physics.Linecast(place, place + offset, 1 << 8, QueryTriggerInteraction.Ignore))
              offset = Quaternion.LookRotation(direction) * new Vector3(-side, 1.16f, depth);
@@ -99,19 +104,19 @@
          cameraView.transform.position = place + offset;
          cameraView.transform.LookAt(place, Vector3.up);
          return Physics.Linecast(place, cameraView.transform.position, 1 << 8, QueryTriggerInteraction.Ignore);
-@@ -606,6 +622,7 @@
+@@ -606,6 +627,7 @@
      void ResetActor()
      {
          skirt?.Restore();
-+        quHunCloth?.Restore();
++        floorCloth?.Restore();
          ClearGaitSoleLift();
          fitted?.Dispose();
          fitted = null;
-@@ -624,6 +641,7 @@
+@@ -624,6 +646,7 @@
      {
          robe?.Dispose();
          skirt?.Dispose();
-+        quHunCloth?.Dispose();
++        floorCloth?.Dispose();
          fitted?.Dispose();
          fitted = null;
          ragdoll?.Dispose();

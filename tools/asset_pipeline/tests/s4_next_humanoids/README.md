@@ -4,7 +4,7 @@
 
 | 角色 | 本轮输入 | 关卡 A |
 | --- | --- | --- |
-| 凌啸风 | 揭面彩版 `rig-candidate/mobility-v3/lod/LOD0.glb` | 三档关卡 A 通过。蒙面外披 V5 的 LOD0 指纹为 `ad8434673f871b4d81d975546f2ca671928b82ee110f990713f80d757e209f42`，三档静态 A 通过，历史 Metal 跳跃第 32 帧外披穿插，另待关卡 B |
+| 凌啸风 | 揭面彩版 `rig-candidate/mobility-v3/lod/LOD0.glb` | 三档关卡 A 通过。蒙面外披 V5 的 LOD0 指纹为 `ad8434673f871b4d81d975546f2ca671928b82ee110f990713f80d757e209f42`，三档静态 A 通过，历史 Metal 深屈膝第 32 帧外披穿插，已在本页后段按三档复验 |
 | 曲魂 | 彩版分靴蒙皮 `rig/segmented-boot/QuHun-rigged.glb` | 白模 A 通过。彩版原片留验的五官、帽檐织纹及肩袖未过 |
 | 厉飞雨 | 局部权重修版 `rig-motion-structure/weight-candidate/LiFeiyu-rig.glb` | 白模 A 通过。彩版面部与交领的原片留验未过 |
 
@@ -32,3 +32,19 @@ tools/asset_pipeline/tests/s4_next_humanoids/run.sh play gate-b-rear
 | 厉飞雨 | `next-v2-front` | `next-v2-rear` | 1.77 cm |
 
 曲魂首轮第 357 帧衣身网格最深下穿 9.89 cm。修正后第 357 帧可在 `next-v3-front/frames/0357.jpg` 对照，整体最深下穿为 0.98 cm。曲魂和厉飞雨复验的是上述彩版的正常玩法机位，近景留验仍按关卡 A 的未过项目跟进。
+
+
+## 凌啸风蒙面 V5 三档
+
+蒙面版本使用已验静态 A 的原模型。播放低收膝轻跳，倒地后仅处理穿过地面的下袍蒙皮。更改前中、远档有 1 帧和 8 帧下穿超过 2.5 厘米。更改后前后斜角各 360 帧，三档都在 2.5 厘米以内。
+
+```bash
+for lod in 0 1 2; do
+  export S4_CHARACTER="ling-xiao-feng-masked-lod$lod"
+  tools/asset_pipeline/tests/s4_next_humanoids/run.sh build
+  tools/asset_pipeline/tests/s4_next_humanoids/run.sh play review-front -s4GameFrontView
+  tools/asset_pipeline/tests/s4_next_humanoids/run.sh play review-rear
+done
+```
+
+各档的回执写在 `gameplay-check-masked-lod0`、`gameplay-check-masked-lod1` 和 `gameplay-check-masked-lod2`。
