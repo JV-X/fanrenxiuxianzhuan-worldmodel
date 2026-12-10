@@ -99,6 +99,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public SpiritPouchAudit spiritPouch;
         public GoldSwarmAudit goldSwarm;
         public CrowdAudit crowdSample;
+        public List<CoreCharacterAudit> coreCharacters = new();
         public S4LandmarkLuoyun.NascentSoulAudit nascentSoul;
         public List<BreakageAudit> breakage = new();
         public List<MapPoint> map = new();
@@ -358,6 +359,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && (!spiritPouch || report.spiritPouch is { pass: true })
             && (!goldSwarm || report.goldSwarm is { pass: true })
             && (!crowdSample || report.crowdSample is { pass: true })
+            && report.coreCharacters.Count == coreActors.Length && report.coreCharacters.All(row => row.pass)
             && (string.IsNullOrEmpty(cave.nascentSoulSha) || report.nascentSoul is { pass: true })
             && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
@@ -383,6 +385,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         var swamp = Find("forbidden-swamp");
         var sea = Find("star-sea");
         var port = Find("coastal-mountain-port");
+        foreach (var instruction in CheckCoreCharacters(report, output))
+            yield return instruction;
         if (crowdSample)
         {
             var skins = crowdSample.GetComponentsInChildren<SkinnedMeshRenderer>();

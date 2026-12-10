@@ -412,6 +412,10 @@ if breakage:
                                                  [sources / name for name in ASSET_DIRS])
 if combined:
     manifest["combined"] = True
+    if os.environ.get("S4_LANDMARK_CORE_CHARACTERS") == "1":
+        from s4_core_landmark_inputs import prepare_core_characters
+        manifest["coreCharacters"] = prepare_core_characters(root, imports)
+        auxiliary.update({row["model"]: row["sha256"] for row in manifest["coreCharacters"]})
     override = os.environ.get("S4_LANDMARK_CROWD_ROOT")
     crowd_root = Path(override).resolve(strict=True) if override else sources / "crowd"
     crowd_handoff = crowd_root / "crowd-report.json"
@@ -711,6 +715,14 @@ if crowd := manifest.get("crowdSample"):
             or checked.get("triangles") != crowd["triangles"]
             or any(not (output / f"huang-feng-crowd-{state}.png").is_file() for state in ("with", "without"))):
         raise SystemExit(f"合体场写实群演模型或截图与当前输入不符：{report}")
+if core := manifest.get("coreCharacters"):
+    actual = verdict.get("coreCharacters") or []
+    if (len(actual) != len(core) or any(
+            not row.get("pass") or row.get("sha256") != expected["sha256"]
+            or row.get("id") != expected["model"]
+            or any(not (output / f"{row['id']}-{state}.png").is_file() for state in ("with", "without"))
+            for row, expected in zip(actual, core))):
+        raise SystemExit(f"合体核心角色与独立验收指纹或待机实拍不符：{report}")
 if manifest.get("hanLiDisplay"):
     hero = verdict.get("hanLiDisplay") or {}
     if not hero.get("pass") or any(hero.get(key) != manifest["hanLiDisplay"][key] for key in ("sha256", "triangles", "bones")):

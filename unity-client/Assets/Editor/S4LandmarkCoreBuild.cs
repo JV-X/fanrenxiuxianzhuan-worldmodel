@@ -1,0 +1,76 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+
+public static partial class S4LandmarkLab
+{
+    [Serializable]
+    sealed class CoreCharacterInput
+    {
+        public string model, title, site, sha256;
+    }
+
+    static void PlaceCoreCharacters(S4LandmarkCombined combined, CoreCharacterInput[] entries)
+    {
+        if (entries == null || entries.Length == 0) return;
+        if (!combined.hanLiDisplay || !combined.hanLiDisplay.HasMotion)
+            throw new InvalidOperationException("合体核心角色需要已导入的待机动作。");
+        var motion = combined.hanLiDisplay.motionController.animationClips.Single(clip => clip.name == "idle");
+        var path = Root + "/Generated/Core idle.controller";
+        AssetDatabase.DeleteAsset(path);
+        var controller = AnimatorController.CreateAnimatorControllerAtPath(path);
+        var machine = controller.layers[0].stateMachine;
+        var state = machine.AddState("idle");
+        state.motion = motion;
+        machine.defaultState = state;
+        using var digest = SHA256.Create();
+        combined.coreActors = entries.Select(entry =>
+        {
+            var sha = BitConverter.ToString(digest.ComputeHash(File.ReadAllBytes($"{Root}/Imports/{entry.model}.glb")))
+                .Replace("-", "").ToLowerInvariant();
+            if (sha != entry.sha256)
+                throw new InvalidOperationException($"{entry.title} 合体模型指纹不一致。");
+            var tile = combined.tiles.Single(item => item.id == entry.site);
+            Physics.SyncTransforms();
+            var ground = new RaycastHit();
+            var found = new[] { 4.2f, -4.2f, 5.5f, -5.5f }.Any(side =>
+                Physics.Raycast(tile.junction + new Vector3(side, 2f, 2f), Vector3.down, out ground, 4f, 1 << SolidLayer));
+            if (!found) throw new InvalidOperationException($"{entry.title} 缺少合体地面。");
+            var stand = new GameObject(entry.title).transform;
+            stand.SetParent(tile.root.transform, true);
+            stand.position = ground.point;
+            var model = Fixture(Load(entry.model), stand, Vector3.zero);
+            var skins = model.GetComponentsInChildren<SkinnedMeshRenderer>();
+            var bones = skins.SelectMany(part => part.bones).Distinct().ToDictionary(bone => bone.name);
+            var forward = Vector3.Cross(Vector3.up, bones["Right_UpperLeg"].position - bones["Left_UpperLeg"].position).normalized;
+            if (Vector3.Dot(bones["Right_Toes"].position - bones["Right_Foot"].position, forward) < 0)
+                forward = -forward;
+            model.transform.rotation = Quaternion.FromToRotation(forward, Vector3.forward);
+            var scratch = new Mesh();
+            var lowest = float.PositiveInfinity;
+            foreach (var skin in skins)
+            {
+                skin.BakeMesh(scratch);
+                lowest = Mathf.Min(lowest, scratch.vertices.Min(point => skin.transform.TransformPoint(point).y));
+            }
+            UnityEngine.Object.DestroyImmediate(scratch);
+            model.transform.position += Vector3.up * (ground.point.y - lowest);
+            var animator = S0HumanoidPose.EnsureAvatar(model.transform, Root + $"/Generated/{entry.model}-avatar.asset");
+            if (!animator || !animator.avatar.isValid || !animator.avatar.isHuman)
+                throw new InvalidOperationException($"{entry.title} 合体待机骨架无效。");
+            animator.runtimeAnimatorController = controller;
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            stand.rotation = Quaternion.Euler(0, 180, 0);
+            return new S4LandmarkCombined.CoreActor
+            {
+                model = stand.gameObject, animator = animator, id = entry.model,
+                title = entry.title, site = entry.site, sha256 = sha,
+            };
+        }).ToArray();
+    }
+}
