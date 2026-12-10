@@ -8,20 +8,25 @@ MOTIONS = ("idle", "walk", "run", "jump", "sword-swing", "hit-reaction")
 CHARACTERS = (
     ("wang-chan", "王蝉", "yan-fortress-route",
      "s4_batch1_tiannan/character-boards/wang-chan",
-     "rig-painted-v3/WangChan-rigged-whitebox.glb", "robe-final-front"),
+     "rig-painted-v3/WangChan-rigged-whitebox.glb", "gameplay-check/robe-final-front"),
     ("ling-xiao-feng", "凌啸风", "celestial-sacred-mountain",
      "s4_batch2_xinghai/character-boards/twin-saints/source-completed/ling-xiao-feng",
-     "rig-candidate/mobility-v3/lod/LOD0.glb", "next-v2-front"),
+     "rig-candidate/mobility-v3/lod/LOD0.glb", "gameplay-check/next-v2-front"),
     ("yuan-yao", "元瑶", "ice-fire-trial",
      "s4_batch2_xinghai/character-boards/yuan-yao",
-     "material-local-v3/hem-rebuild/YuanYao-rig-lining-slit-v11.glb", "gate-b-final-front"),
+     "material-local-v3/hem-rebuild/YuanYao-rig-lining-slit-v11.glb", "gameplay-check/gate-b-final-front"),
     ("yin-yue", "银月人形", "luoyun-breakthrough",
      "s4_batch3_mulan/character-boards/yin-yue",
-     "rig/local-sleeve-boot-study/garment-pass/YinYueLOD0-garment-hair-clean.glb", "gate-b-front"),
+     "rig/local-sleeve-boot-study/garment-pass/YinYueLOD0-garment-hair-clean.glb", "gameplay-check/gate-b-front"),
     ("yin-yue-spirit", "银月器灵", "xutian-inner-hall",
      "s4_batch3_mulan/character-boards/yin-yue/spirit",
-     "rig-v2/rigged.glb", "gate-b-foot-front"),
+     "rig-v2/rigged.glb", "gameplay-check/gate-b-foot-front"),
+    ("qu-hun", "曲魂", "tainan-market", "s4_batch2_xinghai/character-boards/qu-hun",
+     "rig/closeup-v6/QuHun-rigged.glb", "gameplay-check-closeup-v6/metal-front"),
+    ("zi-ling", "紫灵", "coastal-mountain-port", "s4_batch2_xinghai/character-boards/zi-ling",
+     "rig-appearance-v4/ZiLing-P2-rigged.glb", "rig-appearance-v4/gameplay-check/metal-front-final"),
 )
+
 
 def prepare_core_characters(root, imports):
     rows = []
@@ -32,7 +37,7 @@ def prepare_core_characters(root, imports):
         source = root / "assets/production" / folder
         payload = (source / model).read_bytes()
         sha = hashlib.sha256(payload).hexdigest()
-        checked = json.loads((source / "gameplay-check" / receipt / "summary.json").read_text())
+        checked = json.loads((source / receipt / "summary.json").read_text())
         if not (checked["source_sha256"] == sha and checked["ground_check_passed"]
                 and checked["palm"]["hits"] == 1 and checked["palm"]["targetHp"] == 76
                 and checked["palm"]["missHp"] == 100 and checked["camera_occluded_frames"] == 0

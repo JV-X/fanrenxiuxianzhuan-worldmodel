@@ -46,7 +46,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public string name;
         public Vector3[] route;
         public string[] enteredTiles;
-        public bool completed;
+        public bool completed, geometryPass;
         public int waypointsReached, supportedSteps, unsupportedSteps, cameraOverlaps;
         public float traveledMeters, largestGroundGap;
         public Vector3 stoppedAt;
@@ -78,7 +78,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public string coverageMethod = "同一主相机的投影和剔除范围，独立绘制不透明网格的编号。仅统计深度测试后实际留下像素的渲染器。";
         public string unityVersion, graphicsDevice, inputsSha256, error;
         public bool standalonePlayer, oneLoadedScene, continuousActivation, cameraAvoidancePass, actorWallPass;
-        public int width, height, activeBiomeCount, activeLandmarkCount, cameraCorrections, targetFrameRate;
+        public int width, height, activeBiomeCount, activeLandmarkCount, cameraCorrections, targetFrameRate, vSyncCount;
         public float cameraRequestedDistance, cameraResolvedDistance, actorWallStopDistance;
         public bool lanternsPass, wardPass, breakthroughPass, cauldronPass;
         public S4LandmarkHuangling.Audit huanglingDing;
@@ -177,6 +177,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             if (targetIndex >= 0 && targetIndex + 1 < args.Length &&
                 int.TryParse(args[targetIndex + 1], out var targetFps) && targetFps >= 60)
                 Application.targetFrameRate = targetFps;
+            if (Array.IndexOf(args, "-s4RouteVSync") >= 0)
+                QualitySettings.vSyncCount = 1;
             if (Array.IndexOf(args, "-s4RouteFrameTiming") >= 0)
                 routeFrameTiming = new RouteFrameTiming();
             StartCoroutine(Run(args[index + 1]));
@@ -374,6 +376,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             report.status = "PASS";
 
         report.targetFrameRate = Application.targetFrameRate;
+        report.vSyncCount = QualitySettings.vSyncCount;
         routeFrameTiming?.Save(Path.Combine(output, "route-frame-timing.csv"));
         File.WriteAllText(Path.Combine(output, "unity-report.json"), JsonUtility.ToJson(report, true));
         Debug.Log($"S4 {tiles.Length} 地块合体验收 {report.status}。");
@@ -613,7 +616,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         foreach (var instruction in CheckWalk(report, "从合体地图步行登上外海传送阵",
             new[] { join, tile.junction, tile.entrance, dais }, new[] { tile }, draws, 3.2f))
             yield return instruction;
-        if (!report.walks.Last().pass || !transport.CanActivate)
+        if (!report.walks.Last().geometryPass || !transport.CanActivate)
             yield break;
 
         var blocker = new GameObject("Blocked landing probe");
@@ -663,7 +666,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         report.transportPass = report.transportFarRejected && report.transportBlockedRejected && report.transportEffectsReset
             && report.transportCount == 1 && report.transportLitLods == 3 && captured
             && report.transportLandingDriftMeters < .03f && report.transportLandingGapMeters is >= 0f and < .07f
-            && report.walks.Last().pass && report.walks.Last().traveledMeters > 7f && !transport.TryBegin();
+            && report.walks.Last().geometryPass && report.walks.Last().traveledMeters > 7f && !transport.TryBegin();
     }
 
     IEnumerable<YieldInstruction> CheckBreakthrough(Report report, string output)
@@ -853,8 +856,9 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         row.wallSeconds = (float)(Time.realtimeSinceStartupAsDouble - started);
         row.simulatedSeconds = row.motionSteps * step;
         row.routeClockBacklog = elapsed;
-        row.pass = row.completed && row.enteredTiles.Length == visits.Length && row.unsupportedSteps == 0
-            && row.cameraOverlaps == 0 && row.largestGroundGap <= .38f && row.timing.averageFps >= 60f;
+        row.geometryPass = row.completed && row.enteredTiles.Length == visits.Length && row.unsupportedSteps == 0
+            && row.cameraOverlaps == 0 && row.largestGroundGap <= .38f;
+        row.pass = row.geometryPass && row.timing.averageFps >= 60f;
         if (hanLiDisplay)
             hanLiDisplay.ResetMotion();
     }

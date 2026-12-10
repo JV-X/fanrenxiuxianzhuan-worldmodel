@@ -684,6 +684,11 @@ report.unlink(missing_ok=True)
 log = output / "unity-player.log"
 timing_args = []
 target_fps = os.environ.get("S4_LANDMARK_TARGET_FPS")
+vsync = manifest.get("combined") and os.environ.get("S4_LANDMARK_VSYNC") == "1"
+if vsync:
+    if target_fps is not None:
+        raise SystemExit("合体试跑只能选择垂直同步或指定帧率上限。")
+    timing_args.append("-s4RouteVSync")
 if manifest.get("combined") and target_fps is not None:
     if not target_fps.isascii() or not target_fps.isdecimal() or not 60 <= int(target_fps) <= 240:
         raise SystemExit("合体测试帧率上限须为 60 至 240 的整数。")
@@ -720,6 +725,8 @@ if manifest.get("combined") and os.environ.get("S4_LANDMARK_REQUIRE_FOCUS") == "
     walks = verdict.get("walks") or []
     if not walks or any(walk.get("unfocusedFrames") != 0 for walk in walks):
         raise SystemExit(f"合体性能复验含失焦路线。已保存报告与逐帧记录：{report}")
+if vsync and verdict.get("vSyncCount") != 1:
+    raise SystemExit("Unity 未应用请求的合体垂直同步。")
 if manifest.get("combined") and target_fps is not None and verdict.get("targetFrameRate") != int(target_fps):
     raise SystemExit("Unity 未应用请求的合体测试帧率上限。")
 if verdict["inputsSha256"] != expected:
@@ -748,6 +755,9 @@ if core := manifest.get("coreCharacters"):
             or any(not (output / f"{row['id']}-{state}.png").is_file() for state in ("with", "without"))
             for row, expected in zip(actual, core))):
         raise SystemExit(f"合体核心角色与独立验收指纹或动作实拍不符：{report}")
+if manifest.get("combined") and not verdict.get("transportPass"):
+    failed = "、".join(walk["name"] for walk in verdict.get("walks", []) if not walk.get("pass"))
+    raise SystemExit(f"合体场未通过步行登阵或传送出口验收。未通过的路线：{failed}。报告：{report}")
 if manifest.get("hanLiDisplay"):
     hero = verdict.get("hanLiDisplay") or {}
     if not hero.get("pass") or any(hero.get(key) != manifest["hanLiDisplay"][key] for key in ("sha256", "triangles", "bones")):
@@ -765,8 +775,8 @@ if manifest.get("hanLiDisplay"):
                 or captures != ["han-li-formal.png", "han-li-hidden.png", "han-li-walk.png", "han-li-run.png"]
                 or any(not (output / name).is_file() for name in captures)):
             raise SystemExit(f"黄龙山独立场缺少正式韩立、原有碰撞体或走跑实拍：{report}")
-if manifest.get("combined") and (not verdict.get("transportPass") or verdict.get("transportCount") != 1):
-    raise SystemExit(f"合体场缺少步行登阵、一次传送和落脚后续走的通过记录：{report}")
+if manifest.get("combined") and verdict.get("transportCount") != 1:
+    raise SystemExit(f"合体场缺少一次传送和落脚后续走的通过记录：{report}")
 if pouch := manifest.get("spiritPouch"):
     checked = verdict.get("spiritPouch") or {}
     if not checked.get("pass") or checked.get("sha256") != [row["sha256"] for row in pouch]:
