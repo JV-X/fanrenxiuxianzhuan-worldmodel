@@ -84,12 +84,16 @@ public static class XuanGuImportCheck
         try
         {
             var skins = actor.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-            Require(skins.Length == 29 && skins.All(skin => skin.sharedMesh), $"{name} 的蒙皮部件数变化");
+            var bridge = skins.SingleOrDefault(skin => skin.name == "XuanGu_GorgetBridge");
+            Require(skins.Length == (bridge ? 30 : 29) && skins.All(skin => skin.sharedMesh), $"{name} 的蒙皮部件数变化");
             var bones = skins.SelectMany(skin => skin.bones).Distinct().ToArray();
             Require(bones.Length == 23 && bones.All(bone => bone), $"{name} 的骨骼数或挂点变化");
 
             var materials = skins.SelectMany(skin => skin.sharedMaterials).Distinct().ToArray();
-            Require(materials.Length == 3, $"{name} 的材质数变化");
+            Require(materials.Length == (bridge ? 4 : 3), $"{name} 的材质数变化");
+            if (bridge)
+                Require(bridge.sharedMaterials.Any(material => material && material.name == "XuanGu_GorgetBridge"),
+                    $"{name} 缺少玄骨护喉桥片材质");
             foreach (var material in materials)
             {
                 Require(material && material.shader && material.shader.name != "Hidden/InternalErrorShader",
