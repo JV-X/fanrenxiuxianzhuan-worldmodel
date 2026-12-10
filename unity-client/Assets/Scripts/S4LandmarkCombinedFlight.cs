@@ -205,7 +205,8 @@ public sealed partial class S4LandmarkCombined
         public float cityMeters, cityHeightRange, cloudBottom, cloudTop, maxHeight;
         public int belowToInsideChangedPixels, insideToAboveChangedPixels, cloudDeckVisiblePixels;
         public Timing cityTiming, cloudTiming;
-        public float cloudSeconds, longestCloudFrameSeconds;
+        public float cloudSeconds, longestCityFrameSeconds, longestCloudFrameSeconds;
+        public int cityUnfocusedFrames, cloudUnfocusedFrames;
         public string cityScreenshot;
         public string[] cloudScreenshots;
         public bool pass;
@@ -237,11 +238,15 @@ public sealed partial class S4LandmarkCombined
             yield return null;
             result.completedCityWaypoints = 1;
             var previous = Time.realtimeSinceStartupAsDouble;
+            var previousFocus = Application.isFocused;
             var deadline = previous + 30;
             while (result.completedCityWaypoints < route.Length && Time.realtimeSinceStartupAsDouble < deadline)
             {
                 yield return null;
                 RecordFrame(cityTimes, draws, ref previous, ref cityDraws);
+                if (!SampleFlightTiming("city-flight", result.completedCityWaypoints))
+                    result.cityUnfocusedFrames++;
+                result.longestCityFrameSeconds = Mathf.Max(result.longestCityFrameSeconds, cityTimes[^1] / 1000f);
                 var from = actor.transform.position;
                 var target = route[result.completedCityWaypoints];
                 var delta = Mathf.Min(cityTimes[^1] / 1000f, .05f);
@@ -263,11 +268,14 @@ public sealed partial class S4LandmarkCombined
             var backlog = 0f;
             const float climbStep = .02f;
             previous = Time.realtimeSinceStartupAsDouble;
+            previousFocus = Application.isFocused;
             deadline = previous + 25;
             while (elapsed < 5f && Time.realtimeSinceStartupAsDouble < deadline)
             {
                 yield return null;
                 RecordFrame(cloudTimes, draws, ref previous, ref cloudDraws);
+                if (!SampleFlightTiming("cloud-flight", cloudShots.Count))
+                    result.cloudUnfocusedFrames++;
                 var frameSeconds = cloudTimes[^1] / 1000f;
                 result.longestCloudFrameSeconds = Mathf.Max(result.longestCloudFrameSeconds, frameSeconds);
                 backlog += frameSeconds;
@@ -290,8 +298,19 @@ public sealed partial class S4LandmarkCombined
                 thumbnails.Add(S4LandmarkTour.CaptureFrame(cameraView, null, null, 136, 78));
                 deadline += Time.realtimeSinceStartupAsDouble - previous;
                 previous = Time.realtimeSinceStartupAsDouble;
+                previousFocus = Application.isFocused;
             }
             result.cloudSeconds = elapsed;
+
+            bool SampleFlightTiming(string section, int waypoint)
+            {
+                var focus = Application.isFocused;
+                var focusedThroughout = focus && previousFocus;
+                previousFocus = focus;
+                var timings = section == "city-flight" ? cityTimes : cloudTimes;
+                routeFrameTiming?.Read(0, waypoint, previous, timings[^1], focusedThroughout, section);
+                return focusedThroughout;
+            }
 
             if (thumbnails.Count == 3)
             {

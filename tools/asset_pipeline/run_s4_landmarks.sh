@@ -723,8 +723,10 @@ verdict = json.loads(report.read_text(encoding="utf-8"))
 expected = hashlib.sha256(inputs).hexdigest()
 if manifest.get("combined") and os.environ.get("S4_LANDMARK_REQUIRE_FOCUS") == "1":
     walks = verdict.get("walks") or []
-    if not walks or any(walk.get("unfocusedFrames") != 0 for walk in walks):
-        raise SystemExit(f"合体性能复验含失焦路线。已保存报告与逐帧记录：{report}")
+    flight = verdict.get("flight") or {}
+    if (not walks or any(walk.get("unfocusedFrames") != 0 for walk in walks)
+            or flight.get("cityUnfocusedFrames", 0) or flight.get("cloudUnfocusedFrames", 0)):
+        raise SystemExit(f"合体步行或飞行性能复验含失焦采样。已保存回执：{report}")
 if vsync and verdict.get("vSyncCount") != 1:
     raise SystemExit("Unity 未应用请求的合体垂直同步。")
 if manifest.get("combined") and target_fps is not None and verdict.get("targetFrameRate") != int(target_fps):
