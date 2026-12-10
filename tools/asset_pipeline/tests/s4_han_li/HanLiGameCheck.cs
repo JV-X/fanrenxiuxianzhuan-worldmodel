@@ -27,7 +27,9 @@ public sealed class HanLiGameCheck : MonoBehaviour
     public string character;
     public string[] clipHashes;
     public Transform swordHandle, swordGrip, swordTip;
-    public Collider swordTarget, swordMiss;
+    public Transform palmHand;
+    public LineRenderer palmTrail;
+    public Collider attackTarget, attackMiss;
     public Vector3 swordPalmLocal;
     public string swordSha256;
 
@@ -44,6 +46,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
         public int plantedFeet;
         public bool floorRay, grounded, blocked, airborne, ragdoll, cameraOccluded;
         public Vector3 bladeStart, bladeTip;
+        public Vector3 palmStart, palmEnd;
         public string lowestSkin;
     }
 
@@ -58,12 +61,12 @@ public sealed class HanLiGameCheck : MonoBehaviour
         public int fallSubsteps;
         public float handoffPositionM, handoffRotationDegrees, inheritedSpeed, fps;
         public bool captured;
-        public SwordReceipt sword;
+        public AttackReceipt sword, palm;
         public List<Frame> samples = new();
     }
 
     [Serializable]
-    sealed class SwordReceipt
+    sealed class AttackReceipt
     {
         public string sourceSha256;
         public int hits, hitFrame = -1, contactFrames, missContacts, targetHp = 100, missHp = 100;
@@ -117,9 +120,9 @@ public sealed class HanLiGameCheck : MonoBehaviour
     readonly WaitForEndOfFrame frameEnd = new();
     readonly Collider[] contacts = new Collider[4];
     MaterialPropertyBlock hitAppearance;
-    SwordReceipt strike;
-    Vector3 previousBlade, previousTip;
-    bool hasPreviousBlade;
+    AttackReceipt strike;
+    Vector3 previousStart, previousTip;
+    bool hasPreviousStrike;
     bool frontView;
 
     public static string Digest(string path)
@@ -214,7 +217,8 @@ public sealed class HanLiGameCheck : MonoBehaviour
         receipt.handoffRotationDegrees = handoff.rotationJumpDegrees;
         receipt.inheritedSpeed = handoff.maximumInheritedSpeed;
         receipt.fps = 30;
-        receipt.sword = strike;
+        if (swordHandle) receipt.sword = strike;
+        if (palmHand) receipt.palm = strike;
         receipt.captured = receipt.frames == Frames && !Application.isEditor &&
             SystemInfo.graphicsDeviceType == GraphicsDeviceType.Metal && string.IsNullOrEmpty(receipt.error);
         File.WriteAllText(Path.Combine(path, "gameplay.json"), JsonUtility.ToJson(receipt, true));
@@ -255,16 +259,17 @@ public sealed class HanLiGameCheck : MonoBehaviour
         actionTime = 0;
         groundLift = 0;
         display.SetOnSword(true);
-        if (index == 4 && swordHandle)
+        if (index == 4 && attackTarget)
         {
-            strike = new SwordReceipt { sourceSha256 = swordSha256 };
-            hasPreviousBlade = false;
-            swordHandle.gameObject.SetActive(true);
-            swordTarget.transform.position = transform.position + model.TransformDirection(new Vector3(.72f, 1.05f, .61f));
-            swordMiss.transform.position = transform.position + model.TransformDirection(new Vector3(-2.4f, 1.05f, .61f));
-            swordTarget.gameObject.SetActive(true);
-            swordMiss.gameObject.SetActive(true);
-            swordTarget.GetComponent<Renderer>().SetPropertyBlock(null);
+            strike = new AttackReceipt { sourceSha256 = swordHandle ? swordSha256 : clipHashes[index] };
+            hasPreviousStrike = false;
+            if (swordHandle) swordHandle.gameObject.SetActive(true);
+            var near = palmHand ? new Vector3(.42f, 1.28f, .69f) : new Vector3(.72f, 1.05f, .61f);
+            attackTarget.transform.position = transform.position + model.TransformDirection(near);
+            attackMiss.transform.position = transform.position + model.TransformDirection(new Vector3(-2.4f, near.y, near.z));
+            attackTarget.gameObject.SetActive(true);
+            attackMiss.gameObject.SetActive(true);
+            attackTarget.GetComponent<Renderer>().SetPropertyBlock(null);
         }
         if (index == 5)
         {
@@ -352,7 +357,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
                 var liftTarget = Mathf.Clamp(.012f - clearance, 0, .24f);
                 groundLift = Mathf.MoveTowards(groundLift, liftTarget, 2.4f * dt);
                 display.motionRig.localPosition = rigRest + Vector3.up * groundLift;
-                if (active == 4 && swordHandle) MeasureSword(row, clipTime);
+                if (active == 4 && attackTarget) MeasureAttack(row, clipTime);
                 if (active == 3 && actionTime >= 1.10f && controller.isGrounded || active == 4 && clipTime >= clips[4].length)
                     EndOneShot();
             }
@@ -388,32 +393,56 @@ public sealed class HanLiGameCheck : MonoBehaviour
         gaitSoleLift = 0;
     }
 
-    void MeasureSword(Frame row, float clipTime)
+    void MeasureAttack(Frame row, float clipTime)
     {
-        var grip = swordGrip.position;
-        var tip = swordTip.position;
-        var blade = Vector3.Lerp(grip, tip, .105f);
-        var palm = swordHandle.parent.TransformPoint(swordPalmLocal);
-        strike.maximumGripErrorM = Mathf.Max(strike.maximumGripErrorM, (palm - grip).magnitude);
-        if (row != null) { row.bladeStart = blade; row.bladeTip = tip; }
-        if (hasPreviousBlade)
+        Vector3 start, tip;
+        float radius;
+        var active = palmHand ? clipTime is >= .82f and <= 1.15f : clipTime is >= .4f and <= 1.45f;
+        if (palmHand)
+        {
+            start = palmHand.position;
+            tip = start + model.forward * .46f;
+            radius = .11f;
+            palmTrail.enabled = active;
+            palmTrail.SetPosition(0, start);
+            var visibleTip = tip;
+            if (active)
+            {
+                Physics.SyncTransforms();
+                if (attackTarget.Raycast(new Ray(start, model.forward), out var surface, .46f))
+                    visibleTip = surface.point;
+            }
+            palmTrail.SetPosition(1, visibleTip);
+            if (row != null) { row.palmStart = start; row.palmEnd = tip; }
+        }
+        else
+        {
+            var grip = swordGrip.position;
+            tip = swordTip.position;
+            start = Vector3.Lerp(grip, tip, .105f);
+            var palm = swordHandle.parent.TransformPoint(swordPalmLocal);
+            strike.maximumGripErrorM = Mathf.Max(strike.maximumGripErrorM, (palm - grip).magnitude);
+            radius = .026f;
+            if (row != null) { row.bladeStart = start; row.bladeTip = tip; }
+        }
+        if (hasPreviousStrike)
         {
             strike.tipTravelM += Vector3.Distance(previousTip, tip);
-            if (clipTime >= .4f && clipTime <= 1.45f)
+            if (active)
             {
-                var bladeTravel = Mathf.Max(Vector3.Distance(previousBlade, blade), Vector3.Distance(previousTip, tip));
-                int steps = Mathf.Max(1, Mathf.CeilToInt(bladeTravel / .025f));
+                var travel = Mathf.Max(Vector3.Distance(previousStart, start), Vector3.Distance(previousTip, tip));
+                int steps = Mathf.Max(1, Mathf.CeilToInt(travel / .025f));
                 bool targetContact = false, missContact = false;
                 Physics.SyncTransforms();
                 for (int step = 1; step <= steps; step++)
                 {
                     float fraction = step / (float)steps;
-                    int count = Physics.OverlapCapsuleNonAlloc(Vector3.Lerp(previousBlade, blade, fraction),
-                        Vector3.Lerp(previousTip, tip, fraction), .026f, contacts, 1 << 10, QueryTriggerInteraction.Collide);
+                    int count = Physics.OverlapCapsuleNonAlloc(Vector3.Lerp(previousStart, start, fraction),
+                        Vector3.Lerp(previousTip, tip, fraction), radius, contacts, 1 << 10, QueryTriggerInteraction.Collide);
                     for (int i = 0; i < count; i++)
                     {
-                        targetContact |= contacts[i] == swordTarget;
-                        missContact |= contacts[i] == swordMiss;
+                        targetContact |= contacts[i] == attackTarget;
+                        missContact |= contacts[i] == attackMiss;
                     }
                 }
                 if (targetContact)
@@ -426,15 +455,15 @@ public sealed class HanLiGameCheck : MonoBehaviour
                         strike.targetHp -= 24;
                         hitAppearance ??= new MaterialPropertyBlock();
                         hitAppearance.SetColor("_BaseColor", new Color(.63f, .20f, .10f));
-                        swordTarget.GetComponent<Renderer>().SetPropertyBlock(hitAppearance);
+                        attackTarget.GetComponent<Renderer>().SetPropertyBlock(hitAppearance);
                     }
                 }
                 if (missContact) strike.missContacts++;
             }
         }
-        previousBlade = blade;
+        previousStart = start;
         previousTip = tip;
-        hasPreviousBlade = true;
+        hasPreviousStrike = true;
     }
 
     int[][] SelectSoles()
@@ -519,11 +548,12 @@ public sealed class HanLiGameCheck : MonoBehaviour
         if (graph.IsValid()) graph.Destroy();
         display.motionRig.localPosition = rigRest;
         display.SetOnSword(false);
-        if (swordHandle)
+        if (swordHandle) swordHandle.gameObject.SetActive(false);
+        if (palmTrail) palmTrail.enabled = false;
+        if (attackTarget)
         {
-            swordHandle.gameObject.SetActive(false);
-            swordTarget.gameObject.SetActive(false);
-            swordMiss.gameObject.SetActive(false);
+            attackTarget.gameObject.SetActive(false);
+            attackMiss.gameObject.SetActive(false);
         }
         oneShot = -1;
     }

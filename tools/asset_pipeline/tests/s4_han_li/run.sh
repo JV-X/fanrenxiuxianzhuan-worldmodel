@@ -70,7 +70,7 @@ play)
         -screen-width 1280 -screen-height 720 -logFile "$out/player.log" -hanLiGameOutput "$out" ${camera[@]+"${camera[@]}"}
     ffmpeg -nostdin -hide_banner -loglevel error -threads 1 -framerate 30 -i "$out/frames/%04d.jpg" \
         -c:v libx264 -threads 1 -crf 18 -pix_fmt yuv420p -movflags +faststart "$out/gameplay.mp4"
-    "${PYTHON_BIN:-$root/.venv/bin/python}" "$sources/summarize.py" "$out"
+    "${PYTHON_BIN:-$root/.venv/bin/python}" "$sources/summarize.py" "$out" --require-attack
     ;;
 *) printf '%s\n' '用法：run.sh build 或 run.sh play 回执目录名' >&2; exit 2 ;;
 esac

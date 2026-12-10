@@ -24,11 +24,11 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def write_keyframes(folder, extension, hit):
+def write_keyframes(folder, extension, hit, attack_label):
     board = Image.new("RGB", (1200, 958), "#EFF2F3")
     draw = ImageDraw.Draw(board)
     font = ImageFont.truetype("/System/Library/Fonts/STHeiti Medium.ttc", 18)
-    keys = [(hit, "挥剑命中") if hit is not None and phase == "挥剑" else (frame, phase) for frame, phase in KEYS]
+    keys = [(hit, attack_label) if hit is not None and phase == "挥剑" else (frame, phase) for frame, phase in KEYS]
     for index, (frame, phase) in enumerate(keys):
         x = 12 + index % 3 * 398
         y = 12 + index // 3 * 235
@@ -38,7 +38,7 @@ def write_keyframes(folder, extension, hit):
     board.save(folder / "关键帧对照.jpg", quality=94, subsampling=0)
 
 
-def summary(folder):
+def summary(folder, require_attack=False):
     player = json.loads((folder / "gameplay.json").read_text())
     character = os.environ.get("S4_CHARACTER", "han-li")
     assert player.get("character", "han-li") == character, "回执角色与本次复跑不符。"
@@ -48,6 +48,7 @@ def summary(folder):
     assert len(frames) == player["frames"] == 360
     assert player["clipHashes"] == [sha(BENCHMARK / "Motions" / f"{name}.fbx") for name in player["clipNames"]]
     sword = None
+    palm = None
     hit = 207
     if character == "han-li":
         assert player["sourceSha256"] == sha(FORMAL / "lods/LOD0.glb") == route["hanLiDisplay"]["sha256"]
@@ -63,6 +64,17 @@ def summary(folder):
         approved = json.loads((WANG_CHAN / "A-report.json").read_bytes())
         assert approved["asset_status"] == "PASS"
         assert player["sourceSha256"] == sha(WANG_CHAN / approved["asset"]) == approved["asset_sha256"]
+        palm = player.get("palm")
+        if require_attack or (palm and palm.get("sourceSha256")):
+            assert palm, "缺少王蝉掌击回执。"
+            assert palm["sourceSha256"] == player["clipHashes"][player["clipNames"].index("sword-swing")], palm
+            assert palm["hits"] == 1 and palm["targetHp"] == 76 and palm["missHp"] == 100, palm
+            assert palm["contactFrames"] > 1 and palm["missContacts"] == 0, palm
+            assert palm["tipTravelM"] >= .4, palm
+            hit = palm["hitFrame"]
+            assert 0 <= hit < len(frames) and frames[hit]["action"] == "sword-swing", palm
+            assert not frames[hit]["cameraOccluded"], palm
+            assert .82 <= frames[hit]["clipSeconds"] <= 1.15, palm
     else:
         raise ValueError(f"未知复跑角色：{character}")
 
@@ -103,6 +115,7 @@ def summary(folder):
         "clip_hashes": dict(zip(player["clipNames"], player["clipHashes"], strict=True)),
         "phases": phases,
         "sword": sword,
+        "palm": palm,
         "capture_wall_seconds": frames[-1]["elapsedWallSeconds"],
         "camera_occluded_frames": sum(row.get("cameraOccluded", False) for row in frames) if extension == "jpg" else None,
         "jump": {
@@ -135,10 +148,10 @@ def summary(folder):
         and all(phases[name]["minimum_sole_m"] >= -.025 for name in ("walk", "run"))
         and all(abs(phases[name]["mean_speed_m_s"] - speed) < .02 for name, speed in (("walk", 2.8), ("run", 5.5))))
     (folder / "summary.json").write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n")
-    write_keyframes(folder, extension, hit if sword else None)
+    write_keyframes(folder, extension, hit if sword or palm else None, "掌击命中" if palm else "挥剑命中")
     assert output["ground_check_passed"], "地面动作未通过，共同检查数据见 summary.json。"
     print(json.dumps(output, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
-    summary(Path(sys.argv[1]).resolve())
+    summary(Path(sys.argv[1]).resolve(), require_attack="--require-attack" in sys.argv[2:])

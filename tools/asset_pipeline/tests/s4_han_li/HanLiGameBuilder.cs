@@ -74,6 +74,12 @@ public static class HanLiGameBuilder
         check.wall = Solid("Test wall", new Vector3(0, .63f, 12), new Vector3(1.9f, 1.26f, .28f),
             new Color(.49f, .42f, .34f));
         if (character == "han-li") AddSword(check, animator, facing.transform);
+        else if (character == "wang-chan")
+        {
+            check.palmHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
+            check.palmTrail = AddPalmTrail();
+            AddTargets(check);
+        }
         var stripColor = new Color(.44f, .51f, .49f);
         for (var row = -2; row <= 17; row++)
             for (var side = -1; side <= 1; side += 2)
@@ -126,17 +132,41 @@ public static class HanLiGameBuilder
         sword.transform.localRotation = Quaternion.Inverse(hand.rotation) * Quaternion.LookRotation(-facing.right, facing.forward);
         sword.transform.localPosition = check.swordPalmLocal - sword.transform.localRotation * gripInSword;
         sword.SetActive(false);
+        AddTargets(check);
+    }
 
-        check.swordTarget = Solid("Sword hit target", Vector3.zero, new Vector3(.32f, .50f, .28f),
+    static void AddTargets(HanLiGameCheck check)
+    {
+        check.attackTarget = Solid("Near target", Vector3.zero, new Vector3(.32f, .50f, .28f),
             new Color(.48f, .33f, .19f));
-        check.swordMiss = Solid("Sword miss control", Vector3.zero, check.swordTarget.transform.localScale,
+        check.attackMiss = Solid("Far target", Vector3.zero, check.attackTarget.transform.localScale,
             new Color(.32f, .40f, .47f));
-        foreach (var target in new[] { check.swordTarget, check.swordMiss })
+        foreach (var target in new[] { check.attackTarget, check.attackMiss })
         {
             target.gameObject.layer = 10;
             target.isTrigger = true;
             target.gameObject.SetActive(false);
         }
+    }
+
+    static LineRenderer AddPalmTrail()
+    {
+        var trail = new GameObject("Palm strike pulse").AddComponent<LineRenderer>();
+        trail.positionCount = 2;
+        trail.startWidth = .10f;
+        trail.endWidth = .022f;
+        trail.numCapVertices = 4;
+        const string path = "Assets/Game/PalmPulse.mat";
+        var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (!material)
+        {
+            material = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            material.SetColor("_BaseColor", new Color(.74f, .12f, .18f));
+            AssetDatabase.CreateAsset(material, path);
+        }
+        trail.sharedMaterial = material;
+        trail.enabled = false;
+        return trail;
     }
 
     static AnimatorController Locomotion(AnimationClip[] clips)
