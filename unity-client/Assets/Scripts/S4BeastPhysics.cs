@@ -23,7 +23,8 @@ public sealed class S4BeastPhysics
         var bodies = new Dictionary<Transform, Rigidbody>();
         var shapes = new List<Collider>();
         // 蛛类脚尖细长。沿骨轴缩短碰撞盒会让脚尖先进入坡面，尤其在躯干侧倒时。
-        var colliderFit = actor.feet.Length == 8 ? .98f : .82f;
+        var fengXi = actor.id.StartsWith("feng-xi-", StringComparison.Ordinal);
+        var colliderFit = actor.feet.Length == 8 || fengXi ? .98f : .82f;
         var bones = actor.model.GetComponentsInChildren<Transform>().Where(sections.ContainsKey);
         foreach (var bone in bones)
         {

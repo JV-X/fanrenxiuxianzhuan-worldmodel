@@ -11,12 +11,13 @@ mode=both
 tiger_armor=0
 spider_shape=0
 blood_jade=0
+feng_xi=0
 tiger_finish=
 crow_finish=
 spider_source="${S4_CAVE_SPIDER_ASSET_DIR:-}"
 spider_lod="${S4_CAVE_SPIDER_LOD:-0}"
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_beasts.sh [--tiger-armor | --tiger-finish 0|1|2] [--crow-finish 0|1|2] [--spider-shape] [--blood-jade] [--build-only|--play-only] [--output 本地目录]'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_beasts.sh [--tiger-armor | --tiger-finish 0|1|2] [--crow-finish 0|1|2] [--spider-shape] [--blood-jade] [--feng-xi] [--build-only|--play-only] [--output 本地目录]'
     printf '%s\n' '山鸦栖落验收：bash tools/asset_pipeline/run_s4_beasts.sh --crow-perch --help'
 }
 while (( $# )); do
@@ -33,6 +34,7 @@ while (( $# )); do
             shift 2 ;;
         --spider-shape) spider_shape=1; shift ;;
         --blood-jade) blood_jade=1; shift ;;
+        --feng-xi) feng_xi=1; shift ;;
         --output) (( $# >= 2 )) || { usage >&2; exit 2; }; output="$2"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
@@ -68,7 +70,7 @@ project="$output/project"
 app="$output/S4Beasts.app"
 
 verify_finished_candidates() {
-    python3 - "$root" "$output" "$tiger_finish" "$crow_finish" <<'PY'
+    python3 - "$root" "$output" "$tiger_finish" "$crow_finish" "$feng_xi" <<'PY'
 import hashlib
 import json
 from pathlib import Path
@@ -104,6 +106,24 @@ try:
         moves = [clip["name"] for clip in glb["animations"]]
         if len(glb["skins"]) != 1 or len(glb["skins"][0]["joints"]) != entry["expectedBones"] or moves != entry["moves"]:
             raise ValueError(f"{key} {tag} 的 GLB 骨骼或动作表与入场清单不符")
+    feng = [row for row in inputs["beasts"] if row["id"].startswith("feng-xi-")]
+    selected_feng = sys.argv[5] == "1"
+    if not selected_feng and feng:
+        raise ValueError("风希构建须显式选用 --feng-xi")
+    if selected_feng:
+        directory = root / "assets/production/s4_batch2_xinghai/beasts/feng-xi-avian-form/local-candidate"
+        candidate = json.loads((directory / "candidate-report.json").read_bytes())
+        editor = json.loads((directory / "unity-report.json").read_bytes())
+        if not editor["passed"] or editor["device"] != "Metal" or len(feng) != 3 or len(editor["levels"]) != 3:
+            raise ValueError("风希未完成三档 Metal 编辑器回读")
+        for lod, (actual, receipt) in enumerate(zip(feng, editor["levels"], strict=True)):
+            name = f"LOD{lod}"
+            model = directory / f"{name}.glb"
+            digest = hashlib.sha256(model.read_bytes()).hexdigest()
+            if (actual["id"] != f"feng-xi-lod{lod}" or actual["source"] != model.relative_to(root).as_posix()
+                or actual["sha256"] != digest or candidate["levels"][name]["sha256"] != digest
+                or receipt["id"] != name or receipt["sha256"] != digest or not receipt["passed"]):
+                raise ValueError(f"风希 {name} 的模型、构建输入或 Metal 回执指纹不符")
 except (KeyError, OSError, StopIteration, ValueError, struct.error) as error:
     raise SystemExit(f"妖兽成品候选校验失败：{error}") from None
 PY
@@ -125,7 +145,7 @@ if [[ "$mode" != play ]]; then
     for file in "$src/Assets/Scripts"/S0MoJiaoMotion.cs{,.meta} "$src/Assets/Scripts"/S0Ragdoll.cs{,.meta}; do
         install -m 0644 "$file" "$project/Assets/Scripts/"
     done
-    python3 - "$root" "$output" "$tiger_armor" "$spider_shape" "$blood_jade" "$spider_source" "$spider_lod" "$tiger_finish" "$crow_finish" <<'PY'
+    python3 - "$root" "$output" "$tiger_armor" "$spider_shape" "$blood_jade" "$spider_source" "$spider_lod" "$tiger_finish" "$crow_finish" "$feng_xi" <<'PY'
 import hashlib
 import json
 import sys
@@ -186,6 +206,15 @@ data = json.loads(contract)
 entries.append((dragon_dir / "MoJiao.glb", {"id": "mo-jiao", "title": "墨蛟", "sha256": data["model_sha256"],
                 "expectedBones": len(data["chain_bones"]), "moves": [pose["name"] for pose in data["poses"]],
                 "moveNames": ["盘身", "抬首甩尾"], "feet": [], "motionSha256": hashlib.sha256(contract).hexdigest()}))
+if sys.argv[10] == "1":
+    folder = root / "assets/production/s4_batch2_xinghai/beasts/feng-xi-avian-form/local-candidate"
+    candidate = json.loads((folder / "candidate-report.json").read_bytes())
+    for lod in range(3):
+        level = candidate["levels"][f"LOD{lod}"]
+        moves = ["wingbeat", "bank"]
+        entries.append((folder / level["file"], {"id": f"feng-xi-lod{lod}", "title": f"风希兽态 LOD{lod}",
+                        "sha256": level["sha256"], "expectedBones": len(candidate["bones"]),
+                        "moves": moves, "moveNames": [candidate["actions"][name] for name in moves], "feet": []}))
 for model, entry in entries:
     payload = model.read_bytes()
     if hashlib.sha256(payload).hexdigest() != entry["sha256"]:
