@@ -25,6 +25,9 @@ CHARACTERS = (
      "rig/closeup-v6/QuHun-rigged.glb", "gameplay-check-closeup-v6/metal-front"),
     ("zi-ling", "紫灵", "coastal-mountain-port", "s4_batch2_xinghai/character-boards/zi-ling",
      "rig-appearance-v4/ZiLing-P2-rigged.glb", "rig-appearance-v4/gameplay-check/metal-front-final"),
+    ("ji-yin-ancestor", "极阴", "outer-sea-transport-hall-ep121",
+     "s4_batch2_xinghai/character-boards/ji-yin-ancestor",
+     "rig-appearance-v10/JiYin-rigged.glb", "rig-appearance-v10/gameplay-check/metal-front-v10"),
 )
 
 
