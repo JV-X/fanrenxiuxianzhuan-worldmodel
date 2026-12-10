@@ -15,6 +15,41 @@ from blender_rig import add_chains, add_deformer, new_armature
 from blender_s4_zi_ling_material import atlas
 
 
+# 沿披帛中线布置骨点，保留足边弯出的原造型。
+STREAMER_POINTS = np.asarray((
+    (.228, -.091, 1.133), (.242, -.077, .930), (.267, -.028, .682),
+    (.283, .047, .432), (.341, .131, .235), (.422, .217, .078),
+    (.493, .478, .058), (.499, .531, .066),
+))
+
+
+RIBBON_POINTS = np.asarray((
+    (.226, -.084, 1.133), (.245, -.063, .907), (.240, -.005, .674),
+    (.250, .050, .512), (.249, .118, .394), (.260, .193, .281),
+    (.260, .293, .173), (.265, .469, .090),
+))
+
+
+def streamer_weights(points, path_points, prefix):
+    # 内、外布面共享纵向坐标，弯折时不会在缝边错开。
+    path = path_points[:, 1:]
+    vectors = np.diff(path, axis=0)
+    offset = points[:, None, 1:] - path[None, :-1, :]
+    along = np.clip(np.sum(offset * vectors, axis=2) / np.sum(vectors ** 2, axis=1), 0, 1)
+    distance = np.sum((offset - along[..., None] * vectors) ** 2, axis=2)
+    nearest = distance.argmin(axis=1)
+    position = nearest + along[np.arange(len(points)), nearest]
+    follow = 1 - atlas.smooth(1.065, 1.133, points[:, 2])
+    weights = {"LowerArm": 1 - follow}
+    for index in range(len(path_points) - 1):
+        weights[f"{prefix}_{index}"] = follow * np.maximum(0, 1 - np.abs(position - index))
+    # 超过最后一根骨的布边跟该段一起转。
+    weights[f"{prefix}_{len(path_points) - 2}"] += follow * np.maximum(
+        0, position - (len(path_points) - 2)
+    )
+    return weights
+
+
 def make_rig():
     joints = [
         ("Hips", None, (0, -.10, .93), (0, -.10, 1.01)),
@@ -41,9 +76,11 @@ def make_rig():
             ("Foot", (.061, -.090, .083)), ("Toes", (.061, -.211, .023)),
             ("ToeEnd", (.061, -.259, .019)),
         ))
-        chain(f"{side}_LowerArm", (
-            ("Streamer", (.231, -.079, 1.133)), ("StreamerEnd", (.42, .39, .094)),
-        ))
+        for prefix, points in (("Streamer", STREAMER_POINTS), ("Ribbon", RIBBON_POINTS)):
+            tail = points[-1] + np.asarray((.005, .020, .003))
+            chain(f"{side}_LowerArm", tuple(
+                (f"{prefix}_{index}", point) for index, point in enumerate(points)
+            ) + ((f"{prefix}_End", tail),))
         chain("Head", (
             ("Front_Hair", (.063, -.156, 1.495)), ("FrontHairEnd", (.088, -.207, 1.176)),
         ))
@@ -77,8 +114,8 @@ def weights(part, points):
         return {"Head": 1 - hair, bone: hair}
     if part in {2, 3, 4, 5, 6, 7}:
         side = "Left" if x.mean() > 0 else "Right"
-        streamer = .32 + .68 * (1 - smooth(.28, 1.125, z))
-        return {side + "_LowerArm": 1 - streamer, side + "_Streamer": streamer}
+        path, prefix = (RIBBON_POINTS, "Ribbon") if part in {6, 7} else (STREAMER_POINTS, "Streamer")
+        return {f"{side}_{bone}": value for bone, value in streamer_weights(points, path, prefix).items()}
     if part in {8, 9, 10, 11}:
         side = "Left" if x.mean() > 0 else "Right"
         hand = 1 - smooth(.904, .969, z)
