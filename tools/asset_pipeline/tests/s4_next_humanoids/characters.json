@@ -50,6 +50,13 @@
     "sha256": "10b6eb7196908d9c858efee5af9f093fdf34b55ab895900f4311c9f461d88797",
     "gameplay": "gameplay-check-closeup-v4"
   },
+  "ji-yin-ancestor": {
+    "folder": "s4_batch2_xinghai/character-boards/ji-yin-ancestor",
+    "source": "rig-local-v6/JiYin-rigged.glb",
+    "sha256": "51392fca6fd50c3e62538c9be09b8df560b89e4dc8ac070c8aaf872a4261a8c7",
+    "gameplay": "rig-local-v6/gameplay-check",
+    "gameplay_patch": "../s4_ji_yin/gameplay.patch"
+  },
   "qu-hun-closeup-v6": {
     "folder": "s4_batch2_xinghai/character-boards/qu-hun",
     "source": "rig/closeup-v6/QuHun-rigged.glb",

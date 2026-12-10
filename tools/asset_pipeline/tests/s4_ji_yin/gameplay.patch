@@ -1,0 +1,25 @@
+--- a/Assets/YuanYinGameCheck.cs
++++ b/Assets/YuanYinGameCheck.cs
+@@ -158,6 +158,13 @@
+         }
+         if (character.StartsWith("ling-xiao-feng-masked-", StringComparison.Ordinal))
+             floorCloth = new RagdollClothContact(new[] { otherSkins.Single(part => part.name == "LingXiaoFeng_00") });
++        var jiYinRobes = otherSkins.Where(part => part.name is
++            "JiYinP2_00" or "JiYinP2_02" or "JiYinP2_03" or "JiYinP2_04" or
++            "JiYinP2_05" or "JiYinP2_06" or "JiYinP2_07" or "JiYinP2_08" or "JiYinP2_09").ToArray();
++        if (jiYinRobes.Length != 9) throw new InvalidOperationException("极阴九件袍片不完整。");
++        floorCloth = new RagdollClothContact(jiYinRobes);
++        runThighLimitDegrees = 34f;
++        runKneeLimitDegrees = 58f;
+         legs = new[] { new Leg(animator, true), new Leg(animator, false) };
+         display.BeforeFootPlacement = ApplyRunStride;
+         attackLegs = new[] { HumanBodyBones.Hips,
+@@ -401,7 +408,7 @@
+                         row.kneeBefore = legs.Max(leg => leg.Knee());
+                     }
+                     foreach (var leg in legs)
+-                        leg.Limit(model.up, IsQuHun ? 30f : 39f, IsQuHun ? 48f : 68f, 1f);
++                        leg.Limit(model.up, 33f, 53f, 1f);
+                     if (row != null)
+                     {
+                         row.thighAfter = legs.Max(leg => leg.Thigh(model.up));

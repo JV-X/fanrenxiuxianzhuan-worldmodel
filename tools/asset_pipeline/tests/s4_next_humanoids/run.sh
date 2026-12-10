@@ -33,6 +33,10 @@ build)
     cp "$shared_sources/YuanYinGameBuilder.cs" "$check/Assets/Editor/"
     cp "$shared_sources/YuanYinGameCheck.cs" "$sources/RagdollClothContact.cs" "$check/Assets/"
     patch -s -d "$check" -p1 < "$sources/next-characters.patch"
+    gameplay_patch="$(jq -er --arg id "$character" '.[$id].gameplay_patch // ""' "$config")"
+    if [[ -n "$gameplay_patch" ]]; then
+        patch -s -d "$check" -p1 < "$sources/$gameplay_patch"
+    fi
     cp "$shared_sources"/{YinYueSpiritRobe,YuanYaoSkirt}.cs "$check/Assets/"
     cp "$model" "$check/Assets/Character/Actor.glb"
     for clip in idle walk run jump sword-swing hit-reaction; do
