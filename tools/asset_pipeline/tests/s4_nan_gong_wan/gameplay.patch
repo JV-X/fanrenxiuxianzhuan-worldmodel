@@ -1,0 +1,114 @@
+--- a/Assets/Editor/YuanYinGameBuilder.cs
++++ b/Assets/Editor/YuanYinGameBuilder.cs
+@@ -92,8 +92,9 @@
+         var camera = new GameObject("Gameplay camera").AddComponent<Camera>();
+         camera.clearFlags = CameraClearFlags.SolidColor;
+         camera.backgroundColor = new Color(.22f, .29f, .35f);
+-        camera.fieldOfView = 44f;
++        camera.fieldOfView = 35f;
+         check.cameraView = camera;
++        check.physicsSkins = NanGongWanGameSetup.PhysicsParts(model.transform, skins, animator);
+         var light = new GameObject("Daylight").AddComponent<Light>();
+         light.type = LightType.Directional;
+         light.transform.rotation = Quaternion.Euler(44, -37, 0);
+--- a/Assets/YuanYinGameCheck.cs
++++ b/Assets/YuanYinGameCheck.cs
+@@ -36,7 +36,7 @@
+         public string action, clip;
+         public float seconds, clipSeconds, x, y, z, requestedMoveM, actualMoveM;
+         public float soleLeftM, soleRightM, meshGroundM, supportM, plantDriftM;
+-        public float gaitSoleLiftM;
++        public float gaitSoleLiftM, skirtRiseM, skirtMoveM;
+         public float runThighMaxDegrees, runKneeMaxDegrees;
+         public float thighBefore, kneeBefore, thighAfter, kneeAfter, capsuleGroundM, ragdollGroundM;
+         public float headTurnDegrees, wallDistanceM;
+@@ -131,6 +131,8 @@
+     YinYueSpiritRobe robe;
+     YuanYaoSkirt skirt;
+     RagdollClothContact floorCloth;
++    public SkinnedMeshRenderer[] physicsSkins;
++    NanGongWanSkirtClearance nanGongWanSkirt;
+
+     public static string Digest(string path)
+     {
+@@ -144,7 +146,12 @@
+         Application.runInBackground = true;
+         animator = display.motionAnimator;
+         skin = display.skin;
+-        otherSkins = model.GetComponentsInChildren<SkinnedMeshRenderer>().Where(part => part != skin).ToArray();
++        otherSkins = model.GetComponentsInChildren<SkinnedMeshRenderer>()
++            .Where(part => part != skin && part.enabled).ToArray();
++        floorCloth = new RagdollClothContact(new[] { otherSkins.Single(part => part.name == NanGongWanSkirtClearance.DressName) });
++        nanGongWanSkirt = new NanGongWanSkirtClearance(display.motionRig, animator.GetBoneTransform(HumanBodyBones.Hips), otherSkins);
++        runThighLimitDegrees = 32f;
++        runKneeLimitDegrees = 56f;
+         rigRest = display.motionRig.localPosition;
+         if (character == "qu-hun")
+         {
+@@ -381,7 +388,7 @@
+                     controller.enabled = false;
+                     ragdoll = impact.Transfer(out handoff);
+                     if (ragdoll == null) throw new InvalidOperationException("受击动作未能交接到物理碰撞。");
+-                    fitted = S4CrowdTunicCollision.FitFullBody(ragdoll, otherSkins);
++                    fitted = S4CrowdTunicCollision.FitFullBody(ragdoll, physicsSkins);
+                     Physics.SyncTransforms();
+                 }
+             }
+@@ -400,7 +407,7 @@
+                         row.kneeBefore = legs.Max(leg => leg.Knee());
+                     }
+                     foreach (var leg in legs)
+-                        leg.Limit(model.up, character != "qu-hun" ? 39f : 30f, character != "qu-hun" ? 68f : 48f, 1f);
++                        leg.Limit(model.up, 33f, 59f, 1f);
+                     if (row != null)
+                     {
+                         row.thighAfter = legs.Max(leg => leg.Thigh(model.up));
+@@ -448,6 +455,8 @@
+         row.plantedFeet = display.PlantedFeet;
+         row.plantDriftM = display.PlantAnchorDrift;
+         row.gaitSoleLiftM = gaitSoleLift;
++        row.skirtRiseM = nanGongWanSkirt.RiseM;
++        row.skirtMoveM = nanGongWanSkirt.MaxMoveM;
+     }
+
+     void ApplyRunStride()
+@@ -464,10 +473,11 @@
+         var groundHeight = floor.bounds.max.y;
+         if (ragdoll == null)
+         {
+-            robe?.Apply(groundHeight);
++            nanGongWanSkirt.Apply(groundHeight);
+             return;
+         }
+-        floorCloth?.ApplyFloor(groundHeight);
++        nanGongWanSkirt.Restore();
++        floorCloth.ApplyFloor(groundHeight);
+         if (robe == null && skirt == null) return;
+         var feetY = (attackLegs[3].position.y + attackLegs[7].position.y) * .5f;
+         var drape = new FallSkirtPose(attackLegs[0].position.y, feetY, groundHeight);
+@@ -576,7 +586,8 @@
+             mesh = float.PositiveInfinity;
+             foreach (var part in otherSkins)
+             {
+-                var floorClothMesh = floorCloth?.FindVisible(part);
++                var floorClothMesh = part.name == NanGongWanSkirtClearance.DressName ?
++                    (ragdoll == null ? nanGongWanSkirt.Visible : floorCloth.FindVisible(part)) : null;
+                 if (floorClothMesh) floorClothMesh.GetVertices(meshPoints);
+                 else if (robe != null && part == robe.Source) robe.PosedMesh.GetVertices(meshPoints);
+                 else if (skirt != null && skirt.Draped && part == skirt.Source) skirt.PosedMesh.GetVertices(meshPoints);
+@@ -628,6 +639,7 @@
+     {
+         skirt?.Restore();
+         floorCloth?.Restore();
++        nanGongWanSkirt?.Restore();
+         ClearGaitSoleLift();
+         fitted?.Dispose();
+         fitted = null;
+@@ -647,6 +659,7 @@
+         robe?.Dispose();
+         skirt?.Dispose();
+         floorCloth?.Dispose();
++        nanGongWanSkirt?.Dispose();
+         fitted?.Dispose();
+         fitted = null;
+         ragdoll?.Dispose();
