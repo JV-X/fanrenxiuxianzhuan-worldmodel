@@ -1,0 +1,48 @@
+--- a/Assets/Scripts/S4CrowdTunicCollision.cs
++++ b/Assets/Scripts/S4CrowdTunicCollision.cs
+@@ -38,6 +38,8 @@
+         var bodies = ragdoll.bodies.Select(body => body.transform).ToHashSet();
+         var sections = bodies.Where(bone => fullBody || FitBones.Contains(bone.name))
+             .ToDictionary(bone => bone, _ => new List<Vector3>());
++        var thighs = sections.Where(section => section.Key.name is "Left_UpperLeg" or "Right_UpperLeg")
++            .ToDictionary(section => section.Key, _ => new List<Vector3>());
+         if (!fullBody && sections.Count != FitBones.Count)
+             throw new InvalidOperationException("短衣缺少肩、胸、髋、大腿或头部刚体。");
+
+@@ -56,16 +58,32 @@
+                 }).ToArray();
+                 for (int i = 0; i < vertices.Length; i++)
+                 {
+-                    var owner = owners[weights[i].boneIndex0];
++                    var weight = weights[i];
++                    var world = skin.transform.TransformPoint(vertices[i]);
++                    var owner = owners[weight.boneIndex0];
+                     if (owner && sections.TryGetValue(owner, out var samples))
+-                        samples.Add(owner.InverseTransformPoint(skin.transform.TransformPoint(vertices[i])));
++                        samples.Add(owner.InverseTransformPoint(world));
++                    AddThighSupport(weight.boneIndex1, weight.weight1);
++                    AddThighSupport(weight.boneIndex2, weight.weight2);
++                    AddThighSupport(weight.boneIndex3, weight.weight3);
++
++                    void AddThighSupport(int boneIndex, float influence)
++                    {
++                        // 下袍主要随髋骨。仅为主权重取样不足的大腿补入有实际影响的布面。
++                        if (influence < .15f) return;
++                        var thigh = owners[boneIndex];
++                        if (thigh && thigh != owner && thighs.TryGetValue(thigh, out var support))
++                            support.Add(thigh.InverseTransformPoint(world));
++                    }
+                 }
+             }
+             for (int slot = 0; slot < fit.shapes.Length; slot++)
+             {
+                 var original = fit.shapes[slot];
+-                if (sections.TryGetValue(original.transform, out var samples))
+-                    fit.Replace(slot, samples);
++                if (!sections.TryGetValue(original.transform, out var samples)) continue;
++                if (samples.Count < 8 && thighs.TryGetValue(original.transform, out var support))
++                    samples.AddRange(support);
++                fit.Replace(slot, samples);
+             }
+             for (int a = 0; a < fit.shapes.Length; a++)
+             for (int b = a + 1; b < fit.shapes.Length; b++)

@@ -7,7 +7,12 @@ shared="$sources/../s4_yuan_yin"
 next="$sources/../s4_next_humanoids"
 python_bin="${PYTHON_BIN:-$root/.venv/bin/python}"
 actor="s4_batch3_mulan/character-boards/nan-gong-wan"
-rig="$root/assets/production/$actor/rig-local-v4"
+case "${S4_NGW_VERSION:-local-v4}" in
+local-v4) rig_name=rig-local-v4; character=nan-gong-wan ;;
+p2-studio-v1) rig_name=rig-p2-studio-v1; character=nan-gong-wan-p2-studio ;;
+*) printf '%s\n' '未知南宫婉版本。' >&2; exit 2 ;;
+esac
+rig="$root/assets/production/$actor/$rig_name"
 model="$rig/rigged.glb"
 expected="$(jq -er '.output_sha256' "$rig/rig-report.json")"
 folder="$rig/gameplay-check"
@@ -33,7 +38,7 @@ build)
         cp "$root/assets/production/s0_benchmarks/unity-input/Motions/$clip.fbx" "$check/Assets/Motions/"
     done
     unity run "$check" --timeout 420 --log-file "$folder/build.log" --no-tail -- -nographics -job-worker-count 2 \
-        -executeMethod YuanYinGameBuilder.Build -s4GameApp "$app" -s4GameCharacter nan-gong-wan
+        -executeMethod YuanYinGameBuilder.Build -s4GameApp "$app" -s4GameCharacter "$character"
     ;;
 play)
     name="${2:-}"
@@ -48,7 +53,7 @@ play)
         -screen-width 1280 -screen-height 720 -logFile "$out/player.log" -s4GameOutput "$out" "${@:3}"
     ffmpeg -nostdin -hide_banner -loglevel error -threads 1 -framerate 30 -i "$out/frames/%04d.jpg" \
         -c:v libx264 -threads 1 -crf 18 -pix_fmt yuv420p -movflags +faststart "$out/gameplay.mp4"
-    "$python_bin" "$sources/summarize_gameplay.py" "$out" "$actor" "$expected"
+    "$python_bin" "$sources/summarize_gameplay.py" "$out" "$actor" "$expected" "$character" "$rig_name"
     ;;
 *) printf '%s\n' '用法是 run_gameplay.sh build 或 run_gameplay.sh play 回执目录名 [Player 参数]' >&2; exit 2 ;;
 esac

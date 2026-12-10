@@ -69,5 +69,19 @@
     "source": "rig/closeup-v6/QuHun-rigged.glb",
     "sha256": "a067afa0ccfa29e159c1b4fa13a5ffa84f202b6c5fbae5dd2379475ec650d0db",
     "gameplay": "gameplay-check-closeup-v6"
+  },
+  "bi-shen-shi": {
+    "folder": "s4_batch3_mulan/character-boards/bi-shen-shi",
+    "source": "rig-local-v4/BiShenShi-rigged.glb",
+    "sha256": "b56431ddc593ef3102d8923bdd93a1dc6c3e86271151dd6f456b12d15adf54fa",
+    "gameplay": "gameplay-check-local-v4-support-fit",
+    "gameplay_patch": "mulan-support.patch"
+  },
+  "ku-yao": {
+    "folder": "s4_batch3_mulan/character-boards/ku-yao",
+    "source": "rig-local-v4/KuYao-rigged.glb",
+    "sha256": "b98b9831a5416b5df2aecf2ba97d236835fde0f5f904c2ab6d7d26cfd66384fd",
+    "gameplay": "gameplay-check-local-v4-support-fit",
+    "gameplay_patch": "mulan-support.patch"
   }
 }

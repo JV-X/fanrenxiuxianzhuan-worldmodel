@@ -7,7 +7,7 @@
 -        camera.fieldOfView = 44f;
 +        camera.fieldOfView = 35f;
          check.cameraView = camera;
-+        check.physicsSkins = NanGongWanGameSetup.PhysicsParts(model.transform, skins, animator);
++        check.physicsSkins = NanGongWanGameSetup.PhysicsParts(model.transform, skins, animator, character == "nan-gong-wan-p2-studio");
          var light = new GameObject("Daylight").AddComponent<Light>();
          light.type = LightType.Directional;
          light.transform.rotation = Quaternion.Euler(44, -37, 0);

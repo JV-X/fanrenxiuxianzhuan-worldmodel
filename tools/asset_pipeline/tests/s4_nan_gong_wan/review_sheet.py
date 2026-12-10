@@ -1,5 +1,6 @@
 """对照南宫婉两版同机位近景和未用于制作的原片留验。"""
 
+import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -24,6 +25,9 @@ def load_image(path, box=None):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--studio-p2", action="store_true")
+    args = parser.parse_args()
     approved = next(asset for asset in json.loads(WHITELIST.read_text())["assets"]
                     if asset["asset_id"] == "nangong-wan-ep183")
     frames = approved["holdout"]["frames"]
@@ -31,16 +35,20 @@ def main():
     sources = {digest(path) for path in (CHARACTER / "source").glob("*.jpg")}
     sheet = Image.new("RGB", (1672, 1106), "#1e262d")
     draw = ImageDraw.Draw(sheet)
-    draw.text((22, 15), "南宫婉 · 眼睑、鼻翼与镂空银饰复验", "#f3f4f6", font=ImageFont.truetype(FONT, 31))
+    title = "南宫婉 · P2.0 4K 彩版同机位与原片留验" if args.studio_p2 else "南宫婉 · 眼睑、鼻翼与镂空银饰复验"
+    draw.text((22, 15), title, "#f3f4f6", font=ImageFont.truetype(FONT, 31))
     labels = ImageFont.truetype(FONT, 19)
+    folder = CHARACTER / "rig-p2-studio-v1" if args.studio_p2 else CANDIDATE
+    versions = ("hd-reference", "p2") if args.studio_p2 else ("before", "after")
+    headings = ("H3.5 修整版", "P2.0 4K PBR") if args.studio_p2 else ("旧版", "修整与绑定版")
     for row, angle in enumerate(("oblique", "side")):
         y = 64 + row * 519
-        for column, version in enumerate(("before", "after")):
+        for column, version in enumerate(versions):
             x = 22 + column * 516
-            rendered = load_image(CANDIDATE / f"{version}-{angle}.png")
+            rendered = load_image(folder / f"{version}-{angle}.png")
             rendered.thumbnail((500, 480), Image.Resampling.LANCZOS)
             sheet.paste(rendered, (x + (500 - rendered.width) // 2, y))
-            description = f'{"前斜" if row == 0 else "侧视"} · {"旧版" if column == 0 else "修整与绑定版"}'
+            description = f'{"前斜" if row == 0 else "侧视"} · {headings[column]}'
             draw.text((x, y + 484), description, "#f3f4f6", font=labels)
         frame = frames[row]
         path = ROOT / frame["file"]
@@ -50,7 +58,8 @@ def main():
         holdout.thumbnail((598, 480), Image.Resampling.LANCZOS)
         sheet.paste(holdout, (1054 + (598 - holdout.width) // 2, y + (480 - holdout.height) // 2))
         draw.text((1054, y + 484), f'第 183 集独立留验 · {frame["timecode"]}', "#f3f4f6", font=labels)
-    sheet.save(CANDIDATE / "眼鼻银饰同机位与独立留验.jpg", quality=94, subsampling=0)
+    name = "P2彩版同机位与独立留验.jpg" if args.studio_p2 else "眼鼻银饰同机位与独立留验.jpg"
+    sheet.save(folder / name, quality=94, subsampling=0)
 
 
 if __name__ == "__main__":
