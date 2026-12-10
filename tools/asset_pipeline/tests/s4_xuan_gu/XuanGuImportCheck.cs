@@ -85,12 +85,25 @@ public static class XuanGuImportCheck
         {
             var skins = actor.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             var bridge = skins.SingleOrDefault(skin => skin.name == "XuanGu_GorgetBridge");
-            Require(skins.Length == (bridge ? 30 : 29) && skins.All(skin => skin.sharedMesh), $"{name} 的蒙皮部件数变化");
+            var garment = skins.SingleOrDefault(skin => skin.name == "XuanGu_ContinuousRobe");
+            int expectedSkins = garment ? 24 : bridge ? 30 : 29;
+            Require(skins.Length == expectedSkins && skins.All(skin => skin.sharedMesh), $"{name} 的蒙皮部件数变化");
             var bones = skins.SelectMany(skin => skin.bones).Distinct().ToArray();
             Require(bones.Length == 23 && bones.All(bone => bone), $"{name} 的骨骼数或挂点变化");
 
             var materials = skins.SelectMany(skin => skin.sharedMaterials).Distinct().ToArray();
-            Require(materials.Length == (bridge ? 4 : 3), $"{name} 的材质数变化");
+            int expectedMaterials = garment ? 5 : bridge ? 4 : 3;
+            Require(materials.Length == expectedMaterials, $"{name} 的材质数变化");
+            if (garment)
+            {
+                Require(garment.sharedMaterials.Any(material => material && material.name == "XuanGu_ContinuousRobe"),
+                    $"{name} 缺少连续下袍材质");
+                int hip = Array.FindIndex(garment.bones, bone => bone.name == "Hips");
+                var weights = garment.sharedMesh.boneWeights;
+                Require(hip >= 0 && weights.Length == garment.sharedMesh.vertexCount &&
+                    weights.All(weight => weight.boneIndex0 == hip && weight.weight0 > .9999f),
+                    $"{name} 连续下袍必须完整绑定到腰骨");
+            }
             if (bridge)
                 Require(bridge.sharedMaterials.Any(material => material && material.name == "XuanGu_GorgetBridge"),
                     $"{name} 缺少玄骨护喉桥片材质");
