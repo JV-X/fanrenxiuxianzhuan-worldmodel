@@ -31,5 +31,11 @@
     "source": "masked-outfit/v5/lod/LOD2.glb",
     "sha256": "6c09dfd718cecd3b97860ec4657dbb88ae627f713bb8b9bfef8dfae7e0c40275",
     "gameplay": "gameplay-check-masked-lod2"
+  },
+  "li-feiyu-portrait-v3": {
+    "folder": "s4_batch1_tiannan/character-boards/li-feiyu",
+    "source": "material-portrait-v3/LiFeiyu-portrait.glb",
+    "sha256": "4eaaee701df50936c19533a51020e82b1233a22c146914b4f414d359d595b2b0",
+    "gameplay": "gameplay-check-portrait-v3"
   }
 }
