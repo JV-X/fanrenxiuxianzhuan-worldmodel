@@ -212,8 +212,23 @@ public sealed class TianlanFittedColliders : IDisposable
     {
         foreach (var body in bodies)
         {
-            body.solverIterations = 14;
-            body.solverVelocityIterations = 8;
+            body.solverIterations = 18;
+            body.solverVelocityIterations = 10;
+            var joint = body.GetComponent<ConfigurableJoint>();
+            if (!joint || !body.name.StartsWith("Spine_", StringComparison.Ordinal))
+                continue;
+            var spineIndex = int.Parse(body.name.Substring("Spine_".Length));
+            // 粗颈和主躯干比细尾更容易折到一起。角度围绕释放姿态计算。
+            var swing = Mathf.Lerp(9f, 22f, Mathf.Clamp01((8f - spineIndex) / 6f));
+            if (spineIndex >= 20 && spineIndex <= 22)
+                swing = 3f;
+            var twist = swing * .8f;
+            joint.lowAngularXLimit = new SoftJointLimit { limit = -twist };
+            joint.highAngularXLimit = new SoftJointLimit { limit = twist };
+            joint.angularYLimit = joint.angularZLimit = new SoftJointLimit { limit = swing };
+            joint.projectionMode = JointProjectionMode.None;
+            joint.rotationDriveMode = RotationDriveMode.Slerp;
+            joint.slerpDrive = new JointDrive { positionSpring = 14f, positionDamper = 4f, maximumForce = 28f };
         }
     }
 
@@ -221,8 +236,8 @@ public sealed class TianlanFittedColliders : IDisposable
     {
         foreach (var body in bodies)
         {
-            body.linearDamping = 2.8f;
-            body.angularDamping = 4.4f;
+            body.linearDamping = 4.6f;
+            body.angularDamping = 8.0f;
         }
     }
 

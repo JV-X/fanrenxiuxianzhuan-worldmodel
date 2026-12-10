@@ -5,9 +5,10 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 sources="$root/tools/asset_pipeline/tests/s4_tianlan"
 study="$root/assets/production/s4_batch3_mulan/beasts/tianlan-avatar"
 output="$study/tracked-player"
+candidate="$study/candidate"
 mode=both
 usage() {
-    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_tianlan_player.sh [--prepare-only|--build-only|--play-only|--open] [--output 本地目录]'
+    printf '%s\n' '用法：bash tools/asset_pipeline/run_s4_tianlan_player.sh [--prepare-only|--build-only|--play-only|--open] [--output 本地目录] [--candidate 本地素材目录]'
 }
 while (( $# )); do
     case "$1" in
@@ -15,6 +16,11 @@ while (( $# )); do
             [[ "$mode" == both ]] || { usage >&2; exit 2; }
             mode="$1"
             shift
+            ;;
+        --candidate)
+            (( $# >= 2 )) || { usage >&2; exit 2; }
+            candidate="$2"
+            shift 2
             ;;
         --output)
             (( $# >= 2 )) || { usage >&2; exit 2; }
@@ -72,7 +78,7 @@ if [[ "$mode" != --play-only ]]; then
     done
     install -m 0644 "$unity_source/Assets/Scripts/TianlanPlayerEffects.cs" "$unity_source/Assets/Scripts/TianlanPlayerStage.shader" "$project/Assets/Scripts/"
     install -m 0644 "$sources/TianlanPlayerBuild.cs" "$project/Assets/Editor/"
-    python3 "$sources/stage_player.py" "$study/candidate" "$project"
+    python3 "$sources/stage_player.py" "$candidate" "$project"
     if [[ "$mode" == --prepare-only ]]; then
         printf '天澜素材、代码和构建清单已暂存：%s\n' "$project"
         exit
