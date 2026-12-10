@@ -13,6 +13,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import blender_s4_qu_hun_material as atlas
 from blender_qc import file_sha256, load_glb
+from blender_s4_ji_yin_whitebox import FRONT_PAULDRON, beard_relief, gaussian, polygon_feather, smoothstep
 
 
 SOURCE_SHA = "5afc0f49c0ad25c324e179504f7bf86964f8efe6245238473c177c64069df4d3"
@@ -45,7 +46,7 @@ def cloud_work(horizontal, height):
     return stroke(radius - .23 - .070 * np.cos(3 * theta + 1.2 * row), .017, .024)
 
 
-def channels(part, points):
+def channels(part, points, refine):
     x, y, z = points.T
     side = np.abs(x)
     around = np.arctan2(x, -y + .012)
@@ -123,7 +124,12 @@ def channels(part, points):
         nasolabial = stroke(side - (.015 + .46 * (1.63 - z)), .0010, .0023)
         nasolabial *= smooth(1.594, 1.608, z) * (1 - smooth(1.625, 1.638, z))
         lip = stroke(z - (1.605 + .0013 * np.cos(112 * x)), .0018, .0019) * (1 - smooth(.024, .031, side))
-        skin = mix(skin, linear((55, 42, 37)), np.clip(.78 * brow + .38 * lip + .21 * age + .36 * nasolabial, 0, 1))
+        eye_line = 1.669 + .19 * (side - .028)
+        eyelid = stroke(z - eye_line - .003, .00065, .0011)
+        eyelid *= smooth(.012, .020, side) * (1 - smooth(.039, .052, side))
+        crease = .70 * eyelid if refine else 0
+        skin = mix(skin, linear((55, 42, 37)),
+                   np.clip(.78 * brow + .38 * lip + .21 * age + .36 * nasolabial + crease, 0, 1))
         color = mix(color, skin, face)
         metallic *= 1 - face
         roughness = roughness * (1 - face) + .61 * face
@@ -135,6 +141,11 @@ def channels(part, points):
         strands = .5 + .5 * np.cos(1620 * (x + .16 * (1.58 - z)) + .61 * np.sin(203 * z) + 32 * y)
         locks = .5 + .5 * np.cos(410 * (x + .16 * (1.58 - z)))
         silver_hair = mix(linear((55, 54, 53)), linear((144, 143, 134)), .13 + .43 * strands + .33 * locks)
+        if refine:
+            path = 550 * (x + .17 * (1.58 - z)) + .42 * np.sin(119 * z)
+            seams = smooth(.70, .97, np.cos(path))
+            silver_hair = mix(silver_hair, linear((69, 64, 59)), .84 * seams)
+            beard *= smooth(1.535, 1.551, z + .006 * np.cos(path))
         color = mix(color, silver_hair, beard)
         relief += (.00045 * strands + .00038 * locks) * beard
     elif part in {12, 13}:
@@ -149,7 +160,8 @@ def channels(part, points):
         iris_radius = np.hypot((side - .027) * .94, z - 1.670)
         iris = 1 - smooth(.0041, .0054, iris_radius)
         pupil = 1 - smooth(.0020, .0027, iris_radius)
-        color = mix(linear((173, 168, 155)), linear((81, 64, 46)), iris)
+        sclera = (112, 105, 94) if refine else (173, 168, 155)
+        color = mix(linear(sclera), linear((81, 64, 46)), iris)
         color = mix(color, linear((23, 19, 17)), pupil)
         roughness[:] = .34
     elif 17 <= part <= 35:
@@ -197,7 +209,7 @@ def triangles(objects):
     return result
 
 
-def make_atlas(out, objects, size, name):
+def make_atlas(out, objects, size, name, refine):
     atlas.SIZE = size
     atlas.smart_uv(objects)
     position, normal, indices = atlas.raster_atlas(objects)
@@ -208,7 +220,7 @@ def make_atlas(out, objects, size, name):
     for index, obj in enumerate(objects, 1):
         mask = indices == index
         part = int(obj.name.rsplit("_", 1)[1])
-        color, roughness, metallic, height = channels(part, position[mask])
+        color, roughness, metallic, height = channels(part, position[mask], refine)
         base[mask] = color
         packed[mask] = np.stack((np.ones_like(roughness), roughness, metallic), axis=1)
         relief[mask] = height
@@ -235,12 +247,62 @@ def make_atlas(out, objects, size, name):
     return coverage
 
 
+
+def refine_portrait(face, eyes):
+    """局部改动闭壳坐标，保留原衣身分件及面连接。"""
+    # 眼角的三角阴影来自眼袋处相邻面深度的突变。只放松下眼角深度。
+    xyz = np.array([face.matrix_world @ vertex.co for vertex in face.data.vertices])
+    side = abs(xyz[:, 0])
+    eye_corner = np.maximum(np.exp(-((side - .015) / .0047) ** 2),
+                            np.exp(-((side - .042) / .0058) ** 2))
+    mask = eye_corner * np.exp(-((xyz[:, 2] - 1.664) / .0052) ** 2)
+    mask *= 1 - atlas.smooth(-.129, -.121, xyz[:, 1])
+    left, right = np.array([tuple(edge.vertices) for edge in face.data.edges]).T
+    count = np.bincount(left, minlength=len(xyz)) + np.bincount(right, minlength=len(xyz))
+    depth = xyz[:, 1].copy()
+    for _ in range(4):
+        totals = np.bincount(left, depth[right], minlength=len(depth))
+        totals += np.bincount(right, depth[left], minlength=len(depth))
+        depth += .46 * mask * (totals / np.maximum(count, 1) - depth)
+
+    moves = {}
+    for obj in (face, *eyes):
+        inverse = obj.matrix_world.inverted()
+        distances = []
+        for vertex in obj.data.vertices:
+            point = obj.matrix_world @ vertex.co
+            x, y, z = point
+            side = abs(x)
+            if obj == face:
+                front = 1 - smoothstep(-.088, -.058, y)
+                point.y = depth[vertex.index]
+                point.y -= .48 * front * beard_relief(x, z)
+                # 加强肩甲外表的叠压边，袖与领口外的顶点保持原位。
+                pauldron = polygon_feather(side, z, FRONT_PAULDRON, .025)
+                band_z = 29 * (z - .27 * side - .25 * y)
+                scallop = .5 * (int(band_z) % 2)
+                cell = (18.5 * (x + .17 * y) + scallop) % 1 - .5
+                arch = band_z % 1 - .12 - .73 * cell * cell
+                point.y -= .0022 * front * pauldron * gaussian(arch, .18)
+            else:
+                sign = -1 if x < 0 else 1
+                point.x = sign * (.027 + (side - .027) * 1.08)
+                point.y -= .0003
+            updated = inverse @ point
+            distances.append((vertex.co - updated).length)
+            vertex.co = updated
+        obj.data.update()
+        moves[obj.name] = {"changed_vertices": sum(offset > 1e-6 for offset in distances),
+                           "max_displacement_m": max(distances)}
+    return moves
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("reference", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--size", type=int, choices=(1024, 2048), default=2048)
+    parser.add_argument("--portrait-relief", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     source = args.source.resolve()
     out = args.output.resolve()
@@ -253,12 +315,13 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     load_glb(source)
     parts = sorted((obj for obj in bpy.context.scene.objects if obj.type == "MESH"), key=lambda obj: obj.name)
-    before = triangles(parts)
     if len(parts) != 38:
         raise ValueError(f"极阴 P2 修闭件应含 38 个分件，实际 {len(parts)}")
+    moves = refine_portrait(parts[1], parts[36:38]) if args.portrait_relief else {}
+    before = triangles(parts)
     upper = [obj for index, obj in enumerate(parts) if index == 1 or index >= 12]
     groups = {"JiYin-portrait-and-armor": upper, "JiYin-robe": [o for o in parts if o not in upper]}
-    coverage = {name: make_atlas(out, group, args.size, name) for name, group in groups.items()}
+    coverage = {name: make_atlas(out, group, args.size, name, args.portrait_relief) for name, group in groups.items()}
     exported = out / "JiYin-P2-local-pbr.glb"
     bpy.ops.wm.save_as_mainfile(filepath=str(exported.with_suffix(".blend")))
     bpy.ops.export_scene.gltf(filepath=str(exported), export_format="GLB", export_animations=False)
@@ -272,6 +335,7 @@ def main():
         "output_sha256": file_sha256(exported),
         "atlas_size": args.size,
         "geometry_status": "EXACT_TRIANGLE_MATCH",
+        "portrait_relief": moves,
         "parts": len(parts),
         "triangles": sum(value[0] for value in after.values()),
         "covered_texels_per_mesh": coverage,
