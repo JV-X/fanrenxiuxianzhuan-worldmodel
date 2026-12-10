@@ -1,0 +1,17 @@
+{
+  "yuan-yao": {
+    "folder": "s4_batch2_xinghai/character-boards/yuan-yao",
+    "source": "material-local-v3/hem-rebuild/YuanYao-rig-lining-slit-v11.glb",
+    "sha256": "9e04ebb814ff953da750b98e7f36822c08ecd11c12aa8cd73da69a9d835c6d80"
+  },
+  "yin-yue": {
+    "folder": "s4_batch3_mulan/character-boards/yin-yue",
+    "source": "rig/local-sleeve-boot-study/garment-pass/YinYueLOD0-garment-hair-clean.glb",
+    "sha256": "225cbe75c105b8e8154bf4955cc287a56ff1ee1756235a0d4d145d70b4ef299d"
+  },
+  "yin-yue-spirit": {
+    "folder": "s4_batch3_mulan/character-boards/yin-yue/spirit",
+    "source": "rig-v2/rigged.glb",
+    "sha256": "745f6a1c6d22dd61c978e2e632eaae3caf9619cfe0948fec65b8e09921ea6a9b"
+  }
+}

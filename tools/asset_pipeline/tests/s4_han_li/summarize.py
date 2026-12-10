@@ -58,6 +58,8 @@ def summary(folder, require_attack=False):
         assert sword["hits"] == 1 and sword["targetHp"] == 76 and sword["missHp"] == 100, sword
         assert sword["contactFrames"] > 1 and sword["missContacts"] == 0, sword
         assert sword["maximumGripErrorM"] <= .005 and sword["tipTravelM"] >= .4, sword
+        if require_attack or sword.get("gripVertices"):
+            assert sword.get("gripVertices", 0) >= 500, "缺少韩立握拳形态的网格回执。"
         hit = sword["hitFrame"]
         assert frames[hit]["action"] == "sword-swing" and not frames[hit]["cameraOccluded"], sword
     elif character == "wang-chan":

@@ -119,7 +119,6 @@ public static class HanLiGameBuilder
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(swordPath);
         if (!prefab) throw new InvalidOperationException("未导入已验收的青竹蜂云剑。");
         var hand = animator.GetBoneTransform(HumanBodyBones.RightHand);
-        var elbow = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
         var sword = (GameObject)PrefabUtility.InstantiatePrefab(prefab, hand);
         var parts = sword.GetComponentsInChildren<Transform>();
         var grip = parts.Single(part => part.name == "SwordGrip");
@@ -127,7 +126,7 @@ public static class HanLiGameBuilder
         check.swordGrip = grip;
         check.swordHandle = sword.transform;
         check.swordSha256 = HanLiGameCheck.Digest(swordPath);
-        check.swordPalmLocal = hand.InverseTransformDirection((hand.position - elbow.position).normalized) * .048f;
+        check.swordPalmLocal = S4HanLiSwordGrip.GripPoint;
         var gripInSword = sword.transform.InverseTransformPoint(grip.position);
         sword.transform.localRotation = Quaternion.Inverse(hand.rotation) * Quaternion.LookRotation(-facing.right, facing.forward);
         sword.transform.localPosition = check.swordPalmLocal - sword.transform.localRotation * gripInSword;

@@ -70,6 +70,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
     {
         public string sourceSha256;
         public int hits, hitFrame = -1, contactFrames, missContacts, targetHp = 100, missHp = 100;
+        public int gripVertices;
         public float maximumGripErrorM, tipTravelM;
     }
 
@@ -121,6 +122,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
     readonly Collider[] contacts = new Collider[4];
     MaterialPropertyBlock hitAppearance;
     AttackReceipt strike;
+    S4HanLiSwordGrip swordGripPose;
     Vector3 previousStart, previousTip;
     bool hasPreviousStrike;
     bool frontView;
@@ -142,6 +144,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
         legs = new[] { new Leg(animator, true), new Leg(animator, false) };
         scratch = new Mesh();
         soles = SelectSoles();
+        if (swordHandle) swordGripPose = new S4HanLiSwordGrip(skin);
         var args = Environment.GetCommandLineArgs();
         frontView = args.Contains("-s4GameFrontView");
         display.ResetMotion();
@@ -261,8 +264,13 @@ public sealed class HanLiGameCheck : MonoBehaviour
         display.SetOnSword(true);
         if (index == 4 && attackTarget)
         {
-            strike = new AttackReceipt { sourceSha256 = swordHandle ? swordSha256 : clipHashes[index] };
+            strike = new AttackReceipt
+            {
+                sourceSha256 = swordHandle ? swordSha256 : clipHashes[index],
+                gripVertices = swordGripPose?.AffectedVertices ?? 0,
+            };
             hasPreviousStrike = false;
+            swordGripPose?.SetEnabled(true);
             if (swordHandle) swordHandle.gameObject.SetActive(true);
             var near = palmHand ? new Vector3(.42f, 1.28f, .69f) : new Vector3(.72f, 1.05f, .61f);
             attackTarget.transform.position = transform.position + model.TransformDirection(near);
@@ -548,6 +556,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
         if (graph.IsValid()) graph.Destroy();
         display.motionRig.localPosition = rigRest;
         display.SetOnSword(false);
+        swordGripPose?.SetEnabled(false);
         if (swordHandle) swordHandle.gameObject.SetActive(false);
         if (palmTrail) palmTrail.enabled = false;
         if (attackTarget)
@@ -576,6 +585,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
 
     void OnDestroy()
     {
+        swordGripPose?.Dispose();
         fitted?.Dispose();
         fitted = null;
         ragdoll?.Dispose();

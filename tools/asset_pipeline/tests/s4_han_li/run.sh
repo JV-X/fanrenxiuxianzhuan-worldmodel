@@ -30,6 +30,7 @@ build)
         unity-client/Assets/Scripts/{S4LandmarkHanLiDisplay,S4LandmarkHanLiFeet,S0ShoeIk,S0HitTransition,S0Ragdoll}.cs | \
         tar --strip-components 1 -x -C "$check"
     cp "$root/unity-client/Assets/Scripts/S4CrowdTunicCollision.cs" "$check/Assets/Scripts/"
+    cp "$root/unity-client/Assets/Scripts/S4HanLiSwordGrip.cs" "$check/Assets/Scripts/"
     cp "$sources/HanLiGameBuilder.cs" "$check/Assets/Editor/"
     cp "$sources/HanLiGameCheck.cs" "$check/Assets/"
     cp "$model" "$check/Assets/Character/HanLi.glb"
