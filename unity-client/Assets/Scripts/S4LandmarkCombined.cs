@@ -73,6 +73,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     sealed class Report
     {
         public string mode = "combined";
+        public bool performanceOnly, evidenceOnly;
         public string status = "FAIL";
         public string arrangement = "八群系与十五处地标共用场景，排列、道路、支路和接缝为自由补全。";
         public string coverageMethod = "同一主相机的投影和剔除范围，独立绘制不透明网格的编号。仅统计深度测试后实际留下像素的渲染器。";
@@ -160,6 +161,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     bool testing;
     bool overview;
     RouteFrameTiming routeFrameTiming;
+    bool performanceOnly, evidenceOnly;
 
     void Start()
     {
@@ -173,13 +175,15 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         testing = index >= 0 && index + 1 < args.Length;
         if (testing)
         {
+            performanceOnly = args.Contains("-s4PerformanceOnly");
+            evidenceOnly = args.Contains("-s4EvidenceOnly");
             var targetIndex = Array.IndexOf(args, "-s4RouteTargetFps");
             if (targetIndex >= 0 && targetIndex + 1 < args.Length &&
                 int.TryParse(args[targetIndex + 1], out var targetFps) && targetFps >= 60)
                 Application.targetFrameRate = targetFps;
             if (Array.IndexOf(args, "-s4RouteVSync") >= 0)
                 QualitySettings.vSyncCount = 1;
-            if (Array.IndexOf(args, "-s4RouteFrameTiming") >= 0)
+            if (performanceOnly || Array.IndexOf(args, "-s4RouteFrameTiming") >= 0)
                 routeFrameTiming = new RouteFrameTiming();
             StartCoroutine(Run(args[index + 1]));
         }
@@ -315,6 +319,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         var report = new Report
         {
             standalonePlayer = !Application.isEditor,
+            performanceOnly = performanceOnly,
+            evidenceOnly = evidenceOnly,
             unityVersion = Application.unityVersion,
             graphicsDevice = SystemInfo.graphicsDeviceType.ToString(),
             width = Screen.width,
@@ -347,14 +353,17 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         report.activeLandmarkCount = active.Count(tile => tile.kind == "landmark");
         foreach (var point in report.map)
             point.activeAtEnd = active.Any(tile => tile.id == point.id);
-        if (report.standalonePlayer && report.graphicsDevice == "Metal" && report.oneLoadedScene
+        var routesPass = report.standalonePlayer && report.graphicsDevice == "Metal" && report.oneLoadedScene
             && report.continuousActivation && report.activeBiomeCount == 8 && report.activeLandmarkCount == 15
             && report.map.Count == tiles.Length && report.map.All(point => point.activeFromStart && point.activeAtEnd && point.seamPass)
             && report.walks.Count == 8 + breakageSites.Length + (forbiddenTransition ? 1 : 0) + (starSeaTransition ? 1 : 0)
                 + (cityGateTransition ? 2 : 0)
             && report.walks.All(walk => walk.pass)
             && report.breakage.Count == breakageSites.Length && report.breakage.All(row => row.pass)
-            && report.views.Count == 3 && report.views.All(view => view.pass)
+            && report.flight is { pass: true } && report.transportPass && report.actorWallPass
+            && string.IsNullOrEmpty(report.error);
+        if (routesPass && (performanceOnly || (
+            report.views.Count == 3 && report.views.All(view => view.pass)
             && report.lanternsPass && report.wardPass && report.breakthroughPass && report.cauldronPass
             && (!defense.huangling || report.huanglingDing is { pass: true })
             && (!defense.tianlan || report.tianlanAvatar is { pass: true })
@@ -365,14 +374,13 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && (!forbiddenTransition || report.forbiddenTransition is { pass: true })
             && (!starSeaTransition || report.starSeaTransition is { pass: true })
             && (!cityGateTransition || report.cityGateTransition is { pass: true })
-            && report.flight is { pass: true }
             && report.manualFlight is { pass: true }
             && (!spiritPouch || report.spiritPouch is { pass: true })
             && (!goldSwarm || report.goldSwarm is { pass: true })
             && (!crowdSample || report.crowdSample is { pass: true })
             && report.coreCharacters.Count == coreActors.Length && report.coreCharacters.All(row => row.pass)
             && (string.IsNullOrEmpty(cave.nascentSoulSha) || report.nascentSoul is { pass: true })
-            && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
+            && report.cameraAvoidancePass)))
             report.status = "PASS";
 
         report.targetFrameRate = Application.targetFrameRate;
@@ -399,9 +407,10 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         var swamp = Find("forbidden-swamp");
         var sea = Find("star-sea");
         var port = Find("coastal-mountain-port");
-        foreach (var instruction in CheckCoreCharacters(report, output))
-            yield return instruction;
-        if (crowdSample)
+        if (!performanceOnly)
+            foreach (var instruction in CheckCoreCharacters(report, output))
+                yield return instruction;
+        if (crowdSample && !performanceOnly)
         {
             var skins = crowdSample.GetComponentsInChildren<SkinnedMeshRenderer>();
             var triangles = skins.Sum(skin => Enumerable.Range(0, skin.sharedMesh.subMeshCount)
@@ -435,35 +444,41 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             };
         foreach (var instruction in CheckTransport(report, output, draws))
             yield return instruction;
-        if (hanLiDisplay && report.transportPass)
-            foreach (var instruction in CheckHanLiDisplay(report, output))
-                yield return instruction;
-        if (cryingSoul)
-            foreach (var instruction in CheckCryingSoul(report, output))
-                yield return instruction;
-        if (hanLiDisplay && hanLiDisplay.HasMotion)
-            foreach (var instruction in CheckHanLiMotion(report, output, market))
-                yield return instruction;
+        if (!performanceOnly)
+        {
+            if (hanLiDisplay && report.transportPass)
+                foreach (var instruction in CheckHanLiDisplay(report, output))
+                    yield return instruction;
+            if (cryingSoul)
+                foreach (var instruction in CheckCryingSoul(report, output))
+                    yield return instruction;
+            if (hanLiDisplay && hanLiDisplay.HasMotion)
+                foreach (var instruction in CheckHanLiMotion(report, output, market))
+                    yield return instruction;
+        }
         foreach (var site in breakageSites)
             foreach (var instruction in CheckBreakage(site, report, output, draws))
                 yield return instruction;
-        foreach (var instruction in CheckView(report, output, "tiannan-dense", new Vector3(149, 44, 77),
-            new Vector3(162, 0, -23), new[] { yue.id, market.id, yan.id }, draws))
-            yield return instruction;
-        foreach (var instruction in CheckView(report, output, "xinghai-port-and-mountain", new Vector3(190, 95, -67),
-            new Vector3(190, 9, -188), new[] { port.id, "celestial-city-watergate", "celestial-sacred-mountain" }, draws))
-            yield return instruction;
-        foreach (var instruction in CheckView(report, output, "combined-overview", overviewEye,
-            overviewTarget, tiles.Select(tile => tile.id).ToArray(), draws))
-            yield return instruction;
-        if (tiannanTransition)
+        if (!performanceOnly)
         {
-            var row = MeasureTransition(tiannanTransition, transitionSha256);
-            report.tiannanTransition = row;
-            foreach (var instruction in CheckTransitionView(tiannanTransition, output, "tiannan-transition",
-                         new Vector3(32.5f, 1.72f, 44.5f), new Vector3(48f, 1.22f, 31f), pixels => row.changedPixels = pixels))
+            foreach (var instruction in CheckView(report, output, "tiannan-dense", new Vector3(149, 44, 77),
+                new Vector3(162, 0, -23), new[] { yue.id, market.id, yan.id }, draws))
                 yield return instruction;
-            row.pass = row.renderers > 0 && row.colliders == 0 && row.changedPixels > 5000;
+            foreach (var instruction in CheckView(report, output, "xinghai-port-and-mountain", new Vector3(190, 95, -67),
+                new Vector3(190, 9, -188), new[] { port.id, "celestial-city-watergate", "celestial-sacred-mountain" }, draws))
+                yield return instruction;
+            foreach (var instruction in CheckView(report, output, "combined-overview", overviewEye,
+                overviewTarget, tiles.Select(tile => tile.id).ToArray(), draws))
+                yield return instruction;
+            if (tiannanTransition)
+            {
+                var row = MeasureTransition(tiannanTransition, transitionSha256);
+                report.tiannanTransition = row;
+                foreach (var instruction in CheckTransitionView(tiannanTransition, output, "tiannan-transition",
+                             new Vector3(32.5f, 1.72f, 44.5f), new Vector3(48f, 1.22f, 31f), pixels => row.changedPixels = pixels))
+                    yield return instruction;
+                row.pass = row.renderers > 0 && row.colliders == 0 && row.changedPixels > 5000;
+            }
         }
         if (forbiddenTransition)
         {
@@ -490,6 +505,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
                 yield return instruction;
         foreach (var instruction in CheckFlight(report, output, draws))
             yield return instruction;
+        if (performanceOnly)
+            yield break;
         foreach (var instruction in CheckManualFlight(report, market, output))
             yield return instruction;
         if (spiritPouch)
@@ -507,6 +524,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         foreach (var instruction in CheckWalk(report, title, route, visits, draws, speed))
             yield return instruction;
         var walking = report.walks.Last();
+        if (performanceOnly)
+            yield break;
         foreach (var instruction in CheckTransitionView(layer, output, prefix + "-trail",
                      trailEye, trailTarget, pixels => row.changedPixels = pixels))
             yield return instruction;
@@ -579,14 +598,14 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             yield return instruction;
         report.wardPass = rejectedFar && wardOpened && actor.transform.position.z < defense.shield.transform.position.z - .8f;
         defense.ResetWard();
-        if (defense.huangling)
+        if (defense.huangling && !performanceOnly)
         {
             report.huanglingDing = new S4LandmarkHuangling.Audit();
             foreach (var wait in defense.CheckHuangling(report.huanglingDing, output))
                 yield return wait;
         }
 
-        if (defense.tianlan)
+        if (defense.tianlan && !performanceOnly)
         {
             report.tianlanAvatar = new S4LandmarkTianlan.Audit();
             foreach (var wait in defense.tianlan.Measure(report.tianlanAvatar, defense, cameraView, actor, output))
@@ -684,7 +703,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
                 SaveScreenshot(output, "luoyun-soul");
                 sawSoul = true;
             }
-            if (report.nascentSoul == null && cave.CanCaptureNascentSoul && Time.unscaledTime - start >= 6.67f)
+            if (!performanceOnly && report.nascentSoul == null && cave.CanCaptureNascentSoul && Time.unscaledTime - start >= 6.67f)
             {
                 report.nascentSoul = new S4LandmarkLuoyun.NascentSoulAudit();
                 foreach (var instruction in cave.CaptureNascentSoul(output, report.nascentSoul))
@@ -858,7 +877,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         row.routeClockBacklog = elapsed;
         row.geometryPass = row.completed && row.enteredTiles.Length == visits.Length && row.unsupportedSteps == 0
             && row.cameraOverlaps == 0 && row.largestGroundGap <= .38f;
-        row.pass = row.geometryPass && row.timing.averageFps >= 60f;
+        row.pass = row.geometryPass && (evidenceOnly || row.timing.averageFps >= 60f);
         if (hanLiDisplay)
             hanLiDisplay.ResetMotion();
     }
@@ -917,11 +936,12 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         row.visibleTileIds = visible.tiles.Select(index => tiles[index].id).ToArray();
         row.visibleOpaqueTiles = row.visibleTileIds.Length;
         row.pass = requiredTiles.All(row.visibleTileIds.Contains) && row.visibleOpaqueRenderers >= row.visibleOpaqueTiles
-            && row.timing.frames >= 60 && row.timing.averageFps >= 60f && row.timing.peakDrawCalls > 0;
+            && (evidenceOnly || (row.timing.frames >= 60 && row.timing.averageFps >= 60f)) && row.timing.peakDrawCalls > 0;
     }
 
-    static void SaveScreenshot(string output, string name)
+    void SaveScreenshot(string output, string name)
     {
+        if (performanceOnly) return;
         var screenshot = ScreenCapture.CaptureScreenshotAsTexture();
         try
         {

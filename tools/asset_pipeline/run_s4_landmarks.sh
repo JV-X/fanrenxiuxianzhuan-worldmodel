@@ -679,10 +679,25 @@ if sys.argv[23] == "1":
         raise SystemExit("当前黄龙山天澜独立包缺少正式韩立和走跑，请重新构建。")
 scene_count = len(manifest["biomes"])
 resolution = (1920, 1080) if sys.argv[11] == "1" else (1280, 720)
+run_kind = os.environ.get("S4_LANDMARK_RUN_KIND", "combined")
+if run_kind not in {"combined", "performance", "evidence"}:
+    raise SystemExit("S4_LANDMARK_RUN_KIND 须为 combined、performance 或 evidence。")
+if run_kind != "combined" and not manifest.get("combined"):
+    raise SystemExit("独立性能和取证模式需要合体包。")
+performance_only = run_kind == "performance"
+if run_kind != "combined":
+    output = output / run_kind
+    output.mkdir(exist_ok=True)
+    if performance_only and any(output.glob("*.png")):
+        raise SystemExit(f"性能目录含有截图：{output}")
 report = output / "unity-report.json"
 report.unlink(missing_ok=True)
 log = output / "unity-player.log"
 timing_args = []
+if performance_only:
+    timing_args.append("-s4PerformanceOnly")
+if run_kind == "evidence":
+    timing_args.append("-s4EvidenceOnly")
 target_fps = os.environ.get("S4_LANDMARK_TARGET_FPS")
 vsync = manifest.get("combined") and os.environ.get("S4_LANDMARK_VSYNC") == "1"
 if vsync:
@@ -693,7 +708,7 @@ if manifest.get("combined") and target_fps is not None:
     if not target_fps.isascii() or not target_fps.isdecimal() or not 60 <= int(target_fps) <= 240:
         raise SystemExit("合体测试帧率上限须为 60 至 240 的整数。")
     timing_args.extend(["-s4RouteTargetFps", target_fps])
-frame_timing = manifest.get("combined") and os.environ.get("S4_LANDMARK_FRAME_TIMING") == "1"
+frame_timing = performance_only or (manifest.get("combined") and os.environ.get("S4_LANDMARK_FRAME_TIMING") == "1")
 if frame_timing:
     (output / "route-frame-timing.csv").unlink(missing_ok=True)
     timing_args.append("-s4RouteFrameTiming")
@@ -737,6 +752,16 @@ if manifest.get("combined") and verdict.get("mode") != "combined":
     raise SystemExit("Unity 程序未运行合体场验收。")
 if manifest.get("combined") and (verdict.get("width"), verdict.get("height")) != resolution:
     raise SystemExit(f"Unity 实测分辨率 {verdict.get('width')}×{verdict.get('height')} 与要求 {resolution[0]}×{resolution[1]} 不一致。")
+if performance_only:
+    from s4_landmark_performance import verify_performance
+    try:
+        verify_performance(manifest, verdict, output)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise SystemExit(f"{error} 报告：{report}") from error
+    print(f"Unity 无截图性能复验通过。报告 {report}")
+    sys.exit(0 if completed.returncode == 0 else 1)
+if run_kind == "evidence" and not verdict.get("evidenceOnly"):
+    raise SystemExit("Unity 未使用独立取证模式，请重新构建。")
 if crowd := manifest.get("crowdSample"):
     checked = verdict.get("crowdSample") or {}
     if (not checked.get("pass") or checked.get("sha256") != crowd["sha256"]

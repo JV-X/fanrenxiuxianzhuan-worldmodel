@@ -230,6 +230,7 @@ public sealed partial class S4LandmarkCombined
         var cloudTimes = new List<float>();
         var thumbnails = new List<Color32[]>();
         var cloudShots = new List<string>();
+        var cloudPhases = 0;
         long cityDraws = 0, cloudDraws = 0;
         try
         {
@@ -256,9 +257,12 @@ public sealed partial class S4LandmarkCombined
                     result.completedCityWaypoints++;
             }
             result.cityTiming = Summary(cityTimes, cityDraws);
-            result.cityScreenshot = "combined-sacred-mountain-flight.png";
-            result.shaderErrorPixels += S4LandmarkTour.CountShaderErrors(S4LandmarkTour.CaptureFrame(
-                cameraView, output, result.cityScreenshot, report.width, report.height));
+            if (!performanceOnly)
+            {
+                result.cityScreenshot = "combined-sacred-mountain-flight.png";
+                result.shaderErrorPixels += S4LandmarkTour.CountShaderErrors(S4LandmarkTour.CaptureFrame(
+                    cameraView, output, result.cityScreenshot, report.width, report.height));
+            }
             if (result.completedCityWaypoints != route.Length)
                 yield break;
 
@@ -274,7 +278,7 @@ public sealed partial class S4LandmarkCombined
             {
                 yield return null;
                 RecordFrame(cloudTimes, draws, ref previous, ref cloudDraws);
-                if (!SampleFlightTiming("cloud-flight", cloudShots.Count))
+                if (!SampleFlightTiming("cloud-flight", cloudPhases))
                     result.cloudUnfocusedFrames++;
                 var frameSeconds = cloudTimes[^1] / 1000f;
                 result.longestCloudFrameSeconds = Mathf.Max(result.longestCloudFrameSeconds, frameSeconds);
@@ -289,7 +293,10 @@ public sealed partial class S4LandmarkCombined
                 var height = actor.transform.position.y;
                 result.maxHeight = Mathf.Max(result.maxHeight, height);
                 var phase = height < 22f ? 0 : height >= 58f && height <= 73f ? 1 : height > 133f ? 2 : -1;
-                if (phase != cloudShots.Count)
+                if (phase != cloudPhases)
+                    continue;
+                cloudPhases++;
+                if (performanceOnly)
                     continue;
                 var filename = new[] { "combined-flight-below.png", "combined-flight-inside.png", "combined-flight-above.png" }[phase];
                 cloudShots.Add(filename);
@@ -312,15 +319,18 @@ public sealed partial class S4LandmarkCombined
                 return focusedThroughout;
             }
 
-            if (thumbnails.Count == 3)
+            if (!performanceOnly)
             {
-                result.belowToInsideChangedPixels = S4LandmarkTour.PixelDifference(thumbnails[0], thumbnails[1]);
-                result.insideToAboveChangedPixels = S4LandmarkTour.PixelDifference(thumbnails[1], thumbnails[2]);
+                if (thumbnails.Count == 3)
+                {
+                    result.belowToInsideChangedPixels = S4LandmarkTour.PixelDifference(thumbnails[0], thumbnails[1]);
+                    result.insideToAboveChangedPixels = S4LandmarkTour.PixelDifference(thumbnails[1], thumbnails[2]);
+                }
+                var withCloud = S4LandmarkTour.CaptureFrame(cameraView, null, null, 136, 78);
+                cloudDeck.SetActive(false);
+                result.cloudDeckVisiblePixels = S4LandmarkTour.PixelDifference(withCloud,
+                    S4LandmarkTour.CaptureFrame(cameraView, null, null, 136, 78));
             }
-            var withCloud = S4LandmarkTour.CaptureFrame(cameraView, null, null, 136, 78);
-            cloudDeck.SetActive(false);
-            result.cloudDeckVisiblePixels = S4LandmarkTour.PixelDifference(withCloud,
-                S4LandmarkTour.CaptureFrame(cameraView, null, null, 136, 78));
         }
         finally
         {
@@ -333,12 +343,13 @@ public sealed partial class S4LandmarkCombined
         result.cloudTiming = Summary(cloudTimes, cloudDraws);
         result.cloudScreenshots = cloudShots.ToArray();
         result.pass = result.completedCityWaypoints == route.Length && result.cityMeters >= 20f && result.cityHeightRange >= 10f
-            && result.cityTiming.averageFps >= 60f && result.cloudTiming.averageFps >= 60f
+            && (evidenceOnly || (result.cityTiming.averageFps >= 60f && result.cloudTiming.averageFps >= 60f))
             && result.cityTiming.peakDrawCalls > 0 && result.cloudTiming.peakDrawCalls > 0
             && result.actorOverlaps == 0 && result.cameraOverlaps == 0 && result.blockedSteps == 0
-            && result.maxHeight >= 145f && cloudShots.Count == 3 && result.shaderErrorPixels < 15
-            && result.belowToInsideChangedPixels >= 1200 && result.insideToAboveChangedPixels >= 1200
-            && result.cloudDeckVisiblePixels >= 1600;
+            && result.maxHeight >= 145f && cloudPhases == 3
+            && (performanceOnly || (cloudShots.Count == 3 && result.shaderErrorPixels < 15
+                && result.belowToInsideChangedPixels >= 1200 && result.insideToAboveChangedPixels >= 1200
+                && result.cloudDeckVisiblePixels >= 1600));
     }
 
     void AdvanceFlight(Vector3 target, Vector3 heading, Color sky, Report report, FlightAudit result)

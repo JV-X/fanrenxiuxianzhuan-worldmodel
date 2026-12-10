@@ -63,6 +63,9 @@ public sealed partial class S4LandmarkCombined
         var second = report.walks.Last();
         row.sacredFootReached = CheckCityGateArrival(second, foot.entrance, foot);
 
+        if (performanceOnly)
+            yield break;
+
         var views = new List<CityGateViewAudit>();
         foreach (var camera in cityGateViews)
         {
@@ -78,7 +81,7 @@ public sealed partial class S4LandmarkCombined
     }
 
     bool CheckCityGateArrival(Walk walk, Vector3 destination, Tile tile)
-        => walk.pass && walk.forwardBlockedSteps == 0
+        => walk.geometryPass && walk.forwardBlockedSteps == 0
             && Flat(walk.stoppedAt - destination).magnitude <= WaypointTolerance
             && Ground(walk.stoppedAt, out var ground) && ground.collider.transform.IsChildOf(tile.root.transform);
 }
