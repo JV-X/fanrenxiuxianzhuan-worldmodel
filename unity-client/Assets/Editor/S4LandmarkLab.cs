@@ -192,14 +192,24 @@ public static partial class S4LandmarkLab
         PlayerSettings.runInBackground = true;
         PlayerSettings.defaultScreenWidth = 1280;
         PlayerSettings.defaultScreenHeight = 720;
-        if (BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        var previousFrameTiming = PlayerSettings.enableFrameTimingStats;
+        try
         {
-            target = BuildTarget.StandaloneOSX,
-            locationPathName = folder,
-            scenes = new[] { ScenePath },
-            options = BuildOptions.Development
-        }).summary.result != BuildResult.Succeeded)
-            throw new InvalidOperationException("八群系巡游场构建失败。");
+            if (inputs.combined)
+                PlayerSettings.enableFrameTimingStats = true;
+            if (BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                target = BuildTarget.StandaloneOSX,
+                locationPathName = folder,
+                scenes = new[] { ScenePath },
+                options = BuildOptions.Development
+            }).summary.result != BuildResult.Succeeded)
+                throw new InvalidOperationException("八群系巡游场构建失败。");
+        }
+        finally
+        {
+            PlayerSettings.enableFrameTimingStats = previousFrameTiming;
+        }
     }
 
     static S4LandmarkTour.Biome CreateBiome(Entry entry, int order, bool baseline, GameObject rock, GameObject pine,

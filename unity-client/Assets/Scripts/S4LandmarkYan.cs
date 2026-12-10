@@ -62,12 +62,12 @@ public sealed class S4LandmarkYan : MonoBehaviour
 
     void Start()
     {
-        Application.targetFrameRate = -1;
-        Application.runInBackground = true;
-        QualitySettings.vSyncCount = 0;
         SetNight(false);
         if (embedded)
             return;
+        Application.targetFrameRate = -1;
+        Application.runInBackground = true;
+        QualitySettings.vSyncCount = 0;
         Physics.SyncTransforms();
         Place(route[0]);
         Follow();

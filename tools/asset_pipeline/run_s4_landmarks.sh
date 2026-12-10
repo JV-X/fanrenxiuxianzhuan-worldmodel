@@ -620,6 +620,7 @@ fi
 import hashlib
 import json
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -681,6 +682,16 @@ resolution = (1920, 1080) if sys.argv[11] == "1" else (1280, 720)
 report = output / "unity-report.json"
 report.unlink(missing_ok=True)
 log = output / "unity-player.log"
+timing_args = []
+target_fps = os.environ.get("S4_LANDMARK_TARGET_FPS")
+if manifest.get("combined") and target_fps is not None:
+    if not target_fps.isascii() or not target_fps.isdecimal() or not 60 <= int(target_fps) <= 240:
+        raise SystemExit("合体测试帧率上限须为 60 至 240 的整数。")
+    timing_args.extend(["-s4RouteTargetFps", target_fps])
+frame_timing = manifest.get("combined") and os.environ.get("S4_LANDMARK_FRAME_TIMING") == "1"
+if frame_timing:
+    (output / "route-frame-timing.csv").unlink(missing_ok=True)
+    timing_args.append("-s4RouteFrameTiming")
 if manifest.get("tianlanAvatar"):
     for lod in range(3):
         for phase in ("idle", "fire", "mist"):
@@ -696,13 +707,17 @@ try:
     launcher = ["/usr/bin/open", "-W", "-n", "-a", str(app.parents[2]), "--args"] if manifest.get("combined") else [str(app)]
     completed = subprocess.run([*launcher, "-screen-fullscreen", "0", "-screen-width", str(resolution[0]),
                                 "-screen-height", str(resolution[1]), "-logFile", str(log),
-                                "-s4LandmarkOutput", str(output)], timeout=60 + 25 * scene_count)
+                                "-s4LandmarkOutput", str(output), *timing_args], timeout=60 + 25 * scene_count)
 except subprocess.TimeoutExpired:
     raise SystemExit(f"Unity 在 {scene_count} 处巡游验收时超时：{log}")
+if frame_timing and not (output / "route-frame-timing.csv").is_file():
+    raise SystemExit(f"Unity 未保存合体逐帧记录：{log}")
 if not report.is_file():
     raise SystemExit(f"Unity 未生成报告：{log}")
 verdict = json.loads(report.read_text(encoding="utf-8"))
 expected = hashlib.sha256(inputs).hexdigest()
+if manifest.get("combined") and target_fps is not None and verdict.get("targetFrameRate") != int(target_fps):
+    raise SystemExit("Unity 未应用请求的合体测试帧率上限。")
 if verdict["inputsSha256"] != expected:
     raise SystemExit("Unity 程序与当前输入清单指纹不一致，请重新构建。")
 if manifest.get("combined") and verdict.get("mode") != "combined":

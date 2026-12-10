@@ -82,9 +82,6 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
 
     void Start()
     {
-        QualitySettings.vSyncCount = 0;
-        Application.targetFrameRate = -1;
-        Application.runInBackground = true;
         foreach (var emitter in towerEmitters)
         {
             AddBeam(emitter, 18.2f, .59f, new Color(.33f, .75f, 1f, .79f));
@@ -93,6 +90,9 @@ public sealed class S4LandmarkHuanglong : MonoBehaviour
         SetWard(true);
         if (embedded)
             return;
+        QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = -1;
+        Application.runInBackground = true;
         Physics.SyncTransforms();
         Place(route[0]);
         Follow();

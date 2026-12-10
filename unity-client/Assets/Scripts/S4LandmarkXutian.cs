@@ -65,14 +65,14 @@ public sealed class S4LandmarkXutian : MonoBehaviour
 
     void Start()
     {
-        QualitySettings.vSyncCount = 0;
-        Application.targetFrameRate = -1;
-        Application.runInBackground = true;
         flameMotion.Bind(flameCore, flameCrown);
         iceEffect.Initialize(iceMaterial);
         ResetSequence();
         if (embedded)
             return;
+        QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = -1;
+        Application.runInBackground = true;
         Place(route[0]);
         Follow(facing);
         var args = Environment.GetCommandLineArgs();

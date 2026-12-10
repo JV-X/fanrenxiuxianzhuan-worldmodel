@@ -69,15 +69,15 @@ public sealed class S4LandmarkLuoyun : MonoBehaviour
 
     void Start()
     {
-        Application.targetFrameRate = -1;
-        Application.runInBackground = true;
-        QualitySettings.vSyncCount = 0;
         actorMeshes = actor.GetComponentsInChildren<Renderer>();
         effects.Prepare();
         Physics.SyncTransforms();
         ResetDisplay();
         if (embedded)
             return;
+        Application.targetFrameRate = -1;
+        Application.runInBackground = true;
+        QualitySettings.vSyncCount = 0;
         Place(route[0]);
         Follow();
         var args = Environment.GetCommandLineArgs();

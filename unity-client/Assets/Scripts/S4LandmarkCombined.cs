@@ -78,7 +78,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public string coverageMethod = "同一主相机的投影和剔除范围，独立绘制不透明网格的编号。仅统计深度测试后实际留下像素的渲染器。";
         public string unityVersion, graphicsDevice, inputsSha256, error;
         public bool standalonePlayer, oneLoadedScene, continuousActivation, cameraAvoidancePass, actorWallPass;
-        public int width, height, activeBiomeCount, activeLandmarkCount, cameraCorrections;
+        public int width, height, activeBiomeCount, activeLandmarkCount, cameraCorrections, targetFrameRate;
         public float cameraRequestedDistance, cameraResolvedDistance, actorWallStopDistance;
         public bool lanternsPass, wardPass, breakthroughPass, cauldronPass;
         public S4LandmarkHuangling.Audit huanglingDing;
@@ -159,6 +159,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     Vector3 look = Vector3.back;
     bool testing;
     bool overview;
+    RouteFrameTiming routeFrameTiming;
 
     void Start()
     {
@@ -171,7 +172,15 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         var index = Array.IndexOf(args, "-s4LandmarkOutput");
         testing = index >= 0 && index + 1 < args.Length;
         if (testing)
+        {
+            var targetIndex = Array.IndexOf(args, "-s4RouteTargetFps");
+            if (targetIndex >= 0 && targetIndex + 1 < args.Length &&
+                int.TryParse(args[targetIndex + 1], out var targetFps) && targetFps >= 60)
+                Application.targetFrameRate = targetFps;
+            if (Array.IndexOf(args, "-s4RouteFrameTiming") >= 0)
+                routeFrameTiming = new RouteFrameTiming();
             StartCoroutine(Run(args[index + 1]));
+        }
     }
 
     void Update()
@@ -364,6 +373,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && report.actorWallPass && report.cameraAvoidancePass && string.IsNullOrEmpty(report.error))
             report.status = "PASS";
 
+        report.targetFrameRate = Application.targetFrameRate;
+        routeFrameTiming?.Save(Path.Combine(output, "route-frame-timing.csv"));
         File.WriteAllText(Path.Combine(output, "unity-report.json"), JsonUtility.ToJson(report, true));
         Debug.Log($"S4 {tiles.Length} 地块合体验收 {report.status}。");
         Application.Quit(report.status == "PASS" ? 0 : 1);
@@ -741,6 +752,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     {
         var row = new Walk { name = name, route = route };
         report.walks.Add(row);
+        var routeIndex = report.walks.Count;
         if (placeAtStart)
             Place(route[0]);
         Follow(Flat(route[1] - route[0]).normalized);
@@ -766,6 +778,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             var currentFocus = Application.isFocused;
             var focusedThroughout = previousFocus && currentFocus;
             previousFocus = currentFocus;
+            routeFrameTiming?.Read(routeIndex, leg, previousTime, timings[timings.Count - 1], focusedThroughout);
             if (!focusedThroughout)
                 row.unfocusedFrames++;
             if (frameSeconds > .05f)
