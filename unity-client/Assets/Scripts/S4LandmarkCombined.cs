@@ -51,6 +51,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         public float traveledMeters, largestGroundGap;
         public Vector3 stoppedAt;
         public int motionSteps, forwardBlockedSteps, lastCollisionFlags;
+        public int unfocusedFrames, slowFramesWhileFocused, slowFramesWhileUnfocused;
         public float wallSeconds, simulatedSeconds, maxFrameSeconds, frameTimeAbove50Milliseconds, routeClockBacklog;
         public float lastStepMeters, lastWaypointGap;
         public Timing timing;
@@ -747,6 +748,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
         var leg = 1;
         var started = Time.realtimeSinceStartupAsDouble;
         var previousTime = started;
+        var previousFocus = Application.isFocused;
         var elapsed = 0f;
         var drawPeak = 0L;
         const float step = .02f;
@@ -757,6 +759,16 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             var previousFrame = previousTime;
             RecordFrame(timings, draws, ref previousTime, ref drawPeak);
             var frameSeconds = realClock ? (float)(previousTime - previousFrame) : Time.unscaledDeltaTime;
+            var currentFocus = Application.isFocused;
+            var focusedThroughout = previousFocus && currentFocus;
+            previousFocus = currentFocus;
+            if (!focusedThroughout)
+                row.unfocusedFrames++;
+            if (frameSeconds > .05f)
+            {
+                if (focusedThroughout) row.slowFramesWhileFocused++;
+                else row.slowFramesWhileUnfocused++;
+            }
             // 新版按本帧墙钟间隔积累前进量，短时阻塞的余量留给下一帧消化。
             elapsed += realClock ? Mathf.Max(0f, frameSeconds) : Mathf.Clamp(frameSeconds, .0001f, .05f);
             row.maxFrameSeconds = Mathf.Max(row.maxFrameSeconds, frameSeconds);
@@ -806,6 +818,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
                     foreach (var instruction in afterInteraction())
                         yield return instruction;
                     previousTime = Time.realtimeSinceStartupAsDouble;
+                    previousFocus = Application.isFocused;
                     started += previousTime - pauseStarted;
                 }
             }

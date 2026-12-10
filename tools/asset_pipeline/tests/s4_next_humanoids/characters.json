@@ -1,0 +1,17 @@
+{
+  "ling-xiao-feng": {
+    "folder": "s4_batch2_xinghai/character-boards/twin-saints/source-completed/ling-xiao-feng",
+    "source": "rig-candidate/mobility-v3/lod/LOD0.glb",
+    "sha256": "6e9e8b32f01af1db760e5b8f976f23fb343ba3e8140a959e197f47c5fd14efa2"
+  },
+  "qu-hun": {
+    "folder": "s4_batch2_xinghai/character-boards/qu-hun",
+    "source": "rig/segmented-boot/QuHun-rigged.glb",
+    "sha256": "35ebd238215d88b3641d21a0b2d45ef68f6496adaa8d9a5a7742202014ed02a1"
+  },
+  "li-feiyu": {
+    "folder": "s4_batch1_tiannan/character-boards/li-feiyu",
+    "source": "rig-motion-structure/weight-candidate/LiFeiyu-rig.glb",
+    "sha256": "064f5b92de958ff57433d7271dea946639aff52f052a5b2e3adc10d307c36949"
+  }
+}

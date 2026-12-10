@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+python_bin="${PYTHON_BIN:-python3}"
 area="$root/assets/production/s4_common_kit"
 input="$area/landmark-kit"
 output=""
@@ -117,7 +118,7 @@ if [[ -z "$output" ]]; then
     if (( huangling_ding )); then output="$output-huangling"; fi
     if (( tianlan_avatar )); then output="$output-tianlan"; fi
 fi
-output="$(python3 - "$area" "$output" <<'PY'
+output="$("$python_bin" - "$area" "$output" <<'PY'
 import sys
 from pathlib import Path
 area, output = (Path(arg).resolve() for arg in sys.argv[1:])
@@ -168,7 +169,7 @@ if [[ "$mode" != play ]]; then
         install -m 0644 "$src/Assets/$path" "$project/Assets/$path"
         install -m 0644 "$src/Assets/$path.meta" "$project/Assets/$path.meta"
     done
-    python3 - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" "$han_li_sword_flight" "$huangling_ding" "$city_gate_transition" "$gold_swarm" "$tianlan_avatar" <<'PY'
+    "$python_bin" - "$root" "$input" "$output" "$baseline" "$landmarks" "$extended" "$ports" "$core" "$sacred_mountain" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" "$han_li_sword_flight" "$huangling_ding" "$city_gate_transition" "$gold_swarm" "$tianlan_avatar" <<'PY'
 import hashlib
 import json
 import math
@@ -611,7 +612,7 @@ if [[ "$mode" == build ]]; then
     printf '已构建群系巡游程序：%s\n' "$app"
     exit 0
 fi
-python3 - "$app/Contents/MacOS/S4Landmarks" "$output" "$root" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$full_hd" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" "$han_li_sword_flight" "$huangling_ding" "$city_gate_transition" "$gold_swarm" "$tianlan_avatar" <<'PY'
+"$python_bin" - "$app/Contents/MacOS/S4Landmarks" "$output" "$root" "$combined" "$xutian" "$luoyun" "$huanglong" "$yan" "$crying_soul" "$breakage" "$soul_hammer" "$full_hd" "$han_li_display" "$han_li_motion" "$tiannan_transition" "$forbidden_transition" "$star_sea_transition" "$spirit_pouch" "$nascent_soul" "$han_li_sword_flight" "$huangling_ding" "$city_gate_transition" "$gold_swarm" "$tianlan_avatar" <<'PY'
 import hashlib
 import json
 import math
@@ -688,7 +689,8 @@ if manifest.get("crowdSample"):
     for state in ("with", "without"):
         (output / f"huang-feng-crowd-{state}.png").unlink(missing_ok=True)
 try:
-    completed = subprocess.run([str(app), "-screen-fullscreen", "0", "-screen-width", str(resolution[0]),
+    launcher = ["/usr/bin/open", "-W", "-n", "-a", str(app.parents[2]), "--args"] if manifest.get("combined") else [str(app)]
+    completed = subprocess.run([*launcher, "-screen-fullscreen", "0", "-screen-width", str(resolution[0]),
                                 "-screen-height", str(resolution[1]), "-logFile", str(log),
                                 "-s4LandmarkOutput", str(output)], timeout=60 + 25 * scene_count)
 except subprocess.TimeoutExpired:
