@@ -10,9 +10,10 @@ import summarize as gameplay
 
 
 if __name__ == "__main__":
-    folder, actor, fingerprint = sys.argv[1:]
+    folder, actor, fingerprint = sys.argv[1:4]
+    rig = sys.argv[4] if len(sys.argv) > 4 else "rig-local-v3"
     gameplay.CHARACTERS = {"zi-ling": {
-        "folder": actor, "source": "rig-local-v3/ZiLing-P2-rigged.glb", "sha256": fingerprint,
+        "folder": actor, "source": f"{rig}/ZiLing-P2-rigged.glb", "sha256": fingerprint,
     }}
     folder = Path(folder)
     baseline = os.environ.get("S4_ALLOW_FAILED_BASELINE") == "1"

@@ -7,7 +7,12 @@ shared="$sources/../s4_yuan_yin"
 main_root="$(git -C "$root" worktree list --porcelain | sed -n '1s/^worktree //p')"
 python_bin="${PYTHON_BIN:-$main_root/.venv/bin/python}"
 actor="s4_batch2_xinghai/character-boards/zi-ling"
-rig="$root/assets/production/$actor/rig-local-v3"
+rig_name="${S4_ZI_LING_RIG:-rig-local-v3}"
+if [[ ! "$rig_name" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]]; then
+    printf '%s\n' '紫灵候选必须是角色素材目录下的单层目录名。' >&2
+    exit 2
+fi
+rig="$root/assets/production/$actor/$rig_name"
 model="$rig/ZiLing-P2-rigged.glb"
 expected="$(jq -er '.output_sha256' "$rig/rig-report.json")"
 folder="$rig/gameplay-check"
@@ -48,7 +53,7 @@ play)
         -screen-width 1280 -screen-height 720 -logFile "$out/player.log" -s4GameOutput "$out" "${@:3}"
     ffmpeg -nostdin -hide_banner -loglevel error -threads 1 -framerate 30 -i "$out/frames/%04d.jpg" \
         -c:v libx264 -threads 1 -crf 18 -pix_fmt yuv420p -movflags +faststart "$out/gameplay.mp4"
-    "$python_bin" "$sources/summarize_gameplay.py" "$out" "$actor" "$expected"
+    "$python_bin" "$sources/summarize_gameplay.py" "$out" "$actor" "$expected" "$rig_name"
     ;;
 *) printf '%s\n' '用法是 run_gameplay.sh build 或 run_gameplay.sh play 回执目录名 [Player 参数]' >&2; exit 2 ;;
 esac
