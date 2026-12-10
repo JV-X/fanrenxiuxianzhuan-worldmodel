@@ -123,6 +123,8 @@ public sealed class HanLiGameCheck : MonoBehaviour
     MaterialPropertyBlock hitAppearance;
     AttackReceipt strike;
     S4HanLiSwordGrip swordGripPose;
+    WangChanRobeFit robeFit;
+    float clothAmount;
     Vector3 previousStart, previousTip;
     bool hasPreviousStrike;
     bool frontView;
@@ -145,6 +147,9 @@ public sealed class HanLiGameCheck : MonoBehaviour
         scratch = new Mesh();
         soles = SelectSoles();
         if (swordHandle) swordGripPose = new S4HanLiSwordGrip(skin);
+        if (character == "wang-chan")
+            robeFit = new WangChanRobeFit(model, animator.GetBoneTransform(HumanBodyBones.Hips),
+                otherSkins.Single(part => part.name == "WangChan_00"), skin);
         var args = Environment.GetCommandLineArgs();
         frontView = args.Contains("-s4GameFrontView");
         display.ResetMotion();
@@ -370,6 +375,13 @@ public sealed class HanLiGameCheck : MonoBehaviour
                     EndOneShot();
             }
         }
+        if (robeFit != null)
+        {
+            var goal = active < 0 && speed > 3.8f ? 1f : 0f;
+            clothAmount = Mathf.MoveTowards(clothAmount, goal, dt * 15);
+            if (ragdoll != null) clothAmount = 0;
+            robeFit.Apply(clothAmount);
+        }
         if (row == null) return;
         row.x = transform.position.x;
         row.y = transform.position.y;
@@ -521,8 +533,13 @@ public sealed class HanLiGameCheck : MonoBehaviour
         {
             foreach (var part in otherSkins)
             {
-                part.BakeMesh(scratch);
-                scratch.GetVertices(meshPoints);
+                if (robeFit != null && clothAmount > 0 && part == robeFit.Source)
+                    robeFit.Current.GetVertices(meshPoints);
+                else
+                {
+                    part.BakeMesh(scratch);
+                    scratch.GetVertices(meshPoints);
+                }
                 var matrix = part.localToWorldMatrix;
                 foreach (var point in meshPoints)
                 {
@@ -569,6 +586,8 @@ public sealed class HanLiGameCheck : MonoBehaviour
 
     void ResetActor()
     {
+        clothAmount = 0;
+        robeFit?.Apply(0);
         ClearGaitSoleLift();
         fitted?.Dispose();
         fitted = null;
@@ -586,6 +605,7 @@ public sealed class HanLiGameCheck : MonoBehaviour
     void OnDestroy()
     {
         swordGripPose?.Dispose();
+        robeFit?.Dispose();
         fitted?.Dispose();
         fitted = null;
         ragdoll?.Dispose();

@@ -33,6 +33,7 @@ build)
     cp "$root/unity-client/Assets/Scripts/S4HanLiSwordGrip.cs" "$check/Assets/Scripts/"
     cp "$sources/HanLiGameBuilder.cs" "$check/Assets/Editor/"
     cp "$sources/HanLiGameCheck.cs" "$check/Assets/"
+    cp "$sources/WangChanRobeFit.cs" "$check/Assets/"
     cp "$model" "$check/Assets/Character/HanLi.glb"
     if [[ "$character" == han-li ]]; then
         sword="$root/assets/production/s4_common_kit/props/bamboo-cloud-swords-ep087"
