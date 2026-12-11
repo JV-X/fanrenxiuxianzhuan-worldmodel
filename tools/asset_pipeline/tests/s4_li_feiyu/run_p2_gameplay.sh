@@ -16,6 +16,9 @@ rig="$root/assets/production/$actor/$rig_name"
 model="$rig/rigged.glb"
 expected="$(jq -er '.output_sha256' "$rig/rig-report.json")"
 folder="$rig/gameplay-check"
+if [[ "${S4_LFY_DRAPE:-0}" == 1 ]]; then
+    folder="$rig/gameplay-check-drape"
+fi
 check="$folder/UnityCheck"
 app="$folder/S4LiFeiyuP2Game.app"
 revision=dbfd9117e78af5002d0a69ec4cff81ef69325777
@@ -33,11 +36,15 @@ build)
     cp "$shared/YuanYinGameBuilder.cs" "$check/Assets/Editor/"
     cp "$shared/"{YuanYinGameCheck,YinYueSpiritRobe,YuanYaoSkirt}.cs "$next/RagdollClothContact.cs" "$check/Assets/"
     patch -s -d "$check" -p1 < "$next/next-characters.patch"
+    if [[ "${S4_LFY_DRAPE:-0}" == 1 ]]; then
+        cp "$sources/LiFeiyuFallDrape.cs" "$check/Assets/"
+        patch -s -d "$check" -p1 < "$sources/fall-drape.patch"
+    fi
     cp "$model" "$check/Assets/Character/Actor.glb"
     for clip in idle walk run jump sword-swing hit-reaction; do
         cp "$root/assets/production/s0_benchmarks/unity-input/Motions/$clip.fbx" "$check/Assets/Motions/"
     done
-    unity run "$check" --timeout 420 --log-file "$folder/build.log" --no-tail -- -nographics -job-worker-count 2 \
+    unity run "$check" --timeout "${S4_LFY_BUILD_TIMEOUT:-900}" --log-file "$folder/build.log" --no-tail -- -nographics -job-worker-count 2 \
         -executeMethod YuanYinGameBuilder.Build -s4GameApp "$app" -s4GameCharacter "$character"
     ;;
 play)

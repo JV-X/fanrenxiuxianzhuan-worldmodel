@@ -34,9 +34,10 @@ def main():
     label = ImageFont.truetype(FONT, 18)
     draw.text((20, 14), "厉飞雨 · P2 彩版与独立留验", fill="#edf0f3", font=title)
     neutral = args.rig / "neutral"
+    source = "closed-color" if (neutral / "closed-color-neutral-side.png").exists() else "rigged"
     for row, (episode, views, crop) in enumerate((
-        (2, ((neutral / "closed-color-neutral-side.png", "彩版侧身"),
-             (neutral / "closed-color-neutral-back.png", "彩版背身")), (1450, 650, 2120, 2140)),
+        (2, ((neutral / f"{source}-neutral-side.png", "彩版侧身"),
+             (neutral / f"{source}-neutral-back.png", "彩版背身")), (1450, 650, 2120, 2140)),
         (6, ((args.rig / "closeup-oblique.png", "彩版前斜近景"),
              (args.rig / "closeup-side.png", "彩版侧脸近景")), (690, 15, 1840, 1580)),
     )):

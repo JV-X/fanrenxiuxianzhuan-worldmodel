@@ -1,0 +1,70 @@
+--- a/Assets/YuanYinGameCheck.cs
++++ b/Assets/YuanYinGameCheck.cs
+@@ -36,7 +36,7 @@
+         public string action, clip;
+         public float seconds, clipSeconds, x, y, z, requestedMoveM, actualMoveM;
+         public float soleLeftM, soleRightM, meshGroundM, supportM, plantDriftM;
+-        public float gaitSoleLiftM;
++        public float gaitSoleLiftM, robeCorrectionM, robeFrameMotionM, robeHemHeightM;
+         public float runThighMaxDegrees, runKneeMaxDegrees;
+         public float thighBefore, kneeBefore, thighAfter, kneeAfter, capsuleGroundM, ragdollGroundM;
+         public float headTurnDegrees, wallDistanceM;
+@@ -131,6 +131,7 @@
+     YinYueSpiritRobe robe;
+     YuanYaoSkirt skirt;
+     RagdollClothContact floorCloth;
++    LiFeiyuFallDrape fallDrape;
+     bool IsQuHun => character is "qu-hun" or "qu-hun-closeup-v4" or "qu-hun-closeup-v5" or "qu-hun-closeup-v6";
+
+     public static string Digest(string path)
+@@ -147,6 +148,7 @@
+         skin = display.skin;
+         otherSkins = model.GetComponentsInChildren<SkinnedMeshRenderer>().Where(part => part != skin).ToArray();
+         rigRest = display.motionRig.localPosition;
++        fallDrape = new LiFeiyuFallDrape(display.motionRig, animator, otherSkins.Single(part => part.name == LiFeiyuFallDrape.RobeName));
+         if (IsQuHun)
+         {
+             var clothes = otherSkins.Where(part => part.name is
+@@ -233,6 +235,9 @@
+                     for (int substep = 0; substep < FallSubsteps; substep++)
+                         Physics.Simulate(Step / FallSubsteps);
+                     ApplyCostume();
++                    row.robeCorrectionM = fallDrape.MaxCorrectionM;
++                    row.robeFrameMotionM = fallDrape.MaxFrameMotionM;
++                    row.robeHemHeightM = fallDrape.HemHeightM;
+                     row.ragdollGroundM = ragdoll.shapes.Min(shape => shape.bounds.min.y);
+                     row.supportM = ReadGround(out row.soleLeftM, out row.soleRightM, out row.meshGroundM, out row.floorRay);
+                     row.lowestSkin = lowestSkin;
+@@ -468,6 +473,7 @@
+             robe?.Apply(groundHeight);
+             return;
+         }
++        fallDrape.Apply(groundHeight, Step);
+         floorCloth?.ApplyFloor(groundHeight);
+         if (robe == null && skirt == null) return;
+         var feetY = (attackLegs[3].position.y + attackLegs[7].position.y) * .5f;
+@@ -577,7 +583,7 @@
+             mesh = float.PositiveInfinity;
+             foreach (var part in otherSkins)
+             {
+-                var floorClothMesh = floorCloth?.FindVisible(part);
++                var floorClothMesh = part.name == LiFeiyuFallDrape.RobeName ? fallDrape.Visible : floorCloth?.FindVisible(part);
+                 if (floorClothMesh) floorClothMesh.GetVertices(meshPoints);
+                 else if (robe != null && part == robe.Source) robe.PosedMesh.GetVertices(meshPoints);
+                 else if (skirt != null && skirt.Draped && part == skirt.Source) skirt.PosedMesh.GetVertices(meshPoints);
+@@ -629,6 +635,7 @@
+     {
+         skirt?.Restore();
+         floorCloth?.Restore();
++        fallDrape?.Restore();
+         ClearGaitSoleLift();
+         fitted?.Dispose();
+         fitted = null;
+@@ -648,6 +655,7 @@
+         robe?.Dispose();
+         skirt?.Dispose();
+         floorCloth?.Dispose();
++        fallDrape?.Dispose();
+         fitted?.Dispose();
+         fitted = null;
+         ragdoll?.Dispose();
