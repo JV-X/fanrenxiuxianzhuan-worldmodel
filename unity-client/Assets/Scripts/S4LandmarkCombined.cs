@@ -74,6 +74,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     {
         public string mode = "combined";
         public bool performanceOnly, evidenceOnly;
+        public bool focusStarted, focusFinished;
+        public int focusLosses, unfocusedRunFrames;
         public string status = "FAIL";
         public string arrangement = "八群系与十五处地标共用场景，排列、道路、支路和接缝为自由补全。";
         public string coverageMethod = "同一主相机的投影和剔除范围，独立绘制不透明网格的编号。仅统计深度测试后实际留下像素的渲染器。";
@@ -162,6 +164,19 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
     bool overview;
     RouteFrameTiming routeFrameTiming;
     bool performanceOnly, evidenceOnly;
+    Report activeReport;
+
+    void OnApplicationFocus(bool focused)
+    {
+        if (activeReport != null && !focused)
+            activeReport.focusLosses++;
+    }
+
+    void LateUpdate()
+    {
+        if (activeReport != null && !Application.isFocused)
+            activeReport.unfocusedRunFrames++;
+    }
 
     void Start()
     {
@@ -327,8 +342,10 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             height = Screen.height,
             inputsSha256 = inputsSha.text.Trim(),
             oneLoadedScene = UnityEngine.SceneManagement.SceneManager.loadedSceneCount == 1,
-            continuousActivation = true
+            continuousActivation = true,
+            focusStarted = Application.isFocused
         };
+        activeReport = report;
         var check = CheckWorld(output, report);
         for (;;)
         {
@@ -383,6 +400,8 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             && report.cameraAvoidancePass)))
             report.status = "PASS";
 
+        report.focusFinished = Application.isFocused;
+        activeReport = null;
         report.targetFrameRate = Application.targetFrameRate;
         report.vSyncCount = QualitySettings.vSyncCount;
         routeFrameTiming?.Save(Path.Combine(output, "route-frame-timing.csv"));

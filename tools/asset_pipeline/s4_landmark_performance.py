@@ -4,6 +4,13 @@ import csv
 import math
 
 
+def verify_foreground(report):
+    """核对包括开场、取证截帧和收尾的整轮焦点。"""
+    if (report.get("focusStarted") is not True or report.get("focusFinished") is not True
+            or report.get("focusLosses") != 0 or report.get("unfocusedRunFrames") != 0):
+        raise ValueError("合体整轮失焦或缺少前台回执。")
+
+
 def verify_performance(manifest, report, output, *, wall_timing_only=False):
     if not report.get("performanceOnly") or not report.get("standalonePlayer") or report["graphicsDevice"] != "Metal":
         raise ValueError("需要独立 Metal 性能进程的回执。")

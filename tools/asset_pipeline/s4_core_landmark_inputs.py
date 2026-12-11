@@ -28,6 +28,21 @@ CHARACTERS = (
     ("ji-yin-ancestor", "极阴", "outer-sea-transport-hall-ep121",
      "s4_batch2_xinghai/character-boards/ji-yin-ancestor",
      "rig-appearance-v10/JiYin-rigged.glb", "rig-appearance-v10/gameplay-check/metal-front-v10"),
+    ("nan-gong-wan", "南宫婉", "yellow-maple-terrace",
+     "s4_batch3_mulan/character-boards/nan-gong-wan/rig-p2-studio-v3",
+     "rigged.glb", "gameplay-check/front-drape-surface"),
+    ("li-feiyu", "厉飞雨", "shenshou-valley",
+     "s4_batch1_tiannan/character-boards/li-feiyu/rig-p2-studio-v3",
+     "rigged.glb", "gameplay-check-drape/continuation-front"),
+    ("xuan-gu", "玄骨", "spirit-abyss",
+     "s4_batch2_xinghai/character-boards/xuan-gu/robe-v11-finished",
+     "lod-technical/LOD0.glb", "gameplay-offscreen/v11-front"),
+    ("bi-shen-shi", "毕神师", "huanglong-defense",
+     "s4_batch3_mulan/character-boards/bi-shen-shi",
+     "rig-local-v4/BiShenShi-rigged.glb", "gameplay-check-v4-drape/motion-physical-final-front"),
+    ("ku-yao", "窟耀", "ancient-battlefield",
+     "s4_batch3_mulan/character-boards/ku-yao",
+     "rig-local-v4/KuYao-rigged.glb", "gameplay-check-v4-drape/motion-physical-final-front"),
 )
 
 

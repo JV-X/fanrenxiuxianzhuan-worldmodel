@@ -748,6 +748,11 @@ if not report.is_file():
 verdict = json.loads(report.read_text(encoding="utf-8"))
 expected = hashlib.sha256(inputs).hexdigest()
 if manifest.get("combined") and os.environ.get("S4_LANDMARK_REQUIRE_FOCUS") == "1":
+    from s4_landmark_performance import verify_foreground
+    try:
+        verify_foreground(verdict)
+    except ValueError as error:
+        raise SystemExit(f"{error} 已保存回执：{report}") from error
     walks = verdict.get("walks") or []
     flight = verdict.get("flight") or {}
     if (not walks or any(walk.get("unfocusedFrames") != 0 for walk in walks)

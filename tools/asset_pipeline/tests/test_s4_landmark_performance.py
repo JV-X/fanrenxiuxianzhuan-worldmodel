@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from tools.asset_pipeline.s4_landmark_performance import verify_performance
+from tools.asset_pipeline.s4_landmark_performance import verify_foreground, verify_performance
 
 
 class LandmarkPerformanceTest(unittest.TestCase):
@@ -26,6 +26,17 @@ class LandmarkPerformanceTest(unittest.TestCase):
             writer.writerow(("section", "route", "wall_ms", "focused", "timing_cpu_hz"))
             writer.writerows((*sample, counter_frequency) for sample in self.samples)
         verify_performance(self.manifest, self.result, self.output, wall_timing_only=wall_timing_only)
+
+    def test_foreground_requires_focus_for_the_entire_process(self):
+        valid = {"focusStarted": True, "focusFinished": True, "focusLosses": 0,
+                 "unfocusedRunFrames": 0}
+        verify_foreground(valid)
+        for field, value in (("focusStarted", False), ("focusFinished", False),
+                             ("focusLosses", 1), ("unfocusedRunFrames", 1)):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "失焦"):
+                verify_foreground({**valid, field: value})
+        with self.assertRaisesRegex(ValueError, "失焦"):
+            verify_foreground({"walks": self.result["walks"]})
 
     def test_full_run_without_images_is_accepted(self):
         self.verify()
