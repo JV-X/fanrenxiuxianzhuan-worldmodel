@@ -184,7 +184,7 @@ public sealed partial class S4LandmarkCombined : MonoBehaviour
             if (Array.IndexOf(args, "-s4RouteVSync") >= 0)
                 QualitySettings.vSyncCount = 1;
             if (performanceOnly || Array.IndexOf(args, "-s4RouteFrameTiming") >= 0)
-                routeFrameTiming = new RouteFrameTiming();
+                routeFrameTiming = new RouteFrameTiming(!args.Contains("-s4RouteWallTimingOnly"));
             StartCoroutine(Run(args[index + 1]));
         }
     }

@@ -712,6 +712,17 @@ frame_timing = performance_only or (manifest.get("combined") and os.environ.get(
 if frame_timing:
     (output / "route-frame-timing.csv").unlink(missing_ok=True)
     timing_args.append("-s4RouteFrameTiming")
+wall_timing_only = os.environ.get("S4_LANDMARK_WALL_TIMING_ONLY") == "1"
+if wall_timing_only:
+    if not performance_only:
+        raise SystemExit("只记真实帧间隔的对照须使用独立性能模式。")
+    timing_args.append("-s4RouteWallTimingOnly")
+monitor = os.environ.get("S4_LANDMARK_FULLSCREEN_MONITOR")
+screen_args = ["-screen-fullscreen", "0"]
+if monitor is not None:
+    if not performance_only or not monitor.isascii() or not monitor.isdecimal() or int(monitor) < 1:
+        raise SystemExit("全屏显示器须指定为正整数，且仅用于独立性能对照。")
+    screen_args = ["-screen-fullscreen", "1", "-monitor", monitor]
 if manifest.get("tianlanAvatar"):
     for lod in range(3):
         for phase in ("idle", "fire", "mist"):
@@ -725,7 +736,7 @@ if manifest.get("crowdSample"):
         (output / f"huang-feng-crowd-{state}.png").unlink(missing_ok=True)
 try:
     launcher = ["/usr/bin/open", "-W", "-n", "-a", str(app.parents[2]), "--args"] if manifest.get("combined") else [str(app)]
-    completed = subprocess.run([*launcher, "-screen-fullscreen", "0", "-screen-width", str(resolution[0]),
+    completed = subprocess.run([*launcher, *screen_args, "-screen-width", str(resolution[0]),
                                 "-screen-height", str(resolution[1]), "-logFile", str(log),
                                 "-s4LandmarkOutput", str(output), *timing_args], timeout=60 + 25 * scene_count)
 except subprocess.TimeoutExpired:
@@ -755,7 +766,7 @@ if manifest.get("combined") and (verdict.get("width"), verdict.get("height")) !=
 if performance_only:
     from s4_landmark_performance import verify_performance
     try:
-        verify_performance(manifest, verdict, output)
+        verify_performance(manifest, verdict, output, wall_timing_only=wall_timing_only)
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise SystemExit(f"{error} 报告：{report}") from error
     print(f"Unity 无截图性能复验通过。报告 {report}")

@@ -4,7 +4,7 @@ import csv
 import math
 
 
-def verify_performance(manifest, report, output):
+def verify_performance(manifest, report, output, *, wall_timing_only=False):
     if not report.get("performanceOnly") or not report.get("standalonePlayer") or report["graphicsDevice"] != "Metal":
         raise ValueError("需要独立 Metal 性能进程的回执。")
     if any(output.glob("*.png")):
@@ -24,6 +24,8 @@ def verify_performance(manifest, report, output):
     longest = 0.0
     with (output / "route-frame-timing.csv").open(newline="") as stream:
         for sample in csv.DictReader(stream):
+            if wall_timing_only and sample.get("timing_cpu_hz") != "0":
+                raise ValueError("墙钟对照的引擎计数状态不符，请用新版 Player 复跑。")
             counts[(sample["section"], int(sample["route"]))] += 1
             elapsed = float(sample["wall_ms"])
             if not math.isfinite(elapsed) or elapsed < 0:

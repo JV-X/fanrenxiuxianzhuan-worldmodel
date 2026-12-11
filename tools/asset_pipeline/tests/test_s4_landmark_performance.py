@@ -20,12 +20,12 @@ class LandmarkPerformanceTest(unittest.TestCase):
         self.samples = [("walk", route, 8, 1) for route in range(1, 17)]
         self.samples += [("city-flight", 0, 8, 1), ("cloud-flight", 0, 8, 1)]
 
-    def verify(self):
+    def verify(self, *, wall_timing_only=False, counter_frequency=0):
         with (self.output / "route-frame-timing.csv").open("w", newline="") as file:
             writer = csv.writer(file)
-            writer.writerow(("section", "route", "wall_ms", "focused"))
-            writer.writerows(self.samples)
-        verify_performance(self.manifest, self.result, self.output)
+            writer.writerow(("section", "route", "wall_ms", "focused", "timing_cpu_hz"))
+            writer.writerows((*sample, counter_frequency) for sample in self.samples)
+        verify_performance(self.manifest, self.result, self.output, wall_timing_only=wall_timing_only)
 
     def test_full_run_without_images_is_accepted(self):
         self.verify()
@@ -47,3 +47,8 @@ class LandmarkPerformanceTest(unittest.TestCase):
         (self.output / "flight.png").touch()
         with self.assertRaisesRegex(ValueError, "截图"):
             self.verify()
+
+    def test_wall_only_rejects_a_player_still_collecting_engine_counters(self):
+        self.verify(wall_timing_only=True)
+        with self.assertRaisesRegex(ValueError, "计数"):
+            self.verify(wall_timing_only=True, counter_frequency=1_000_000)
