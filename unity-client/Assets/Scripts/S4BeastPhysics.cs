@@ -5,12 +5,14 @@ using UnityEngine;
 
 public sealed class S4BeastPhysics
 {
+    static PhysicsMaterial wingSlide;
     public Rigidbody Main { get; private set; }
     public Rigidbody[] Bodies { get; private set; }
     public Collider[] Shapes { get; private set; }
     public S4BeastContact[] Contacts { get; private set; }
 
-    public static S4BeastPhysics Release(S4BeastActor actor, Mesh scratch)
+    public static S4BeastPhysics Release(S4BeastActor actor, Mesh scratch,
+        Dictionary<string, List<Vector3>> fallReference = null)
     {
         if (actor.id == "mo-jiao")
         {
@@ -19,7 +21,8 @@ public sealed class S4BeastPhysics
             return Observe(dragon.mainBody, dragon.bodies, dragon.shapes);
         }
 
-        var sections = MeasureSections(actor, scratch);
+        var sections = fallReference == null ? MeasureSections(actor, scratch)
+            : actor.Bones.ToDictionary(bone => bone, bone => fallReference[bone.name]);
         var bodies = new Dictionary<Transform, Rigidbody>();
         var shapes = new List<Collider>();
         // 蛛类脚尖细长。沿骨轴缩短碰撞盒会让脚尖先进入坡面，尤其在躯干侧倒时。
@@ -34,16 +37,19 @@ public sealed class S4BeastPhysics
             var bounds = new Bounds(points[0], Vector3.zero);
             foreach (var point in points)
                 bounds.Encapsulate(point);
-            var box = bone.gameObject.AddComponent<BoxCollider>();
-            box.center = bounds.center;
-            box.size = Vector3.Max(bounds.size * colliderFit, Vector3.one * .045f);
-            shapes.Add(box);
+            var appendage = fengXi && bone != actor.MainBone && bone.name != "Head";
+            if (fengXi && bone.name != "Head")
+                AddSegmentShapes(bone, points, bounds, shapes, appendage);
+            else
+                AddBox(bone, bounds, colliderFit, shapes);
 
             var body = bone.gameObject.AddComponent<Rigidbody>();
             body.mass = Mathf.Clamp(bounds.size.magnitude, .22f, 2.6f);
+            if (fengXi)
+                body.mass = bone == actor.MainBone ? 7.2f : appendage ? body.mass * .14f : .55f;
             body.linearDamping = .55f;
-            body.angularDamping = 1.2f;
-            body.solverIterations = 14;
+            body.angularDamping = appendage ? 2f : 1.2f;
+            body.solverIterations = fengXi ? 22 : 14;
             body.solverVelocityIterations = 8;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             bodies.Add(bone, body);
@@ -57,20 +63,89 @@ public sealed class S4BeastPhysics
             joint.connectedBody = bodies[parent];
             joint.xMotion = joint.yMotion = joint.zMotion = ConfigurableJointMotion.Locked;
             joint.angularXMotion = joint.angularYMotion = joint.angularZMotion = ConfigurableJointMotion.Limited;
-            joint.lowAngularXLimit = new SoftJointLimit { limit = -33f };
-            joint.highAngularXLimit = new SoftJointLimit { limit = 33f };
-            joint.angularYLimit = joint.angularZLimit = new SoftJointLimit { limit = 35f };
+            var twist = appendage ? 83f : 33f;
+            var swing = appendage ? 125f : 35f;
+            joint.lowAngularXLimit = new SoftJointLimit { limit = -twist };
+            joint.highAngularXLimit = new SoftJointLimit { limit = twist };
+            joint.angularYLimit = joint.angularZLimit = new SoftJointLimit { limit = swing };
+            if (appendage)
+            {
+                var damping = new JointDrive { positionDamper = .8f, maximumForce = 1.2f };
+                joint.angularXDrive = damping;
+                joint.angularYZDrive = damping;
+            }
             joint.projectionMode = JointProjectionMode.PositionAndRotation;
             joint.projectionDistance = .06f;
             joint.projectionAngle = 15f;
         }
         for (var i = 0; i < shapes.Count; i++)
         for (var j = i + 1; j < shapes.Count; j++)
-            Physics.IgnoreCollision(shapes[i], shapes[j]);
+            if (shapes[i].transform != shapes[j].transform)
+                Physics.IgnoreCollision(shapes[i], shapes[j]);
         return Observe(bodies[actor.MainBone], bodies.Values.ToArray(), shapes.ToArray());
     }
 
-    static Dictionary<Transform, List<Vector3>> MeasureSections(S4BeastActor actor, Mesh scratch)
+    static void AddSegmentShapes(Transform bone, List<Vector3> points, Bounds bounds, List<Collider> shapes,
+        bool appendage)
+    {
+        // 贴合翼与尾翎的弯曲轮廓，避免整段包围盒把空的翼下空间当成支撑面。
+        var size = bounds.size;
+        var axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+        var min = bounds.min[axis];
+        var length = size[axis];
+        if (length <= Mathf.Epsilon)
+        {
+            AddBox(bone, bounds, .98f, shapes);
+            return;
+        }
+        var rows = appendage ? 3 : 5;
+        var columns = appendage ? 1 : 3;
+        var crossAxis = axis == 0 ? 1 : 0;
+        var crossMin = bounds.min[crossAxis];
+        var crossLength = Mathf.Max(size[crossAxis], .001f);
+        var sections = new Bounds[rows * columns];
+        var occupied = new bool[sections.Length];
+        foreach (var point in points)
+        {
+            var row = Mathf.Clamp(Mathf.FloorToInt((point[axis] - min) * rows / length), 0, rows - 1);
+            var column = Mathf.Clamp(Mathf.FloorToInt((point[crossAxis] - crossMin) * columns / crossLength), 0, columns - 1);
+            var index = row * columns + column;
+            if (!occupied[index])
+            {
+                sections[index] = new Bounds(point, Vector3.zero);
+                occupied[index] = true;
+            }
+            else
+                sections[index].Encapsulate(point);
+        }
+        for (var index = 0; index < sections.Length; index++)
+            if (occupied[index])
+            {
+                var box = AddBox(bone, sections[index], appendage ? .98f : 1.02f, shapes);
+                if (appendage)
+                {
+                    if (!wingSlide)
+                        wingSlide = new PhysicsMaterial("Feng Xi wings and tail")
+                        {
+                            dynamicFriction = .08f,
+                            staticFriction = .12f,
+                            frictionCombine = PhysicsMaterialCombine.Minimum,
+                        };
+                    box.sharedMaterial = wingSlide;
+                }
+            }
+    }
+
+    static BoxCollider AddBox(Transform bone, Bounds bounds, float fit, List<Collider> shapes)
+    {
+        var box = bone.gameObject.AddComponent<BoxCollider>();
+        box.center = bounds.center;
+        box.size = Vector3.Max(bounds.size * fit, Vector3.one * .045f);
+        shapes.Add(box);
+        return box;
+    }
+
+    internal static Dictionary<Transform, List<Vector3>> MeasureSections(S4BeastActor actor, Mesh scratch)
     {
         var points = actor.Bones.ToDictionary(bone => bone, _ => new List<Vector3>());
         foreach (var skin in actor.Skins)

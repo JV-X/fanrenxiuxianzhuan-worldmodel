@@ -97,6 +97,11 @@ public sealed class S4BeastTrial : MonoBehaviour
         public float finalSpeed;
         public float maxFinalBodySpeed;
         public float minimumSkinClearance;
+        public float trunkHeightAboveGround;
+        public float trunkColliderClearanceM;
+        public float referencePositionAdjustmentM;
+        public int trunkContactsDuringSettle;
+        public int trunkSleepingContactSteps;
         public int magentaPixels;
         public string screenshot;
         public bool pass;
@@ -108,6 +113,9 @@ public sealed class S4BeastTrial : MonoBehaviour
     public TextAsset inputsSha;
     public Material auraMaterial;
     Mesh scratch;
+    const int FengXiMinTrunkContacts = 18;
+    Dictionary<string, List<Vector3>> fengXiFallReference;
+    Vector3? fengXiReleasePosition;
 
     IEnumerator Start()
     {
@@ -284,8 +292,10 @@ public sealed class S4BeastTrial : MonoBehaviour
 
         beast.ResetForPlacement();
         SetFloor(9f);
+        var fengXi = beast.id.StartsWith("feng-xi-", StringComparison.Ordinal);
         bounds = BoundsOf(beast);
         beast.transform.position += Vector3.up * (1.65f - bounds.min.y);
+        beast.AutomaticMotionPlayback = !fengXi;
         beast.Play(1);
         bounds = BoundsOf(beast);
         Focus(bounds);
@@ -293,6 +303,8 @@ public sealed class S4BeastTrial : MonoBehaviour
         marker.transform.position = beast.MainBone.position;
         var target = marker.AddComponent<SphereCollider>();
         target.radius = Mathf.Clamp(bounds.extents.y * .48f, .22f, .5f);
+        var hitOffset = fengXi ? .62f * Vector3.up : Vector3.zero;
+        marker.transform.position += hitOffset;
         var targetBody = marker.AddComponent<Rigidbody>();
         targetBody.isKinematic = true;
         var contacts = marker.AddComponent<S4BeastContact>();
@@ -312,9 +324,12 @@ public sealed class S4BeastTrial : MonoBehaviour
         var result = new Fall { approachVelocity = projectileBody.linearVelocity.magnitude };
         row.fall = result;
         var deadline = Time.realtimeSinceStartup + 2.5f;
+        var approachSteps = 0;
         while (contacts.ImpactSpeed <= 0 && Time.realtimeSinceStartup < deadline)
         {
-            targetBody.MovePosition(beast.MainBone.position);
+            if (fengXi)
+                beast.SampleEmbedded(approachSteps++ * Time.fixedDeltaTime);
+            targetBody.MovePosition(beast.MainBone.position + hitOffset);
             yield return new WaitForFixedUpdate();
         }
         result.impactSpeed = contacts.ImpactSpeed;
@@ -326,14 +341,36 @@ public sealed class S4BeastTrial : MonoBehaviour
         {
             var poseAtImpact = beast.MainBone.rotation;
             beast.Freeze();
-            var ragdoll = S4BeastPhysics.Release(beast, scratch);
+            if (fengXi)
+            {
+                if (!fengXiReleasePosition.HasValue)
+                {
+                    fengXiReleasePosition = beast.MainBone.position;
+                    // 三档共用近档的分段碰撞轮廓，渲染与皮面探地仍使用本档。
+                    fengXiFallReference = S4BeastPhysics.MeasureSections(beast, scratch)
+                        .ToDictionary(part => part.Key.name, part => part.Value, StringComparer.Ordinal);
+                }
+                else
+                {
+                    var correction = fengXiReleasePosition.Value - beast.MainBone.position;
+                    result.referencePositionAdjustmentM = correction.magnitude;
+                    beast.transform.position += correction;
+                }
+                Physics.SyncTransforms();
+            }
+            var ragdoll = S4BeastPhysics.Release(beast, scratch, fengXi ? fengXiFallReference : null);
             result.ragdollBodies = ragdoll.Bodies.Length;
             result.shapes = ragdoll.Shapes.Length;
             var initial = ragdoll.Main.position;
             var pose = ragdoll.Main.rotation;
             result.immediatePoseJump = Quaternion.Angle(poseAtImpact, pose);
             ragdoll.Main.AddForceAtPosition(Vector3.left * (result.impactSpeed * .22f),
-                contacts.ImpactPoint, ForceMode.VelocityChange);
+                fengXi ? initial + hitOffset + Vector3.right * .45f : contacts.ImpactPoint, ForceMode.VelocityChange);
+            var trunkContact = ragdoll.Main.GetComponent<S4BeastContact>();
+            var trunkBoxes = fengXi ? ragdoll.Main.GetComponents<BoxCollider>() : Array.Empty<BoxCollider>();
+            var floorNormal = floor.transform.up;
+            var floorTop = floor.transform.position + floorNormal * .5f;
+            var previousTrunkTouches = trunkContact.GroundTouches;
             var hasLanded = false;
             for (var step = 1; step <= 550; step++)
             {
@@ -346,7 +383,24 @@ public sealed class S4BeastTrial : MonoBehaviour
                 result.settleSteps = step;
                 var speed = ragdoll.Bodies.Max(body => body.linearVelocity.magnitude);
                 result.stableSteps = hasLanded && speed < .38f ? result.stableSteps + 1 : 0;
-                if (result.stableSteps >= 36 && step >= 175)
+                var trunkTouched = trunkContact.GroundTouches > previousTrunkTouches;
+                previousTrunkTouches = trunkContact.GroundTouches;
+                // 休眠刚体不再发送持续接触回调，直接检查躯干盒是否仍在坡面接触距离内。
+                var sleepingContact = !trunkTouched && fengXi && ragdoll.Main.IsSleeping() && trunkBoxes.Any(box =>
+                    BoxClearance(box, floorTop, floorNormal) <= box.contactOffset + floor.contactOffset);
+                if (result.stableSteps == 0 || !(trunkTouched || sleepingContact))
+                {
+                    result.trunkContactsDuringSettle = 0;
+                    result.trunkSleepingContactSteps = 0;
+                }
+                else
+                {
+                    result.trunkContactsDuringSettle++;
+                    if (sleepingContact)
+                        result.trunkSleepingContactSteps++;
+                }
+                if (result.stableSteps >= 36 && step >= 175
+                    && (!fengXi || result.trunkContactsDuringSettle >= FengXiMinTrunkContacts))
                     break;
             }
             result.rootDrop = initial.y - ragdoll.Main.position.y;
@@ -355,6 +409,9 @@ public sealed class S4BeastTrial : MonoBehaviour
             result.finalSpeed = ragdoll.Main.linearVelocity.magnitude;
             result.maxFinalBodySpeed = ragdoll.Bodies.Max(body => body.linearVelocity.magnitude);
             result.minimumSkinClearance = SkinClearance(beast);
+            result.trunkHeightAboveGround = Vector3.Dot(ragdoll.Main.position - floorTop, floorNormal);
+            if (fengXi)
+                result.trunkColliderClearanceM = trunkBoxes.Min(box => BoxClearance(box, floorTop, floorNormal));
             Focus(BoundsOf(beast));
             yield return new WaitForEndOfFrame();
             result.screenshot = $"{beast.id}-landed.png";
@@ -362,6 +419,9 @@ public sealed class S4BeastTrial : MonoBehaviour
             result.pass = result.ragdollBodies > 2 && result.groundContacts > 0 && result.rootDrop > .65f
                 && result.immediatePoseJump < .05f
                 && result.stableSteps >= 36 && result.minimumSkinClearance >= -.10f && result.magentaPixels < 15;
+            if (fengXi)
+                result.pass &= result.trunkContactsDuringSettle >= FengXiMinTrunkContacts
+                    && result.trunkHeightAboveGround <= 1.25f;
         }
         else
             beast.Freeze();
@@ -369,6 +429,16 @@ public sealed class S4BeastTrial : MonoBehaviour
             && row.slope.status != "FAIL" && row.fall.pass && (row.aura == null || row.aura.pass);
         Debug.Log($"S4 兽类 {beast.id} 动作 {row.motions.All(motion => motion.pass)}，斜坡 {row.slope.status}，落地 {row.fall.pass}");
         beast.gameObject.SetActive(false);
+    }
+
+    static float BoxClearance(BoxCollider box, Vector3 floorTop, Vector3 floorNormal)
+    {
+        var pose = box.transform;
+        var half = box.size * .5f;
+        var extent = Mathf.Abs(Vector3.Dot(pose.TransformVector(Vector3.right * half.x), floorNormal))
+            + Mathf.Abs(Vector3.Dot(pose.TransformVector(Vector3.up * half.y), floorNormal))
+            + Mathf.Abs(Vector3.Dot(pose.TransformVector(Vector3.forward * half.z), floorNormal));
+        return Vector3.Dot(pose.TransformPoint(box.center) - floorTop, floorNormal) - extent;
     }
 
     static void MeasureAura(AuraResult result, S4BeastAura aura, Vector3[] initial)
