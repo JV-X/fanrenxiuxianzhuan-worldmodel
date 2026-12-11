@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -42,10 +43,13 @@ public static partial class S4LandmarkLab
             if (sha != entry.sha256)
                 throw new InvalidOperationException($"{entry.title} 合体模型指纹不一致。");
             var tile = combined.tiles.Single(item => item.id == entry.site);
+            // 黄枫谷群演占东北站位，神手谷与外海传送殿共享路口。
+            var direction = tile.id is "yellow-maple-terrace" or "shenshou-valley" ? -1f : 1f;
             Physics.SyncTransforms();
             var ground = new RaycastHit();
             var found = new[] { 4.2f, -4.2f, 5.5f, -5.5f }.Any(side =>
-                Physics.Raycast(tile.junction + new Vector3(side, 2f, 2f), Vector3.down, out ground, 4f, 1 << SolidLayer));
+                Physics.Raycast(tile.junction + new Vector3(side * direction, 2f, 2f * direction),
+                    Vector3.down, out ground, 4f, 1 << SolidLayer));
             if (!found) throw new InvalidOperationException($"{entry.title} 缺少合体地面。");
             var stand = new GameObject(entry.title).transform;
             stand.SetParent(tile.root.transform, true);
@@ -79,5 +83,25 @@ public static partial class S4LandmarkLab
                 title = entry.title, site = entry.site, sha256 = sha,
             };
         }).ToArray();
+    }
+
+    static void ValidateCharacterSpacing(S4LandmarkCombined combined)
+    {
+        const float minimumDistance = 2f;
+        var stands = combined.coreActors.Select(actor => (title: actor.title, position: actor.model.transform.position)).ToList();
+        if (combined.crowdSample)
+            stands.Add(("黄枫谷男群演", combined.crowdSample.transform.position));
+
+        var overlaps = new List<string>();
+        for (var first = 0; first < stands.Count; first++)
+        for (var second = first + 1; second < stands.Count; second++)
+        {
+            var delta = stands[first].position - stands[second].position;
+            var distance = new Vector2(delta.x, delta.z).magnitude;
+            if (distance < minimumDistance)
+                overlaps.Add($"{stands[first].title}与{stands[second].title}相距 {distance:F2} 米");
+        }
+        if (overlaps.Count > 0)
+            throw new InvalidOperationException($"合体角色站位的水平距离须至少 {minimumDistance} 米。{string.Join("；", overlaps)}。");
     }
 }

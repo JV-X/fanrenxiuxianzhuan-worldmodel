@@ -787,6 +787,11 @@ if crowd := manifest.get("crowdSample"):
 if core := manifest.get("coreCharacters"):
     actual = verdict.get("coreCharacters") or []
     motions = manifest.get("coreMotions", [])
+    if resolution == (1920, 1080):
+        low_visibility = [f"{row['id']} ({row.get('changedPixels', 0)})" for row in actual
+                          if row.get("changedPixels", 0) <= 20_000]
+        if low_visibility:
+            raise SystemExit(f"1080p 合体角色的可见差异须大于 20,000 像素：{', '.join(low_visibility)}。报告：{report}")
     if (len(actual) != len(core) or any(
             not row.get("pass") or row.get("sha256") != expected["sha256"]
             or row.get("id") != expected["model"]

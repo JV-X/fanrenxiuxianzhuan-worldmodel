@@ -203,6 +203,7 @@ public static partial class S4LandmarkLab
         PlaceCoreCharacters(combined, inputs.coreCharacters, inputs.coreMotions);
         if (inputs.crowdSample is { triangles: > 0 })
             PlaceCrowdSample(combined, inputs.crowdSample, tiles.Single(tile => tile.id == "yellow-maple-terrace"));
+        ValidateCharacterSpacing(combined);
         if (inputs.goldSwarm is { site: { Length: > 0 } })
             combined.goldSwarm = CreateGoldSwarm(inputs.goldSwarm, tiles.Single(tile => tile.id == inputs.goldSwarm.site));
         if (inputs.breakage)

@@ -38,6 +38,7 @@ public sealed partial class S4LandmarkCombined
 
     IEnumerable<YieldInstruction> CheckCoreCharacters(Report report, string output)
     {
+        var minimumVisiblePixels = Screen.width == 1920 && Screen.height == 1080 ? 20_000 : 600;
         foreach (var actor in coreActors)
         {
             var result = new CoreCharacterAudit { id = actor.id, title = actor.title, site = actor.site, sha256 = actor.sha256 };
@@ -84,7 +85,7 @@ public sealed partial class S4LandmarkCombined
                 foreach (var instruction in CheckTransitionView(actor.model, output, actor.id, eye, target,
                     pixels => result.changedPixels = pixels))
                     yield return instruction;
-                result.pass = result.skins > 0 && result.changedPixels > 600 &&
+                result.pass = result.skins > 0 && result.changedPixels > minimumVisiblePixels &&
                     result.phases.Count == coreMotionSources.Length && result.phases.All(phase => phase.pass);
             }
             finally
