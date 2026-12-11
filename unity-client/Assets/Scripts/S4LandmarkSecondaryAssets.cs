@@ -124,7 +124,7 @@ public sealed class S4LandmarkSecondaryAssets : MonoBehaviour
             && colorProperties.Where(material.HasProperty).Select(property => material.GetTexture(property))
                 .Any(texture => texture && texture.width == 4096 && texture.height == 4096));
         report.textureWidth = report.textureHeight = baseMap ? 4096 : 0;
-        Frame(BoundsOf(level.renderers), level.pavilion ? new Vector3(1.15f, .48f, -1f) : new Vector3(.33f, .14f, -1f));
+        Frame(BoundsOf(level.renderers), level.pavilion ? new Vector3(1.15f, .48f, 1f) : new Vector3(.33f, .14f, -1f));
         var attachment = level.pavilion ? level.trunk.InverseTransformPoint(level.pavilion.position) : Vector3.zero;
         var attachmentAngle = level.pavilion ? Quaternion.Inverse(level.trunk.rotation) * level.pavilion.rotation : Quaternion.identity;
         var attachmentScale = level.pavilion ? RelativeScale() : Vector3.one;
