@@ -79,7 +79,7 @@ def patch(path):
          "            \"XuanGu_13\" or \"XuanGu_14\" or \"XuanGu_15\" or \"XuanGu_16\").ToArray());\n"
          "        attackLegRotations = new Quaternion[attackLegs.Length];"),
         ("        var groundHeight = floor.bounds.max.y;", "        var groundHeight = floor.bounds.max.y;\n"
-         "        xuanGuRobe.Apply(groundHeight, ragdoll != null, compactJump && oneShot == 3);"),
+         "        xuanGuRobe.Apply(groundHeight, ragdoll != null, compactJump && oneShot == 3 ? actionTime : 0f);"),
         ("fitted = S4CrowdTunicCollision.FitFullBody(ragdoll, otherSkins);",
          "fitted = S4CrowdTunicCollision.FitFullBody(ragdoll, otherSkins.Where(part =>\n"
          "                        part.name != \"XuanGu_ContinuousRobe\").ToArray());"),

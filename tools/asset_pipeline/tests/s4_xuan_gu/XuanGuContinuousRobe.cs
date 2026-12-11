@@ -62,7 +62,7 @@ internal sealed class XuanGuContinuousRobe : IDisposable
         cloth.sharedMesh = output;
     }
 
-    public void Apply(float floor, bool falling, bool jumping)
+    public void Apply(float floor, bool falling, float jumpTime)
     {
         var restToWorld = hips.localToWorldMatrix * restToHip;
         var worldToRest = restToWorld.inverse;
@@ -78,6 +78,7 @@ internal sealed class XuanGuContinuousRobe : IDisposable
             across = -across;
         var nearbyKnees = legs[6].position - legs[2].position;
         var nearbyHeels = legs[7].position - legs[3].position;
+        float lift = Smooth(0f, .10f, jumpTime) * (1f - Smooth(.62f, 1.10f, jumpTime));
         MaximumDisplacementM = 0f;
         MinimumDrapedHeightM = float.PositiveInfinity;
         CorrectedVertices = 0;
@@ -90,13 +91,14 @@ internal sealed class XuanGuContinuousRobe : IDisposable
             float referenceRadius = outerRadius[i];
             float pressure = Mathf.Max(0f, RequiredRadius(rest) - referenceRadius);
             float rise = falling ? 0f : .075f * Smooth(.04f, .23f, pressure) * (1f - Smooth(.24f, .57f, height));
-            if (jumping)
-                rise = .083f * (1f - Smooth(.23f, .51f, height));
-            if (jumping)
+            if (lift > 0f)
             {
-                // 抬起袍口后按新高度补足空间，避免前襟上提后压到胫骨。
+                float jumpRise = .116f * (1f - Smooth(.23f, .63f, height));
+                rise = Mathf.Lerp(rise, jumpRise, lift);
+                // 按抬起后的实际高度寻找裤腿外缘，避免旧高度重复撑出鼓包。
                 var raised = new Vector3(rest.x, height + rise, rest.z);
-                pressure = Mathf.Max(pressure, RequiredRadius(raised) - referenceRadius);
+                float raisedPressure = Mathf.Max(0f, RequiredRadius(raised) - referenceRadius);
+                pressure = Mathf.Lerp(pressure, raisedPressure, lift);
             }
             float room = Mathf.Min(pressure, .35f);
             float waist = 1f - Smooth(.94f, 1.12f, height);
