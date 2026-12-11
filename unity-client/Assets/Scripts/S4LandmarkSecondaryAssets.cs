@@ -80,34 +80,48 @@ public sealed class S4LandmarkSecondaryAssets : MonoBehaviour
             graphicsDevice = SystemInfo.graphicsDeviceType.ToString(), standalonePlayer = !Application.isEditor,
             width = Screen.width, height = Screen.height, inputsSha256 = inputsSha256, overview = "overview.png"
         };
-        try
+        var run = RunChecks(output, receipt);
+        for (;;)
         {
-            Capture(output, receipt.overview);
-            receipt.overviewSha256 = FileDigest(Path.Combine(output, receipt.overview));
-            foreach (var subject in subjects)
+            object current;
+            try
             {
-                foreach (var other in subjects)
-                    other.group.gameObject.SetActive(other == subject);
-                foreach (var level in subject.levels)
-                {
-                    subject.group.ForceLOD(level.lod);
-                    receipt.levels.Add(Check(level, output));
-                }
+                if (!run.MoveNext())
+                    break;
+                current = run.Current;
             }
-            receipt.pass = receipt.standalonePlayer && receipt.graphicsDevice == GraphicsDeviceType.Metal.ToString()
-                && Screen.width == 1920 && Screen.height == 1080 && receipt.levels.Count == 9
-                && receipt.levels.All(row => row.pass);
-        }
-        catch (Exception error)
-        {
-            Debug.LogException(error);
-            receipt.error = error.Message;
+            catch (Exception error)
+            {
+                Debug.LogException(error);
+                receipt.error = error.Message;
+                break;
+            }
+            yield return current;
         }
         File.WriteAllText(Path.Combine(output, "unity-report.json"), JsonUtility.ToJson(receipt, true));
         Application.Quit(receipt.pass ? 0 : 1);
     }
 
-    Result Check(Level level, string output)
+    IEnumerator RunChecks(string output, Receipt receipt)
+    {
+        Capture(output, receipt.overview);
+        receipt.overviewSha256 = FileDigest(Path.Combine(output, receipt.overview));
+        foreach (var subject in subjects)
+        {
+            foreach (var other in subjects)
+                other.group.gameObject.SetActive(other == subject);
+            foreach (var level in subject.levels)
+            {
+                subject.group.ForceLOD(level.lod);
+                yield return Check(level, output, row => receipt.levels.Add(row));
+            }
+        }
+        receipt.pass = receipt.standalonePlayer && receipt.graphicsDevice == GraphicsDeviceType.Metal.ToString()
+            && Screen.width == 1920 && Screen.height == 1080 && receipt.levels.Count == 9
+            && receipt.levels.All(row => row.pass);
+    }
+
+    IEnumerator Check(Level level, string output, Action<Result> done)
     {
         var report = new Result
         {
@@ -130,6 +144,9 @@ public sealed class S4LandmarkSecondaryAssets : MonoBehaviour
         var attachmentScale = level.pavilion ? RelativeScale() : Vector3.one;
         var pavilionRest = level.pavilion ? level.pavilion.position : Vector3.zero;
         level.animator.enabled = true;
+        level.animator.speed = 0f;
+        level.animator.Rebind();
+        yield return null;
         try
         {
             foreach (var name in level.moves)
@@ -151,10 +168,12 @@ public sealed class S4LandmarkSecondaryAssets : MonoBehaviour
                     }
                 }
                 Sample(level.animator, state, .13f);
+                yield return null;
                 ReadMount();
                 var before = level.bones.Select(bone => bone.localRotation).ToArray();
                 var first = Capture();
                 Sample(level.animator, state, .53f);
+                yield return null;
                 ReadMount();
                 var later = Capture(output, filename);
                 motion.screenshotSha256 = FileDigest(Path.Combine(output, filename));
@@ -164,6 +183,7 @@ public sealed class S4LandmarkSecondaryAssets : MonoBehaviour
                 report.motions.Add(motion);
             }
             Sample(level.animator, Animator.StringToHash("Base Layer." + level.moves[0]), .35f);
+            yield return null;
             ReadMount();
             var visible = Capture(output, report.screenshot);
             report.screenshotSha256 = FileDigest(Path.Combine(output, report.screenshot));
@@ -192,7 +212,7 @@ public sealed class S4LandmarkSecondaryAssets : MonoBehaviour
                     && report.motions.All(row => row.pavilionTravel > .005f || row.pavilionDegrees > 1f)));
         }
         finally { level.animator.enabled = false; }
-        return report;
+        done(report);
 
         void ReadMount()
         {
