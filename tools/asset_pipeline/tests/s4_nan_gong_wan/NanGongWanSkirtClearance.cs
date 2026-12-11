@@ -25,6 +25,7 @@ public sealed class NanGongWanSkirtClearance : IDisposable
     readonly SkinnedMeshRenderer source;
     readonly SkinnedMeshRenderer[] legs;
     readonly Transform waist;
+    readonly Transform leftKnee, rightKnee, leftHeel, rightHeel;
     readonly Matrix4x4 waistRest;
     readonly Mesh pose = new();
     readonly Mesh display;
@@ -38,17 +39,25 @@ public sealed class NanGongWanSkirtClearance : IDisposable
     readonly List<float> pressure = new();
     readonly bool[] skirtPoints;
     readonly Vector3[] rest;
+    readonly Vector3[] previousWorld;
+    Vector3 previousSide;
+    float fallSeconds;
     readonly float[,] raw = new float[Rows, Columns];
     readonly float[,] field = new float[Rows, Columns];
     readonly float[,] spread = new float[Rows, Columns];
     readonly float[] heights = new float[Rows];
     public float RiseM { get; private set; }
     public float MaxMoveM { get; private set; }
+    public float FallFrameMotionM { get; private set; }
     public Mesh Visible => visible.activeSelf ? display : null;
 
-    public NanGongWanSkirtClearance(Transform actor, Transform waist, SkinnedMeshRenderer[] parts)
+    public NanGongWanSkirtClearance(Transform actor, Animator animator, SkinnedMeshRenderer[] parts)
     {
-        this.waist = waist;
+        waist = animator.GetBoneTransform(HumanBodyBones.Hips);
+        leftKnee = animator.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
+        rightKnee = animator.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+        leftHeel = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+        rightHeel = animator.GetBoneTransform(HumanBodyBones.RightFoot);
         waistRest = actor.worldToLocalMatrix * waist.localToWorldMatrix;
         source = parts.Single(part => part.name == DressName);
         legs = parts.Where(part => part.name.StartsWith(BootPrefix, StringComparison.Ordinal) ||
@@ -57,6 +66,7 @@ public sealed class NanGongWanSkirtClearance : IDisposable
         source.BakeMesh(pose);
         var toActor = actor.worldToLocalMatrix * source.localToWorldMatrix;
         rest = pose.vertices.Select(toActor.MultiplyPoint3x4).ToArray();
+        previousWorld = new Vector3[rest.Length];
         skirtPoints = rest.Select(point => point.y < Top &&
             (point.y < .69f || Mathf.Abs(point.x) < .175f)).ToArray();
         display = Object.Instantiate(source.sharedMesh);
@@ -106,6 +116,7 @@ public sealed class NanGongWanSkirtClearance : IDisposable
 
     public void Apply(float floorY)
     {
+        fallSeconds = FallFrameMotionM = 0;
         var waistSpace = waistRest * waist.worldToLocalMatrix;
         legSamples.Clear();
         pressure.Clear();
@@ -200,6 +211,82 @@ public sealed class NanGongWanSkirtClearance : IDisposable
             MaxMoveM = Mathf.Max(MaxMoveM, Vector3.Distance(vertices[index], result));
             vertices[index] = result;
         }
+        Show();
+    }
+
+    public void ApplyFall(float floorY, float dt)
+    {
+        var toWorld = source.localToWorldMatrix;
+        var toLocal = toWorld.inverse;
+        if (fallSeconds == 0)
+        {
+            display.GetVertices(vertices);
+            for (var index = 0; index < vertices.Count; index++)
+                previousWorld[index] = toWorld.MultiplyPoint3x4(vertices[index]);
+        }
+        fallSeconds += dt;
+        source.BakeMesh(pose);
+        pose.GetVertices(vertices);
+        var knee = (leftKnee.position + rightKnee.position) * .5f;
+        var heel = (leftHeel.position + rightHeel.position) * .5f;
+        var rigRoot = waist.localToWorldMatrix * waistRest.inverse;
+        var down = (heel - waist.position).normalized;
+        var side = Vector3.ProjectOnPlane(rigRoot.MultiplyVector(Vector3.right), down).normalized;
+        var flat = Falloff(.21f, .78f, Mathf.Abs(Vector3.Dot(down, Vector3.up)));
+        var groundSide = Vector3.Cross(Vector3.up, down).normalized;
+        if (Vector3.Dot(groundSide, side) < 0) groundSide = -groundSide;
+        side = Vector3.Slerp(side, groundSide, flat).normalized;
+        var lastSide = Vector3.ProjectOnPlane(previousSide, down).normalized;
+        if (lastSide.sqrMagnitude > .5f)
+            side = Vector3.RotateTowards(lastSide, side, dt * 7f, 0f).normalized;
+        previousSide = side;
+        var forward = Vector3.Cross(down, side).normalized;
+        var drapeWeight = 1 - Falloff(.055f, .38f, fallSeconds);
+        var kneeWidth = rightKnee.position - leftKnee.position;
+        var heelWidth = rightHeel.position - leftHeel.position;
+        var clearance = floorY + .003f;
+        RiseM = MaxMoveM = FallFrameMotionM = 0;
+        for (var index = 0; index < vertices.Count; index++)
+        {
+            var baked = toWorld.MultiplyPoint3x4(vertices[index]);
+            var target = baked;
+            if (skirtPoints[index])
+            {
+                var restPoint = rest[index];
+                var phase = Mathf.InverseLerp(.883f, .079f, restPoint.y);
+                var free = 1 - Falloff(.02f, .33f, phase);
+                var overThigh = Mathf.InverseLerp(0, .50f, phase);
+                var overShin = Mathf.InverseLerp(.50f, 1f, phase);
+                var center = phase < .50f
+                    ? Vector3.Lerp(waist.position + down * .062f, knee, overThigh)
+                    : Vector3.Lerp(knee, heel + down * .035f, overShin);
+                var separation = phase < .50f
+                    ? Vector3.Lerp(side * .16f, kneeWidth, overThigh)
+                    : Vector3.Lerp(kneeWidth, heelWidth, overShin);
+                var profile = Shape(restPoint.y);
+                var width = Mathf.Max(profile.x, Mathf.Abs(Vector3.Dot(side, separation)) * .5f + .078f);
+                var depth = Mathf.Max(profile.y * Mathf.Lerp(1, .42f, flat),
+                    Mathf.Abs(Vector3.Dot(forward, separation)) * .5f + .054f);
+                var around = (restPoint.z - profile.z) * depth / profile.y;
+                var settled = center + side * (restPoint.x * width / profile.x) - forward * around;
+                var upward = Mathf.Clamp01(-forward.y * around / Mathf.Max(.001f, depth));
+                var top = center.y + Mathf.Abs(separation.y) * .5f + Mathf.Lerp(.081f, .038f, phase);
+                settled.y = Mathf.Lerp(settled.y, Mathf.Max(top, settled.y), free * flat * upward);
+                var requested = Vector3.Lerp(baked, settled, drapeWeight * free);
+                target = Vector3.MoveTowards(previousWorld[index], requested, Mathf.Min(.125f, dt * 3.45f));
+            }
+            target.y = Mathf.Max(target.y, clearance);
+            MaxMoveM = Mathf.Max(MaxMoveM, Vector3.Distance(target, baked));
+            if (skirtPoints[index])
+                FallFrameMotionM = Mathf.Max(FallFrameMotionM, Vector3.Distance(target, previousWorld[index]));
+            previousWorld[index] = target;
+            vertices[index] = toLocal.MultiplyPoint3x4(target);
+        }
+        Show();
+    }
+
+    void Show()
+    {
         display.SetVertices(vertices);
         // 使用着色时长裙变形的法线，保留全身其余部位的烘焙法线。
         display.RecalculateNormals();
@@ -218,6 +305,8 @@ public sealed class NanGongWanSkirtClearance : IDisposable
     public void Restore()
     {
         RiseM = MaxMoveM = 0;
+        fallSeconds = FallFrameMotionM = 0;
+        previousSide = Vector3.zero;
         visible.SetActive(false);
         source.enabled = true;
     }

@@ -24,6 +24,8 @@ if __name__ == "__main__":
         rows = [row for row in samples if row["action"] == phase]
         checks["maximum_skirt_rise_m"] = max(row.get("skirtRiseM", 0) for row in rows)
         checks["maximum_skirt_shift_m"] = max(row.get("skirtMoveM", 0) for row in rows)
+        if any("skirtFallFrameMotionM" in row for row in rows):
+            checks["maximum_skirt_fall_frame_motion_m"] = max(row["skirtFallFrameMotionM"] for row in rows)
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     if not baseline:
         if report["camera_occluded_frames"] != 0:

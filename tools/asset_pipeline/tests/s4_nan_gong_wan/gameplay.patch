@@ -7,7 +7,7 @@
 -        camera.fieldOfView = 44f;
 +        camera.fieldOfView = 35f;
          check.cameraView = camera;
-+        check.physicsSkins = NanGongWanGameSetup.PhysicsParts(model.transform, skins, animator, character == "nan-gong-wan-p2-studio");
++        check.physicsSkins = NanGongWanGameSetup.PhysicsParts(model.transform, skins, animator, character.StartsWith("nan-gong-wan-p2-studio", StringComparison.Ordinal));
          var light = new GameObject("Daylight").AddComponent<Light>();
          light.type = LightType.Directional;
          light.transform.rotation = Quaternion.Euler(44, -37, 0);
@@ -18,12 +18,11 @@
          public float seconds, clipSeconds, x, y, z, requestedMoveM, actualMoveM;
          public float soleLeftM, soleRightM, meshGroundM, supportM, plantDriftM;
 -        public float gaitSoleLiftM;
-+        public float gaitSoleLiftM, skirtRiseM, skirtMoveM;
++        public float gaitSoleLiftM, skirtRiseM, skirtMoveM, skirtFallFrameMotionM;
          public float runThighMaxDegrees, runKneeMaxDegrees;
          public float thighBefore, kneeBefore, thighAfter, kneeAfter, capsuleGroundM, ragdollGroundM;
          public float headTurnDegrees, wallDistanceM;
-@@ -131,7 +131,9 @@
-     YinYueSpiritRobe robe;
+@@ -132,6 +132,8 @@
      YuanYaoSkirt skirt;
      RagdollClothContact floorCloth;
      bool IsQuHun => character is "qu-hun" or "qu-hun-closeup-v4" or "qu-hun-closeup-v5" or "qu-hun-closeup-v6";
@@ -32,7 +31,7 @@
 
      public static string Digest(string path)
      {
-@@ -144,7 +146,12 @@
+@@ -145,7 +147,12 @@
          Application.runInBackground = true;
          animator = display.motionAnimator;
          skin = display.skin;
@@ -40,13 +39,24 @@
 +        otherSkins = model.GetComponentsInChildren<SkinnedMeshRenderer>()
 +            .Where(part => part != skin && part.enabled).ToArray();
 +        floorCloth = new RagdollClothContact(new[] { otherSkins.Single(part => part.name == NanGongWanSkirtClearance.DressName) });
-+        nanGongWanSkirt = new NanGongWanSkirtClearance(display.motionRig, animator.GetBoneTransform(HumanBodyBones.Hips), otherSkins);
++        nanGongWanSkirt = new NanGongWanSkirtClearance(display.motionRig, animator, otherSkins);
 +        runThighLimitDegrees = 32f;
 +        runKneeLimitDegrees = 56f;
          rigRest = display.motionRig.localPosition;
-         if (character == "qu-hun")
+         if (IsQuHun)
          {
-@@ -381,7 +388,7 @@
+@@ -232,7 +239,9 @@
+                 {
+                     for (int substep = 0; substep < FallSubsteps; substep++)
+                         Physics.Simulate(Step / FallSubsteps);
+-                    ApplyCostume();
++                    ApplyCostume(Step);
++                    row.skirtMoveM = nanGongWanSkirt.MaxMoveM;
++                    row.skirtFallFrameMotionM = nanGongWanSkirt.FallFrameMotionM;
+                     row.ragdollGroundM = ragdoll.shapes.Min(shape => shape.bounds.min.y);
+                     row.supportM = ReadGround(out row.soleLeftM, out row.soleRightM, out row.meshGroundM, out row.floorRay);
+                     row.lowestSkin = lowestSkin;
+@@ -382,7 +391,7 @@
                      controller.enabled = false;
                      ragdoll = impact.Transfer(out handoff);
                      if (ragdoll == null) throw new InvalidOperationException("受击动作未能交接到物理碰撞。");
@@ -55,7 +65,7 @@
                      Physics.SyncTransforms();
                  }
              }
-@@ -400,7 +407,7 @@
+@@ -401,7 +410,7 @@
                          row.kneeBefore = legs.Max(leg => leg.Knee());
                      }
                      foreach (var leg in legs)
@@ -64,7 +74,16 @@
                      if (row != null)
                      {
                          row.thighAfter = legs.Max(leg => leg.Thigh(model.up));
-@@ -448,6 +455,8 @@
+@@ -425,7 +434,7 @@
+                     EndOneShot();
+             }
+         }
+-        if (ragdoll == null || row == null) ApplyCostume();
++        if (ragdoll == null || row == null) ApplyCostume(dt);
+         if (row == null) return;
+         row.x = transform.position.x;
+         row.y = transform.position.y;
+@@ -449,6 +458,8 @@
          row.plantedFeet = display.PlantedFeet;
          row.plantDriftM = display.PlantAnchorDrift;
          row.gaitSoleLiftM = gaitSoleLift;
@@ -73,7 +92,13 @@
      }
 
      void ApplyRunStride()
-@@ -464,10 +473,11 @@
+@@ -460,15 +471,21 @@
+             leg.Limit(model.up, runThighLimitDegrees ?? 180f, runKneeLimitDegrees ?? 180f, 1f);
+     }
+
+-    void ApplyCostume()
++    void ApplyCostume(float dt)
+     {
          var groundHeight = floor.bounds.max.y;
          if (ragdoll == null)
          {
@@ -82,22 +107,28 @@
              return;
          }
 -        floorCloth?.ApplyFloor(groundHeight);
++        if (character is "nan-gong-wan-p2-studio-v2" or "nan-gong-wan-p2-studio-v3")
++        {
++            nanGongWanSkirt.ApplyFall(groundHeight, dt);
++            return;
++        }
 +        nanGongWanSkirt.Restore();
 +        floorCloth.ApplyFloor(groundHeight);
          if (robe == null && skirt == null) return;
          var feetY = (attackLegs[3].position.y + attackLegs[7].position.y) * .5f;
          var drape = new FallSkirtPose(attackLegs[0].position.y, feetY, groundHeight);
-@@ -576,7 +586,8 @@
+@@ -577,7 +594,9 @@
              mesh = float.PositiveInfinity;
              foreach (var part in otherSkins)
              {
 -                var floorClothMesh = floorCloth?.FindVisible(part);
 +                var floorClothMesh = part.name == NanGongWanSkirtClearance.DressName ?
-+                    (ragdoll == null ? nanGongWanSkirt.Visible : floorCloth.FindVisible(part)) : null;
++                    (ragdoll == null || character is "nan-gong-wan-p2-studio-v2" or "nan-gong-wan-p2-studio-v3" ?
++                        nanGongWanSkirt.Visible : floorCloth.FindVisible(part)) : null;
                  if (floorClothMesh) floorClothMesh.GetVertices(meshPoints);
                  else if (robe != null && part == robe.Source) robe.PosedMesh.GetVertices(meshPoints);
                  else if (skirt != null && skirt.Draped && part == skirt.Source) skirt.PosedMesh.GetVertices(meshPoints);
-@@ -628,6 +639,7 @@
+@@ -629,6 +648,7 @@
      {
          skirt?.Restore();
          floorCloth?.Restore();
@@ -105,7 +136,7 @@
          ClearGaitSoleLift();
          fitted?.Dispose();
          fitted = null;
-@@ -647,6 +659,7 @@
+@@ -648,6 +668,7 @@
          robe?.Dispose();
          skirt?.Dispose();
          floorCloth?.Dispose();

@@ -10,6 +10,8 @@ actor="s4_batch3_mulan/character-boards/nan-gong-wan"
 case "${S4_NGW_VERSION:-local-v4}" in
 local-v4) rig_name=rig-local-v4; character=nan-gong-wan ;;
 p2-studio-v1) rig_name=rig-p2-studio-v1; character=nan-gong-wan-p2-studio ;;
+p2-studio-v2) rig_name=rig-p2-studio-v2; character=nan-gong-wan-p2-studio-v2 ;;
+p2-studio-v3) rig_name=rig-p2-studio-v3; character=nan-gong-wan-p2-studio-v3 ;;
 *) printf '%s\n' '未知南宫婉版本。' >&2; exit 2 ;;
 esac
 rig="$root/assets/production/$actor/$rig_name"
@@ -49,8 +51,13 @@ play)
     out="$folder/$name"
     mkdir "$out"
     mkdir "$out/frames"
-    "$app/Contents/MacOS/S4YuanYinGame" -force-metal -job-worker-count 2 -screen-fullscreen 0 \
-        -screen-width 1280 -screen-height 720 -logFile "$out/player.log" -s4GameOutput "$out" "${@:3}"
+    args=(-force-metal -job-worker-count 2 -screen-fullscreen 0 -screen-width 1280 -screen-height 720)
+    args+=(-logFile "$out/player.log" -s4GameOutput "$out" "${@:3}")
+    if [[ "${S4_NGW_BACKGROUND:-0}" == 1 ]]; then
+        open -g -j -n -W -a "$app" --args "${args[@]}"
+    else
+        "$app/Contents/MacOS/S4YuanYinGame" "${args[@]}"
+    fi
     ffmpeg -nostdin -hide_banner -loglevel error -threads 1 -framerate 30 -i "$out/frames/%04d.jpg" \
         -c:v libx264 -threads 1 -crf 18 -pix_fmt yuv420p -movflags +faststart "$out/gameplay.mp4"
     "$python_bin" "$sources/summarize_gameplay.py" "$out" "$actor" "$expected" "$character" "$rig_name"
