@@ -11,7 +11,9 @@ asset="$lod_dir/LOD0.glb"
 expected="$(jq -er '.levels.LOD0 | select(.status=="PASS") | .sha256' "$lod_dir/technical-report.json")"
 actual="$(shasum -a 256 "$asset" | cut -d ' ' -f 1)"
 [[ "$actual" == "$expected" ]] || { printf '%s\n' '玄骨 LOD0 与技术回执指纹不一致。' >&2; exit 1; }
-out="$appearance/gameplay-check"
+run_folder="${S4_XUAN_GU_GAMEPLAY_DIR:-gameplay-check}"
+[[ "$run_folder" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || exit 2
+out="$appearance/$run_folder"
 project="$out/UnityCheck"
 app="$out/S4XuanGuRobeGame.app"
 
@@ -38,14 +40,19 @@ case "${1:-}" in
         unity run "$project" --timeout 420 --log-file "$out/build.log" --no-tail -- -nographics -job-worker-count 2 \
             -executeMethod YuanYinGameBuilder.Build -s4GameApp "$app" -s4GameCharacter xuan-gu
         ;;
-    play|summarize)
+    play|play-offscreen|summarize)
         run_name="${3:?请提供回执目录名}"
         [[ "$run_name" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || exit 2
         run="$out/$run_name"
-        if [[ "$1" == play ]]; then
+        if [[ "$1" != summarize ]]; then
             mkdir "$run"
             mkdir "$run/frames"
-            open -W -n "$app" --args -force-metal -job-worker-count 2 -screen-fullscreen 0 \
+            if [[ "$1" == play-offscreen ]]; then
+                launch=("$app/Contents/MacOS/S4YuanYinGame" -batchmode -xuanGuOffscreen)
+            else
+                launch=(open -W -n "$app" --args)
+            fi
+            "${launch[@]}" -force-metal -job-worker-count 2 -screen-fullscreen 0 \
                 -screen-width 1280 -screen-height 720 -logFile "$run/player.log" -s4GameOutput "$run" \
                 -s4GameRunThighLimitDegrees 34 -s4GameRunKneeLimitDegrees 65 "${@:4}"
             test -f "$run/gameplay.json"
@@ -56,7 +63,7 @@ case "${1:-}" in
         fi
         ;;
     *)
-        printf '%s\n' '用法为 run_robe_gameplay.sh build|play|summarize 玄骨三档目录 [回执目录名] [Player 参数]' >&2
+        printf '%s\n' '用法为 run_robe_gameplay.sh build|play|play-offscreen|summarize 玄骨三档目录 [回执目录名] [Player 参数]' >&2
         exit 2
         ;;
 esac

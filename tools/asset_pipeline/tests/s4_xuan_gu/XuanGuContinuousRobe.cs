@@ -62,7 +62,7 @@ internal sealed class XuanGuContinuousRobe : IDisposable
         cloth.sharedMesh = output;
     }
 
-    public void Apply(float floor, bool falling)
+    public void Apply(float floor, bool falling, bool jumping)
     {
         var restToWorld = hips.localToWorldMatrix * restToHip;
         var worldToRest = restToWorld.inverse;
@@ -90,6 +90,14 @@ internal sealed class XuanGuContinuousRobe : IDisposable
             float referenceRadius = outerRadius[i];
             float pressure = Mathf.Max(0f, RequiredRadius(rest) - referenceRadius);
             float rise = falling ? 0f : .075f * Smooth(.04f, .23f, pressure) * (1f - Smooth(.24f, .57f, height));
+            if (jumping)
+                rise = .083f * (1f - Smooth(.23f, .51f, height));
+            if (jumping)
+            {
+                // 抬起袍口后按新高度补足空间，避免前襟上提后压到胫骨。
+                var raised = new Vector3(rest.x, height + rise, rest.z);
+                pressure = Mathf.Max(pressure, RequiredRadius(raised) - referenceRadius);
+            }
             float room = Mathf.Min(pressure, .35f);
             float waist = 1f - Smooth(.94f, 1.12f, height);
             float scale = 1f + waist * room / Mathf.Max(.035f, radiusInPattern);
@@ -100,7 +108,9 @@ internal sealed class XuanGuContinuousRobe : IDisposable
                 float step = Mathf.InverseLerp(1.092f, .211f, height);
                 bool aboveKnee = step < .56f;
                 float mix = aboveKnee ? step / .56f : (step - .56f) / .44f;
-                var area = aboveKnee ? Vector3.Lerp(hips.position, knees, mix) : Vector3.Lerp(knees, heels, mix);
+                var thighLine = Vector3.Lerp(hips.position, knees, step);
+                var calfLine = Vector3.Lerp(knees, heels, step);
+                var area = Vector3.Lerp(thighLine, calfLine, step);
                 var gap = aboveKnee ? Vector3.Lerp(across * .17f, nearbyKnees, mix) :
                     Vector3.Lerp(nearbyKnees, nearbyHeels, mix);
                 float lateralGap = .5f * Mathf.Abs(Vector3.Dot(gap, across));
@@ -116,7 +126,7 @@ internal sealed class XuanGuContinuousRobe : IDisposable
                 float thickness = denominator - radiusInPattern;
                 var settled = area + across * (width * lateral) + alongFloor * (.045f * front);
                 settled.y = outerLow + halfHeight * (1 + front) + .15f * thickness;
-                float weight = lay * Smooth(.055f, .43f, step);
+                float weight = lay * Smooth(.13f, .51f, step);
                 world = Vector3.Lerp(world, settled, weight);
                 // 地面约束从外层至内返带入原厚度，避免压到同一深度。
                 world.y = Mathf.Max(floor + .004f + .60f * thickness, world.y);

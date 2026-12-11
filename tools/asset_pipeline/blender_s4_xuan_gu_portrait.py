@@ -16,10 +16,11 @@ from blender_s4_xuan_gu_appearance import FACE_BOUNDS, chart_material, color_mix
 
 
 SOURCE_SHA = "6bafde2042a05a6c96327ce522b0062f0b0144716e31eee838737eb0a6aec9be"
-FACE_SLOTS = {"XuanGu_FaceV7"}
+V9_SHA = "62dbc34f7eb5aba6e58ec7ac7cb3250b32d31964fcfd89473f89b6655efafadc"
+PORTRAIT_SOURCES = {SOURCE_SHA: (9, "XuanGu_FaceV7"), V9_SHA: (10, "XuanGu_FaceV9")}
 
 
-def visible_polygons(body):
+def visible_polygons(body, *, jaw_only):
     result = set()
     to_mesh = body.matrix_world.inverted()
     center = Vector((0, -.135, 0))
@@ -29,7 +30,7 @@ def visible_polygons(body):
         right = Vector((math.cos(radians), math.sin(radians), 0))
         direction = to_mesh.to_3x3() @ -front
         for x in np.linspace(-.076, .076, 94):
-            for z in np.linspace(1.573, 1.705, 86):
+            for z in np.linspace(1.565 if jaw_only else 1.573, 1.705, 94 if jaw_only else 86):
                 origin = to_mesh @ (center + .45 * front + float(x) * right + Vector((0, 0, z)))
                 hit, _, _, index = body.ray_cast(origin, direction)
                 if hit:
@@ -37,7 +38,7 @@ def visible_polygons(body):
     return result
 
 
-def repair_projection(body, face_slot, visible):
+def repair_projection(body, face_slot, visible, *, jaw_only):
     data = body.data
     uv = data.uv_layers.active.data
     left, right, lower, upper = FACE_BOUNDS
@@ -49,7 +50,12 @@ def repair_projection(body, face_slot, visible):
             continue
         position = body.matrix_world @ polygon.center
         x, y, z = position
-        if y > -.095 or not heights[0] < z < heights[-1] or abs(x) > np.interp(z, heights, edge):
+        if jaw_only:
+            # 左斜下颌只收正面皮肤零散的 UV，颈侧仍走深色领口图集。
+            selected = 1.565 < z < 1.583 and y < -.113 and abs(x) < .043
+        else:
+            selected = y <= -.095 and heights[0] < z < heights[-1] and abs(x) <= np.interp(z, heights, edge)
+        if not selected:
             continue
         polygon.material_index = face_slot
         repaired.append({"polygon": polygon.index, "center": list(position), "prior_normal": list(polygon.normal)})
@@ -82,24 +88,28 @@ def main():
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     source = args.source.resolve()
     output = args.output.resolve()
-    if file_sha256(source) != SOURCE_SHA:
+    source_sha = file_sha256(source)
+    if source_sha not in PORTRAIT_SOURCES:
         raise ValueError("玄骨连续下袍底稿指纹不一致")
+    revision, material_name = PORTRAIT_SOURCES[source_sha]
+    jaw_only = revision == 10
     output.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.open_mainfile(filepath=str(source))
 
     body = bpy.data.objects["XuanGu_00"]
-    face_slot, = (index for index, material in enumerate(body.data.materials) if material.name in FACE_SLOTS)
-    repair = repair_projection(body, face_slot, visible_polygons(body))
-    if len(repair) != 55:
-        raise ValueError(f"玄骨可见补面数量异常，预期 55，实测 {len(repair)}")
-    face = chart_material(output, "XuanGu_FaceV9", FACE_BOUNDS, portrait_color, .62, 768)
+    face_slot, = (index for index, material in enumerate(body.data.materials) if material.name == material_name)
+    visible = visible_polygons(body, jaw_only=jaw_only)
+    repair = repair_projection(body, face_slot, visible, jaw_only=jaw_only)
+    if (jaw_only and not 1 <= len(repair) <= 65) or (not jaw_only and len(repair) != 55):
+        raise ValueError(f"玄骨可见补面数量异常，实测 {len(repair)}")
+    face = chart_material(output, f"XuanGu_FaceV{revision}", FACE_BOUNDS, portrait_color, .62, 768)
     body.data.materials[face_slot] = face
-    model = output / "XuanGu-portrait-v9.glb"
+    model = output / f"XuanGu-portrait-v{revision}.glb"
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(model.with_suffix(".blend")))
     bpy.ops.export_scene.gltf(filepath=str(model), export_format="GLB", export_skins=True,
                               export_animations=False, export_all_influences=True)
-    report = {"source_sha256": SOURCE_SHA, "asset_sha256": file_sha256(model), "faces": repair, "paid_points": 0}
+    report = {"source_sha256": source_sha, "asset_sha256": file_sha256(model), "faces": repair, "paid_points": 0}
     (output / "portrait-repair.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
 
 

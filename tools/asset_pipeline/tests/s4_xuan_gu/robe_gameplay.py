@@ -7,6 +7,71 @@ import sys
 def patch(path):
     source = path.read_text()
     replacements = (
+        ("    RagdollClothContact floorCloth;",
+         "    bool offscreen, compactJump, shadowDiagnostic;\n    RenderTexture captureTarget;\n"
+         "    RagdollClothContact floorCloth;"),
+        ('        frontView = args.Contains("-s4GameFrontView");',
+         '        frontView = args.Contains("-s4GameFrontView");\n'
+         '        offscreen = args.Contains("-xuanGuOffscreen");\n'
+         '        compactJump = args.Contains("-xuanGuCompactJump");\n'
+         '        shadowDiagnostic = offscreen && args.Contains("-xuanGuShadowDiagnostic");'),
+        ("for (var i = 0; i < 5; i++) yield return frameEnd;",
+         "if (offscreen)\n"
+         "        {\n"
+         "            cameraView.aspect = 1280f / 720f;\n"
+         "            captureTarget = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32);\n"
+         "            cameraView.enabled = false;\n"
+         "        }\n"
+         "        for (var i = 0; i < 5; i++) yield return offscreen ? null : frameEnd;"),
+        ("            yield return frameEnd;", "            yield return offscreen ? null : frameEnd;"),
+        ("screenshot = ScreenCapture.CaptureScreenshotAsTexture();",
+         "screenshot = offscreen ? CaptureXuanGu() : ScreenCapture.CaptureScreenshotAsTexture();"),
+        ("                receipt.samples.Add(row);",
+         "                if (shadowDiagnostic && index is 109 or 319 or 345 or 359)\n"
+         "                    WriteShadowDiagnostic(path, index);\n"
+         "                receipt.samples.Add(row);"),
+        ("leg.Limit(model.up, IsQuHun ? 30f : 39f, IsQuHun ? 48f : 68f, 1f);",
+         "leg.Limit(model.up, compactJump ? 30f : 39f, compactJump ? 48f : 68f, 1f);"),
+        ("    void ApplyCostume()",
+         """    void WriteShadowDiagnostic(string path, int frame)
+    {
+        var daylight = RenderSettings.sun;
+        if (!daylight) daylight = FindObjectsByType<Light>(FindObjectsSortMode.None).Single(light => light.type == LightType.Directional);
+        LightShadows original = daylight.shadows;
+        daylight.shadows = LightShadows.None;
+        try
+        {
+            var screenshot = CaptureXuanGu();
+            try { File.WriteAllBytes(Path.Combine(path, $"unshadowed-{frame:0000}.jpg"), screenshot.EncodeToJPG(94)); }
+            finally { Destroy(screenshot); }
+        }
+        finally { daylight.shadows = original; }
+    }
+
+    Texture2D CaptureXuanGu()
+    {
+        var request = new RenderPipeline.StandardRequest { destination = captureTarget };
+        RenderPipeline.SubmitRenderRequest(cameraView, request);
+        var previous = RenderTexture.active;
+        var image = new Texture2D(captureTarget.width, captureTarget.height, TextureFormat.RGB24, false);
+        try
+        {
+            RenderTexture.active = captureTarget;
+            image.ReadPixels(new Rect(0, 0, captureTarget.width, captureTarget.height), 0, 0);
+            return image;
+        }
+        catch
+        {
+            Destroy(image);
+            throw;
+        }
+        finally
+        {
+            RenderTexture.active = previous;
+        }
+    }
+
+    void ApplyCostume()"""),
         ("    RagdollClothContact floorCloth;", "    RagdollClothContact floorCloth;\n    XuanGuContinuousRobe xuanGuRobe;"),
         ("        attackLegRotations = new Quaternion[attackLegs.Length];",
          "        xuanGuRobe = new XuanGuContinuousRobe(model, attackLegs, otherSkins);\n"
@@ -14,7 +79,7 @@ def patch(path):
          "            \"XuanGu_13\" or \"XuanGu_14\" or \"XuanGu_15\" or \"XuanGu_16\").ToArray());\n"
          "        attackLegRotations = new Quaternion[attackLegs.Length];"),
         ("        var groundHeight = floor.bounds.max.y;", "        var groundHeight = floor.bounds.max.y;\n"
-         "        xuanGuRobe.Apply(groundHeight, ragdoll != null);"),
+         "        xuanGuRobe.Apply(groundHeight, ragdoll != null, compactJump && oneShot == 3);"),
         ("fitted = S4CrowdTunicCollision.FitFullBody(ragdoll, otherSkins);",
          "fitted = S4CrowdTunicCollision.FitFullBody(ragdoll, otherSkins.Where(part =>\n"
          "                        part.name != \"XuanGu_ContinuousRobe\").ToArray());"),
