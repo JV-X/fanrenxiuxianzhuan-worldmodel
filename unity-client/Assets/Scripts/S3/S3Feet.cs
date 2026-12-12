@@ -6,6 +6,7 @@ namespace S3
     {
         readonly Foot left, right;
         readonly Transform hips;
+        readonly S3SwordSoles swordSoles;
         public Vector3 Center => (left.Position + right.Position) * .5f;
         public Vector3 Line => Vector3.ProjectOnPlane(right.Position - left.Position, Vector3.up);
         public float HighestSole => Mathf.Max(left.SoleHeight, right.SoleHeight);
@@ -18,6 +19,7 @@ namespace S3
             left = new Foot(body, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, offsets.left);
             right = new Foot(body, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, offsets.right);
             hips = body.GetBoneTransform(HumanBodyBones.Hips);
+            swordSoles = new S3SwordSoles(body);
         }
 
         public void Crouch(float depth)
@@ -36,10 +38,22 @@ namespace S3
             right.Place();
         }
 
-        public void PlaceOnSword(Collider[] surfaces, float height)
+        public void PlaceOnSword(Transform sword, Collider[] surfaces, float height)
         {
-            left.PlaceOnSword(surfaces, height);
-            right.PlaceOnSword(surfaces, height);
+            var (leftGap, rightGap) = swordSoles.Clearances(surfaces);
+            if (!float.IsFinite(leftGap) || !float.IsFinite(rightGap))
+            {
+                left.PlaceOnSword(surfaces, height);
+                right.PlaceOnSword(surfaces, height);
+                return;
+            }
+
+            // 剑面贴住位置较高的鞋底，另一条腿轻抬，避免要求绷直的腿继续向下伸长。
+            const float Clearance = .0006f;
+            var higherGap = Mathf.Max(leftGap, rightGap);
+            left.Plant(left.Position + Vector3.up * Mathf.Min(higherGap - leftGap, .17f));
+            right.Plant(right.Position + Vector3.up * Mathf.Min(higherGap - rightGap, .17f));
+            sword.position += Vector3.up * (higherGap - Clearance);
         }
 
         readonly struct Foot

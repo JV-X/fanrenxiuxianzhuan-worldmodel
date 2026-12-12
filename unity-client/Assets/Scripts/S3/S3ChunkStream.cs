@@ -361,6 +361,12 @@ namespace S3
             {
                 new(.33f, .41f, .27f), new(.36f, .39f, .33f), new(.51f, .46f, .33f),
             };
+            // 与 M2 世界返回的群系列顺序一致。
+            static readonly Color[] CultivationBiomes =
+            {
+                new(.28f, .38f, .24f), new(.49f, .40f, .29f), new(.24f, .34f, .27f), new(.43f, .38f, .34f),
+                new(.30f, .42f, .43f), new(.50f, .50f, .43f), new(.48f, .56f, .60f), new(.32f, .31f, .35f),
+            };
 
             public Tile(Transform parent, Material groundMaterial, Material waterMaterial, Material grassMaterial)
             {
@@ -441,12 +447,19 @@ namespace S3
 
             public void ReadBiomeWeights(JToken weights)
             {
+                var palette = ((JArray)weights[0][0]).Count switch
+                {
+                    3 => Biomes,
+                    8 => CultivationBiomes,
+                    _ => throw new InvalidOperationException("群系权重列数无效"),
+                };
                 for (var row = 0; row < Vertices; row++)
                 for (var col = 0; col < Vertices; col++)
                 {
                     var values = weights[row][col];
-                    var blend = Biomes[0] * values[0].Value<float>() + Biomes[1] * values[1].Value<float>()
-                        + Biomes[2] * values[2].Value<float>();
+                    var blend = Color.clear;
+                    for (var index = 0; index < palette.Length; index++)
+                        blend += palette[index] * values[index].Value<float>();
                     coarseColors[row * Vertices + col] = blend;
                 }
             }

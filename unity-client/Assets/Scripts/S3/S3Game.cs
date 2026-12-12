@@ -13,6 +13,11 @@ namespace S3
     public sealed class S3Game : MonoBehaviour
     {
         const long InitialSeed = 4611686020453509204L;
+        static readonly (string rule, string title)[] Spells =
+        {
+            ("metal", "金"), ("wood", "木"), ("water", "水"), ("fire", "火"), ("earth", "土"),
+        };
+        static readonly string[] Realms = { "凡人", "炼气", "筑基", "结丹", "元婴" };
         [SerializeField] Camera sceneCamera;
         [SerializeField] Light sun;
         [SerializeField] Shader groundShader, waterShader, objectShader, mistShader, boltShader, skyShader, grassShader;
@@ -23,18 +28,24 @@ namespace S3
         S3WorldLoop loop;
         S3FlightCamera cameraRig;
         S3WorldViews views;
+        S5LandmarkViews landmarks;
         S3Effects effects;
         S3Qa qa;
         S3VideoCapture video;
+        S5WorldLaunch m2;
         bool flying, boost, crouch, run, panel, reposition = true, referenceOnly;
         Vector3 movement;
         string seedText = InitialSeed.ToString(CultureInfo.InvariantCulture);
         string savePath, status = "";
+        string cultivationNotice = "";
+        int selectedSpell = 3;
+        bool selectingEvent;
         int previousVsync;
         bool previousBackground;
         Font font;
         GUIStyle title, body, button, field;
         double pumpMs, syncMs, playerMs;
+        bool Cultivation => m2.Enabled && !m2.M1Layout;
 
         void Awake()
         {
@@ -45,7 +56,9 @@ namespace S3
             var cameraData = sceneCamera.GetUniversalAdditionalCameraData();
             cameraData.requiresDepthTexture = false;
             cameraData.requiresColorTexture = false;
-            savePath = Path.Combine(Application.persistentDataPath, "山海存档.json");
+            var args = Environment.GetCommandLineArgs();
+            m2 = S5WorldLaunch.Read(args);
+            savePath = Path.Combine(Application.persistentDataPath, m2.Enabled ? "修仙存档.json" : "山海存档.json");
             ground = new Material(groundShader);
             water = new Material(waterShader);
             if (grassShader) grass = new Material(grassShader);
@@ -57,14 +70,13 @@ namespace S3
                 sceneCamera.clearFlags = CameraClearFlags.Skybox;
             }
             cameraRig = new S3FlightCamera(sceneCamera);
-            referenceOnly = Array.IndexOf(Environment.GetCommandLineArgs(), "-s3Reference") >= 0;
+            referenceOnly = Array.IndexOf(args, "-s3Reference") >= 0;
             qa = S3Qa.FromArguments();
             if (qa != null) Application.runInBackground = true;
             Begin(InitialSeed);
-            var args = Environment.GetCommandLineArgs();
             var record = Array.IndexOf(args, "-s3QaVideo");
             var output = Array.IndexOf(args, "-s3Qa");
-            if (qa != null && record >= 0 && record + 1 < args.Length && output >= 0 && output + 1 < args.Length)
+            if (qa?.CapturesEnabled == true && record >= 0 && record + 1 < args.Length && output >= 0 && output + 1 < args.Length)
                 video = new S3VideoCapture(this, args[output + 1], args[record + 1]);
         }
 
@@ -73,12 +85,28 @@ namespace S3
             loop?.Dispose();
             stream?.Dispose();
             views?.Dispose();
+            landmarks?.Dispose();
             effects?.Dispose();
             effects = new S3Effects(transform, mistShader, boltShader);
             views = new S3WorldViews(transform, objectShader, ground);
             stream = new S3ChunkStream(transform, ground, water, grass);
-            loop = new S3WorldLoop(stream, seed, referenceOnly);
+            loop = new S3WorldLoop(stream, seed, referenceOnly, m2);
             loop.SnapshotReceived += UpdateViews;
+            if (Cultivation)
+            {
+                loop.CultivationResults += ReportCultivation;
+                loop.QueryReceived += ResolveEventEntrance;
+            }
+            landmarks = null;
+            if (Cultivation && m2.ArtEnabled)
+            {
+                var art = Resources.Load<S5WorldArt>("S5WorldArt");
+                if (!art) throw new InvalidOperationException("请先导入已验收的 S4 地标清单");
+                landmarks = new S5LandmarkViews(transform, art);
+                loop.WorldReplaced += landmarks.Reset;
+                loop.SnapshotReceived += landmarks.Sync;
+                loop.QueryReceived += landmarks.Receive;
+            }
             if (qa != null)
             {
                 loop.SnapshotReceived += qa.Observe;
@@ -88,6 +116,8 @@ namespace S3
                 qa.Control = loop.Enqueue;
             }
             inputs.Clear();
+            cultivationNotice = "";
+            selectingEvent = false;
             flying = false;
             reposition = true;
         }
@@ -134,14 +164,26 @@ namespace S3
             {
                 var rotation = Mouse.current.rightButton.isPressed ? Mouse.current.delta.ReadValue() : Vector2.zero;
                 cameraRig.Rotate(rotation, Mouse.current.scroll.ReadValue().y);
-                var targeted = Aim(out var aim);
-                if (targeted && Mouse.current.leftButton.isPressed)
-                    Queue("fire", position: sceneCamera.transform.position,
-                        vector: aim - sceneCamera.transform.position, amount: 4200, source: "player", coalesce: true);
-                if (targeted && keyboard.xKey.wasPressedThisFrame) Queue("water", position: aim, amount: 18);
-                if (targeted && keyboard.tKey.wasPressedThisFrame) Queue("lightning", position: aim);
-                if (keyboard.rKey.wasPressedThisFrame && views.TargetUnderCrosshair(sceneCamera, out var strike))
-                    Queue("impact", strike.Replace(":rock_fuel:", ":trial_rock:"), amount: 80000, source: "player");
+                if (Cultivation)
+                {
+                    if (loop.CanCultivate("magic") && Mouse.current.leftButton.wasPressedThisFrame)
+                    {
+                        if (views.TargetUnderCrosshair(sceneCamera, out var spellTarget))
+                            loop.Cultivate("magic", new JObject { ["kind"] = "begin_cast", ["spell"] = Spells[selectedSpell].rule,
+                                ["target"] = spellTarget, ["strength"] = 1.0 });
+                        else cultivationNotice = "术法需要准星对准实体";
+                    }
+                }
+                else if (Aim(out var aim))
+                {
+                    if (Mouse.current.leftButton.isPressed)
+                        Queue("fire", position: sceneCamera.transform.position,
+                            vector: aim - sceneCamera.transform.position, amount: 4200, source: "player", coalesce: true);
+                    if (keyboard.xKey.wasPressedThisFrame) Queue("water", position: aim, amount: 18);
+                    if (keyboard.tKey.wasPressedThisFrame) Queue("lightning", position: aim);
+                    if (keyboard.rKey.wasPressedThisFrame && views.TargetUnderCrosshair(sceneCamera, out var strike))
+                        Queue("impact", strike.Replace(":rock_fuel:", ":trial_rock:"), amount: 80000, source: "player");
+                }
                 if (keyboard.eKey.wasPressedThisFrame)
                 {
                     var carried = views.Carried;
@@ -158,13 +200,38 @@ namespace S3
                 if (!flying) Queue("land", "player");
             }
             if (!flying && keyboard.spaceKey.wasPressedThisFrame) Queue("jump", "player");
-            if (keyboard.digit1Key.wasPressedThisFrame) Queue("weather", vector: Vector3.zero);
-            if (keyboard.digit2Key.wasPressedThisFrame) Queue("weather", vector: new Vector3(.85f, 0, 0));
-            if (keyboard.digit3Key.wasPressedThisFrame) Queue("weather", vector: new Vector3(1, 1, 0));
-            if (keyboard.gKey.wasPressedThisFrame) Queue("wind", vector: cameraRig.Forward * 36, source: "player");
-            if (keyboard.hKey.wasPressedThisFrame) Queue("wind", vector: cameraRig.Forward * -36, source: "player");
             if (keyboard.f5Key.wasPressedThisFrame) Save();
             if (keyboard.f9Key.wasPressedThisFrame) Load();
+            if (Cultivation)
+            {
+                if (keyboard.bKey.wasPressedThisFrame) loop.ToggleMeditation();
+                if (keyboard.nKey.wasPressedThisFrame && loop.Clock.Latest["cultivation"] is JObject practice)
+                    loop.Cultivate("practice", new JObject { ["kind"] = practice.Value<int>("realm") == 0 ? "initiate_practice" : "breakthrough" });
+                if (keyboard.vKey.wasPressedThisFrame)
+                    loop.Cultivate("player_sense", new JObject { ["kind"] = "probe_spirit" });
+                if (loop.CanCultivate("magic"))
+                {
+                    if (keyboard.digit1Key.wasPressedThisFrame) selectedSpell = 0;
+                    if (keyboard.digit2Key.wasPressedThisFrame) selectedSpell = 1;
+                    if (keyboard.digit3Key.wasPressedThisFrame) selectedSpell = 2;
+                    if (keyboard.digit4Key.wasPressedThisFrame) selectedSpell = 3;
+                    if (keyboard.digit5Key.wasPressedThisFrame) selectedSpell = 4;
+                }
+                if (loop.CanCultivate("society") && keyboard.jKey.wasPressedThisFrame && !selectingEvent)
+                {
+                    selectingEvent = true;
+                    loop.Enqueue(new JObject { ["op"] = "m2_geography",
+                        ["position"] = loop.Clock.Latest["player"]["pos"].DeepClone() });
+                }
+            }
+            else
+            {
+                if (keyboard.digit1Key.wasPressedThisFrame) Queue("weather", vector: Vector3.zero);
+                if (keyboard.digit2Key.wasPressedThisFrame) Queue("weather", vector: new Vector3(.85f, 0, 0));
+                if (keyboard.digit3Key.wasPressedThisFrame) Queue("weather", vector: new Vector3(1, 1, 0));
+                if (keyboard.gKey.wasPressedThisFrame) Queue("wind", vector: cameraRig.Forward * 36, source: "player");
+                if (keyboard.hKey.wasPressedThisFrame) Queue("wind", vector: cameraRig.Forward * -36, source: "player");
+            }
 
             float horizontal = Axis(keyboard.aKey.isPressed, keyboard.dKey.isPressed);
             float vertical = Axis(keyboard.sKey.isPressed, keyboard.wKey.isPressed);
@@ -231,6 +298,11 @@ namespace S3
             effects.Sync(state);
             var speed = S3Wire.ToUnity(state["player"]["vel"]).magnitude;
             status = $"{speed:F1} m/s";
+            if (Cultivation && state["cultivation"] is JObject practice)
+            {
+                status += $"   {Realms[practice.Value<int>("realm")]}   灵力 {practice.Value<float>("mana"):F1}/{practice.Value<int>("mana_cap")}";
+                if (practice.Value<bool>("meditating")) status += "   吐纳中";
+            }
             var air = state["ambient"];
             var light = air.Value<float>("light");
             var daylight = Mathf.Clamp01(light);
@@ -264,6 +336,51 @@ namespace S3
             syncMs = Milliseconds(started);
         }
 
+        void ReportCultivation(JArray results)
+        {
+            foreach (var result in results)
+            {
+                var name = result.Value<string>("kind") switch
+                {
+                    "initiate_practice" => "引气", "breakthrough" => "突破", "probe_spirit" => "神识探查",
+                    "enter_event" => "入境", _ => result["spell"] == null ? null : "施法",
+                };
+                if (name == null) continue;
+                if (result.Value<bool>("applied") || result.Value<bool>("accepted"))
+                    cultivationNotice = result.Value<string>("phase") == "windup" ? "正在凝聚术法" : name + "已完成";
+                else cultivationNotice = result.Value<string>("reason") switch
+                {
+                    "spirit_too_low" => "此处灵气不足，前往灵眼或灵脉",
+                    "event_closed" => "秘境尚未开启",
+                    "entrance_out_of_reach" => "请靠近秘境入口",
+                    "insufficient_mana" => "灵力不足",
+                    _ => name + "条件未满足",
+                };
+            }
+        }
+
+        void ResolveEventEntrance(JObject reply)
+        {
+            if (!selectingEvent || reply.Value<string>("op") != "m2_geography") return;
+            selectingEvent = false;
+            if (reply["geography"]?["landmarks"] is JArray sites)
+            {
+                foreach (var site in sites)
+                {
+                    var name = site.Value<string>("id") switch
+                    {
+                        "bloody-forbidden-ring" => "blood_trial",
+                        "xutian-inner-hall" => "xutian",
+                        _ => null,
+                    };
+                    if (name == null) continue;
+                    loop.Cultivate("society", new JObject { ["kind"] = "enter_event", ["event"] = name });
+                    return;
+                }
+            }
+            cultivationNotice = "请前往血色禁地或虚天殿入口";
+        }
+
         void Save()
         {
             Directory.CreateDirectory(Application.persistentDataPath);
@@ -276,6 +393,7 @@ namespace S3
             loop.Enqueue(new JObject { ["op"] = "load", ["path"] = savePath });
             reposition = true;
             flying = false;
+            selectingEvent = false;
         }
 
         void SetPanel(bool open)
@@ -295,13 +413,21 @@ namespace S3
                 button = new GUIStyle(GUI.skin.button) { font = font, fontSize = 15 };
                 field = new GUIStyle(GUI.skin.textField) { font = font, fontSize = 17 };
             }
-            GUI.Label(new Rect(24, 18, 310, 50), "山海 · 自然物理试玩", title);
+            GUI.Label(new Rect(24, 18, 310, 50), Cultivation ? "山海 · 修仙试玩" : "山海 · 自然物理试玩", title);
             GUI.Label(new Rect(26, 68, 610, 46),
                 "WASD 行走  Shift 奔跑／疾飞  空格 跳跃／上升  Ctrl 蹲伏／下降\nF 御剑  右键转镜  E 拾取／投掷  Esc 选项", body);
-            GUI.Label(new Rect(26, 116, 540, 28), "1 晴  2 雨  3 雷暴  T 引雷  G／H 转风  左键 火流  X 泼水  R 重击", body);
+            var controls = Cultivation ? "B 吐纳" : "1 晴  2 雨  3 雷暴  T 引雷  G／H 转风  左键 火流  X 泼水  R 重击";
+            if (loop.CanCultivate("practice")) controls += "  N 引气／突破";
+            if (loop.CanCultivate("player_sense")) controls += "  V 神识";
+            if (loop.CanCultivate("society")) controls += "  J 入境";
+            if (loop.CanCultivate("magic"))
+                controls += $"  1～5 切换五行  左键施法（{Spells[selectedSpell].title}）";
+            GUI.Label(new Rect(26, 116, 700, 28), controls, body);
             if (loop.Ready)
             {
                 GUI.Label(new Rect(26, 145, 430, 28), $"{status}   区块 {loop.LoadedChunks}   {loop.Notice}", body);
+                if (Cultivation && cultivationNotice.Length > 0)
+                    GUI.Label(new Rect(26, 171, 430, 25), cultivationNotice, body);
                 GUI.Label(new Rect(Screen.width * .5f - 4, Screen.height * .5f - 10, 20, 20), "·", body);
             }
             else GUI.Label(new Rect(26, 145, 430, 28), "正在载入脚下区块…", body);
@@ -319,7 +445,7 @@ namespace S3
             {
                 if (GUILayout.Button("保存世界", button)) Save();
                 if (File.Exists(savePath) && GUILayout.Button("读取世界", button)) Load();
-                if (!referenceOnly && GUILayout.Button("切换环境与物理的参考推演", button))
+                if (!m2.Enabled && !referenceOnly && GUILayout.Button("切换环境与物理的参考推演", button))
                 {
                     var neural = loop.Clock.Latest["modules"].Value<string>("A") == "reference";
                     Switch("A", neural ? "weather" : "reference");
@@ -342,6 +468,7 @@ namespace S3
             loop?.Dispose();
             stream?.Dispose();
             views?.Dispose();
+            landmarks?.Dispose();
             effects?.Dispose();
             video?.Dispose();
             qa?.Dispose();

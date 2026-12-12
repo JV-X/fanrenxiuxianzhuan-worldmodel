@@ -14,7 +14,10 @@ namespace S3
         readonly S3WorldProcess process;
         readonly S3ChunkStream chunks;
         readonly Queue<JObject> controls = new();
+        readonly Queue<JObject> cultivationActions = new();
+        readonly bool cultivation;
         Task<JObject> pending;
+        bool? meditating, sentMeditation;
         double nextTick;
         long nextSurfaceTick;
         int stepsSinceChunk;
@@ -23,6 +26,9 @@ namespace S3
         public event Action<JObject> SnapshotReceived;
         public event Action<JObject> StepSent;
         public event Action<string, bool> ControlReceived;
+        public event Action<JArray> CultivationResults;
+        public event Action<JObject> QueryReceived;
+        public event Action WorldReplaced;
         public string Error { get; private set; }
         public string Notice { get; private set; }
         public bool Ready => Clock.Latest != null && chunks.HasCenter && Error == null;
@@ -32,14 +38,39 @@ namespace S3
             Application.isEditor ? Path.GetFullPath(Path.Combine(Application.dataPath, "../.."))
                 : Path.Combine(Application.streamingAssetsPath, "S3Runtime");
 
-        public S3WorldLoop(S3ChunkStream chunks, long seed, bool reference)
+        public S3WorldLoop(S3ChunkStream chunks, long seed, bool reference) : this(chunks, seed, reference, default) { }
+
+        internal S3WorldLoop(S3ChunkStream chunks, long seed, bool reference, S5WorldLaunch m2)
         {
             this.chunks = chunks;
-            process = S3WorldProcess.Open(RuntimeRoot, reference);
-            Enqueue(new JObject { ["op"] = "start", ["seed"] = seed });
+            cultivation = m2.Enabled && !m2.M1Layout;
+            process = m2.Enabled ? S3WorldProcess.OpenM2(S5WorldLaunch.RuntimeRoot, m2.ReferenceOnly, m2.Weights, m2.M1Layout)
+                : S3WorldProcess.Open(RuntimeRoot, reference);
+            Enqueue(cultivation ? S5WorldLaunch.Start(seed) : new JObject { ["op"] = "start", ["seed"] = seed });
         }
 
         public void Enqueue(JObject request) => controls.Enqueue(request);
+
+        public static bool CanCultivateIn(JObject snapshot, string domain)
+        {
+            if (snapshot?["m2_action_domains"] is not JArray domains) return false;
+            foreach (var item in domains)
+                if (item.Value<string>() == domain) return true;
+            return false;
+        }
+
+        public bool CanCultivate(string domain) => cultivation && CanCultivateIn(Clock.Latest, domain);
+
+        public void Cultivate(string domain, JObject action)
+        {
+            if (CanCultivate(domain) && cultivationActions.Count < 24) cultivationActions.Enqueue(action);
+        }
+
+        public void ToggleMeditation()
+        {
+            if (cultivation && Clock.Latest?["cultivation"] is JObject state)
+                meditating = !(meditating ?? sentMeditation ?? state.Value<bool>("meditating"));
+        }
 
         public void Pump(double now, Func<JArray> actions)
         {
@@ -77,6 +108,18 @@ namespace S3
                 // 迟到时最多补一拍，防止进程暂停后堆积旧输入。
                 nextTick = Math.Max(nextTick + TickSeconds, now - TickSeconds);
                 var request = new JObject { ["op"] = "step", ["actions"] = actions() };
+                if (cultivationActions.Count > 0)
+                {
+                    var batch = new JArray();
+                    while (cultivationActions.Count > 0) batch.Add(cultivationActions.Dequeue());
+                    request["m2_actions"] = batch;
+                }
+                if (meditating.HasValue)
+                {
+                    request["meditate"] = meditating.Value;
+                    sentMeditation = meditating;
+                    meditating = null;
+                }
                 StepSent?.Invoke(request);
                 pending = process.Send(request);
                 stepsSinceChunk++;
@@ -100,21 +143,30 @@ namespace S3
         void Accept(JObject reply, double now)
         {
             var op = reply.Value<string>("op");
+            if (op == "step") sentMeditation = null;
             if (op is "save" or "load") ControlReceived?.Invoke(op, reply.Value<bool>("ok"));
             if (!reply.Value<bool>("ok"))
             {
                 if (op is "start" or "step" or "chunk_data") throw new IOException(reply.Value<string>("error"));
                 Notice = reply.Value<string>("error");
+                if (op == "m2_geography") QueryReceived?.Invoke(reply);
                 return;
             }
             if (op == "chunk_data")
             {
                 chunks.BeginAdd(reply["chunk"]);
+                QueryReceived?.Invoke(reply);
                 return;
             }
             if (op == "chunk_surface")
             {
                 chunks.RefreshSurface(reply["chunk"]);
+                QueryReceived?.Invoke(reply);
+                return;
+            }
+            if (op is "local_ambient" or "m2_state" or "m2_geography" or "m2_identity" or "m2_environment" or "m2_water_optics")
+            {
+                QueryReceived?.Invoke(reply);
                 return;
             }
             Notice = op switch
@@ -129,12 +181,19 @@ namespace S3
             {
                 nextTick = now;
                 nextSurfaceTick = 0;
+                cultivationActions.Clear();
+                meditating = sentMeditation = null;
             }
             var snapshot = (JObject)reply["snapshot"];
+            if (reset && cultivation && snapshot.Value<string>("ruleset") != "m2")
+                throw new IOException("当前游戏模式与世界存档不符");
+            if (op is "start" or "load") WorldReplaced?.Invoke();
             if (op == "step" || reset) Clock.Accept(snapshot, now, reset);
             else Clock.RefreshMetadata(snapshot);
             chunks.Sync(snapshot, op is "start" or "load");
             SnapshotReceived?.Invoke(snapshot);
+            if (cultivation && op == "step" && snapshot["m2_results"] is JArray results && results.Count > 0)
+                CultivationResults?.Invoke(results);
         }
 
         public void Dispose() => process.Dispose();

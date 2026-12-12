@@ -13,9 +13,12 @@ def main(argv=None):
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--reference', action='store_true', help='使用参考世界')
     source.add_argument('--weights', type=Path, help='使用六簇权重目录')
+    parser.add_argument('--acceptance', type=Path, help='核对随离线候选包提供的 S5-4 验收回执')
     parser.add_argument('--m1-layout', action='store_true', help='沿用 M1 第八组的实机地图布局')
     parser.add_argument('--step-timings', action='store_true')
     args = parser.parse_args(argv)
+    if args.acceptance is not None and args.weights is None:
+        parser.error('--acceptance 需要同时提供候选权重')
     sys.stdin.reconfigure(encoding='utf-8')
     sys.stdout.reconfigure(encoding='utf-8')
     output = sys.stdout
@@ -27,8 +30,16 @@ def main(argv=None):
                 service = SimulationService(decorate_generators=decorate if args.m1_layout else None)
             else:
                 from worldmodel.ml.m2_backends import candidate_service
+                from worldmodel.runtime.s5_release import accepted_weights, verify_loaded_weights
 
-                service, _ = candidate_service(args.weights, m1_layout=args.m1_layout)
+                expected = accepted_weights(args.acceptance) if args.acceptance is not None else None
+                service, trace = candidate_service(args.weights, m1_layout=args.m1_layout)
+                if expected is not None:
+                    try:
+                        verify_loaded_weights(expected, trace.summary(sample_limit=0)['checkpoints'])
+                    except ValueError:
+                        service.close()
+                        raise
         except (OSError, ValueError) as error:
             parser.error(str(error))
         try:

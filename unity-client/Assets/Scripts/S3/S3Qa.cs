@@ -12,6 +12,7 @@ namespace S3
     {
         readonly string output;
         readonly bool flight;
+        readonly bool capture;
         readonly int destruction;
         readonly S3ExamRoute exam;
         readonly StreamWriter frames, events;
@@ -23,7 +24,7 @@ namespace S3
         int invalidCollisions, outOfOrder, frameCount, errors, clientCenterMisses;
         long tick;
         int leg;
-        bool screenshot, finished;
+        bool enoughChunks, finished;
         string lastError;
         float distance, returnError;
         Vector2Int initialChunk;
@@ -36,6 +37,7 @@ namespace S3
         bool cratePicked, crateUnloaded, crateViewMatches;
         public Func<string, JObject> ViewProbe { get; set; }
         public Action<JObject> Control { get; set; }
+        public bool CapturesEnabled => capture;
         readonly System.Collections.Generic.HashSet<Vector2Int> visited = new();
 
         public static S3Qa FromArguments()
@@ -45,14 +47,15 @@ namespace S3
             if (flag < 0 || flag + 1 >= args.Length) return null;
             return new S3Qa(Path.GetFullPath(args[flag + 1]), Array.IndexOf(args, "-s3QaFlight") >= 0,
                 Array.IndexOf(args, "-s3QaExam") >= 0, Array.IndexOf(args, "-s3QaDestruction") >= 0 ? 1 :
-                Array.IndexOf(args, "-s3QaColdDestruction") >= 0 ? 2 : 0);
+                Array.IndexOf(args, "-s3QaColdDestruction") >= 0 ? 2 : 0, Array.IndexOf(args, "-s3QaNoCapture") < 0);
         }
 
-        S3Qa(string output, bool flight, bool group8, int destruction)
+        S3Qa(string output, bool flight, bool group8, int destruction, bool capture)
         {
             this.output = output;
             this.flight = flight;
             this.destruction = destruction;
+            this.capture = capture;
             Directory.CreateDirectory(output);
             frames = new StreamWriter(Path.Combine(output, "frames.csv"));
             events = new StreamWriter(Path.Combine(output, "events.ndjson"));
@@ -74,7 +77,7 @@ namespace S3
                 exam.Milestone += (group, name) =>
                 {
                     Record(new JObject { ["type"] = "milestone", ["group"] = group, ["name"] = name, ["tick"] = tick });
-                    ScreenCapture.CaptureScreenshot(Path.Combine(output, $"step-{group}-{++milestone:00}.png"));
+                    if (capture) ScreenCapture.CaptureScreenshot(Path.Combine(output, $"step-{group}-{++milestone:00}.png"));
                     events.Flush();
                 };
             }
@@ -272,25 +275,25 @@ namespace S3
             var now = Time.realtimeSinceStartupAsDouble;
             if (world.Error != null || now - start > (exam != null ? 900 : flight ? 480 : 45))
             {
-                Finish(false, world.Error ?? "实机测试超时", transientCount);
+                Finish(false, world.Error ?? "实机测试超时", transientCount, world.Clock.Latest);
                 return;
             }
             if (world.Clock.Latest != null && !world.Ready) clientCenterMisses++;
             if (!world.Ready) return;
             if (measuredAt == 0) measuredAt = now;
             frameCount++;
-            FrameTimingManager.CaptureFrameTimings();
-            var timing = FrameTimingManager.GetLatestTimings(1, timings) > 0 ? timings[0] : default;
+            if (capture) FrameTimingManager.CaptureFrameTimings();
+            var timing = capture && FrameTimingManager.GetLatestTimings(1, timings) > 0 ? timings[0] : default;
             frames.WriteLine(FormattableString.Invariant($"{now - measuredAt:F6},{Time.unscaledDeltaTime * 1000:F4},{tick},{world.LoadedChunks},{pumpMs:F3},{syncMs:F3},{playerMs:F3},{timing.cpuFrameTime:F3},{timing.cpuMainThreadFrameTime:F3},{timing.cpuMainThreadPresentWaitTime:F3},{timing.gpuFrameTime:F3}"));
-            if (!screenshot && world.LoadedChunks >= 9 && now - measuredAt > 4)
+            if (!enoughChunks && world.LoadedChunks >= 9 && now - measuredAt > 4)
             {
-                ScreenCapture.CaptureScreenshot(Path.Combine(output, "view.png"));
-                screenshot = true;
+                if (capture) ScreenCapture.CaptureScreenshot(Path.Combine(output, "view.png"));
+                enoughChunks = true;
                 if (!flight && exam == null) finishAt = now + 4;
             }
             if (exam != null && exam.Complete && finishAt == 0) finishAt = now + 2;
             if (finishAt == 0 || now < finishAt) return;
-            var pass = errors == 0 && screenshot && (!flight ||
+            var pass = errors == 0 && enoughChunks && (!flight ||
                 (distance >= 5000 && maximumSpeed >= 54.95f && returnError < .16f &&
                  minimumClearance >= -.02f && invalidCollisions == 0 && outOfOrder == 0));
             if (exam != null)
@@ -298,13 +301,13 @@ namespace S3
                     && transientCount == 0 && invalidCollisions == 0 && outOfOrder == 0;
             if (destruction != 0) pass &= saved && loaded;
             if (flight) pass &= CrateMemoryPassed;
-            Finish(pass, lastError, transientCount);
+            Finish(pass, lastError, transientCount, world.Clock.Latest);
         }
 
         bool CrateMemoryPassed => cratePicked && crateUnloaded && crateViewMatches && crateInitial != null && crateDeparted != null && crateReturned != null &&
             Vector3.Distance(S3Wire.ToUnity(crateInitial), S3Wire.ToUnity(crateDeparted)) >= 2 && JToken.DeepEquals(crateDeparted, crateReturned);
 
-        void Finish(bool pass, string message, int transientCount)
+        void Finish(bool pass, string message, int transientCount, JObject state)
         {
             finished = true;
             frames.Flush();
@@ -316,6 +319,9 @@ namespace S3
                 ["environment"] = Application.isEditor ? "editor" : "player",
                 ["graphics"] = SystemInfo.graphicsDeviceName,
                 ["pipeline"] = GraphicsSettings.currentRenderPipeline ? GraphicsSettings.currentRenderPipeline.name : "built-in",
+                ["capture_enabled"] = capture,
+                ["ruleset"] = state?.Value<string>("ruleset") ?? "m1",
+                ["modules"] = state?["modules"],
                 ["width"] = Screen.width, ["height"] = Screen.height, ["counted_frames"] = frameCount,
                 ["tick"] = tick, ["seconds"] = Time.realtimeSinceStartupAsDouble - start,
                 ["outbound_m"] = distance, ["return_error_m"] = returnError, ["max_speed_mps"] = maximumSpeed,

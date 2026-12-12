@@ -31,15 +31,13 @@ namespace S3
             public Job(JObject command) => Command = command;
         }
 
-        S3WorldProcess(string root, string python, string weights, bool reference)
+        S3WorldProcess(string root, string python, string arguments)
         {
             options = new ProcessStartInfo
             {
                 FileName = python,
                 WorkingDirectory = root,
-                Arguments = "-u -m worldmodel.runtime.s3_playtest --layout " + (reference
-                    ? "--reference"
-                    : "--weights " + Quote(weights)),
+                Arguments = arguments,
                 UseShellExecute = false,
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
@@ -62,9 +60,24 @@ namespace S3
         public static S3WorldProcess Open(string root, bool reference = false)
         {
             var bundled = Directory.Exists(Path.Combine(root, "python"));
-            var python = Path.Combine(root, bundled ? "python/bin/python3.12" : ".venv/bin/python");
-            return new S3WorldProcess(root, python, Path.Combine(root, bundled ? "weights" : "assets/training/s2"), reference);
+            var weights = Path.Combine(root, bundled ? "weights" : "assets/training/s2");
+            return new S3WorldProcess(root, Python(root, bundled), "-u -m worldmodel.runtime.s3_playtest --layout " +
+                (reference ? "--reference" : "--weights " + Quote(weights)));
         }
+
+        public static S3WorldProcess OpenM2(string root, bool reference, string weights = null, bool m1Layout = false)
+        {
+            var bundled = Directory.Exists(Path.Combine(root, "python"));
+            if (bundled) weights = Path.Combine(root, "weights");
+            else weights ??= Path.Combine(root, "assets/training/m2/s5/final");
+            var acceptance = bundled && !reference ? " --acceptance " + Quote(Path.Combine(weights, "S5-4验收.json")) : "";
+            return new S3WorldProcess(root, Python(root, bundled), "-u -m worldmodel.runtime.s5_playtest " +
+                (reference ? "--reference" : "--weights " + Quote(Path.GetFullPath(weights))) + acceptance +
+                (m1Layout ? " --m1-layout" : ""));
+        }
+
+        static string Python(string root, bool bundled) =>
+            Path.Combine(root, bundled ? "python/bin/python3.12" : ".venv/bin/python");
 
         static string Quote(string path) => "\"" + path.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 

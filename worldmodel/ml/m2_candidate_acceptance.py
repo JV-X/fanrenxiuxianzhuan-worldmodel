@@ -11,6 +11,7 @@ from worldmodel.ml.m2_candidate_trace import CandidateTrace
 from worldmodel.ml.m2_dataset import audit_m2_dataset
 from worldmodel.ml.m2_experts import CLUSTERS
 from worldmodel.ml.m2_wet_fire_acceptance import evaluate as wet_fire
+from worldmodel.runtime.s5_release import ACCEPTANCE_CHECKS
 from worldmodel.schema.units import TICK_RATE, chunk_at
 from worldmodel.runtime.self_test import SEED
 
@@ -45,6 +46,41 @@ def _routing(traces):
                 for expert, count in enumerate(load['expert_counts'][index]):
                     expert_counts[index][expert] += count
     return combined
+
+
+def grade_cluster_replacement(weights, manifest):
+    """测一次依次替换后的组合，读取同一冻结卷并记录每个权重的实际调用。"""
+    order = tuple(cluster for cluster in CLUSTERS if cluster in weights)
+    if not order or order != CLUSTERS[:len(order)] or len(order) != len(weights):
+        raise ValueError('逐簇复验须按 G、A、B、C、D、T 顺序启用')
+    m2_grader.load_manifest(manifest)
+    source = CandidateTrace(weights)
+    traces = []
+
+    def create():
+        service, trace = candidate_service(source, allow_partial=True)
+        traces.append(trace)
+        return service
+
+    service = create()
+    try:
+        service.handle({'op': 'start', 'ruleset': 'm2', 'seed': SEED, 'active_radius': 0,
+                        'm2_world': {'geography': True}})
+        service.handle({'op': 'step', 'ticks': TICK_RATE})
+        simulator = service._simulator
+        m1 = grader.grade_exam(set(range(1, 8)), stages=simulator.stages, time_skip=simulator.time_skip,
+                               generator=service._backend('G', 'm2-g'))
+    finally:
+        service.close()
+    m2 = m2_grader.grade_exam(manifest_path=manifest, service_factory=create)
+    routes = _routing(traces)
+    alive = set(routes) == set(order) and all(min(families) > 0 and min(count for group in members for count in group) > 0
+                                              for families, members in routes.values())
+    passed = (alive and m1['offline_status'] == m2['status'] == 'passed'
+              and m1['critical_errors'] == m2['critical_errors'] == 0)
+    return {'stage': 'S5-3', 'mode': 'cluster-replacement', 'status': 'passed' if passed else 'failed',
+            'clusters': order, 'weights': source.summary(sample_limit=0)['checkpoints'],
+            'routing': _check(alive, counts=routes), 'm1': m1, 'm2': m2}
 
 
 def _conservation(factory):
@@ -156,6 +192,8 @@ def evaluate_candidate(directory, dataset, manifest):
                             and cold['pond_away_ice_absolute_error_m'] <= .01
                             and cold['pond_split_ice_absolute_error_m'] <= .01, metrics=cold, calls=cold_stats),
     }
+    if results.keys() != ACCEPTANCE_CHECKS:
+        raise RuntimeError('候选报告与离线包的十一项验收口径不同')
     changed = [cluster for cluster, path in checkpoint_paths.items()
                if sha256(path.read_bytes()).hexdigest() != checksums[cluster]['sha256']]
     if changed:

@@ -445,7 +445,7 @@ namespace S3
                 animator.speed = ducking ? .65f : 1;
                 if (ducking) feet?.Crouch(.23f);
                 if (stance == "ground" || ducking) feet?.Place();
-                if (flying) feet?.PlaceOnSword(swordSurfaces, sword.transform.position.y + .075f);
+                if (flying) feet?.PlaceOnSword(sword.transform, swordSurfaces, sword.transform.position.y + .075f);
                 cloth?.Apply((float)now, wind - S3Wire.ToUnity(state["acc"]) * .20f);
             }
             else if (assets && !warned)

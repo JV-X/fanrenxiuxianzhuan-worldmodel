@@ -1,0 +1,222 @@
+using System;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace S3
+{
+    public static class S5BridgeCheck
+    {
+        public static void VerifyRuntime()
+        {
+            Run();
+            VerifyPlay();
+            VerifyLegacy();
+            VerifyLandmark();
+        }
+
+        public static void Run()
+        {
+            string root = S3WorldLoop.RuntimeRoot;
+            using var bridge = S3WorldProcess.OpenM2(root, true);
+            const long seed = 7493989779944605365L;
+            var start = new JObject
+            {
+                ["op"] = "start", ["ruleset"] = "m2", ["seed"] = seed, ["active_radius"] = 0,
+                ["m2_world"] = new JObject { ["geography"] = true, ["player_sense"] = new JObject() },
+                ["m2_practice"] = new JObject { ["realm"] = 1, ["mana"] = 80 },
+            };
+            var opened = Read(bridge, start)["snapshot"];
+            S3BridgeCheck.Require(opened.Value<string>("ruleset") == "m2" && opened.Value<long>("seed") == seed,
+                "M2 开局未保留规则模式或整数种子");
+            var openedWorld = (JObject)opened;
+            S3BridgeCheck.Require(S3WorldLoop.CanCultivateIn(openedWorld, "practice") &&
+                S3WorldLoop.CanCultivateIn(openedWorld, "player_sense") &&
+                !S3WorldLoop.CanCultivateIn(openedWorld, "magic") && !S3WorldLoop.CanCultivateIn(openedWorld, "society"),
+                "客户端施法、引气、神识或秘境入口未匹配实际场景能力");
+            var coord = opened["current_chunk"];
+            var chunk = Read(bridge, new JObject { ["op"] = "chunk_data", ["coord"] = coord.DeepClone() });
+            S3BridgeCheck.Require(chunk["chunk"]["biome_weights"]?.HasValues == true, "M2 区块未返回群系权重");
+
+            var step = new JObject { ["op"] = "step", ["actions"] = new JArray(),
+                ["m2_actions"] = new JArray(new JObject { ["kind"] = "probe_spirit" }) };
+            var stepped = Read(bridge, step)["snapshot"];
+            var result = stepped["m2_results"]?[0];
+            S3BridgeCheck.Require(stepped.Value<long>("tick") == 1 && result?.Value<string>("kind") == "probe_spirit"
+                && result.Value<bool>("applied") && result.Value<float>("mana_spent") > 0,
+                "M2 神识动作未返回实际结果");
+            var mana = stepped["cultivation"].Value<float>("mana");
+            S3BridgeCheck.Require(mana == 80f - result.Value<float>("mana_spent"), "M2 回执扣费与正式状态不一致");
+            var signals = Read(bridge, new JObject { ["op"] = "m2_state", ["domain"] = "signals" });
+            S3BridgeCheck.Require(signals.Value<long>("tick") == 1 && signals["scene"] is JObject,
+                "M2 表现状态查询未使用同一世界步");
+            var save = Path.Combine(Path.GetTempPath(), "S5 接线存档 " + Guid.NewGuid() + ".json");
+            try
+            {
+                Read(bridge, new JObject { ["op"] = "save", ["path"] = save });
+                Read(bridge, step);
+                var loaded = Read(bridge, new JObject { ["op"] = "load", ["path"] = save })["snapshot"];
+                S3BridgeCheck.Require(loaded.Value<string>("ruleset") == "m2" && loaded.Value<long>("tick") == 1
+                    && loaded["cultivation"].Value<float>("mana") == mana, "M2 读档未恢复扣费后时点");
+            }
+            finally { File.Delete(save); }
+            Debug.Log("S5_BRIDGE_PASS");
+        }
+
+        public static void VerifyLegacy()
+        {
+            using var bridge = S3WorldProcess.OpenM2(S3WorldLoop.RuntimeRoot, true);
+            var path = Path.Combine(Path.GetTempPath(), "S5 旧档 " + Guid.NewGuid() + ".json");
+            try
+            {
+                Read(bridge, new JObject
+                {
+                    ["op"] = "start", ["ruleset"] = "m2", ["active_radius"] = 0,
+                    ["flat_ground"] = 0, ["m2_practice"] = new JObject { ["realm"] = 1 },
+                });
+                Read(bridge, new JObject { ["op"] = "save", ["path"] = path });
+                Read(bridge, S5WorldLaunch.Start(7493989779944605365L));
+                var loaded = (JObject)Read(bridge, new JObject { ["op"] = "load", ["path"] = path })["snapshot"];
+                S3BridgeCheck.Require(loaded.Value<string>("ruleset") == "m2" && loaded["m2_results"] == null &&
+                    loaded["cultivation"].Value<int>("realm") == 1 && loaded["m2_action_domains"] is JArray { Count: 0 } &&
+                    !new[] { "practice", "magic", "player_sense", "society" }.Any(domain => S3WorldLoop.CanCultivateIn(loaded, domain)),
+                    "无修仙场景的旧档暴露了不可用的修仙指令");
+                var stepped = Read(bridge, new JObject
+                {
+                    ["op"] = "step", ["meditate"] = true, ["actions"] = new JArray(),
+                })["snapshot"];
+                S3BridgeCheck.Require(stepped.Value<long>("tick") == 1 && stepped["cultivation"].Value<bool>("meditating") &&
+                    stepped["cultivation"].Value<float>("mana") > 0, "旧档未能继续自然步进和吐纳");
+            }
+            finally { File.Delete(path); }
+            Debug.Log("S5_LEGACY_BRIDGE_PASS");
+        }
+
+        public static void VerifyLandmark()
+        {
+            var art = Resources.Load<S5WorldArt>("S5WorldArt");
+            S3BridgeCheck.Require(art, "地标预览缺少已导入清单");
+            var host = new GameObject("M2 地标桥接检查");
+            try
+            {
+                using var views = new S5LandmarkViews(host.transform, art);
+                using var bridge = S3WorldProcess.OpenM2(S3WorldLoop.RuntimeRoot, true);
+                var opened = (JObject)Read(bridge, new JObject
+                {
+                    ["op"] = "start", ["ruleset"] = "m2", ["active_radius"] = 0,
+                    ["m2_world"] = new JObject { ["geography"] = true },
+                })["snapshot"];
+                views.Sync(opened);
+                var reply = Read(bridge, new JObject { ["op"] = "chunk_data", ["coord"] = opened["current_chunk"].DeepClone() });
+                views.Receive(reply);
+                views.Receive(reply);
+                var root = host.transform.GetChild(0);
+                var site = root.Find("shenshou-valley");
+                var entry = Array.Find(art.landmarks, item => item.id == "shenshou-valley");
+                S3BridgeCheck.Require(site && root.childCount == 1 &&
+                    !Array.Exists(site.GetComponentsInChildren<Transform>(false), child => child.name == "Solid_Terrain"),
+                    "地标回执重复生成或保留了重复地表");
+                var point = site.TransformPoint(entry.entrance);
+                S3BridgeCheck.Require(Mathf.Abs(point.x - 64f) < .001f && Mathf.Abs(point.z + 6f) < .001f
+                    && Vector3.Dot(site.up, Vector3.up) > .999f, "地标入口偏离参考坐标或旋转翻转");
+                var moved = (JObject)Read(bridge, new JObject
+                {
+                    ["op"] = "teleport", ["position"] = new JArray(-576, 100, 64),
+                })["snapshot"];
+                views.Sync(moved);
+                S3BridgeCheck.Require(root.childCount == 0, "地标入口区离场后仍残留模型");
+
+                views.Sync(opened);
+                views.Receive(reply);
+                views.Reset();
+                S3BridgeCheck.Require(root.childCount == 0, "世界切换后仍残留旧地标");
+
+                views.Sync(opened);
+                views.Receive(reply);
+                var noGeography = (JObject)Read(bridge, new JObject
+                {
+                    ["op"] = "start", ["ruleset"] = "m2", ["active_radius"] = 0,
+                })["snapshot"];
+                views.Sync(noGeography);
+                var empty = Read(bridge, new JObject { ["op"] = "chunk_data", ["coord"] = noGeography["current_chunk"].DeepClone() });
+                S3BridgeCheck.Require(empty["chunk"]["landmarks"] == null, "无地理场景意外返回地标");
+                views.Receive(empty);
+                S3BridgeCheck.Require(root.childCount == 0, "同区块收到无地标回执后仍残留旧地标");
+                Debug.Log("S5_LANDMARK_BRIDGE_PASS");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
+        }
+
+        public static void VerifyPlay()
+        {
+            using var bridge = S3WorldProcess.OpenM2(S3WorldLoop.RuntimeRoot, true);
+            const string target = "m2:unity-spell-target";
+            var request = S5WorldLaunch.Start(7493989779944605365L);
+            request["flat_ground"] = 0;
+            request["active_radius"] = 0;
+            request["m2_practice"] = new JObject { ["realm"] = 1, ["mana"] = 100 };
+            request["m2_entities"] = new JArray(new JObject
+            {
+                ["id"] = target, ["pos"] = new JArray(67, .875, 64), ["material"] = "flesh",
+                ["half"] = new JArray(.5, .875, .5), ["static"] = true,
+            });
+            Read(bridge, request);
+            var expectedMana = 100f;
+            foreach (var spell in new[] { "metal", "wood", "water", "fire", "earth" })
+            {
+                var started = Step(bridge, new JObject
+                {
+                    ["kind"] = "begin_cast", ["spell"] = spell, ["target"] = target, ["strength"] = .25,
+                });
+                var windup = started["m2_results"]?[0];
+                S3BridgeCheck.Require(windup?.Value<string>("phase") == "windup" && windup.Value<float>("mana_spent") == 0f,
+                    $"{spell} 未进入正式前摇");
+                var released = Step(bridge, null, 2);
+                var result = released["m2_results"]?[0];
+                S3BridgeCheck.Require(result?.Value<string>("phase") == "released" && result.Value<string>("spell") == spell &&
+                    result.Value<string>("target") == target && result.Value<float>("mana_spent") > 0,
+                    $"{spell} 未在正式前摇结束后命中");
+                expectedMana -= result.Value<float>("mana_spent");
+                S3BridgeCheck.Require(released["cultivation"].Value<float>("mana") == expectedMana, $"{spell} 扣费与世界存量不符");
+                Step(bridge);
+            }
+            var door = new JArray(6144, .875, 2248);
+            var entrance = Read(bridge, new JObject { ["op"] = "m2_geography", ["position"] = door.DeepClone() });
+            S3BridgeCheck.Require(entrance["geography"]["landmarks"]?[0]?.Value<string>("id") == "xutian-inner-hall",
+                "实际地图未找到虚天殿入口");
+            Read(bridge, new JObject { ["op"] = "teleport", ["position"] = door });
+            var enter = new JObject { ["kind"] = "enter_event", ["event"] = "xutian" };
+            var early = Step(bridge, enter);
+            S3BridgeCheck.Require(early["m2_results"]?[0]?.Value<string>("reason") == "event_closed",
+                "虚天殿开放前未拒绝入境");
+            var remaining = 480 - early.Value<int>("tick");
+            while (remaining > 0)
+            {
+                var batch = Math.Min(remaining, 120);
+                Step(bridge, null, batch);
+                remaining -= batch;
+            }
+            var admitted = Step(bridge, enter)["m2_results"]?[0];
+            var repeated = Step(bridge, enter)["m2_results"]?[0];
+            S3BridgeCheck.Require(admitted?.Value<bool>("accepted") == true && admitted.Value<bool>("new_admission") &&
+                repeated?.Value<bool>("accepted") == true && !repeated.Value<bool>("new_admission"),
+                "开放后未按正式秘境窗口及唯一里程碑登记");
+            Debug.Log("S5_PLAY_BRIDGE_PASS spells=5 xutian=1");
+        }
+
+        static JToken Step(S3WorldProcess bridge, JObject action = null, int ticks = 1)
+        {
+            var data = new JObject { ["op"] = "step", ["ticks"] = ticks };
+            if (action != null) data["m2_actions"] = new JArray(action);
+            return Read(bridge, data)["snapshot"];
+        }
+
+        static JObject Read(S3WorldProcess bridge, JObject request)
+        {
+            var reply = bridge.Send(request).GetAwaiter().GetResult();
+            S3BridgeCheck.Require(reply.Value<bool>("ok"), reply.Value<string>("error"));
+            return reply;
+        }
+    }
+}

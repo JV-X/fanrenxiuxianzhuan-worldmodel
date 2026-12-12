@@ -204,7 +204,8 @@ public sealed class S0FootGrounding
         }
         finally
         {
-            UnityEngine.Object.Destroy(scratch);
+            if (Application.isPlaying) UnityEngine.Object.Destroy(scratch);
+            else UnityEngine.Object.DestroyImmediate(scratch);
         }
         var leftOffset = float.IsFinite(leftMinY) ? Mathf.Clamp(leftFoot.position.y - leftMinY, .02f, .18f) : .075f;
         var rightOffset = float.IsFinite(rightMinY) ? Mathf.Clamp(rightFoot.position.y - rightMinY, .02f, .18f) : .075f;

@@ -596,8 +596,16 @@ class SimulationService:
 
         if records.cultivation is not None:
             snapshot["ruleset"] = "m2"
-            if world.cultivation_runtime is not None:
+            domains = []
+            scene = world.cultivation_runtime
+            if scene is not None:
                 snapshot["m2_results"] = list(m2_results)
+                if world.cultivation_practice is not None:
+                    domains.append('practice')
+                if world.magic_state is not None:
+                    domains.append('magic')
+                domains.extend(name for name in ('player_sense', 'society') if name in scene.components)
+            snapshot['m2_action_domains'] = domains
             practice = world.cultivation_practice
             if practice is not None:
                 snapshot["cultivation"] = {**practice.to_dict(), "mana_cap": practice.mana_cap}

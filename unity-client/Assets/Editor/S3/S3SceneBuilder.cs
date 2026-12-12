@@ -90,13 +90,29 @@ namespace S3
             Build();
         }
 
-        public static void Build()
+        public static void Build() => BuildPlayer("M1 山海试玩", "com.fanren.m1shansea", "-s3BuildPath");
+
+        public static void BuildM2Reference()
+        {
+            Prepare();
+            BuildPlayer("M2 修仙参考试玩", "com.fanren.m2reference", "-buildOutput");
+        }
+
+        public static void BuildM2()
+        {
+            var art = Resources.Load<S5WorldArt>("S5WorldArt");
+            if (!art) throw new InvalidOperationException("请先装入 S4 已验收的素材交接清单");
+            Prepare();
+            BuildPlayer("凡人修仙世界", "com.fanren.m2", "-buildOutput");
+        }
+
+        static void BuildPlayer(string product, string identifier, string pathFlag)
         {
             if (!AssetDatabase.LoadAssetAtPath<S3Assets>(ResourcePath))
                 throw new InvalidOperationException("请先生成 S3 正式素材");
             var args = Environment.GetCommandLineArgs();
-            var index = Array.IndexOf(args, "-s3BuildPath");
-            if (index < 0 || index + 1 >= args.Length) throw new ArgumentException("请提供 -s3BuildPath");
+            var index = Array.IndexOf(args, pathFlag);
+            if (index < 0 || index + 1 >= args.Length) throw new ArgumentException($"请提供 {pathFlag}");
             var target = Path.GetFullPath(args[index + 1]);
             Directory.CreateDirectory(Path.GetDirectoryName(target));
             var oldPipeline = GraphicsSettings.defaultRenderPipeline;
@@ -110,12 +126,12 @@ namespace S3
             try
             {
                 GraphicsSettings.defaultRenderPipeline = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(PcPipeline);
-                PlayerSettings.productName = "M1 山海试玩";
+                PlayerSettings.productName = product;
                 PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
                 PlayerSettings.defaultScreenWidth = 1920;
                 PlayerSettings.defaultScreenHeight = 1080;
                 PlayerSettings.SetArchitecture(NamedBuildTarget.Standalone, 1);
-                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.fanren.m1shansea");
+                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, identifier);
                 PlayerSettings.enableFrameTimingStats = true;
                 var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, target, BuildTarget.StandaloneOSX, BuildOptions.None);
                 if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
