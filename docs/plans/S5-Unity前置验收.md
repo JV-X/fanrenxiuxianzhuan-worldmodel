@@ -68,6 +68,20 @@ unity run "$project" --timeout 360 --log-file "$qa/s5-bridge.log" --no-tail -- \
 
 导入使用 `assets/` 下的 Unity 项目副本。副本和主项目共用仓库 Python、规则源代码与素材目录，避免 S5 的生成资源进入 M1 的 `Resources`。
 
+从仓库根目录另建可复跑的项目副本。分支需要已包含待验文件，且 `.venv` 已由 `uv sync --locked` 准备。
+
+```bash
+mkdir -p "$PWD/assets/qa/s5"
+workspace="$(mktemp -d "$PWD/assets/qa/s5/unity-work.XXXXXX")"
+git ls-files -z -- unity-client | rsync -a --from0 --files-from=- "$PWD/" "$workspace/"
+ln -s "$PWD/assets" "$workspace/assets"
+ln -s "$PWD/worldmodel" "$workspace/worldmodel"
+ln -s "$PWD/.venv" "$workspace/.venv"
+project="$workspace/unity-client"
+unity run "$project" --timeout 600 --log-file "$workspace/prepare.log" --no-tail -- \
+  -executeMethod S3.S3SceneBuilder.Prepare
+```
+
 编辑器另加 `-s5ArtPreview` 可把地标外观放到 `chunk_data.landmarks` 标记的唯一入口。入口高度按同一区块的地表高度插值，外观保留接木、石板和建筑，地表沿用 M2 的区块网格。八群系配色读取八维实际权重。神手谷真实区块回执已通过唯一入口、重复回执合并、方向与离场卸载检查。换世界时立即清理旧地标，同区块新回执无地标时也会撤下旧模型。
 
 Unity 镜头和瞄准沿用 S4 的 `Solid_` 实体三角网格。真实神手谷回执实例中的药庐地板已通过射线检测，见 `assets/qa/s5/reference-build/s5-landmark-solids.log`。建筑对玩家移动的效果仍需在 Python 世界服务的碰撞与存档里接通。真实机关、角色、法宝的状态驱动，以及群演、道具与四态件全库绑定仍要复验。正式候选发布须使用终版六簇权重和 M2 完整实机剧本，并复跑同一终版包的两套实机回归。
@@ -114,3 +128,27 @@ unity run "$project" --timeout 360 --log-file "$qa/s5-campaign-interactions.log"
 ```
 
 普通剧情中靠近设施时出现 K 键提示，有多项时用 ↑↓ 切换。Unity 批处理逐项验证近处提示和真实结算。魁星岛无凭证拒绝，拾取后双向传送每次扣 12 点灵力，返回仍使用同一凭证。虚天殿开殿前不准入，开殿后按灵渊、冰火道、内殿的顺序通关，破阵后可取鼎一次。百药园可按提示采收成熟灵草。该轮为复核控件与世界协议，使用平地、已有结丹修为和成熟植株存档。真实地表上的完整成长、移动与采集仍待正式产物验收。回执为 `assets/qa/s5/reference-build/s5-campaign-interactions.log`。
+
+## 普通剧情自动实机复跑
+
+`-s5Qa <目录>` 让同一个播放场景接收实际移动和修仙请求。预定路线从凡人开局，步行至黄枫谷灵眼，引气、吐纳及逐级突破至元婴，接着用真实御空动作连续飞出 5 公里。返抵魁星岛后拾取原件凭证，双向使用古阵。进入虚天殿、按三道机关破阵取鼎，随后保存并读回世界，核对时点、位置、修为、携物以及虚天鼎的唯一账本归属。静坐练气和等待开殿用服务原有的批步，行走和御剑仍逐步运行。
+
+参考首轮在 1920×1080 从默认种子神手谷步行至黄枫谷，位于世界坐标 `(1214.15, 39.09, 257.13)`。第 14,076 步完成步行段，采样 61,969 帧、零失焦、零模型碰撞准备错误，平均 65.38 FPS、P99 帧时间 52.63 毫秒。第 14,078 步的引气提示条件未满足。自动输入当时只确认脚底接地，未等待速度低于引气的 0.15 米／秒门槛。复跑加入速度校验与短暂等待，并在真实引气成功后保存 `灵眼起修检查点.json`。首轮回执见 `assets/qa/s5/campaign-editor-reference/summary.json`，完整实机与正式权重仍待验收。
+
+```bash
+project="$PWD/assets/qa/s5/reference-workspace/unity-client"
+weights="$PWD/assets/training/m2/s5/final"
+qa="$PWD/assets/qa/s5/campaign-editor"
+mkdir -p "$qa"
+caffeinate -disu unity open "$project" --wait \
+  --args "-logFile $qa/editor.log -s3EditorReplay -s5M2 -s5Weights $weights -s5ArtPreview -s5Qa $qa"
+
+qa="$PWD/assets/qa/s5/campaign-player"
+mkdir -p "$qa"
+app="$PWD/assets/builds/s5-candidate/凡人修仙世界.app"
+caffeinate -disu "$app/Contents/MacOS/凡人修仙世界" \
+  -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 \
+  -logFile "$qa/player.log" -s5Qa "$qa"
+```
+
+两端均写 `summary.json`、`events.ndjson` 和 `frames.csv`。活动段逐帧记录分辨率与焦点，分路段统计平均帧率和 P99 帧时间。批步静坐和等待开殿不计入常速玩法帧率。回执要求 1920×1080，活动段无失焦，每段平均至少 60 FPS，并同时通过玩法判据。

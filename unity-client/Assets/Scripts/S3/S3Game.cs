@@ -32,6 +32,7 @@ namespace S3
         S5EcologyViews ecology;
         S3Effects effects;
         S3Qa qa;
+        S5CampaignQa campaignQa;
         S3VideoCapture video;
         S5WorldLaunch m2;
         bool flying, boost, crouch, run, panel, reposition = true, referenceOnly;
@@ -75,7 +76,8 @@ namespace S3
             cameraRig = new S3FlightCamera(sceneCamera);
             referenceOnly = Array.IndexOf(args, "-s3Reference") >= 0;
             qa = S3Qa.FromArguments();
-            if (qa != null) Application.runInBackground = true;
+            campaignQa = Cultivation ? S5CampaignQa.FromArguments(args) : null;
+            if (qa != null || campaignQa != null) Application.runInBackground = true;
             Begin(InitialSeed);
             var record = Array.IndexOf(args, "-s3QaVideo");
             var output = Array.IndexOf(args, "-s3Qa");
@@ -130,6 +132,7 @@ namespace S3
                 qa.ViewProbe = views.Evidence;
                 qa.Control = loop.Enqueue;
             }
+            campaignQa?.Bind(loop, m2.ReferenceOnly);
             inputs.Clear();
             cultivationNotice = "";
             selectingEvent = false;
@@ -142,10 +145,12 @@ namespace S3
         {
             var started = Stopwatch.GetTimestamp();
             syncMs = 0;
-            if (qa == null) ReadInput();
-            loop.Pump(Time.realtimeSinceStartupAsDouble, qa == null ? Actions : qa.Inputs);
+            if (qa == null && campaignQa == null) ReadInput();
+            Func<JArray> actions = campaignQa != null ? campaignQa.Inputs : qa != null ? qa.Inputs : Actions;
+            loop.Pump(Time.realtimeSinceStartupAsDouble, actions);
             pumpMs = Milliseconds(started);
             qa?.Frame(loop, effects.TransientCount, pumpMs, syncMs, playerMs);
+            campaignQa?.Frame(loop);
             if (loop.Error != null && !panel) SetPanel(true);
         }
 
@@ -572,6 +577,7 @@ namespace S3
             effects?.Dispose();
             video?.Dispose();
             qa?.Dispose();
+            campaignQa?.Dispose();
             RenderSettings.skybox = previousSky;
             if (sky) Destroy(sky);
             if (grass) Destroy(grass);

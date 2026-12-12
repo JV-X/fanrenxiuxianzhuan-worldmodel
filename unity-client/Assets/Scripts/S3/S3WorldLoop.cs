@@ -19,6 +19,7 @@ namespace S3
         readonly bool observeNature;
         Task<JObject> pending;
         bool? meditating, sentMeditation;
+        int batchSize = 1;
         double nextTick;
         long nextSurfaceTick;
         long nextNatureTick;
@@ -82,6 +83,12 @@ namespace S3
                 meditating = !(meditating ?? sentMeditation ?? state.Value<bool>("meditating"));
         }
 
+        internal void QueueMeditationBatch(int steps, bool? meditate = null)
+        {
+            batchSize = Mathf.Clamp(steps, 1, 240);
+            if (meditate.HasValue) meditating = meditate;
+        }
+
         public void Pump(double now, Func<JArray> actions)
         {
             if (Error != null) return;
@@ -118,6 +125,8 @@ namespace S3
                 // 迟到时最多补一拍，防止进程暂停后堆积旧输入。
                 nextTick = Math.Max(nextTick + TickSeconds, now - TickSeconds);
                 var request = new JObject { ["op"] = "step", ["actions"] = actions() };
+                if (batchSize > 1) request["ticks"] = batchSize;
+                batchSize = 1;
                 if (cultivationActions.Count > 0)
                 {
                     var batch = new JArray();
@@ -210,6 +219,7 @@ namespace S3
                 nextCampaignTick = 0;
                 cultivationActions.Clear();
                 meditating = sentMeditation = null;
+                batchSize = 1;
             }
             if (reset && cultivation && snapshot.Value<string>("ruleset") != "m2")
                 throw new IOException("当前游戏模式与世界存档不符");
