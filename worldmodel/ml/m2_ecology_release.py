@@ -1,7 +1,9 @@
 """在学习感知与行动偏好时保持修仙生态的确定门槛。"""
 
+from math import dist
+
 from worldmodel.ml.m2_ecology_candidate import EcologyCandidate
-from worldmodel.sim.m2_ecology import _reference_sense
+from worldmodel.sim.m2_ecology import _CONTACT_RANGE, _reference_sense
 
 
 class ReleaseEcology(EcologyCandidate):
@@ -24,5 +26,9 @@ class ReleaseEcology(EcologyCandidate):
             return first
         if first in {"flee", "strike", "cast", "pursue"} or (first == "turn" and "pursue" in decision.options):
             # 交战意图已经按威胁、施法距离、灵力和抗性选出，依照其结算次序处理。
+            return first
+        if (first in {"eat", "drink"}
+                and dist(decision.actor.position, decision.options[first].position) <= _CONTACT_RANGE):
+            # 已经够得着的食物和水交由同一步的库存顺序结算。
             return first
         return super().select(decision)
