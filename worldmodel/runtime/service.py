@@ -860,7 +860,12 @@ class SimulationService:
             if self._simulator is None:
                 raise ValueError("请先用 start 开局或用 load 读取存档")
             if op == "step":
-                events = self.step(request, timings=step_timings, defer_offscreen_replay=defer_offscreen_replay)
+                options = {}
+                if step_timings is not None:
+                    options["timings"] = step_timings
+                if defer_offscreen_replay:
+                    options["defer_offscreen_replay"] = True
+                events = self.step(request, **options)
                 m2_results = self._last_m2_results
             elif op == "teleport":
                 self.teleport(request)
