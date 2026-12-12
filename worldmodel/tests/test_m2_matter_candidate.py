@@ -149,6 +149,31 @@ class M2MatterCandidateTests(unittest.TestCase):
         self.assertNotEqual(thermal('fire', stone, .4, 0., 2), reference_thermal('fire', stone, .4, 0., 2))
         self.assertGreater(used.summary()['routes']['C']['calls'], 0)
 
+    def test_release_keeps_passive_temperature_equal_behind_a_fire_barrier(self):
+        from worldmodel.ml.m2_matter_release import ReleaseMatter
+        from worldmodel.schema.protocol import Action
+        from worldmodel.sim.engine import Simulator
+
+        _, trace = self.operator(temperature_delta=-4.)
+        operator = ReleaseMatter(trace)
+
+        def temperature(*, fire, barrier):
+            world = WorldState(WorldKey(71), flat_ground=0.)
+            if barrier:
+                world.add(Entity("wall", "rock", (100., 1.5, 52.), half=(.25, 4., 2.), static=True))
+            plank = Entity("plank", "dry_wood", (104., 1.5, 52.), static=True)
+            world.add(plank)
+            sim = Simulator(world)
+            air, physics, _, records = sim.stages
+            sim.set_stages((air, physics, operator, records))
+            actions = (Action("fire", position=(94., 1.5, 52.), vector=(14., 0., 0.), amount=50.),) if fire else ()
+            sim.step(actions)
+            return plank.temp
+
+        self.assertEqual(temperature(fire=True, barrier=True), temperature(fire=False, barrier=True))
+        self.assertGreater(temperature(fire=True, barrier=False), temperature(fire=False, barrier=False) + 1.)
+        self.assertGreater(trace.summary()["routes"]["C"]["rows"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

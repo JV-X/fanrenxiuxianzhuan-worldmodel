@@ -1,5 +1,7 @@
 """在材质模型的连续变化之外保持相变、灭火和阵界规则。"""
 
+from dataclasses import replace
+
 from worldmodel.ml.m2_matter_candidate import MatterCandidate, _CONTACT_END, _contact_inputs
 from worldmodel.sim import stage_c_matter as matter
 from worldmodel.sim.m2_magic import reference_thermal
@@ -26,7 +28,17 @@ class ReleaseMatter(MatterCandidate):
             rows = [_contact_inputs(entity, contacts[entity.id]) for entity in learned]
             estimates = self._predict('contact', rows, world.tick)[:, :_CONTACT_END]
             for entity, values in zip(learned, estimates, strict=True):
-                self._apply_contact(entity, contacts[entity.id], values)
+                contact = contacts[entity.id]
+                if contact.material.ignition is not None:
+                    # 可燃物的被动换热在有无火源时保持一致，遮挡后不会凭空产生火致温升。
+                    passive = replace(entity)
+                    passive_contact = replace(contact)
+                    matter._apply_water(passive, passive_contact)
+                    self._apply_contact(entity, contact, values)
+                    entity.temp = passive.temp
+                    contact.steam = passive_contact.steam
+                else:
+                    self._apply_contact(entity, contact, values)
 
         matter.step(world, context, settle=settle)
 
