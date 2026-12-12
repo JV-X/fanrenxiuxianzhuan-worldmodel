@@ -99,10 +99,11 @@ class Simulator:
             stage(world, context)
 
     def step(self, actions: Iterable[Action] = (), *, meditate: bool | None = None,
-             m2_events: list | None = None, m2_actions: "tuple[SceneAction, ...]" = ()) -> tuple[Event, ...]:
+             m2_events: list | None = None, m2_actions: "tuple[SceneAction, ...]" = (),
+             defer_offscreen_replay=False) -> tuple[Event, ...]:
         from worldmodel.sim.timeskip_ref import deliver_pending
 
-        replay_started = perf_counter_ns() if self.replay_checkpoints.order else None
+        replay_started = perf_counter_ns() if self.replay_checkpoints.order and not defer_offscreen_replay else None
         scene = self.world.cultivation_runtime
         if m2_actions and scene is None:
             raise ValueError("修仙动作需要已配置的 M2 场景")

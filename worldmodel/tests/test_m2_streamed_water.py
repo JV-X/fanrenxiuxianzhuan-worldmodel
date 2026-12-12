@@ -171,8 +171,10 @@ class StreamedWaterTests(unittest.TestCase):
         simulator = service._simulator
         checkpoints = simulator.replay_checkpoints
         job = checkpoints.jobs[(0, 0)]
-        with patch.object(checkpoints, 'pump'):
-            service.handle({'op': 'step', 'ticks': 4})
+        with patch.object(checkpoints, 'pump', wraps=checkpoints.pump) as pump:
+            for _ in range(4):
+                service.handle({'op': 'step'}, defer_offscreen_replay=True)
+            pump.assert_not_called()
         service.advance_offscreen_idle(perf_counter_ns() + 50_000_000, interrupted=lambda: True)
         self.assertEqual(job.world.tick, 0)
         self.assertEqual(len(simulator.records.events), 0)
@@ -181,3 +183,6 @@ class StreamedWaterTests(unittest.TestCase):
         self.assertEqual(simulator.world.tick, 4)
         self.assertEqual(job.world.tick, 4)
         self.assertIn((0, 0), simulator.records.offscreen)
+        with patch.object(checkpoints, 'pump', wraps=checkpoints.pump) as pump:
+            service.handle({'op': 'step', 'ticks': 2}, defer_offscreen_replay=True)
+            self.assertEqual(pump.call_count, 2)

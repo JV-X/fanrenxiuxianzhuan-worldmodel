@@ -524,7 +524,7 @@ class SimulationService:
         self._active_radius = radius
         self._collision_prefetched = True
 
-    def step(self, request, *, timings=None):
+    def step(self, request, *, timings=None, defer_offscreen_replay=False):
         ticks = request.get("ticks", 1)
         if type(ticks) is not int or not 1 <= ticks <= MAX_STEP_BATCH:
             raise ValueError(f"ticks 必须是 1 至 {MAX_STEP_BATCH} 的整数")
@@ -557,7 +557,8 @@ class SimulationService:
             trace = self._candidate_trace
             with (nullcontext() if trace is None else trace.in_world_step(world.tick + 1)):
                 existing = set(world.chunks)
-                natural = (simulator.step(actions, meditate=meditate, m2_events=raw_events, m2_actions=m2_actions)
+                natural = (simulator.step(actions, meditate=meditate, m2_events=raw_events, m2_actions=m2_actions,
+                                          defer_offscreen_replay=defer_offscreen_replay and ticks == 1)
                            if index == 0 else simulator.step())
                 events.extend(natural)
                 m2_results.extend(simulator.last_m2_results)
@@ -842,7 +843,7 @@ class SimulationService:
             return {"tick": world.tick, "field": samples}
         return {"tick": world.tick, "ambient": [asdict(world.ambient(pos)) for pos in positions]}
 
-    def handle(self, request, *, step_timings=None):
+    def handle(self, request, *, step_timings=None, defer_offscreen_replay=False):
         op = request.get("op")
         events, m2_results = (), ()
         if op == "start":
@@ -853,7 +854,7 @@ class SimulationService:
             if self._simulator is None:
                 raise ValueError("请先用 start 开局或用 load 读取存档")
             if op == "step":
-                events = self.step(request) if step_timings is None else self.step(request, timings=step_timings)
+                events = self.step(request, timings=step_timings, defer_offscreen_replay=defer_offscreen_replay)
                 m2_results = self._last_m2_results
             elif op == "teleport":
                 self.teleport(request)
@@ -904,7 +905,7 @@ def serve(service, source, target, *, measure_steps=False, idle_replay=False):
                 payload = service.query(request)
             else:
                 timings = [] if measure_steps and op == "step" else None
-                snapshot = service.handle(request) if timings is None else service.handle(request, step_timings=timings)
+                snapshot = service.handle(request, step_timings=timings, defer_offscreen_replay=idle_replay)
                 payload = {"snapshot": snapshot}
                 if timings is not None:
                     payload["step_ns"] = timings

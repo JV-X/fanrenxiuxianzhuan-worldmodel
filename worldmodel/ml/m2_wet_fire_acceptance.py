@@ -270,7 +270,8 @@ def _sample_steps(service, stop, actions, mid, hotspots, clock=None):
             advance = min(1 if clock is not None else MAX_STEP_BATCH, boundary - 1 - cursor)
             if clock is not None:
                 clock.next(cursor + 1, service)
-            service.handle({"op": "step", "ticks": advance}, step_timings=tick_samples)
+            service.handle({"op": "step", "ticks": advance}, step_timings=tick_samples,
+                           defer_offscreen_replay=clock is not None)
             cursor += advance
             sample_count += 1
             offscreen.update(spot.name for spot in hotspots if spot.coord in service._simulator.records.offscreen)
@@ -281,7 +282,8 @@ def _sample_steps(service, stop, actions, mid, hotspots, clock=None):
                 clock.next(boundary, service)
             if is_water:
                 before = [_checkpoint_status(service, spot) for spot in hotspots]
-            service.handle({"op": "step", "actions": requests}, step_timings=tick_samples)
+            service.handle({"op": "step", "actions": requests}, step_timings=tick_samples,
+                           defer_offscreen_replay=clock is not None)
             cursor = boundary
             sample_count += 1
             offscreen.update(spot.name for spot in hotspots if spot.coord in service._simulator.records.offscreen)
