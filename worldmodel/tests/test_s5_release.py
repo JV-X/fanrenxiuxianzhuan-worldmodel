@@ -83,6 +83,14 @@ class ReleaseBindingTests(TestCase):
         self.assertEqual(opened['cultivation']['realm'], 0)
         identity = 'm2:story:ep003-green-vial'
         self.assertIn(identity, [entity['id'] for entity in opened['entities']])
+        actors = service.query({'op': 'm2_state', 'domain': 'ecology'})['scene']['creatures']
+        extras = [actor for actor in actors if actor['id'].startswith('m2:crowd:')]
+        self.assertEqual(len({actor['id'] for actor in extras}), 10)
+        self.assertEqual({actor['faction'] for actor in extras}, {'yellow-maple', 'luoyun', 'ghost-spirit', 'mulan', 'star-palace'})
+        constructs = {key for group in (service._simulator.world.entities, *(
+            row.entities for row in service._simulator.records.offscreen.values())) for key in group}
+        self.assertIn('m2:story:hundred-herb-shed', constructs)
+        self.assertIn('m2:story:huanglong-pillar', constructs)
         with TemporaryDirectory() as temporary:
             path = str(Path(temporary) / '开局.json')
             service.handle({'op': 'save', 'path': path})

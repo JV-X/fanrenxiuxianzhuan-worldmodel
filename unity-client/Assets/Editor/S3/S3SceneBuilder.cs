@@ -101,8 +101,8 @@ namespace S3
         public static void BuildM2()
         {
             var art = Resources.Load<S5WorldArt>("S5WorldArt");
-            if (!art || art.props?.Length != 17 || string.IsNullOrEmpty(art.librarySha256))
-                throw new InvalidOperationException("请先装入 S4 地图、角色与道具交接清单");
+            if (!art || !art.HasCompleteLibrary)
+                throw new InvalidOperationException("请先装入 S4 地图、角色、群演、四态件与道具交接清单");
             Prepare();
             BuildPlayer("凡人修仙世界", "com.fanren.m2", "-buildOutput");
         }

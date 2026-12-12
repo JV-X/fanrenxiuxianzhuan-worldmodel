@@ -24,6 +24,8 @@ namespace S3
         readonly Dictionary<string, View> objects = new();
         readonly Dictionary<string, JToken> entityIndex = new();
         readonly Dictionary<string, (GameObject model, bool actor)> cultivationArt = new(StringComparer.Ordinal);
+        readonly HashSet<string> libraryProps = new(StringComparer.Ordinal);
+        readonly S5WorldArt.Library library;
         readonly Dictionary<Collider, string> targets = new();
         readonly HashSet<string> present = new();
         readonly List<string> removed = new();
@@ -43,7 +45,9 @@ namespace S3
             {
                 foreach (var (id, model) in art.Actors()) cultivationArt.Add(id, (model, true));
                 foreach (var entry in art.props ?? Array.Empty<S5WorldArt.Entry>())
-                    cultivationArt.Add(entry.id, (entry.model, false));
+                    if (art.HasCompleteLibrary) libraryProps.Add(entry.id);
+                    else cultivationArt.Add(entry.id, (entry.model, false));
+                if (art.HasCompleteLibrary) library = new S5WorldArt.Library();
             }
             this.rockSurface = new Material(rockSurface);
             this.rockSurface.SetFloat("_RockSurface", 1);
@@ -157,6 +161,27 @@ namespace S3
             collider.size = 2 * half;
             var storyAsset = S5WorldArt.StoryAsset(id);
             var asset = cultivationArt.ContainsKey(kind) ? kind : storyAsset;
+            if (library != null)
+            {
+                var prop = libraryProps.Contains(kind) ? kind : storyAsset;
+                if (prop != null && libraryProps.Contains(prop))
+                    return new View(value, collider, new GameObject[4], prop, library: library, group: "props");
+                var family = kind switch
+                {
+                    "pine" or "pine_fragment" => "pine",
+                    "rock" or "trial_rock" or "trial_rock_fragment" => "rock",
+                    "shed" or "pillar" => kind,
+                    "debris" when id.StartsWith("m2:story:hundred-herb-shed:", StringComparison.Ordinal) => "shed",
+                    "debris" when id.StartsWith("m2:story:huanglong-pillar:", StringComparison.Ordinal) => "pillar",
+                    _ => null,
+                };
+                if (family != null)
+                {
+                    int piece = -1;
+                    if (id.Contains(":debris:", StringComparison.Ordinal)) int.TryParse(id[(id.LastIndexOf(':') + 1)..], out piece);
+                    return new View(value, collider, new GameObject[4], family, library: library, group: "breakage", piece: piece);
+                }
+            }
             if (asset != null && cultivationArt.TryGetValue(asset, out var art))
             {
                 var model = Object.Instantiate(art.model, value.transform);
@@ -497,16 +522,26 @@ namespace S3
             readonly MeshRenderer[] basic;
             readonly string asset;
             readonly S5ActorMotion motion;
+            readonly S5WorldArt.Library library;
+            readonly string group;
+            readonly int piece;
+            GameObject libraryBody;
+            string modelPath;
+            int level = -1;
             readonly MaterialPropertyBlock block = new();
             int current;
             float previousWetness = -1, previousChar = -1;
 
-            public View(GameObject root, Collider collider, GameObject[] states, string asset = null, Animator actor = null)
+            public View(GameObject root, Collider collider, GameObject[] states, string asset = null, Animator actor = null,
+                S5WorldArt.Library library = null, string group = null, int piece = -1)
             {
                 Root = root;
                 Collider = collider;
                 this.states = states;
                 this.asset = asset;
+                this.library = library;
+                this.group = group;
+                this.piece = piece;
                 motion = actor ? new S5ActorMotion(actor) : null;
                 basic = root.GetComponentsInChildren<MeshRenderer>(true);
             }
@@ -520,6 +555,14 @@ namespace S3
                 var burning = entity.Value<bool>("burning") || (coating?.Value<bool>("burning") ?? false);
                 var charred = Mathf.Max(entity.Value<float>("char_level"), coating?.Value<float>("char_level") ?? 0);
                 var state = (broken ? 2 : 0) + (burning || charred > .10f ? 1 : 0);
+                var solid = entity.Value<bool>("solid") && !broken;
+                if (Collider.enabled != solid) Collider.enabled = solid;
+                if (library != null)
+                {
+                    current = state;
+                    RenderLibrary(entity, (pos - anchor).sqrMagnitude, broken);
+                    return;
+                }
                 if (state != current)
                 {
                     if (states[current]) states[current].SetActive(false);
@@ -527,8 +570,6 @@ namespace S3
                     if (!states[state] && !broken) states[0].SetActive(true);
                     current = state;
                 }
-                var solid = entity.Value<bool>("solid") && !broken;
-                if (Collider.enabled != solid) Collider.enabled = solid;
                 if (motion != null && !broken) AnimateActor(entity, tick);
                 if ((pos - anchor).sqrMagnitude > 7200) return;
                 var wet = entity.Value<float>("wetness");
@@ -547,6 +588,39 @@ namespace S3
                 }
             }
 
+            void RenderLibrary(JToken entity, float distanceSquared, bool broken)
+            {
+                if (broken)
+                {
+                    if (libraryBody) libraryBody.SetActive(false);
+                    return;
+                }
+                level = S5WorldArt.Library.Level(distanceSquared, level);
+                var state = group == "props" ? "" : piece < 0 ? (current == 0 ? "intact-" : "burning-")
+                    : (current == 0 ? "fractured-" : "burning_fractured-");
+                var path = S5WorldArt.LibraryLevel(group, asset, state, level);
+                if (path == modelPath)
+                {
+                    if (libraryBody && !libraryBody.activeSelf) libraryBody.SetActive(true);
+                    return;
+                }
+                var prefab = library.Load(path);
+                if (!prefab) return;
+                if (libraryBody)
+                {
+                    libraryBody.SetActive(false);
+                    S3ChunkStream.Release(libraryBody);
+                }
+                if (piece >= 0)
+                    libraryBody = Fragment(Root.transform, prefab, entity.Value<string>("id"), 2 * Extents(entity["half"]));
+                else
+                {
+                    libraryBody = Object.Instantiate(prefab, Root.transform);
+                    Fit(libraryBody, 2 * Extents(entity["half"]), preserveProportions: group == "props");
+                }
+                modelPath = path;
+            }
+
             void AnimateActor(JToken entity, long tick)
             {
                 var velocity = S3Wire.ToUnity(entity["vel"]);
@@ -561,11 +635,12 @@ namespace S3
                 var result = new JObject
                 {
                     ["state"] = current,
-                    ["visible"] = states.Any(value => value && value.activeInHierarchy),
+                    ["visible"] = libraryBody ? libraryBody.activeInHierarchy : states.Any(value => value && value.activeInHierarchy),
                     ["collider"] = Collider.enabled,
                     ["position"] = S3Wire.ToWorld(Root.transform.position),
                 };
                 if (asset != null) result["visual_asset"] = asset;
+                if (modelPath != null) result["visual_model_path"] = modelPath;
                 if (motion?.Pose != null) result["pose"] = motion.Pose;
                 return result;
             }

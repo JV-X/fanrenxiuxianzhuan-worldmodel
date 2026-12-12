@@ -24,6 +24,83 @@ namespace S3
             VerifyCampaignArt();
         }
 
+        public static void VerifyLibraryArt()
+        {
+            var art = Resources.Load<S5WorldArt>("S5WorldArt");
+            S3BridgeCheck.Require(art && art.HasCompleteLibrary, "请先导入完整 S4 群演、四态件与道具库");
+            var host = new GameObject("M2 全库场景检查");
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            var material = new Material(shader);
+            try
+            {
+                using var bridge = S3WorldProcess.OpenM2(S3WorldLoop.RuntimeRoot, true);
+                using var ecology = new S5EcologyViews(host.transform, art);
+                using var world = new S3WorldViews(host.transform, shader, material, art);
+                Read(bridge, S5WorldLaunch.Start(4611686020453509204L, campaign: true));
+                var all = Read(bridge, new JObject { ["op"] = "m2_state", ["domain"] = "ecology" });
+                const string extra = "m2:crowd:yellow-maple-terrace:0";
+                var actor = all["scene"]["creatures"].Single(row => row.Value<string>("id") == extra);
+                var point = (JArray)actor["position"];
+                var arrived = Arrive(point);
+                S3BridgeCheck.Require(ecology.Evidence(extra)?.Value<string>("asset") == actor.Value<string>("species") &&
+                    ecology.Evidence(extra).Value<int>("lod") == 0 && ViewCount(host, extra) == 1,
+                    "真实区块的群演未使用唯一身份和近档造型");
+                var far = (JObject)arrived.DeepClone();
+                far["player"]["pos"][0] = point[0].Value<float>() + 83f;
+                ecology.Sync(far);
+                ecology.Receive(EcologyReply(bridge));
+                S3BridgeCheck.Require(ecology.Evidence(extra)?.Value<int>("lod") == 2 && ViewCount(host, extra) == 1,
+                    "群演换远档时没有保留同一活动身份");
+
+                const string shed = "m2:story:hundred-herb-shed";
+                var garden = Arrive(new JArray(1344, 45, 448));
+                // 从实况读回木棚。下方只替换已结算的导出字段，逐一复核四种外观。
+                var entities = (JArray)garden["entities"];
+                var intact = entities.Single(row => row.Value<string>("id") == shed);
+                world.Sync(garden);
+                Verify(shed, "intact-");
+                intact["burning"] = true;
+                world.Sync(garden);
+                Verify(shed, "burning-");
+                intact["integrity"] = 0f;
+                var fragment = (JObject)intact.DeepClone();
+                const string chip = shed + ":debris:0";
+                fragment["id"] = chip;
+                fragment["kind"] = "debris";
+                fragment["integrity"] = 1f;
+                entities.Add(fragment);
+                world.Sync(garden);
+                Verify(chip, "burning_fractured-");
+                S3BridgeCheck.Require(world.Evidence(shed)?.Value<bool>("visible") == false,
+                    "木棚已解体时仍同时显示完整本体");
+                fragment["burning"] = false;
+                world.Sync(garden);
+                Verify(chip, "fractured-");
+                Debug.Log("S5_LIBRARY_ART_PASS crowd_lods=2 shed_states=4");
+
+                JObject Arrive(JArray destination)
+                {
+                    var snap = (JObject)Read(bridge, new JObject { ["op"] = "teleport", ["position"] = destination.DeepClone() })["snapshot"];
+                    ecology.Sync(snap);
+                    ecology.Receive(EcologyReply(bridge));
+                    return snap;
+                }
+
+                void Verify(string identity, string state)
+                {
+                    var evidence = world.Evidence(identity);
+                    S3BridgeCheck.Require(evidence?.Value<bool>("visible") == true &&
+                        evidence.Value<string>("visual_model_path").Contains("/shed/" + state, StringComparison.Ordinal),
+                        "木棚没有按真实实体字段选择外观（" + state + "）");
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(material);
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
         public static void Run()
         {
             string root = S3WorldLoop.RuntimeRoot;

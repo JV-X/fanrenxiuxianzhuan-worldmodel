@@ -32,6 +32,13 @@ _CAST = (
     ('core-yin-yue-spirit', 'xutian-inner-hall', 3, 'star-sea'),
     ('core-ji-yin-ancestor', 'outer-sea-transport-hall', 4, 'ghost-spirit'),
 )
+_CROWD_SITES = (
+    ('huangfeng', 'yellow-maple-terrace', 1, 'yellow-maple'),
+    ('luoyun', 'luoyun-breakthrough', 2, 'luoyun'),
+    ('modao', 'yan-clan-fortress', 1, 'ghost-spirit'),
+    ('mulan', 'huanglong-defense', 2, 'mulan'),
+    ('xinggong', 'celestial-city-watergate', 2, 'star-palace'),
+)
 _PROPS = (
     ('ep003-green-vial', 'shenshou-valley', 'metal', 'relic'),
     ('spirit-pouch', 'tainan-market', 'cloth', 'bag'),
@@ -45,6 +52,7 @@ _PROPS = (
     ('ep016-boxed-ward-disc', 'yellow-maple-terrace', 'metal', 'array_disc'),
     ('mist-trace-formation-flag-ep016', 'bloody-forbidden-ring', 'cloth', 'relic'),
     ('bronze-bowl-lamps-ep058', 'ancient-battlefield-ruins', 'metal', 'relic'),
+    ('blue-flame-ice-lotus-ep116', 'ice-fire-trial', 'dry_wood', 'relic'),
 )
 
 
@@ -92,15 +100,25 @@ def layout(world, position, scene):
         return _dry_position(world, cache, x + dx, z + dz, .875, level=level)
 
     creatures = []
-    for index, (name, site, realm, faction) in enumerate(_CAST):
+    def place_actor(identity, species, site, realm, faction, index):
         x, z = LANDMARKS[site].center_xz
         x += (index % 3 - 1) * 7.
         z -= 9. + index % 4 * 6.
         marker = _dry_position(world, cache, x, z, .875)
         waypoint = _dry_position(world, cache, marker[0] + 3., marker[2] + 3., .875)
-        creatures.append({'id': PREFIX + name, 'species': name, 'faction': faction, 'realm': realm,
+        creatures.append({'id': identity, 'species': species, 'faction': faction, 'realm': realm,
                           'position': marker, 'waypoints': [marker, waypoint], 'territory_radius': 18.,
-                          'speed': 1.25, 'size': 3. if name == 'armored-pavilion-beast' else 1.})
+                          'speed': 1.25, 'size': 3. if species == 'armored-pavilion-beast' else 1.})
+
+    for index, (name, site, realm, faction) in enumerate(_CAST):
+        place_actor(PREFIX + name, name, site, realm, faction, index)
+    for index, (costume, site, realm, faction) in enumerate(_CROWD_SITES):
+        for slot in range(2):
+            variant = (world.key.seed + 7 * index + 11 * slot) % 24
+            body = ('man-broad', 'man-lean', 'woman-petite', 'woman-tall')[variant // 6]
+            face = ('long', 'oval', 'square')[variant // 2 % 3]
+            asset = f'{body}-{costume}-{face}-{variant % 2 + 1}'
+            place_actor(f'm2:crowd:{site}:{slot}', asset, site, realm, faction, index + 17 + 4 * slot)
 
     entities, items = [], {}
     for index, (name, site, material, kind) in enumerate(_PROPS):
@@ -122,6 +140,15 @@ def layout(world, position, scene):
             items[identity]['capacity'] = 24.
         elif kind == 'talisman':
             items[identity]['effect'] = 'attack'
+
+    for name, site, kind, material, half, mass in (
+        ('hundred-herb-shed', 'hundred-herb-garden', 'shed', 'dry_wood', (2., 1.4, 1.65), 260.),
+        ('huanglong-pillar', 'huanglong-defense', 'pillar', 'rock', (.48, 1.7, .48), 420.),
+    ):
+        x, z = LANDMARKS[site].center_xz
+        entities.append({'id': PREFIX + name, 'kind': kind, 'material': material,
+                         'pos': _dry_position(world, cache, x - 9., z - 8., half[1]), 'half': half,
+                         'mass': mass, 'static': True})
 
     resources = dict(scene.get('resources', {}))
     resources['bottle'] = {'identity': GREEN_VIAL}

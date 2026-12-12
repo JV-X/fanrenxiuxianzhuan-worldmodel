@@ -94,9 +94,9 @@ Unity 镜头和瞄准沿用 S4 的 `Solid_` 实体三角网格。真实神手谷
 uv run --locked python -m tools.s5.s4_library_handoff --output "$qa/s4-library-handoff.json"
 ```
 
-现有无限世界会按实际温度、炭化与碎件记录驱动松树和山石的外观。木棚和石柱仍须接入世界生成或地图实例，并把实际碎件编号绑定到对应四态模型。S4 的独立样板使用 Unity 刚体，合体需由世界服务继续计算破碎、引燃、跨区和读档。
+Unity 已导入 463 个全库网格，包含 360 个群演档位、52 个四态件外观和碰撞档位、51 个道具档位。群演各档使用已交接的人形动作，按视距请求当前档位。黄枫谷、落云宗、燕家堡、黄龙山和天星城各有两名群演，衣装按种子选择。角色的身份、门派和巡逻位置来自世界服务，换档时保留同一个角色视图身份。
 
-群演还缺区块内的身份和门派摆位，游戏装配需按地点及视距加载实际档位。14 件核心造型的六个动作、两件次级人形的三档动作控制器和角兽三档的内嵌动作已绑定进 M2 Unity 资产。角色仍需在普通世界跑完整战斗、服装与受击路线，角兽的背亭拆卸需绑定实际挂载关系。17 件道具已有近档在 M2 导入，三档源文件和挂点已对照 S4 回执。道具仍须进入普通世界的获取、装备、释放与使用，阵台需接到真实传送凭证和落点规则。
+百药园木棚和黄龙山石柱进入普通开局，与松树和山石一起读取实际破坏、燃烧、炭化和碎件编号。碎件使用自身世界位置和对应的破碎外观，原件解体后原位撤下。道具三档按同样的距离规则载入。编辑器实测从普通开局进入黄枫谷，近档和远档下同一个角色都只有一份视图，并从实际百药园世界读取木棚实体，以服务导出的外观字段复核四态。回执在 `assets/qa/s5/reference-build/s5-full-library-actors.log` 与 `s5-full-library-wiring.log`。普通世界的完整互动和帧率仍须随正式权重实测。
 
 ## 世界身份与表现
 
@@ -112,7 +112,7 @@ uv run --locked python -m tools.s5.s4_library_handoff --output "$qa/s4-library-h
 | 魁星岛、天星城、虚天殿灵渊与冰火道、虚天殿内殿、外海传送厅 | 地标通过真实区块返回，虚天殿 (J) 可调用正式入境，附近机关通过 K 触发 | 使用正式权重和实际地表走完寻凭证、传送、三关与携物路线，验证同套资产的碰撞和画面 |
 | 落云宗结婴洞府、黄龙山防线与慕兰战场 | 在满足境界、灵力和灵气门槛时可用 (N) 突破 | 结婴仪式与洞府完整流程，黄龙山的慕兰先锋和阵眼、二方角色和道具表现 |
 
-可先复核 464 条清单记录，再在隔离 Unity 项目用 `-s5LibraryHandoff <清单>` 导入道具主档。导入同时核对道具三个档位的实际文件与 S4 指纹。这次导入回执为 `assets/qa/s5/reference-build/s4-import-entity-art.log`。群演及四态件全库需要分组构建，并在正式场景由区块活动范围和视距决定加载，候选包的 60 FPS 测量应包含其加载和交互。
+在隔离 Unity 项目用 `-s5LibraryHandoff <清单>` 导入全库。候选包构建要求加载完整交接清单，60 FPS 测量须覆盖活动区中群演和对象的实际加载与换档。
 
 `S5BridgeCheck.VerifyEntityArt` 在真实参考服务的独立小场景中实测。王蝉实际速度触发走路，金术实扣 6.25 点生命后进入受击。小绿瓶正式装入灵兽袋后从活动视图消失，标准读档后仍保持隐藏，取出后只恢复一份；同时查到原物仍由同一玩家持有。回执为 `assets/qa/s5/reference-build/s5-entity-art.log`。
 
@@ -125,6 +125,8 @@ unity run "$project" --timeout 360 --log-file "$qa/s5-entity-art.log" --no-tail 
   -executeMethod S3.S5BridgeCheck.VerifyWorldArt
 unity run "$project" --timeout 360 --log-file "$qa/s5-campaign-interactions.log" --no-tail -- \
   -executeMethod S3.S5BridgeCheck.VerifyCampaignInteractions
+unity run "$project" --timeout 420 --log-file "$qa/s5-full-library-wiring.log" --no-tail -- \
+  -executeMethod S3.S5BridgeCheck.VerifyLibraryArt
 ```
 
 普通剧情中靠近设施时出现 K 键提示，有多项时用 ↑↓ 切换。Unity 批处理逐项验证近处提示和真实结算。魁星岛无凭证拒绝，拾取后双向传送每次扣 12 点灵力，返回仍使用同一凭证。虚天殿开殿前不准入，开殿后按灵渊、冰火道、内殿的顺序通关，破阵后可取鼎一次。百药园可按提示采收成熟灵草。该轮为复核控件与世界协议，使用平地、已有结丹修为和成熟植株存档。真实地表上的完整成长、移动与采集仍待正式产物验收。回执为 `assets/qa/s5/reference-build/s5-campaign-interactions.log`。

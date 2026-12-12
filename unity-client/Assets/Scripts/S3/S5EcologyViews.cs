@@ -12,10 +12,13 @@ namespace S3
         const float ChunkMetres = 128f;
         readonly Transform root;
         readonly Dictionary<string, GameObject> models;
+        readonly HashSet<string> variants;
+        readonly S5WorldArt.Library library = new();
         readonly Dictionary<string, View> views = new(StringComparer.Ordinal);
         readonly HashSet<Vector2Int> active = new();
         readonly HashSet<string> reported = new(StringComparer.Ordinal);
         readonly List<string> retiring = new();
+        Vector3 anchor;
         long lastReply = -1;
 
         public S5EcologyViews(Transform parent, S5WorldArt art)
@@ -23,10 +26,12 @@ namespace S3
             root = new GameObject("M2 生态角色").transform;
             root.SetParent(parent, false);
             models = art.Actors().ToDictionary(item => item.id, item => item.model, StringComparer.Ordinal);
+            variants = new HashSet<string>(art.crowdVariants ?? Array.Empty<string>(), StringComparer.Ordinal);
         }
 
         public void Sync(JObject snapshot)
         {
+            anchor = S3Wire.ToUnity(snapshot["player"]["pos"]);
             active.Clear();
             foreach (var chunk in snapshot["active_chunks"])
                 active.Add(new Vector2Int(chunk[0].Value<int>(), chunk[1].Value<int>()));
@@ -47,19 +52,28 @@ namespace S3
             {
                 var id = creature.Value<string>("id");
                 var species = creature.Value<string>("species");
-                var modelName = species != null && models.ContainsKey(species) ? species : S5WorldArt.StoryAsset(id);
+                var crowd = species != null && variants.Contains(species);
+                var modelName = crowd || species != null && models.ContainsKey(species) ? species : S5WorldArt.StoryAsset(id);
                 var position = S3Wire.ToUnity(creature["position"]);
-                if (modelName == null || !models.TryGetValue(modelName, out var model) || !active.Contains(Region(position)))
+                if (modelName == null || !active.Contains(Region(position)))
                     continue;
                 if (!reported.Add(id)) continue;
-                if (!views.TryGetValue(id, out var view))
+                views.TryGetValue(id, out var view);
+                var level = crowd ? S5WorldArt.Library.Level((position - anchor).sqrMagnitude, view?.Level ?? -1) : -1;
+                if (view == null || view.Level != level)
                 {
-                    var body = Object.Instantiate(model, root);
-                    body.name = id;
-                    view = new View(body, modelName, position, tick);
-                    views.Add(id, view);
+                    var model = crowd ? library.Load(S5WorldArt.LibraryLevel("crowd", modelName, "", level) + "-actor")
+                        : models.GetValueOrDefault(modelName);
+                    if (model)
+                    {
+                        var body = Object.Instantiate(model, root);
+                        body.name = id;
+                        view?.Release();
+                        view = new View(body, modelName, position, tick, level);
+                        views[id] = view;
+                    }
                 }
-                view.Receive(creature, position, tick);
+                view?.Receive(creature, position, tick);
             }
             retiring.Clear();
             foreach (var id in views.Keys)
@@ -81,6 +95,7 @@ namespace S3
                 ["pose"] = view.Pose,
                 ["frozen"] = view.Frozen,
                 ["position"] = S3Wire.ToWorld(view.Position),
+                ["lod"] = view.Level,
             };
         }
 
@@ -100,9 +115,7 @@ namespace S3
         {
             foreach (var id in retiring)
             {
-                var body = views[id].Body;
-                body.SetActive(false);
-                S3ChunkStream.Release(body);
+                views[id].Release();
                 views.Remove(id);
             }
         }
@@ -119,16 +132,19 @@ namespace S3
             public bool Frozen { get; private set; }
             public string Asset { get; }
             public string Pose => motion.Pose;
-            public GameObject Body { get; }
+            public int Level { get; }
+            readonly GameObject body;
+            Vector3 DisplayPosition => Level < 0 ? Position : Position - Vector3.up * .875f;
 
-            public View(GameObject body, string asset, Vector3 position, long worldTick)
+            public View(GameObject body, string asset, Vector3 position, long worldTick, int level)
             {
-                Body = body;
+                this.body = body;
                 Asset = asset;
                 Position = position;
                 tick = worldTick;
+                Level = level;
                 heading = body.transform.rotation;
-                body.transform.position = position;
+                body.transform.position = DisplayPosition;
                 motion = new S5ActorMotion(body.GetComponentInChildren<Animator>());
             }
 
@@ -151,8 +167,14 @@ namespace S3
             public void Render(float elapsedSeconds)
             {
                 var amount = 1f - Mathf.Exp(-16f * elapsedSeconds);
-                Body.transform.SetPositionAndRotation(Vector3.Lerp(Body.transform.position, Position, amount),
-                    Quaternion.Slerp(Body.transform.rotation, heading, amount));
+                body.transform.SetPositionAndRotation(Vector3.Lerp(body.transform.position, DisplayPosition, amount),
+                    Quaternion.Slerp(body.transform.rotation, heading, amount));
+            }
+
+            public void Release()
+            {
+                body.SetActive(false);
+                S3ChunkStream.Release(body);
             }
         }
     }

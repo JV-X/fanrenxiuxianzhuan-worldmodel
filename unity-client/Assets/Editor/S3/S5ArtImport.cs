@@ -42,6 +42,9 @@ namespace S3
             var motionFiles = motions.ToDictionary(item => item.id, item => VerifyFile(assembly, item.row, suffix: ".fbx"));
             var libraryIndex = Array.IndexOf(args, "-s5LibraryHandoff");
             var props = Array.Empty<(string id, JToken row)>();
+            var crowd = Array.Empty<(string id, JToken row)>();
+            var breakage = Array.Empty<(string id, JToken row)>();
+            var libraryFiles = new Dictionary<string, string>(StringComparer.Ordinal);
             byte[] library = null;
             if (libraryIndex >= 0)
             {
@@ -51,15 +54,38 @@ namespace S3
                 if (data.Value<string>("format") != "s5-s4-library-handoff-v1")
                     throw new InvalidDataException("S4 全库交接格式无效");
                 var propGroups = Items((JObject)data["props"], 17);
+                crowd = Items((JObject)data["crowd"], 120);
+                breakage = Items((JObject)data["breakage"], 4);
+                if (!breakage.Select(item => item.id).ToHashSet().SetEquals(new[] { "pine", "rock", "shed", "pillar" }))
+                    throw new InvalidDataException("S4 四态件类别不完整");
+
+                void Source(string asset, JToken row) => libraryFiles.Add(asset, VerifyFile(source, row, pathField: "file"));
+
+                JArray Levels(JToken row) => row is JArray { Count: 3 } levels ? levels :
+                    throw new InvalidDataException("S4 交付模型须有三个档位");
+
                 foreach (var (id, row) in propGroups)
                 {
-                    if (row is not JArray { Count: 3 })
-                        throw new InvalidDataException($"道具缺少已验收的三个档位（{id}）");
+                    var levels = Levels(row);
                     for (var lod = 0; lod < 3; lod++)
                     {
-                        var file = VerifyFile(source, row[lod], pathField: "file");
-                        if (lod == 0) placements.Add(id, file);
+                        var runtimePath = S5WorldArt.LibraryLevel("props", id, "", lod);
+                        Source(runtimePath, levels[lod]);
                     }
+                }
+                foreach (var (id, row) in crowd)
+                {
+                    var levels = Levels(row["levels"]);
+                    for (int lod = 0; lod < levels.Count; lod++)
+                        Source(S5WorldArt.LibraryLevel("crowd", id, "", lod), levels[lod]);
+                }
+                foreach (var (id, row) in breakage)
+                {
+                    Source($"{S5WorldArt.LibraryRoot}/breakage/{id}/collision", row["collision"]);
+                    var levels = Levels(row["levels"]);
+                    for (int lod = 0; lod < levels.Count; lod++)
+                        foreach (var state in new[] { "intact", "burning", "fractured", "burning_fractured" })
+                            Source(S5WorldArt.LibraryLevel("breakage", id, state + "-", lod), levels[lod][state]);
                 }
                 props = propGroups.Select(item => (item.id, item.row[0])).ToArray();
             }
@@ -70,7 +96,21 @@ namespace S3
                 File.Copy(source, ModelPath(id), overwrite: true);
             foreach (var pair in motionFiles)
                 File.Copy(pair.Value, MotionPath(pair.Key), overwrite: true);
+            foreach (var pair in libraryFiles)
+            {
+                var destination = $"{Generated}/Resources/{pair.Key}.glb";
+                Directory.CreateDirectory(Path.GetDirectoryName(destination));
+                if (!File.Exists(destination) || Fingerprint(File.ReadAllBytes(destination)) !=
+                    Fingerprint(File.ReadAllBytes(pair.Value)))
+                    File.Copy(pair.Value, destination, overwrite: true);
+            }
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            foreach (var asset in libraryFiles.Keys)
+            {
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>($"{Generated}/Resources/{asset}.glb");
+                if (!model || !model.GetComponentInChildren<Renderer>(true))
+                    throw new InvalidDataException($"Unity 未读入 S4 全库网格（{asset}）");
+            }
 
             var catalog = AssetDatabase.LoadAssetAtPath<S5WorldArt>(Catalog);
             var exists = catalog != null;
@@ -79,19 +119,31 @@ namespace S3
             catalog.biomes = Models(biomes, skin: false);
             catalog.landmarks = Models(landmarks, skin: false, anchor: true);
             var controller = HumanMotions(motions);
+            foreach (var (id, _) in crowd)
+            for (int lod = 0; lod < 3; lod++)
+            {
+                string path = $"{Generated}/Resources/{S5WorldArt.LibraryLevel("crowd", id, "", lod)}";
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(path + ".glb");
+                MakeActor(new S5WorldArt.Entry { id = $"{id}-lod{lod}", model = model }, controller,
+                    $"{Generated}/Actors/{id}-lod{lod}", path + "-actor");
+            }
             catalog.coreCharacters = Models(characters, skin: true).Select(entry => AnimatedActor(entry, controller)).ToArray();
             var secondaryModels = Models(secondary, skin: true);
             VerifySecondary(secondaryModels, secondary);
             catalog.secondaryCharacters = secondaryModels.Select(entry => AnimatedActor(entry, controller)).ToArray();
             catalog.outerSeaDais = Models(dais, skin: false);
             catalog.librarySha256 = library == null ? "" : Fingerprint(library);
-            catalog.props = Models(props, skin: false);
+            catalog.props = props.Select(item => new S5WorldArt.Entry
+                { id = item.id, sha256 = item.row.Value<string>("sha256") }).ToArray();
+            catalog.crowdVariants = crowd.Select(item => item.id).ToArray();
+            catalog.breakageFamilies = breakage.Select(item => item.id).ToArray();
             if (!exists) AssetDatabase.CreateAsset(catalog, Catalog);
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();
             Debug.Log($"S5_ART_IMPORT_PASS biomes={catalog.biomes.Length} landmarks={catalog.landmarks.Length} " +
                 $"characters={catalog.coreCharacters.Length} secondary={catalog.secondaryCharacters.Length} " +
-                $"dais={catalog.outerSeaDais.Length} props={catalog.props.Length} sha256={catalog.handoffSha256}");
+                $"dais={catalog.outerSeaDais.Length} props={catalog.props.Length} crowd={crowd.Length} " +
+                $"breakage={breakage.Length} libraryModels={libraryFiles.Count} sha256={catalog.handoffSha256}");
         }
 
         static RuntimeAnimatorController HumanMotions(IEnumerable<(string id, JToken row)> rows)
@@ -131,7 +183,11 @@ namespace S3
             return controller;
         }
 
-        static S5WorldArt.Entry AnimatedActor(S5WorldArt.Entry entry, RuntimeAnimatorController humanMotions)
+        static S5WorldArt.Entry AnimatedActor(S5WorldArt.Entry entry, RuntimeAnimatorController humanMotions) =>
+            MakeActor(entry, humanMotions, $"{Generated}/Actors/{entry.id}", $"{Generated}/Actors/{entry.id}");
+
+        static S5WorldArt.Entry MakeActor(S5WorldArt.Entry entry, RuntimeAnimatorController humanMotions,
+            string avatarPath, string prefabPath)
         {
             var actor = new GameObject(entry.id);
             try
@@ -150,7 +206,7 @@ namespace S3
                 }
                 else
                 {
-                    animator = S0HumanoidPose.EnsureAvatar(actor.transform, $"{Generated}/Actors/{entry.id}-avatar.asset");
+                    animator = S0HumanoidPose.EnsureAvatar(actor.transform, avatarPath + "-avatar.asset");
                     if (!animator || !animator.isHuman || !animator.GetBoneTransform(HumanBodyBones.LeftToes) ||
                         !animator.GetBoneTransform(HumanBodyBones.RightToes))
                         throw new InvalidDataException($"S5 造型的 Humanoid 缺少已验收的鞋尖（{entry.id}）");
@@ -167,7 +223,8 @@ namespace S3
                 animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
                 var bottom = model.GetComponentsInChildren<Renderer>().Min(renderer => renderer.bounds.min.y);
                 model.transform.localPosition -= Vector3.up * bottom;
-                entry.model = PrefabUtility.SaveAsPrefabAsset(actor, $"{Generated}/Actors/{entry.id}.prefab");
+                entry.model = PrefabUtility.SaveAsPrefabAsset(actor, prefabPath + ".prefab");
+                if (!entry.model) throw new InvalidDataException($"Unity 未能保存角色预制体（{entry.id}）");
                 return entry;
             }
             finally { UnityEngine.Object.DestroyImmediate(actor); }

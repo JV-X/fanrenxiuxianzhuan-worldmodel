@@ -23,6 +23,39 @@ namespace S3
         public Entry[] secondaryCharacters;
         public Entry[] outerSeaDais;
         public Entry[] props;
+        public string[] crowdVariants;
+        public string[] breakageFamilies;
+
+        public bool HasCompleteLibrary => !string.IsNullOrEmpty(librarySha256) && props?.Length == 17 &&
+            crowdVariants?.Length == 120 && breakageFamilies?.Length == 4;
+
+        public const string LibraryRoot = "S5Library";
+        public static string LibraryLevel(string group, string id, string state, int lod) =>
+            $"{LibraryRoot}/{group}/{id}/{state}lod{lod}";
+
+        internal sealed class Library
+        {
+            readonly Dictionary<string, ResourceRequest> requests = new(StringComparer.Ordinal);
+
+            public GameObject Load(string path)
+            {
+                if (!Application.isPlaying) return Resources.Load<GameObject>(path);
+                if (!requests.TryGetValue(path, out var request))
+                {
+                    request = Resources.LoadAsync<GameObject>(path);
+                    requests.Add(path, request);
+                }
+                return request.isDone ? request.asset as GameObject : null;
+            }
+
+            public static int Level(float distanceSquared, int previous)
+            {
+                // 留出换档缓冲，来回走动时不反复生成同一个模型。
+                float near = previous == 0 ? 26f : 22f;
+                float far = previous == 2 ? 62f : 70f;
+                return distanceSquared <= near * near ? 0 : distanceSquared <= far * far ? 1 : 2;
+            }
+        }
 
         public IEnumerable<(string id, GameObject model)> Actors()
         {
