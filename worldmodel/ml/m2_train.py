@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from hashlib import file_digest
 from math import isfinite
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 
 import mlx.core as mx
@@ -211,7 +212,7 @@ def _training_batches(rng, row_count, batch_size, groups):
 
 
 def train_cluster(config, features, targets, *, epochs, output_mask=None, batch_size=None, learning_rate=None,
-                  seed=None, balance=None, device=mx.cpu, resume=None, route_groups=None):
+                  seed=None, balance=None, device=mx.cpu, resume=None, route_groups=None, progress=None):
     """用单独传入的训练数组训练一簇。恢复运行时 epochs 指追加轮次。"""
     if resume is not None and resume.predictor.config != config:
         raise ValueError("续训检查点与目标专家簇的配置不同")
@@ -255,6 +256,8 @@ def train_cluster(config, features, targets, *, epochs, output_mask=None, batch_
                     raise FloatingPointError(f"M2 {config.cluster} 簇第 {epoch + 1} 轮出现无效训练误差")
                 total += value * len(batch)
             losses.append(total / len(data))
+            if progress is not None:
+                progress(epoch + 1, losses[-1])
         weights = {name: np.asarray(value) for name, value in tree_flatten(model.parameters())}
         optimizer_state = {name: np.array(value) for name, value in tree_flatten(optimizer.state)}
     predictor = M2Predictor(config, weights, feature_mean=feature_mean, feature_scale=feature_scale,
@@ -408,7 +411,10 @@ def main(argv=None):
         result = train_cluster(config, training.features, training.targets, epochs=args.epochs, batch_size=args.batch_size,
                                learning_rate=args.learning_rate, seed=args.seed, balance=args.balance,
                                device=getattr(mx, args.device), output_mask=_task_mask(config.cluster, training),
-                               route_groups=training.route_groups if config.step_shared_routes else None)
+                               route_groups=training.route_groups if config.step_shared_routes else None,
+                               progress=lambda epoch, loss: print(
+                                   f'{config.cluster} 第 {epoch}/{args.epochs} 轮训练误差 {loss:.6f}',
+                                   file=sys.stderr, flush=True))
         report = {
             "status": "candidate_trained",
             "cluster": config.cluster,
