@@ -19,6 +19,20 @@ class ReleaseEnvironment(EnvironmentCandidate):
         coords = tuple(world.scheduled_chunks() if coords is None else coords)
         if not coords:
             return False
+        scene = world.cultivation_runtime
+        quiet_air = (not world.weather.rain and not world.local_weather
+                     and (world.sea_weather is None or not world.sea_weather.has_active_storm(world.tick))
+                     and (scene is None or 'atmosphere' not in scene.components)
+                     and not any(chunk.smoke.any() for chunk in world.chunks.values()))
+        chunks = [world.chunks[coord] for coord in coords]
+        # 湿度稳定时没有待预测的状态变化。有降雨、水岸、雾或气团时保持原来的整批选路。
+        if quiet_air and all(0. <= chunk.base_humidity <= .75 and not chunk.water_depth.any()
+                             and not chunk.fog.any() and np.all(chunk.humidity == chunk.base_humidity)
+                             for chunk in chunks):
+            for coord, chunk in zip(coords, chunks, strict=True):
+                physics._publish_weather(world, geometry, chunk, coord, sun, warmth)
+                np.clip(chunk.temp, -100., 100., out=chunk.temp)
+            return False
         projections = [_WeatherProjection(world, geometry, coord, sun, warmth) for coord in coords]
         observations, mapping = _unique_rows(np.concatenate([item.features for item in projections]))
         estimates = self._predict(_weather_rows(observations), world.tick)[mapping, :_WEATHER_OUTPUTS]

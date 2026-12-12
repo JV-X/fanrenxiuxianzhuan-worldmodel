@@ -65,6 +65,22 @@ class M2EnvironmentCandidateTests(unittest.TestCase):
         np.testing.assert_allclose(actual.chunk((0, 0)).wind, expected.chunk((0, 0)).wind,
                                    rtol=0., atol=1e-12)
 
+    def test_release_uses_model_after_a_dry_steady_chunk_gets_wet(self):
+        from worldmodel.ml.m2_environment_release import ReleaseEnvironment
+
+        world = WorldState(WorldKey(49), flat_ground=0.)
+        chunk = world.chunk((0, 0))
+        trace = self.weights(wetting=.25)
+        model = ReleaseEnvironment(trace)
+        model(world, StepContext())
+        self.assertEqual(trace.summary()['executed_clusters'], [])
+        np.testing.assert_array_equal(chunk.humidity, chunk.base_humidity)
+        chunk.water_depth[16, 16] = .7
+        world.tick += 1
+        model(world, StepContext())
+        self.assertEqual(trace.summary()['executed_clusters'], ['A'])
+        self.assertGreater(chunk.humidity.max(), chunk.base_humidity)
+
     def test_release_limits_dense_smoke_inference_and_keeps_the_plume_conservative(self):
         from worldmodel.ml.m2_environment_release import ReleaseEnvironment
 

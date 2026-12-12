@@ -26,7 +26,7 @@ class M2BackendTests(unittest.TestCase):
                                      'position': position, 'm2_world': {'geography': True}})
             self.assertEqual(result['modules'], {cluster: f'm2-{cluster.lower()}' for cluster in CLUSTERS})
             service.query({'op': 'm2_geography', 'position': position})
-            step = service.handle({'op': 'step'})
+            step = service.handle({'op': 'step', 'actions': [{'kind': 'weather', 'vector': [.9, 0., 0.]}]})
             self.assertEqual(step['tick'], 1)
             summary = trace.summary()
             self.assertEqual(set(summary['checkpoints']), set(CLUSTERS))
