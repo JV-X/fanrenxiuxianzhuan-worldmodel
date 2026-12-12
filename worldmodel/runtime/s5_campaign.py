@@ -1,10 +1,12 @@
 """把正式修仙开局中的独有角色和物件放在地标附近的实际地面。"""
 
+from dataclasses import fields
 from math import dist, floor
 
 from worldmodel.chunks.m2_geography import LANDMARKS
 from worldmodel.schema.units import CHUNK_SIZE_M, DAY_TICKS, SURFACE_CELL_M, TICK_RATE, chunk_at
 from worldmodel.sim.m2_relics import Relics
+from worldmodel.sim.m2_society import Society
 
 
 PREFIX = 'm2:story:'
@@ -14,6 +16,7 @@ RUIN_CORE = PREFIX + 'xutian-core'
 TRIPOD = PREFIX + 'xutian-tripod-ep116'
 TRAVEL_PERMIT = PREFIX + 'outer-sea-permit'
 SWORD_SET = PREFIX + 'bamboo-cloud-swords-ep087'
+PRACTICE_POST = PREFIX + 'yellow-maple-practice-post'
 SEA_PORTALS = (PREFIX + 'kuixing-port', PREFIX + 'outer-sea-transport-hall')
 _CAST = (
     ('core-li-feiyu', 'shenshou-valley', 0, 'seven-mysteries'),
@@ -45,6 +48,7 @@ _BATTLE_SITES = (
     ('ancient-battlefield-ruins', 'm2:demonic-vanguard', 'm2:seven-sects-guard'),
     ('huanglong-defense', 'm2:mulan-vanguard', 'm2:qianyin-array-eye'),
 )
+_BATTLE_ACTORS = tuple(key for _, attacker, defender in _BATTLE_SITES for key in (attacker, defender))
 _EQUIPMENT = {
     PREFIX + 'golden-mother-child-blades-ep011': '祭起金蚨子母刃',
     SWORD_SET: '祭起青竹蜂云剑',
@@ -160,6 +164,10 @@ def layout(world, position, scene):
         entities.append({'id': PREFIX + name, 'kind': kind, 'material': material,
                          'pos': _dry_position(world, cache, x - 9., z - 8., half[1]), 'half': half,
                          'mass': mass, 'static': True})
+    x, z = LANDMARKS['yellow-maple-terrace'].center_xz
+    entities.append({'id': PRACTICE_POST, 'kind': 'crate', 'material': 'dry_wood',
+                     'pos': _dry_position(world, cache, x + 7., z + 4., .85),
+                     'half': (.42, .85, .42), 'mass': 44., 'static': True})
     for site, attacker, defender in _BATTLE_SITES:
         for identity, dx in ((attacker, -6.), (defender, 7.)):
             array_eye = identity == 'm2:qianyin-array-eye'
@@ -221,18 +229,52 @@ def opening_events(world, records):
 
     items = components['relics'].items.keys()
     groups = (world.entities, *(entry.entities for entry in records.offscreen.values()))
-    actors = {key for _, attacker, defender in _BATTLE_SITES for key in (attacker, defender)}
     return [register('m2:player', 'creature', world.entities['player']), *(
         register(key, 'item', entity) for group in groups for key, entity in group.items()
         if key in items and key.startswith(PREFIX)
     ), *(
-        register(key, 'creature', entity) for group in groups for key, entity in group.items() if key in actors
+        register(key, 'creature', entity) for group in groups for key, entity in group.items() if key in _BATTLE_ACTORS
     )]
 
 
 def enabled(scene):
     relics = scene.components.get('relics') if scene is not None else None
     return relics is not None and RUIN in relics.ruins and all(key in relics.portals for key in SEA_PORTALS)
+
+
+def bind(scene):
+    if not enabled(scene):
+        return
+    relics = scene.components['relics']
+    scene.components['relics'] = CampaignRelics(**{field.name: getattr(relics, field.name) for field in fields(relics)})
+    society = scene.components.get('society')
+    if society is not None:
+        campaign = CampaignSociety(society.actors, society.relations, society.windows, society.state)
+        campaign.sense_signals = society.sense_signals
+        scene.components['society'] = campaign
+
+
+class CampaignSociety(Society):
+    def advance(self, world, ledger):
+        events = []
+        for identity in _BATTLE_ACTORS:
+            entity = world.entities.get(identity)
+            if entity is None:
+                continue
+            state = ledger.inspect(identity, world.tick)
+            if state is None or not state.get('alive'):
+                continue
+            x, _, z = entity.pos
+            region = chunk_at(x, z)
+            if state['region'] != region:
+                events.append({'kind': 'move_creature', 'identity': identity, 'region': region,
+                               'event_id': f'story:battle-move:{identity}:{world.tick}'})
+            if entity.health <= 0. or entity.integrity <= 0.:
+                events.append({'kind': 'kill_creature', 'identity': identity,
+                               'event_id': f'story:battle-fall:{identity}'})
+        if events:
+            ledger.commit(world.tick, ledger.prepare(world.tick, events))
+        return super().advance(world, ledger)
 
 
 class CampaignRelics(Relics):

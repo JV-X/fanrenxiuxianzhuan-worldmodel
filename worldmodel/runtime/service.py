@@ -336,13 +336,9 @@ class SimulationService:
     def _adopt(self, simulator, chunks, radius, generator_name, layout):
         scene = simulator.world.cultivation_runtime
         if scene is not None and 'relics' in scene.components:
-            from worldmodel.runtime.s5_campaign import CampaignRelics, enabled as campaign_enabled
+            from worldmodel.runtime.s5_campaign import bind as bind_campaign
 
-            if campaign_enabled(scene):
-                relics = scene.components['relics']
-                scene.components['relics'] = CampaignRelics(**{
-                    field.name: getattr(relics, field.name) for field in fields(relics)
-                })
+            bind_campaign(scene)
         self.close()
         self._simulator = simulator
         self._chunks = chunks

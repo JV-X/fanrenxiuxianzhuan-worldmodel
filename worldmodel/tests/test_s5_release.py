@@ -8,6 +8,35 @@ from worldmodel.runtime.service import SimulationService
 
 
 class ReleaseBindingTests(TestCase):
+    def test_ordinary_yellow_maple_practice_post_has_elemental_transitions(self):
+        from worldmodel.runtime.s5_campaign import PRACTICE_POST
+
+        service = SimulationService()
+        self.addCleanup(service.close)
+        snapshot = service.handle({'op': 'start', 'ruleset': 'm2', 's5_campaign': True,
+                                   'seed': 4611686020453509204, 'position': [1212.95, 39.07, 255.20],
+                                   'active_radius': 1, 'm2_practice': {'realm': 3, 'mana': 600}})
+        expected = 600.
+        for spell, strength, cost in (('metal', .24, 12), ('wood', .24, 8), ('earth', .24, 10),
+                                      ('fire', .47, 10), ('water', 1., 8)):
+            started = service.handle({'op': 'step', 'm2_actions': [{'kind': 'begin_cast', 'spell': spell,
+                                                                    'target': PRACTICE_POST, 'strength': strength}]})
+            self.assertEqual(started['m2_results'][0]['phase'], 'windup')
+            self.assertEqual(started['cultivation']['mana'], expected)
+            snapshot = service.handle({'op': 'step', 'ticks': 2})
+            result = snapshot['m2_results'][0]
+            self.assertEqual(result['phase'], 'released')
+            expected -= cost * strength
+            self.assertAlmostEqual(snapshot['cultivation']['mana'], expected)
+            target = next(entity for entity in snapshot['entities'] if entity['id'] == PRACTICE_POST)
+            if spell == 'water':
+                self.assertGreater(result['effects']['steam'], 0.)
+                self.assertFalse(target['burning'])
+            elif spell == 'fire':
+                self.assertTrue(target['burning'])
+            else:
+                self.assertGreater(result['damage'], 0.)
+
     def test_campaign_player_can_equip_relic_after_picking_up_the_original(self):
         service = SimulationService()
         self.addCleanup(service.close)
@@ -45,6 +74,7 @@ class ReleaseBindingTests(TestCase):
         service.handle({'op': 'step'})
         contact = service.query({'op': 'm2_identity', 'identity': 'm2:huanglong-vanguard-entered'})['state']
         self.assertIsNotNone(contact)
+        self.assertTrue(service.query({'op': 'm2_identity', 'identity': identity})['state']['alive'])
         for _ in range(3):
             service.handle({'op': 'step', 'm2_actions': [{'kind': 'cast', 'spell': 'blue_ice_flame',
                                                          'target': identity, 'strength': 1}]})
@@ -52,6 +82,8 @@ class ReleaseBindingTests(TestCase):
         self.assertTrue(battle['attacker_fallen'])
         self.assertFalse(battle['array_breached'])
         self.assertEqual(battle['controller'], 'tiannan')
+        self.assertFalse(service.query({'op': 'm2_identity', 'identity': identity})['state']['alive'])
+        self.assertTrue(service.query({'op': 'm2_identity', 'identity': identity, 'at_tick': 1})['state']['alive'])
 
     def test_campaign_sword_case_registers_72_unique_blades_on_first_equip(self):
         service = SimulationService()

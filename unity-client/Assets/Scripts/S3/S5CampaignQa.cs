@@ -17,13 +17,16 @@ namespace S3
         const string Core = "m2:story:xutian-core";
         const string Tripod = "m2:story:xutian-tripod-ep116";
         const string NascentSoul = "m2:player-breakthrough:4";
+        const string PracticePost = "m2:story:yellow-maple-practice-post";
+        static readonly (string name, float strength)[] PracticeSpells =
+            { ("metal", .24f), ("wood", .24f), ("earth", .24f), ("fire", .47f), ("water", 1f) };
         static readonly Vector3 SpiritEye = new(1216, 0, -257);
         static readonly Vector3 LuoyunCave = new(2304, 0, -1792);
         static readonly Vector3 XutianEntrance = new(6144, 0, -2248);
 
         enum Part
         {
-            Road, Initiate, Cultivate, CaveApproach, VerifyNascentSoul, FillMana, Rise, Distance, FindRelics,
+            Road, Initiate, Cultivate, PracticeMagic, CaveApproach, VerifyNascentSoul, FillMana, Rise, Distance, FindRelics,
             PortApproach, PermitPickup, PortSend, PortReturn, PortAgain,
             XutianApproach, XutianEnter, GateApproach, Gate,
             CoreApproach, BreakCore, Claim, Save, Load, Inspect, Finished,
@@ -43,8 +46,10 @@ namespace S3
         Part part;
         long seenTick = -1, lastActionTick = -1, phaseTick;
         long nextPositionTick = 600;
+        long releaseTick;
         float furthest, closest = float.PositiveInfinity;
-        int gate, errors, focusLossFrames, invalidCollisions, batchedTicks;
+        float castMana, castHealth;
+        int gate, spells, errors, focusLossFrames, invalidResolutions, invalidCollisions, batchedTicks;
         bool finished, referenceOnly, readSave, sentLoad, testedNoPermit;
         string error;
 
@@ -125,7 +130,8 @@ namespace S3
                         if (Practice.Value<float>("mana") >= Practice.Value<int>("mana_cap") - .2f)
                         {
                             world.QueueMeditationBatch(1, false);
-                            Change(Part.CaveApproach, "结丹后前往落云宗结婴洞府");
+                            Change(spells == PracticeSpells.Length ? Part.CaveApproach : Part.PracticeMagic,
+                                spells == PracticeSpells.Length ? "结丹后前往落云宗结婴洞府" : "在黄枫谷木桩练习五行术");
                         }
                         else StayAndMeditate();
                         break;
@@ -133,6 +139,9 @@ namespace S3
                     if (Practice.Value<float>("progress") >= 1f)
                         Send("practice", "breakthrough");
                     else StayAndMeditate();
+                    break;
+                case Part.PracticeMagic:
+                    ObservePracticeMagic(tick);
                     break;
                 case Part.CaveApproach when PlanarDistance(position, LuoyunCave) <= 2f && Settled:
                     Change(Part.Cultivate, "落云宗灵眼落地闭关");
@@ -270,6 +279,63 @@ namespace S3
                     }
                     break;
             }
+        }
+
+        void ObservePracticeMagic(long tick)
+        {
+            var target = current["entities"].FirstOrDefault(row => row.Value<string>("id") == PracticePost);
+            if (target == null)
+            {
+                Fail("黄枫谷五行木桩未加载");
+                return;
+            }
+            var (spell, strength) = PracticeSpells[spells];
+            var receipt = current["m2_results"].FirstOrDefault(row => row.Value<string>("spell") == spell &&
+                row.Value<string>("target") == PracticePost);
+            if (receipt != null)
+            {
+                if (!receipt.Value<bool>("applied"))
+                {
+                    Fail($"五行术 {spell} 未受理（{receipt.Value<string>("reason")}）");
+                    return;
+                }
+                if (receipt.Value<string>("phase") == "windup")
+                {
+                    releaseTick = receipt.Value<long>("release_tick");
+                    if (releaseTick <= tick || receipt.Value<float>("mana_spent") != 0)
+                        Fail($"五行术 {spell} 前摇提前结算");
+                    return;
+                }
+                var spent = receipt.Value<float>("mana_spent");
+                bool effect = spell switch
+                {
+                    "fire" => target.Value<bool>("burning"),
+                    "water" => !target.Value<bool>("burning") && receipt["effects"].Value<float>("steam") > 0,
+                    _ => target.Value<float>("health") < castHealth && receipt.Value<float>("damage") > 0,
+                };
+                if (receipt.Value<string>("phase") != "released" || tick != releaseTick || spent <= 0 ||
+                    Mathf.Abs(castMana - Practice.Value<float>("mana") - spent) > .001f || !effect)
+                {
+                    Fail($"五行术 {spell} 释放、扣费或木桩状态不符");
+                    return;
+                }
+                spells++;
+                releaseTick = 0;
+                Mark($"五行术 {spell} 实际释放并改变木桩状态");
+                if (spells == PracticeSpells.Length) Change(Part.Cultivate, "五行术经真实前摇、释放和扣费");
+                return;
+            }
+            if (lastActionTick < 0 || releaseTick == 0 && tick > lastActionTick + 1)
+            {
+                castMana = Practice.Value<float>("mana");
+                castHealth = target.Value<float>("health");
+                world.Cultivate("magic", new JObject
+                {
+                    ["kind"] = "begin_cast", ["spell"] = spell, ["target"] = PracticePost, ["strength"] = strength,
+                });
+                lastActionTick = tick;
+            }
+            else if (releaseTick > 0 && tick >= releaseTick) Fail($"五行术 {spell} 未在指定世界步释放");
         }
 
         void StayAndMeditate() => world.QueueMeditationBatch(240, true);
@@ -470,12 +536,13 @@ namespace S3
             if (finished) return;
             var elapsed = Time.realtimeSinceStartupAsDouble - begun;
             if (value.Error != null) Fail(value.Error);
-            if (elapsed > 3600 || seenTick - phaseTick > 50_000) Fail("实机路线超过时间上限");
+            if (elapsed > 7200 || seenTick - phaseTick > 50_000) Fail("实机路线超过时间上限");
             if (value.Ready && Measure(part))
             {
                 double milliseconds = Time.unscaledDeltaTime * 1000;
                 var focused = Application.isFocused;
                 if (!focused) focusLossFrames++;
+                if (Screen.width != 1920 || Screen.height != 1080) invalidResolutions++;
                 if (!frameTimes.TryGetValue(part, out var samples)) frameTimes.Add(part, samples = new List<double>());
                 samples.Add(milliseconds);
                 frames.WriteLine(FormattableString.Invariant(
@@ -501,8 +568,8 @@ namespace S3
                 };
             }
             bool functions = part == Part.Finished && error == null && errors == 0 && invalidCollisions == 0
-                && furthest >= 5000 && gate == 3;
-            bool performance = Screen.width == 1920 && Screen.height == 1080 && focusLossFrames == 0 &&
+                && furthest >= 5000 && gate == 3 && spells == PracticeSpells.Length;
+            bool performance = Screen.width == 1920 && Screen.height == 1080 && focusLossFrames == 0 && invalidResolutions == 0 &&
                 timings.Count == 8 && timings.Properties().All(row => row.Value.Value<double>("fps") >= 60);
             var pass = functions && performance;
             var summary = new JObject
@@ -512,6 +579,7 @@ namespace S3
                 ["width"] = Screen.width, ["height"] = Screen.height, ["seconds"] = elapsed, ["tick"] = seenTick,
                 ["world_modules"] = current?["modules"], ["phase"] = part.ToString(), ["error"] = error,
                 ["errors"] = errors, ["invalid_model_collisions"] = invalidCollisions, ["focus_loss_frames"] = focusLossFrames,
+                ["frames_at_wrong_resolution"] = invalidResolutions, ["elemental_spells"] = spells,
                 ["farthest_flight_m"] = furthest, ["batched_idle_world_ticks"] = batchedTicks, ["phases"] = timings,
                 ["milestones"] = new JArray(crossed),
             };
