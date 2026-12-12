@@ -219,6 +219,25 @@ class M2MatterCandidateTests(unittest.TestCase):
         self.assertAlmostEqual(crate[1], .13)
         self.assertEqual(trace.summary()["routes"]["C"]["rows"], 1)
 
+    def test_release_applies_the_actual_rain_exposure_to_each_surface(self):
+        from worldmodel.ml.m2_matter_release import ReleaseMatter
+
+        _, trace = self.operator(wetness_delta=0., temperature_delta=12.)
+        world = WorldState(WorldKey(76), flat_ground=0.)
+        world.add(Entity("open", "rock", (20., .5, 20.), temp=0., static=True))
+        world.add(Entity("eave", "rock", (68., .5, 20.), temp=0., static=True))
+        world.add(Entity("dry", "rock", (108., .5, 20.), temp=0., static=True))
+        air = world.chunk((0, 0))
+        air.rain[:, :, 2] = .8
+        air.rain[:, :, 8] = .2
+        ReleaseMatter(trace)(world, StepContext())
+        opened, eave, dry = (world.entities[name] for name in ("open", "eave", "dry"))
+        self.assertGreater(opened.wetness, eave.wetness)
+        self.assertGreater(eave.wetness, dry.wetness)
+        self.assertEqual(dry.wetness, 0.)
+        self.assertGreater(dry.temp, 1.)
+        self.assertEqual(trace.summary()["routes"]["C"]["rows"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

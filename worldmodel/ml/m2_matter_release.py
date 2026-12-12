@@ -33,16 +33,23 @@ class ReleaseMatter(MatterCandidate):
             estimates = self._predict('contact', rows, world.tick)[:, :_CONTACT_END]
             for entity, values in zip(learned, estimates, strict=True):
                 contact = contacts[entity.id]
-                if contact.material.ignition is not None:
-                    # 可燃物的被动换热在有无火源时保持一致，遮挡后不会凭空产生火致温升。
-                    passive = replace(entity)
+                combustible = contact.material.ignition is not None
+                rain = contact.rain > 0.
+                if combustible or rain:
                     passive_contact = replace(contact)
+                    passive = replace(entity)
                     matter._apply_water(passive, passive_contact)
-                    self._apply_contact(entity, contact, values)
+                    if rain:
+                        values = values.copy()
+                        values[0] = passive.wetness - entity.wetness
+                self._apply_contact(entity, contact, values)
+                if rain:
+                    # 实际落雨决定浸润，露天、檐下和洞内的相对次序保持一致。
+                    entity.wetness = passive.wetness
+                if combustible:
+                    # 可燃物的被动换热在有无火源时保持一致。
                     entity.temp = passive.temp
                     contact.steam = passive_contact.steam
-                else:
-                    self._apply_contact(entity, contact, values)
 
         matter.step(world, context, settle=settle)
 
