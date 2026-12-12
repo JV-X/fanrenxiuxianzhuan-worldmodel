@@ -172,6 +172,14 @@ class ReleaseBindingTests(TestCase):
             with self.assertRaises(FileNotFoundError):
                 accepted_weights(path)
             path.write_text(json.dumps(receipt))
+            with self.assertRaisesRegex(ValueError, "24 Hz"):
+                accepted_weights(path)
+            gates["main_loop_p99"]["realtime"] = False
+            path.write_text(json.dumps(receipt))
+            with self.assertRaisesRegex(ValueError, "24 Hz"):
+                accepted_weights(path)
+            gates["main_loop_p99"]["realtime"] = True
+            path.write_text(json.dumps(receipt))
             bound = accepted_weights(path)
             verify_loaded_weights(bound, checksums)
             with self.assertRaisesRegex(ValueError, "A"):

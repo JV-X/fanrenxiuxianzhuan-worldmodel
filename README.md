@@ -17,9 +17,25 @@ Apple 芯片的本地参考包由 `tools/s5/build_reference_macos.sh` 生成，�
 | 拾取或投掷、入境、使用附近机关 | `E`、`J`、`K` |
 | 保存、读档 | `F5`、`F9` |
 
-## 新版参考模拟器
+## 从源码运行
 
-新版 S1 提供无限区块生成、自然规则参考推演、离屏回访、冻结考题与训练样本导出。运行和验收入口见 [S1 验收与运行](docs/plans/S1-验收与运行.md)。
+无限世界需要 Python 3.12、`uv` 和 Unity `6000.6.11f1`。在仓库根目录装配场景，再以修仙参考模式打开。
+
+```sh
+uv sync --locked
+unity run unity-client -- -executeMethod S3.S3SceneBuilder.Prepare
+unity open unity-client --args '-s3EditorReplay -s5M2 -s5Reference'
+```
+
+`unity-client` 使用 `Assets/Scenes/M1InfiniteWorld.unity`。S4 全库需要本地素材，按交接清单导入群系、地标、角色、群演、四态构件和道具。 [S5 Unity 装配与运行](docs/plans/S5-Unity前置验收.md)
+
+冻结的 M2 两套考卷可用以下命令复验。素材、权重、训练数据和实机取证都保存在本地 `assets/`。
+
+```sh
+uv run --locked python -m worldmodel.exams.m2_grader
+```
+
+[M2 世界规则](M2凡人修仙世界规则规格书.md) · [M1 无限世界运行](docs/plans/S3-验收与运行.md) · [参考模拟器](docs/plans/S1-验收与运行.md) · [模型训练踩坑记录](模型训练踩坑记录.md)
 
 ## 早期试玩下载
 
@@ -56,16 +72,5 @@ Apple 芯片的本地参考包由 `tools/s5/build_reference_macos.sh` 生成，�
 
 ## 早期模型权重
 
-- **G 负责开局。** 它按场景和种子生成地形、区域、角色位置和初始状态。[G 权重](stage3/results/v2/genesis_g.safetensors) · [创世训练与验收](stage3/README.md)
-- **F 负责开局后的变化。** 试玩包使用规则 F 推进飞行、天气、火势、伤势和相遇。仓库提供神经 F 第 5 版及训练、验收记录。新题的参考开局通过 170/170，G 生成开局通过 168/170。[规则 F 权重](stage4/results/world/world_f.json) · [神经 F 第 5 版权重](stage4/results/neural-effects/world_f.safetensors) · [训练与验收](stage4/NEURAL.md) · [模型训练踩坑记录](模型训练踩坑记录.md)
-
-## 从源码运行
-
-从源码运行需要 `uv` 和 Python 3.12。`unity-client` 使用 Unity `6000.6.11f1`。当前无限世界使用 `Assets/Scenes/M1InfiniteWorld.unity`，先运行下方的装配命令，再在 Unity 播放。启用 M2 和 S4 造型所需的启动参数与资源清单见 S5 Unity 前置验收。旧版试玩使用 `Assets/Scenes/WorldModel.unity`。 [S3 运行说明](docs/plans/S3-验收与运行.md) · [S5 Unity 前置验收](docs/plans/S5-Unity前置验收.md)
-
-```sh
-uv sync --locked
-unity run unity-client -- -executeMethod S3.S3SceneBuilder.Prepare
-```
-
-[Unity 构建与运行说明](unity-client/README.md) · [参考模拟器与评测](stage2/README.md) · [早期 Godot 回放](pine-replay/README.md)
+- **G 负责开局。** 它按场景和种子生成地形、区域、角色位置和初始状态。 [创世训练与验收](v0.0.1.1.bak/stage3/README.md)
+- **F 负责开局后的变化。** 早期试玩包使用规则 F 推进飞行、天气、火势、伤势和相遇。神经 F 第 5 版在参考开局通过 170/170 项，在 G 生成开局通过 168/170 项。 [训练与验收](v0.0.1.1.bak/stage4/NEURAL.md)

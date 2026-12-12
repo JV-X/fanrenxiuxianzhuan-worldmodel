@@ -17,6 +17,8 @@ def parse_acceptance(raw):
             or (report.get("stage"), report.get("mode"), report.get("status")) != ("S5-4", "candidate", "passed")
             or any(not isinstance(check, dict) or check.get("status") != "passed" for check in checks.values())):
         raise ValueError("M2 离线包需要 S5-4 的 11 项通过回执")
+    if checks["main_loop_p99"].get("realtime") is not True:
+        raise ValueError("M2 离线包的 S5-4 回执须通过真实 24 Hz 主循环测量")
     checksums = checks["candidate_binding"].get("checksums")
     if not isinstance(checksums, dict) or checksums.keys() != set(_CLUSTERS):
         raise ValueError("S5-4 回执未绑定六簇权重")
