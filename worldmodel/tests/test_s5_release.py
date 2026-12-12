@@ -301,12 +301,22 @@ class ReleaseBindingTests(TestCase):
         refused, _ = use(interaction())
         self.assertFalse(refused['applied'])
         service.handle({'op': 'step', 'actions': [{'kind': 'pickup', 'target': TRAVEL_PERMIT, 'source': 'player'}]})
+        self.assertFalse(service._chunks.collision_ready(destination[0], destination[2]))
         admitted, arrived = use(interaction())
         self.assertTrue(admitted['applied'], admitted)
         self.assertEqual(arrived['player']['pos'], destination)
+        self.assertTrue(arrived['collision_ready'])
+        self.assertTrue(arrived['collision_prefetched'])
         self.assertEqual(arrived['cultivation']['mana'], 78.)
         state = service.query({'op': 'm2_identity', 'identity': TRAVEL_PERMIT})['state']
         self.assertEqual(state['holder'], 'm2:player')
+        returned, home = use(interaction())
+        self.assertTrue(returned['applied'], returned)
+        self.assertEqual(home['player']['pos'], origin)
+        self.assertTrue(home['collision_ready'])
+        self.assertTrue(home['collision_prefetched'])
+        self.assertEqual(home['cultivation']['mana'], 66.)
+        self.assertEqual(service.query({'op': 'm2_identity', 'identity': TRAVEL_PERMIT})['state']['holder'], 'm2:player')
 
         x, z = LANDMARKS['xutian-inner-hall'].entrance_xz
         ground, _ = service._simulator.world.make_chunk(chunk_at(x, z)).ground(x, z)

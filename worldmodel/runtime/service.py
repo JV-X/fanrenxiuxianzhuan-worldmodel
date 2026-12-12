@@ -561,13 +561,19 @@ class SimulationService:
                                           defer_offscreen_replay=defer_offscreen_replay and ticks == 1)
                            if index == 0 else simulator.step())
                 events.extend(natural)
-                m2_results.extend(simulator.last_m2_results)
+                results = simulator.last_m2_results
+                m2_results.extend(results)
                 position = world.entities[PLAYER].pos
                 x, _, z = position
-                self._collision_prefetched &= chunks.collision_ready(x, z)
+                relocated = any(result.get("kind") == "teleport" and result.get("applied") for result in results)
+                if not relocated:
+                    self._collision_prefetched &= chunks.collision_ready(x, z)
                 missing = _window(position, self._active_radius) - world.chunks.keys()
-                if any(chunks.get_loaded(coord) is None for coord in missing):
+                if relocated or any(chunks.get_loaded(coord) is None for coord in missing):
+                    # 古阵直接切换窗口，在发布到达快照前同步准备目标碰撞。
                     chunks.visit(position, ready_radius=self._active_radius)
+                    if relocated:
+                        self._collision_prefetched &= chunks.collision_ready(x, z)
                     _sync_window(simulator, chunks, self._active_radius, newly_loaded=world.chunks.keys() - existing)
                 else:
                     _sync_window(simulator, chunks, self._active_radius, newly_loaded=world.chunks.keys() - existing)
