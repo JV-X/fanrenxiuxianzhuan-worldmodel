@@ -95,7 +95,7 @@ uv run --locked python -m tools.s5.s4_library_handoff --output "$qa/s4-library-h
 | 路段 | 现有入口 | 普通世界仍需配置的内容 |
 | --- | --- | --- |
 | 神手谷、太南谷、燕家堡、血色禁地、黄枫谷、百药园 | 默认开局位于神手谷，灵眼引气按实测门槛，血色禁地按世界时钟开放 | 凡人到灵眼的行走路线，角色和群演的地表位置，坊市与药材实机交互 |
-| 魁星岛、天星城、虚天殿灵渊与冰火道、虚天殿内殿、外海传送厅 | 地标通过真实区块返回，虚天殿 (J) 可调用正式入境 | 冰火道和内殿的器物、护阵、携物与通关路线，外海传送两端的凭证及落点 |
+| 魁星岛、天星城、虚天殿灵渊与冰火道、虚天殿内殿、外海传送厅 | 地标通过真实区块返回，虚天殿 (J) 可调用正式入境，附近机关通过 K 触发 | 使用正式权重和实际地表走完寻凭证、传送、三关与携物路线，验证同套资产的碰撞和画面 |
 | 落云宗结婴洞府、黄龙山防线与慕兰战场 | 在满足境界、灵力和灵气门槛时可用 (N) 突破 | 结婴仪式与洞府完整流程，黄龙山的慕兰先锋和阵眼、二方角色和道具表现 |
 
 可先复核 464 条清单记录，再在隔离 Unity 项目用 `-s5LibraryHandoff <清单>` 导入道具主档。导入同时核对道具三个档位的实际文件与 S4 指纹。这次导入回执为 `assets/qa/s5/reference-build/s4-import-entity-art.log`。群演及四态件全库需要分组构建，并在正式场景由区块活动范围和视距决定加载，候选包的 60 FPS 测量应包含其加载和交互。
@@ -109,4 +109,8 @@ unity run "$project" --timeout 600 --log-file "$qa/s4-import-entities.log" --no-
   -s5LibraryHandoff "$qa/library.json"
 unity run "$project" --timeout 360 --log-file "$qa/s5-entity-art.log" --no-tail -- \
   -executeMethod S3.S5BridgeCheck.VerifyWorldArt
+unity run "$project" --timeout 360 --log-file "$qa/s5-campaign-interactions.log" --no-tail -- \
+  -executeMethod S3.S5BridgeCheck.VerifyCampaignInteractions
 ```
+
+普通剧情中靠近设施时出现 K 键提示，有多项时用 ↑↓ 切换。Unity 批处理逐项验证近处提示和真实结算。魁星岛无凭证拒绝，拾取后双向传送每次扣 12 点灵力，返回仍使用同一凭证。虚天殿开殿前不准入，开殿后按灵渊、冰火道、内殿的顺序通关，破阵后可取鼎一次。百药园可按提示采收成熟灵草。该轮为复核控件与世界协议，使用平地、已有结丹修为和成熟植株存档。真实地表上的完整成长、移动与采集仍待正式产物验收。回执为 `assets/qa/s5/reference-build/s5-campaign-interactions.log`。

@@ -41,6 +41,8 @@ namespace S3
         string cultivationNotice = "";
         int selectedSpell = 3;
         bool selectingEvent;
+        readonly List<CampaignChoice> campaignChoices = new();
+        int campaignChoice;
         int previousVsync;
         bool previousBackground;
         Font font;
@@ -103,7 +105,9 @@ namespace S3
             if (Cultivation)
             {
                 loop.CultivationResults += ReportCultivation;
+                loop.CampaignReceived += ReadCampaignChoices;
                 loop.QueryReceived += ResolveEventEntrance;
+                loop.WorldReplaced += ClearCampaignChoices;
             }
             landmarks = null;
             ecology = null;
@@ -129,6 +133,7 @@ namespace S3
             inputs.Clear();
             cultivationNotice = "";
             selectingEvent = false;
+            ClearCampaignChoices();
             flying = false;
             reposition = true;
         }
@@ -234,6 +239,18 @@ namespace S3
                     selectingEvent = true;
                     loop.Enqueue(new JObject { ["op"] = "m2_geography",
                         ["position"] = loop.Clock.Latest["player"]["pos"].DeepClone() });
+                }
+                if (campaignChoices.Count > 0)
+                {
+                    if (keyboard.upArrowKey.wasPressedThisFrame)
+                        campaignChoice = (campaignChoice + campaignChoices.Count - 1) % campaignChoices.Count;
+                    if (keyboard.downArrowKey.wasPressedThisFrame)
+                        campaignChoice = (campaignChoice + 1) % campaignChoices.Count;
+                    if (keyboard.kKey.wasPressedThisFrame)
+                    {
+                        var choice = campaignChoices[campaignChoice];
+                        loop.Cultivate(choice.Domain, (JObject)choice.Action.DeepClone());
+                    }
                 }
             }
             else
@@ -355,20 +372,83 @@ namespace S3
                 var name = result.Value<string>("kind") switch
                 {
                     "initiate_practice" => "引气", "breakthrough" => "突破", "probe_spirit" => "神识探查",
-                    "enter_event" => "入境", _ => result["spell"] == null ? null : "施法",
+                    "enter_event" => "入境", "teleport" => "传送", "pass_ruin_gate" => "通关",
+                    "break_formation" => "破阵", "claim_ruin" => "取鼎", "harvest_herb" => "采药",
+                    "apply_green_liquid" => "催熟", _ => result["spell"] == null ? null : "施法",
                 };
                 if (name == null) continue;
-                if (result.Value<bool>("applied") || result.Value<bool>("accepted"))
+                if (result.Value<bool>("applied") || result.Value<bool>("accepted") || result.Value<bool>("ok"))
+                {
                     cultivationNotice = result.Value<string>("phase") == "windup" ? "正在凝聚术法" : name + "已完成";
+                    if (result.Value<string>("kind") == "teleport")
+                    {
+                        flying = false;
+                        reposition = true;
+                        ClearCampaignChoices();
+                    }
+                }
                 else cultivationNotice = result.Value<string>("reason") switch
                 {
                     "spirit_too_low" => "此处灵气不足，前往灵眼或灵脉",
                     "event_closed" => "秘境尚未开启",
                     "entrance_out_of_reach" => "请靠近秘境入口",
                     "insufficient_mana" => "灵力不足",
+                    "plant_immature" => "灵草尚未成熟",
+                    "plant_mature" => "灵草已经成熟",
+                    "dose_unavailable" => "小绿瓶尚无可用的绿液",
+                    string reason when name is ("传送" or "通关" or "破阵" or "取鼎") && !string.IsNullOrEmpty(reason) => reason,
                     _ => name + "条件未满足",
                 };
             }
+        }
+
+        public readonly struct CampaignChoice
+        {
+            public string Label { get; }
+            public string Domain { get; }
+            public JObject Action { get; }
+            public string Key => Action.Value<string>("kind") + ":" + Label;
+
+            public CampaignChoice(string label, string domain, JObject action)
+            {
+                Label = label;
+                Domain = domain;
+                Action = action;
+            }
+
+            public static void Read(JObject reply, List<CampaignChoice> output)
+            {
+                output.Clear();
+                if (reply["scene"]?["interactions"] is not JArray choices) return;
+                foreach (var option in choices)
+                {
+                    var label = option.Value<string>("label");
+                    var domain = option.Value<string>("domain");
+                    if (string.IsNullOrEmpty(label) || domain is not ("relics" or "resources") ||
+                        option["action"] is not JObject action || string.IsNullOrEmpty(action.Value<string>("kind"))) continue;
+                    output.Add(new CampaignChoice(label, domain, action));
+                }
+            }
+        }
+
+        void ReadCampaignChoices(JObject reply)
+        {
+            var selected = campaignChoices.Count > 0 ? campaignChoices[campaignChoice].Key : null;
+            CampaignChoice.Read(reply, campaignChoices);
+            campaignChoice = 0;
+            if (selected != null)
+                for (var index = 0; index < campaignChoices.Count; index++)
+                    if (campaignChoices[index].Key == selected)
+                    {
+                        campaignChoice = index;
+                        break;
+                    }
+        }
+
+        void ClearCampaignChoices()
+        {
+            campaignChoices.Clear();
+            campaignChoice = 0;
         }
 
         void ResolveEventEntrance(JObject reply)
@@ -406,6 +486,7 @@ namespace S3
             reposition = true;
             flying = false;
             selectingEvent = false;
+            ClearCampaignChoices();
         }
 
         void SetPanel(bool open)
@@ -440,6 +521,12 @@ namespace S3
                 GUI.Label(new Rect(26, 145, 430, 28), $"{status}   区块 {loop.LoadedChunks}   {loop.Notice}", body);
                 if (Cultivation && cultivationNotice.Length > 0)
                     GUI.Label(new Rect(26, 171, 430, 25), cultivationNotice, body);
+                if (!panel && loop.SupportsCampaign && campaignChoices.Count > 0)
+                {
+                    var option = campaignChoices[campaignChoice];
+                    var choose = campaignChoices.Count > 1 ? $"  ↑↓ {campaignChoice + 1}/{campaignChoices.Count}" : "";
+                    GUI.Label(new Rect(26, 198, 530, 25), $"K {option.Label}{choose}", body);
+                }
                 GUI.Label(new Rect(Screen.width * .5f - 4, Screen.height * .5f - 10, 20, 20), "·", body);
             }
             else GUI.Label(new Rect(26, 145, 430, 28), "正在载入脚下区块…", body);

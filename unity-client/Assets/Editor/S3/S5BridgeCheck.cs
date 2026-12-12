@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -422,6 +423,104 @@ namespace S3
                 UnityEngine.Object.DestroyImmediate(material);
                 UnityEngine.Object.DestroyImmediate(host);
             }
+        }
+
+        public static void VerifyCampaignInteractions()
+        {
+            const string permit = "m2:story:outer-sea-permit";
+            const string port = "m2:story:kuixing-port";
+            const string sea = "m2:story:outer-sea-transport-hall";
+            const string ruin = "m2:story:xutian";
+            const string formation = "m2:story:xutian-core";
+            const string tripod = "m2:story:xutian-tripod-ep116";
+            const string herb = "m2:story:hundred-herb-garden";
+            using var bridge = S3WorldProcess.OpenM2(S3WorldLoop.RuntimeRoot, true);
+            var start = S5WorldLaunch.Start(4611686020453509204L, campaign: true);
+            start["active_radius"] = 0;
+            start["flat_ground"] = 0;
+            start["m2_practice"] = new JObject { ["realm"] = 3, ["mana"] = 90 };
+            start["m2_field"] = new JObject { ["base_spirit"] = 1.0 };
+            var opened = Read(bridge, start)["snapshot"];
+            S3BridgeCheck.Require(opened["m2_observation_domains"]?.Values<string>().Contains("campaign") == true,
+                "普通世界没有提供机关查询能力");
+            Step(bridge);
+            var relics = Read(bridge, new JObject { ["op"] = "m2_state", ["domain"] = "relics" })["scene"];
+            var choices = new List<S3Game.CampaignChoice>();
+
+            JToken Travel(JToken position) => Read(bridge, new JObject { ["op"] = "teleport", ["position"] = position.DeepClone() })["snapshot"];
+            void ReadNearby()
+            {
+                var reply = Read(bridge, new JObject { ["op"] = "m2_state", ["domain"] = "campaign" });
+                S3Game.CampaignChoice.Read(reply, choices);
+            }
+            JToken Use(string kind, string domain = "relics")
+            {
+                ReadNearby();
+                S3BridgeCheck.Require(choices.Count > 0 && choices[0].Domain == domain &&
+                    choices[0].Action.Value<string>("kind") == kind && choices[0].Label.Length > 0,
+                    $"附近没有预期的{kind}操作提示");
+                return Step(bridge, choices[0].Action);
+            }
+            JToken Result(JToken response, string kind) => response["m2_results"].Single(row => row.Value<string>("kind") == kind);
+
+            Travel(relics["portals"][port]["position"]);
+            var denied = Use("teleport");
+            S3BridgeCheck.Require(!Result(denied, "teleport").Value<bool>("applied"), "没有凭证时传送未被拒绝");
+            Read(bridge, new JObject { ["op"] = "step", ["actions"] = new JArray(new JObject
+            {
+                ["kind"] = "pickup", ["target"] = permit, ["source"] = "player",
+            }) });
+            var arrived = Use("teleport");
+            S3BridgeCheck.Require(Result(arrived, "teleport").Value<bool>("applied") &&
+                JToken.DeepEquals(arrived["player"]["pos"], relics["portals"][sea]["position"]) &&
+                arrived["cultivation"].Value<float>("mana") == 78, "传送没有抵达实际对端或扣费不符");
+            var returned = Use("teleport");
+            S3BridgeCheck.Require(Result(returned, "teleport").Value<bool>("applied") &&
+                JToken.DeepEquals(returned["player"]["pos"], relics["portals"][port]["position"]) &&
+                returned["cultivation"].Value<float>("mana") == 66, "双向提示未使用实际对端与同一凭证");
+
+            Travel(new JArray(6144, .875, 2248));
+            var enter = new JObject { ["kind"] = "enter_event", ["event"] = "xutian" };
+            var early = Step(bridge, enter);
+            S3BridgeCheck.Require(!Result(early, "enter_event").Value<bool>("accepted"), "虚天殿提前入境未被拒绝");
+            int remaining = 480 - early.Value<int>("tick");
+            while (remaining > 0)
+            {
+                var batch = Math.Min(240, remaining);
+                Step(bridge, null, batch);
+                remaining -= batch;
+            }
+            S3BridgeCheck.Require(Result(Step(bridge, enter), "enter_event").Value<bool>("accepted"), "虚天殿开殿后未允许入境");
+            var gates = relics["ruins"][ruin]["gates"];
+            for (var index = 0; index < gates.Count(); index++)
+            {
+                Travel(gates[index]);
+                S3BridgeCheck.Require(Result(Use("pass_ruin_gate"), "pass_ruin_gate").Value<int>("gate") == index + 1,
+                    "虚天殿三道机关未按实际次序结算");
+            }
+            Travel(relics["formations"][formation]["position"]);
+            S3BridgeCheck.Require(Result(Use("break_formation"), "break_formation").Value<bool>("applied"), "内殿阵眼未破开");
+            S3BridgeCheck.Require(Result(Use("claim_ruin"), "claim_ruin").Value<string>("item") == tripod, "虚天鼎未通过普通机关取得");
+            ReadNearby();
+            S3BridgeCheck.Require(!choices.Exists(choice => choice.Action.Value<string>("kind") == "claim_ruin"),
+                "已取出的鼎仍留下重复领取提示");
+
+            var field = Read(bridge, new JObject { ["op"] = "m2_state", ["domain"] = "resources" })["scene"]["plants"][herb]["position"];
+            Travel(field);
+            // 已成熟植株用真实存读档进入近处交互，成长时钟另由冻结考卷验收。
+            var save = Path.Combine(Path.GetTempPath(), "S5 灵草回执 " + Guid.NewGuid() + ".json");
+            try
+            {
+                Read(bridge, new JObject { ["op"] = "save", ["path"] = save });
+                var data = JObject.Parse(File.ReadAllText(save));
+                data["world"]["cultivation_runtime"]["resources"]["plants"][herb]["progress"] = 1.0;
+                File.WriteAllText(save, data.ToString());
+                Read(bridge, new JObject { ["op"] = "load", ["path"] = save });
+            }
+            finally { File.Delete(save); }
+            S3BridgeCheck.Require(Result(Use("harvest_herb", "resources"), "harvest_herb").Value<bool>("ok"),
+                "百药园未通过近处提示实际采收成熟灵草");
+            Debug.Log("S5_CAMPAIGN_INTERACTIONS_PASS portals=2 gates=3 tripod=1 harvest=1");
         }
 
         static JToken Step(S3WorldProcess bridge, JObject action = null, int ticks = 1)

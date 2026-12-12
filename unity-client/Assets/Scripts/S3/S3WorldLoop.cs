@@ -22,6 +22,7 @@ namespace S3
         double nextTick;
         long nextSurfaceTick;
         long nextNatureTick;
+        long nextCampaignTick;
         int stepsSinceChunk;
 
         public readonly S3SnapshotClock Clock = new();
@@ -30,6 +31,7 @@ namespace S3
         public event Action<string, bool> ControlReceived;
         public event Action<JArray> CultivationResults;
         public event Action<JObject> QueryReceived;
+        public event Action<JObject> CampaignReceived;
         public event Action WorldReplaced;
         public string Error { get; private set; }
         public string Notice { get; private set; }
@@ -66,6 +68,8 @@ namespace S3
         }
 
         public bool CanCultivate(string domain) => cultivation && CanCultivateIn(Clock.Latest, domain);
+
+        public bool SupportsCampaign => cultivation && HasDomain(Clock.Latest, "m2_observation_domains", "campaign");
 
         public void Cultivate(string domain, JObject action)
         {
@@ -147,6 +151,11 @@ namespace S3
                 nextNatureTick = Clock.Tick + 6;
                 pending = process.Send(new JObject { ["op"] = "m2_state", ["domain"] = "ecology", ["visible_only"] = true });
             }
+            else if (Ready && Clock.Tick >= nextCampaignTick && SupportsCampaign)
+            {
+                nextCampaignTick = Clock.Tick + 6;
+                pending = process.Send(new JObject { ["op"] = "m2_state", ["domain"] = "campaign" });
+            }
         }
 
         Task<JObject> Query(string op, Vector2Int coord) =>
@@ -178,9 +187,13 @@ namespace S3
             }
             if (op is "local_ambient" or "m2_state" or "m2_geography" or "m2_identity" or "m2_environment" or "m2_water_optics")
             {
+                if (op == "m2_state" && reply["scene"]?["interactions"] is JArray) CampaignReceived?.Invoke(reply);
                 QueryReceived?.Invoke(reply);
                 return;
             }
+            var snapshot = (JObject)reply["snapshot"];
+            var results = snapshot["m2_results"] as JArray;
+            bool relocated = op == "step" && results != null && AppliedTeleport(results);
             Notice = op switch
             {
                 "save" => "已保存",
@@ -194,19 +207,30 @@ namespace S3
                 nextTick = now;
                 nextSurfaceTick = 0;
                 nextNatureTick = 0;
+                nextCampaignTick = 0;
                 cultivationActions.Clear();
                 meditating = sentMeditation = null;
             }
-            var snapshot = (JObject)reply["snapshot"];
             if (reset && cultivation && snapshot.Value<string>("ruleset") != "m2")
                 throw new IOException("当前游戏模式与世界存档不符");
             if (op is "start" or "load") WorldReplaced?.Invoke();
-            if (op == "step" || reset) Clock.Accept(snapshot, now, reset);
+            if (op == "step" || reset) Clock.Accept(snapshot, now, reset || relocated);
             else Clock.RefreshMetadata(snapshot);
             chunks.Sync(snapshot, op is "start" or "load");
             SnapshotReceived?.Invoke(snapshot);
-            if (cultivation && op == "step" && snapshot["m2_results"] is JArray results && results.Count > 0)
+            if (cultivation && op == "step" && results is { Count: > 0 })
+            {
+                nextCampaignTick = 0;
                 CultivationResults?.Invoke(results);
+            }
+        }
+
+        static bool AppliedTeleport(JArray results)
+        {
+            foreach (var result in results)
+                if (result.Value<string>("kind") == "teleport" && result.Value<bool>("applied"))
+                    return true;
+            return false;
         }
 
         public void Dispose() => process.Dispose();
