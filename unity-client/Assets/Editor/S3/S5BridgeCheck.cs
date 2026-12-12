@@ -120,6 +120,11 @@ namespace S3
                 var point = site.TransformPoint(entry.entrance);
                 S3BridgeCheck.Require(Mathf.Abs(point.x - 64f) < .001f && Mathf.Abs(point.z + 6f) < .001f
                     && Vector3.Dot(site.up, Vector3.up) > .999f, "地标入口偏离参考坐标或旋转翻转");
+                Physics.SyncTransforms();
+                var floor = site.GetComponentsInChildren<Transform>()
+                    .Single(node => node.name == "Solid_ApothecaryFloor");
+                var collision = floor.GetComponentInChildren<MeshCollider>();
+                S3BridgeCheck.Require(collision && HasFloorHit(collision), "镜头与瞄准未获得 S4 药庐的实际网格");
                 var moved = (JObject)Read(bridge, new JObject
                 {
                     ["op"] = "teleport", ["position"] = new JArray(-576, 100, 64),
@@ -146,6 +151,19 @@ namespace S3
                 Debug.Log("S5_LANDMARK_BRIDGE_PASS");
             }
             finally { UnityEngine.Object.DestroyImmediate(host); }
+        }
+
+        static bool HasFloorHit(MeshCollider floor)
+        {
+            var bounds = floor.bounds;
+            for (int z = 1; z < 5; z++)
+                for (int x = 1; x < 5; x++)
+                {
+                    var point = new Vector3(Mathf.Lerp(bounds.min.x, bounds.max.x, x / 5f),
+                        bounds.max.y + 1f, Mathf.Lerp(bounds.min.z, bounds.max.z, z / 5f));
+                    if (floor.Raycast(new Ray(point, Vector3.down), out _, bounds.size.y + 2f)) return true;
+                }
+            return false;
         }
 
         public static void VerifyPlay()

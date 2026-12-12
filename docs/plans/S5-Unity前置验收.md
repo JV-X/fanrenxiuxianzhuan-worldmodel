@@ -19,7 +19,15 @@ M1 第 8 组的独立包和编辑器复跑沿用原有入口，过程说明见 [
 第二轮在隔离项目关闭录像，运行到第 460 步后 Editor 进程退出。macOS 记录了进程退出，未给出崩溃诊断，故用原项目和 `unity open --wait` 持有进程复跑。
 第三轮到达第 6 段第 4036 步，接近最后静置完成。Metal 呈现等待复现，采样在 `assets/qa/s5/sword-contact/group8-editor-r3/editor-stall.sample.txt`。该轮后期还因本次审查改动触发 Unity 脚本热重载，运行对象丢失，亦未形成通过回执。
 
-隔离复跑可加 `-s3QaNoCapture`。该入口仍走原剧本和 75 项判据，保留事件与帧时间，关闭录像、截图和底层 GPU 取样，只用于功能验收。
+第四轮在隔离项目加 `-s3QaNoCapture`，最终在 1920×1080 跑完原 75 项判据，运行错误、乱序、模型碰撞准备错误与残留瞬态均为 0，用时 326.66 秒。该入口保留事件与帧时间，关闭录像、截图和底层 GPU 取样，只用于功能验收。Unity 启动时有一条 Search 索引异常，游戏已正常进入播放并产出通过回执。回执在 `assets/qa/s5/sword-contact/group8-editor-r4/summary.json`。
+
+```bash
+project="$PWD/assets/qa/s5/reference-workspace/unity-client"
+mkdir -p "$PWD/assets/qa/s5/sword-contact"
+qa="$(mktemp -d "$PWD/assets/qa/s5/sword-contact/editor.XXXXXX")"
+caffeinate -disu unity open "$project" --wait \
+  --args "-logFile $qa/editor.log -s3EditorReplay -s3QaExam -s3QaNoCapture -s3Qa $qa"
+```
 
 ## M2 参考桥接
 
@@ -60,4 +68,18 @@ unity run "$project" --timeout 360 --log-file "$qa/s5-bridge.log" --no-tail -- \
 
 导入使用 `assets/` 下的 Unity 项目副本。副本和主项目共用仓库 Python、规则源代码与素材目录，避免 S5 的生成资源进入 M1 的 `Resources`。
 
-编辑器另加 `-s5ArtPreview` 可把地标外观放到 `chunk_data.landmarks` 标记的唯一入口。入口高度按同一区块的地表高度插值，外观保留接木、石板和建筑，地表沿用 M2 的区块网格。八群系配色读取八维实际权重。神手谷真实区块回执已通过唯一入口、重复回执合并、方向与离场卸载检查。换世界时立即清理旧地标，同区块新回执无地标时也会撤下旧模型。后续还需验证建筑碰撞与真实机关、角色、法宝的状态驱动，以及群演、道具与四态件全库绑定。正式候选发布须使用终版六簇权重和 M2 完整实机剧本，并复跑同一终版包的两套实机回归。
+编辑器另加 `-s5ArtPreview` 可把地标外观放到 `chunk_data.landmarks` 标记的唯一入口。入口高度按同一区块的地表高度插值，外观保留接木、石板和建筑，地表沿用 M2 的区块网格。八群系配色读取八维实际权重。神手谷真实区块回执已通过唯一入口、重复回执合并、方向与离场卸载检查。换世界时立即清理旧地标，同区块新回执无地标时也会撤下旧模型。
+
+Unity 镜头和瞄准沿用 S4 的 `Solid_` 实体三角网格。真实神手谷回执实例中的药庐地板已通过射线检测，见 `assets/qa/s5/reference-build/s5-landmark-solids.log`。建筑对玩家移动的效果仍需在 Python 世界服务的碰撞与存档里接通。真实机关、角色、法宝的状态驱动，以及群演、道具与四态件全库绑定仍要复验。正式候选发布须使用终版六簇权重和 M2 完整实机剧本，并复跑同一终版包的两套实机回归。
+
+## 群演、四态件与道具全库交接
+
+已用 S4 的原始模型、Blender 回执和 Unity 回执生成 S5 路径清单。每项包含素材根目录内的相对文件路径及 SHA-256。清单有 120 套群演的 360 档，四类四态件的 48 个外观和 4 个实体碰撞模型，17 件道具的 51 档，以及大庚剑阵的 1 套挂点。当前运行回执在 `assets/qa/s5/reference-build/s4-library-handoff.json`。
+
+```bash
+uv run --locked python -m tools.s5.s4_library_handoff --output "$qa/s4-library-handoff.json"
+```
+
+现有无限世界会按实际温度、炭化与碎件记录驱动松树和山石的外观。木棚和石柱仍须接入世界生成或地图实例，并把实际碎件编号绑定到对应四态模型。S4 的独立样板使用 Unity 刚体，合体需由世界服务继续计算破碎、引燃、跨区和读档。
+
+群演还缺区块内的身份和门派摆位，游戏装配需按地点及视距加载实际档位。14 件核心造型与三件次级成品有导入回执，行走、战斗和受击仍要按世界状态驱动骨架和服装。角兽的背亭拆卸需绑定实际挂载关系。17 件道具有三档和挂点回执，具体玩法仍需用物品唯一 ID 对应持有、释放、使用与道具视图，阵台还需接到真实传送凭证和落点规则。

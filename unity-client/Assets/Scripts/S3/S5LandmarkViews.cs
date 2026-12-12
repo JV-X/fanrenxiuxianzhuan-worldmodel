@@ -57,8 +57,7 @@ namespace S3
             {
                 var view = Object.Instantiate(entry.model, root);
                 view.name = id;
-                foreach (var child in view.GetComponentsInChildren<Transform>(true))
-                    if (child.name == "Solid_Terrain") child.gameObject.SetActive(false);
+                AttachClientSolids(view);
                 instance = (owner, view);
                 sites.Add(id, instance);
             }
@@ -67,6 +66,26 @@ namespace S3
             var rotation = AlignEntrance(entry.entrance, center - entrance);
             entrance.y = Ground(chunk, owner, entrance);
             instance.view.transform.SetPositionAndRotation(entrance - rotation * entry.entrance, rotation);
+        }
+
+        static void AttachClientSolids(GameObject view)
+        {
+            foreach (var child in view.GetComponentsInChildren<Transform>(true))
+                if (child.name == "Solid_Terrain") child.gameObject.SetActive(false);
+            foreach (var filter in view.GetComponentsInChildren<MeshFilter>())
+            {
+                if (!filter.sharedMesh) continue;
+                var group = filter.transform;
+                while (group != view.transform && !group.name.StartsWith("Solid_", StringComparison.Ordinal))
+                    group = group.parent;
+                if (group == view.transform) continue;
+                // 镜头与客户端瞄准复用 S4 的实机实体网格，玩家运动仍由世界服务结算。
+                if (!filter.TryGetComponent<MeshCollider>(out var collision))
+                    collision = filter.gameObject.AddComponent<MeshCollider>();
+                collision.sharedMesh = filter.sharedMesh;
+                if (group.name == "Solid_TreeTrunks" && filter.TryGetComponent<MeshRenderer>(out var render))
+                    render.enabled = false;
+            }
         }
 
         public void Reset()
