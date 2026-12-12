@@ -23,6 +23,46 @@ namespace S3
             VerifyEntityArt();
             VerifyEcologyArt();
             VerifyCampaignArt();
+            VerifyCampaignBeast();
+        }
+
+        public static void VerifyCampaignBeast()
+        {
+            const string beast = "m2:story:armored-pavilion-beast";
+            var art = Resources.Load<S5WorldArt>("S5WorldArt");
+            S3BridgeCheck.Require(art, "请先导入 S4 驮亭角兽造型");
+            var host = new GameObject("M2 跨区角兽检查");
+            try
+            {
+                using var bridge = S3WorldProcess.OpenM2(S3WorldLoop.RuntimeRoot, true);
+                using var ecology = new S5EcologyViews(host.transform, art);
+                var start = S5WorldLaunch.Start(4611686020453509204L, campaign: true);
+                start["position"] = new JArray(3324, 27, 2540);
+                start["active_radius"] = 1;
+                Read(bridge, start);
+                ecology.Sync((JObject)Step(bridge));
+                ecology.Receive(EcologyReply(bridge));
+                var original = host.GetComponentsInChildren<Transform>().Single(node => node.name == beast);
+                var first = Identity();
+                var latest = first;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    ecology.Sync((JObject)Step(bridge, ticks: 100));
+                    ecology.Receive(EcologyReply(bridge));
+                    latest = Identity();
+                    if (!JToken.DeepEquals(first, latest)) break;
+                }
+                var evidence = ecology.Evidence(beast);
+                S3BridgeCheck.Require(!JToken.DeepEquals(first, latest) && evidence?.Value<string>("asset") == "armored-pavilion-beast" &&
+                    host.GetComponentsInChildren<Transform>().Single(node => node.name == beast) == original &&
+                    (int)Math.Floor(evidence["position"][0].Value<float>() / 128) == latest[0].Value<int>(),
+                    "跨区巡逻的角兽视图与世界账本不同步");
+                Debug.Log("S5_CAMPAIGN_BEAST_PASS");
+
+                JToken Identity() => Read(bridge, new JObject
+                    { ["op"] = "m2_identity", ["identity"] = beast })["state"]["region"];
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
         }
 
         public static void VerifyCaveOmen()

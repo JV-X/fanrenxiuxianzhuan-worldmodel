@@ -8,6 +8,29 @@ from worldmodel.runtime.service import SimulationService
 
 
 class ReleaseBindingTests(TestCase):
+    def test_ordinary_pavilion_beast_patrol_crosses_chunk_with_one_identity(self):
+        from worldmodel.schema.units import chunk_at
+
+        service = SimulationService()
+        self.addCleanup(service.close)
+        identity = 'm2:story:armored-pavilion-beast'
+        service.handle({'op': 'start', 'ruleset': 'm2', 's5_campaign': True,
+                        'seed': 4611686020453509204, 'position': [3324., 27., 2540.], 'active_radius': 1})
+        query = {'op': 'm2_state', 'domain': 'ecology', 'visible_only': True}
+        start = next(row for row in service.query(query)['scene']['creatures'] if row['id'] == identity)
+        service.handle({'op': 'step'})
+        history_at_start = service.query({'op': 'm2_identity', 'identity': identity})['state']
+        for _ in range(2):
+            service.handle({'op': 'step', 'ticks': 100})
+            current = service.query({'op': 'm2_identity', 'identity': identity})['state']
+            if current['region'] != history_at_start['region']:
+                break
+        self.assertNotEqual(current['region'], history_at_start['region'])
+        shown = [row for row in service.query(query)['scene']['creatures'] if row['id'] == identity]
+        self.assertEqual(len(shown), 1)
+        self.assertEqual(chunk_at(shown[0]['position'][0], shown[0]['position'][2]), current['region'])
+        self.assertEqual(chunk_at(start['position'][0], start['position'][2]), history_at_start['region'])
+
     def test_ordinary_yellow_maple_practice_post_has_elemental_transitions(self):
         from worldmodel.runtime.s5_campaign import PRACTICE_POST
 

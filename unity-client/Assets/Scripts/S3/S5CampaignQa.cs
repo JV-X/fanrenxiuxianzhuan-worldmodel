@@ -18,16 +18,24 @@ namespace S3
         const string Tripod = "m2:story:xutian-tripod-ep116";
         const string NascentSoul = "m2:player-breakthrough:4";
         const string PracticePost = "m2:story:yellow-maple-practice-post";
+        const string PavilionBeast = "m2:story:armored-pavilion-beast";
+        const string Vanguard = "m2:mulan-vanguard";
+        const string FrontVictory = "m2:huanglong-battle-resolved";
+        const string SwordSet = "m2:story:bamboo-cloud-swords-ep087";
         static readonly (string name, float strength)[] PracticeSpells =
             { ("metal", .24f), ("wood", .24f), ("earth", .24f), ("fire", .47f), ("water", 1f) };
         static readonly Vector3 SpiritEye = new(1216, 0, -257);
         static readonly Vector3 LuoyunCave = new(2304, 0, -1792);
+        static readonly Vector3 YellowDragonFront = new(3324, 0, -2540);
+        static readonly Vector3 HolyMountainEye = new(6272, 0, -1152);
+        static readonly Vector3 KuixingSwordCase = new(4748, 0, -1164);
         static readonly Vector3 XutianEntrance = new(6144, 0, -2248);
 
         enum Part
         {
-            Road, Initiate, Cultivate, PracticeMagic, CaveApproach, VerifyNascentSoul, FillMana, Rise, Distance, FindRelics,
-            PortApproach, PermitPickup, PortSend, PortReturn, PortAgain,
+            Road, Initiate, Cultivate, PracticeMagic, CaveApproach, VerifyNascentSoul, FillMana,
+            FrontApproach, TrackBeast, VerifyBeast, FrontBattle, VerifyFront, Rise, Distance, RefuelApproach, Refuel, FindRelics,
+            SwordApproach, SwordEquip, SwordForm, SwordRelease, PortApproach, PermitPickup, PortSend, PortReturn, PortAgain,
             XutianApproach, XutianEnter, GateApproach, Gate,
             CoreApproach, BreakCore, Claim, Save, Load, Inspect, Finished,
         }
@@ -40,9 +48,11 @@ namespace S3
         readonly double begun = Time.realtimeSinceStartupAsDouble;
         S3WorldLoop world;
         JObject current, saved;
-        JToken relics;
+        JToken relics, xutianWindow;
         Vector3 position, flightOrigin;
         Vector2Int breakthroughRegion;
+        Vector2Int? beastRegion;
+        Vector2Int beastDestination;
         Part part;
         long seenTick = -1, lastActionTick = -1, phaseTick;
         long nextPositionTick = 600;
@@ -50,7 +60,7 @@ namespace S3
         float furthest, closest = float.PositiveInfinity;
         float castMana, castHealth;
         int gate, spells, errors, focusLossFrames, invalidResolutions, invalidCollisions, batchedTicks;
-        bool finished, referenceOnly, readSave, sentLoad, testedNoPermit;
+        bool finished, referenceOnly, readSave, sentLoad, testedNoPermit, trackedBeast, defendedFront, formedArray;
         string error;
 
         public static S5CampaignQa FromArguments(string[] args)
@@ -150,10 +160,18 @@ namespace S3
                     if (Practice.Value<float>("mana") >= Practice.Value<int>("mana_cap") - .2f)
                     {
                         world.QueueMeditationBatch(1, false);
-                        flightOrigin = position;
-                        Change(Part.Rise, "元婴灵力回满");
+                        Change(Part.FrontApproach, "元婴灵力回满，前往黄龙山");
                     }
                     else StayAndMeditate();
+                    break;
+                case Part.FrontApproach when PlanarDistance(position, YellowDragonFront) <= 2f && Settled:
+                    Change(Part.TrackBeast, "抵达黄龙山，追踪驮亭角兽");
+                    break;
+                case Part.TrackBeast when tick - phaseTick > 600:
+                    Fail("未在黄龙山观测到驮亭角兽越过区块");
+                    break;
+                case Part.FrontBattle:
+                    ObserveFrontBattle(tick);
                     break;
                 case Part.Rise when position.y >= flightOrigin.y + 115f:
                     Change(Part.Distance, "御剑升空");
@@ -167,9 +185,23 @@ namespace S3
                     furthest = Mathf.Max(furthest, PlanarDistance(position, flightOrigin));
                     if (furthest >= 5000f)
                     {
-                        Change(Part.FindRelics, "连续飞行超过五公里");
+                        Change(Part.RefuelApproach, "连续飞行超过五公里，前往天星城灵眼");
+                    }
+                    break;
+                case Part.RefuelApproach when PlanarDistance(position, HolyMountainEye) <= 2f && Settled:
+                    Change(Part.Refuel, "抵达天星城圣山灵眼");
+                    break;
+                case Part.Refuel:
+                    if (Practice.Value<float>("mana") >= Practice.Value<int>("mana_cap") - .2f)
+                    {
+                        world.QueueMeditationBatch(1, false);
+                        Change(Part.FindRelics, "圣山吐纳回满灵力");
                         world.Enqueue(new JObject { ["op"] = "m2_state", ["domain"] = "relics" });
                     }
+                    else StayAndMeditate();
+                    break;
+                case Part.SwordApproach when Held(SwordSet):
+                    Change(Part.SwordEquip, "捡到魁星岛青竹蜂云剑原件");
                     break;
                 case Part.PortApproach when NearGround(Portal(Port), .65f):
                     Change(Part.PortSend, "抵达魁星岛古阵");
@@ -183,7 +215,11 @@ namespace S3
                     break;
                 case Part.XutianEnter:
                     if (lastActionTick < tick)
-                        Send("society", "enter_event", ("event", "xutian"));
+                    {
+                        if (xutianWindow != null && TooLateToFinish(tick + 1))
+                            world.QueueMeditationBatch(240, false);
+                        else Send("society", "enter_event", ("event", "xutian"));
+                    }
                     break;
                 case Part.GateApproach when NearGround(GatePosition(), .65f):
                     Change(Part.Gate, "抵达秘境机关");
@@ -239,6 +275,26 @@ namespace S3
                     else if (applied && NearGround(Portal(SeaPort), 1f))
                         Change(Part.PortReturn, "持凭证成功传往外海");
                     else Fail("魁星岛古阵未传到实际外海落点（" + reason + "）");
+                    break;
+                case Part.SwordEquip when kind == "equip_relic":
+                    if (applied && Held(SwordSet)) Change(Part.SwordForm, "从普通交互祭起同一个法宝原件");
+                    else Fail("青竹蜂云剑原件未祭起（" + reason + "）");
+                    break;
+                case Part.SwordForm when kind == "form_sword_array":
+                    var swords = current["s5_sword_array"]?["swords"] as JArray;
+                    if (!applied || !result.Value<bool>("complete") || swords == null ||
+                        swords.Values<string>().Distinct().Count() != 72 || !JToken.DeepEquals(swords, result["swords"]))
+                        Fail("大庚剑阵没有使用 72 柄不同的实剑");
+                    else Change(Part.SwordRelease, "展开大庚剑阵并核对 72 柄实剑编号");
+                    break;
+                case Part.SwordRelease when kind == "detach_relic":
+                    if (!applied || Held(SwordSet) || current["s5_sword_array"] != null)
+                        Fail("大庚剑阵收回后仍在世界中生效");
+                    else
+                    {
+                        formedArray = true;
+                        Change(Part.PortApproach, "收回正式剑阵并腾出挂载点");
+                    }
                     break;
                 case Part.PortReturn when kind == "teleport":
                     if (applied && NearGround(Portal(Port), 1f))
@@ -338,7 +394,45 @@ namespace S3
             else if (releaseTick > 0 && tick >= releaseTick) Fail($"五行术 {spell} 未在指定世界步释放");
         }
 
+        void ObserveFrontBattle(long tick)
+        {
+            if (tick - phaseTick > 144)
+            {
+                Fail("黄龙山追击未能触发当轮战场结算");
+                return;
+            }
+            var target = current["entities"].FirstOrDefault(row => row.Value<string>("id") == Vanguard);
+            if (target == null)
+            {
+                Fail("黄龙山慕兰先锋未加载");
+                return;
+            }
+            if (target.Value<float>("health") <= 0f)
+            {
+                Change(Part.VerifyFront, "正式术法击退慕兰先锋");
+                world.Enqueue(new JObject { ["op"] = "m2_state", ["domain"] = "society" });
+            }
+            else if (tick >= lastActionTick + 4)
+            {
+                world.Cultivate("magic", new JObject
+                {
+                    ["kind"] = "begin_cast", ["spell"] = "metal", ["target"] = Vanguard, ["strength"] = 1,
+                });
+                lastActionTick = tick;
+            }
+        }
+
         void StayAndMeditate() => world.QueueMeditationBatch(240, true);
+
+        bool TooLateToFinish(long tick)
+        {
+            long opens = xutianWindow.Value<long>("opens"), closes = xutianWindow.Value<long>("closes");
+            long period = xutianWindow.Value<long>("period");
+            if (tick < opens) return false;
+            long phase = (tick - opens) % period;
+            long duration = closes - opens;
+            return phase < duration && duration - phase < 24 * 120;
+        }
 
         public JArray Inputs()
         {
@@ -347,10 +441,13 @@ namespace S3
             {
                 Part.Road => Walk(SpiritEye),
                 Part.CaveApproach => Flight(AtCurrentGround(LuoyunCave), true),
+                Part.FrontApproach => Flight(AtCurrentGround(YellowDragonFront), true),
                 Part.Rise => Flight(new Vector3(flightOrigin.x, flightOrigin.y + 120, flightOrigin.z), false),
-                Part.Distance => Flight(flightOrigin + new Vector3(5050, 120, 0), false),
+                Part.Distance => Flight(flightOrigin + Flat(HolyMountainEye - flightOrigin).normalized * 5050 + Vector3.up * 120, false),
+                Part.RefuelApproach => Flight(AtCurrentGround(HolyMountainEye), true),
+                Part.SwordApproach => ApproachItem(SwordSet, AtCurrentGround(KuixingSwordCase), true),
                 Part.PortApproach => Flight(Portal(Port), true),
-                Part.PermitPickup => ApproachPermit(),
+                Part.PermitPickup => ApproachItem(Permit, Portal(Port), false),
                 Part.XutianApproach => Flight(AtCurrentGround(XutianEntrance), true),
                 Part.GateApproach => Flight(GatePosition(), true),
                 Part.CoreApproach => Flight(CorePosition, true),
@@ -390,13 +487,13 @@ namespace S3
                 ["amount"] = land && planar < 15f ? 7f : 55f };
         }
 
-        JObject ApproachPermit()
+        JObject ApproachItem(string identity, Vector3 fallback, bool fly)
         {
-            var prop = current["entities"].FirstOrDefault(row => row.Value<string>("id") == Permit);
-            if (prop == null) return Walk(Portal(Port));
-            var target = S3Wire.ToUnity(prop["pos"]);
-            return Vector3.Distance(position, target) <= 1.9f
-                ? new JObject { ["kind"] = "pickup", ["target"] = Permit, ["source"] = "player" } : Walk(target);
+            var prop = current["entities"].FirstOrDefault(row => row.Value<string>("id") == identity);
+            var target = prop == null ? fallback : S3Wire.ToUnity(prop["pos"]);
+            if (prop != null && Grounded && Vector3.Distance(position, target) <= 1.9f)
+                return new JObject { ["kind"] = "pickup", ["target"] = identity, ["source"] = "player" };
+            return fly ? Flight(AtCurrentGround(target), true) : Walk(target);
         }
 
         void Interact(JObject reply)
@@ -404,6 +501,9 @@ namespace S3
             var intended = part switch
             {
                 Part.PortSend or Part.PortReturn or Part.PortAgain => "teleport",
+                Part.SwordEquip => "equip_relic",
+                Part.SwordForm => "form_sword_array",
+                Part.SwordRelease => "detach_relic",
                 Part.Gate => "pass_ruin_gate",
                 Part.BreakCore => "break_formation",
                 Part.Claim => "claim_ruin",
@@ -422,7 +522,49 @@ namespace S3
 
         void Read(JObject reply)
         {
-            if (part == Part.VerifyNascentSoul && reply.Value<string>("op") == "m2_identity" &&
+            if (part == Part.TrackBeast && reply["scene"]?["creatures"] is JArray creatures)
+            {
+                var matching = creatures.Where(row => row.Value<string>("id") == PavilionBeast).ToArray();
+                if (matching.Length > 1) Fail("发现重复的驮亭角兽编号");
+                if (matching.Length != 1) return;
+                var point = S3Wire.ToUnity(matching[0]["position"]);
+                var region = new Vector2Int(Mathf.FloorToInt(point.x / 128), Mathf.FloorToInt(-point.z / 128));
+                beastRegion ??= region;
+                if (region != beastRegion.Value)
+                {
+                    beastDestination = region;
+                    Change(Part.VerifyBeast, "在同一只角兽越过区块时追踪其身份");
+                    world.Enqueue(new JObject { ["op"] = "m2_identity", ["identity"] = PavilionBeast,
+                        ["at_tick"] = reply.Value<long>("tick") });
+                }
+            }
+            else if (part == Part.VerifyBeast && reply.Value<string>("identity") == PavilionBeast)
+            {
+                var region = reply["state"]?["region"];
+                if (region == null || region[0].Value<int>() != beastDestination.x ||
+                    region[1].Value<int>() != beastDestination.y || reply["state"].Value<bool>("alive") != true)
+                    Fail("角兽越界后的实际账本身份不符");
+                else
+                {
+                    trackedBeast = true;
+                    Change(Part.FrontBattle, "跨区后仍是同一只活体角兽");
+                }
+            }
+            else if (part == Part.VerifyFront && reply["scene"]?["state"]?["battles"] is JObject battles)
+            {
+                xutianWindow = reply["scene"]["windows"]?["xutian"];
+                var outcome = battles["huanglong-defense"];
+                if (outcome?.Value<string>("event_id") != FrontVictory || outcome.Value<bool>("array_breached") ||
+                    !outcome.Value<bool>("attacker_fallen") || outcome.Value<string>("controller") != "tiannan")
+                    Fail("黄龙山阵眼、生死或控制权与实际战场结算不符");
+                else
+                {
+                    defendedFront = true;
+                    flightOrigin = position;
+                    Change(Part.Rise, "黄龙山防线留存，记录原战场结算");
+                }
+            }
+            else if (part == Part.VerifyNascentSoul && reply.Value<string>("op") == "m2_identity" &&
                 reply.Value<string>("identity") == NascentSoul)
             {
                 var region = reply["state"]?["region"];
@@ -434,7 +576,7 @@ namespace S3
             else if (part == Part.FindRelics && reply.Value<string>("op") == "m2_state" && reply["scene"]?["portals"] != null)
             {
                 relics = reply["scene"];
-                Change(Part.PortApproach, "载入真实阵台与三处机关位置");
+                Change(Part.SwordApproach, "载入真实阵台与三处机关位置，前往魁星岛");
             }
             else if (part == Part.Inspect && reply.Value<string>("op") == "m2_identity" && reply.Value<string>("identity") == Tripod)
             {
@@ -528,7 +670,8 @@ namespace S3
             Fail(text);
         }
 
-        static bool Measure(Part value) => value is Part.Road or Part.CaveApproach or Part.Rise or Part.Distance or Part.PortApproach
+        static bool Measure(Part value) => value is Part.Road or Part.CaveApproach or Part.FrontApproach or Part.FrontBattle
+            or Part.Rise or Part.Distance or Part.RefuelApproach or Part.SwordApproach or Part.PortApproach
             or Part.XutianApproach or Part.GateApproach or Part.CoreApproach;
 
         public void Frame(S3WorldLoop value)
@@ -568,9 +711,9 @@ namespace S3
                 };
             }
             bool functions = part == Part.Finished && error == null && errors == 0 && invalidCollisions == 0
-                && furthest >= 5000 && gate == 3 && spells == PracticeSpells.Length;
+                && furthest >= 5000 && gate == 3 && spells == PracticeSpells.Length && trackedBeast && defendedFront && formedArray;
             bool performance = Screen.width == 1920 && Screen.height == 1080 && focusLossFrames == 0 && invalidResolutions == 0 &&
-                timings.Count == 8 && timings.Properties().All(row => row.Value.Value<double>("fps") >= 60);
+                timings.Count == 12 && timings.Properties().All(row => row.Value.Value<double>("fps") >= 60);
             var pass = functions && performance;
             var summary = new JObject
             {

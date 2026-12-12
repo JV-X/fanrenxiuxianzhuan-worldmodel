@@ -115,15 +115,22 @@ def layout(world, position, scene):
         return _dry_position(world, cache, x + dx, z + dz, .875, level=level)
 
     creatures = []
+
     def place_actor(identity, species, site, realm, faction, index):
         x, z = LANDMARKS[site].center_xz
         x += (index % 3 - 1) * 7.
         z -= 9. + index % 4 * 6.
-        marker = _dry_position(world, cache, x, z, .875)
-        waypoint = _dry_position(world, cache, marker[0] + 3., marker[2] + 3., .875)
+        beast = species == 'armored-pavilion-beast'
+        if beast:
+            seam, _ = LANDMARKS[site].center_xz
+            marker = _dry_position(world, cache, seam - 3., z, .875)
+            waypoint = _dry_position(world, cache, seam + 8., z, .875)
+        else:
+            marker = _dry_position(world, cache, x, z, .875)
+            waypoint = _dry_position(world, cache, marker[0] + 3., marker[2] + 3., .875)
         creatures.append({'id': identity, 'species': species, 'faction': faction, 'realm': realm,
                           'position': marker, 'waypoints': [marker, waypoint], 'territory_radius': 18.,
-                          'speed': 1.25, 'size': 3. if species == 'armored-pavilion-beast' else 1.})
+                          'speed': 2.8 if beast else 1.25, 'size': 3. if beast else 1.})
 
     for index, (name, site, realm, faction) in enumerate(_CAST):
         place_actor(PREFIX + name, name, site, realm, faction, index)
@@ -363,6 +370,8 @@ def interactions(world, ledger):
             offer(player.pos, 0., label, kind='equip_relic', item=identity)
         elif identity == SWORD_SET and entity.kind == 'sword_set' and not spec['array_active']:
             offer(player.pos, 0., '展开大庚剑阵', kind='form_sword_array', item=identity)
+        elif identity == SWORD_SET and spec['array_active']:
+            offer(player.pos, 0., '收回大庚剑阵', kind='detach_relic', item=identity)
     ruin = relics.ruins[RUIN]
     completed = ruin['progress'].get('m2:player', 0)
     if completed < len(ruin['gates']):
