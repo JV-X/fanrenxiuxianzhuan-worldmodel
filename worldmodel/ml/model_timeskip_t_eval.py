@@ -45,7 +45,7 @@ def _water_budget(world, records):
     }
 
 
-def scene(seed, case, ticks, mode, model):
+def scene(seed, case, ticks, mode, model, *, include_ice_grid=False):
     world = WorldState(WorldKey(seed), flat_ground=0.)
     target_region = {"cross_wind": (1, 0), "cooling_pond": (3, -2)}.get(case, (-2, 2))
     origin = target_region[0] * 128., target_region[1] * 128.
@@ -80,6 +80,7 @@ def scene(seed, case, ticks, mode, model):
     restore_times = []
     first = world.tick
     past_checks = dict(model.statistics) if model is not None else {}
+    midpoint_ice = None
 
     def restore():
         start = perf_counter_ns()
@@ -98,9 +99,13 @@ def scene(seed, case, ticks, mode, model):
         else:
             actions = ()
         sim.step(actions)
-        if mode == "split" and offset == ticks // 2:
-            restore()
-            sim.unload(target_region)
+        if offset == ticks // 2:
+            if mode == "split":
+                restore()
+            if include_ice_grid and mode != "away":
+                midpoint_ice = world.chunks[target_region].ice.tolist()
+            if mode == "split":
+                sim.unload(target_region)
     if mode != "present":
         restore()
     subject = world.entities["subject"]
@@ -114,6 +119,9 @@ def scene(seed, case, ticks, mode, model):
     states["crate_pos"] = world.entities["relocated"].pos if "relocated" in world.entities else None
     states["surface_wetness"] = float(world.chunks[target_region].soil_wetness.mean())
     states["surface_ice_max"] = float(world.chunks[target_region].ice.max())
+    if include_ice_grid:
+        states["surface_ice_grid"] = world.chunks[target_region].ice.tolist()
+        states["midpoint_ice_grid"] = midpoint_ice
     states["crossing_by_kind"] = {kind: sum(event.kind == kind for event in sim.records.crossings)
                                   for kind in ("entity", "water", "heat")}
     states["water_budget"] = _water_budget(world, sim.records)
