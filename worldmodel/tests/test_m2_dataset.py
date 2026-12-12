@@ -82,6 +82,17 @@ class M2DatasetTests(unittest.TestCase):
             self.assertTrue(any(left["tick"] == right["tick"] for left, right in zip(contacts, contacts[1:])))
             self.assertTrue(any(frame["features"][indices["contact_rain"]] > .05 for frame in contacts))
 
+    def test_known_prior_geometry_fingerprint_still_requires_reference_replay(self):
+        path = self.export(count=1, start=83, clusters=("C",))
+        self.rewrite_manifest(path, lambda data: data["sources"].update({
+            "ml/m2_dataset.py": "e7fb486cc9e423f6d46b1084a811fbe890cff6825b7ffe22f154dadfaebf53f3",
+            "sim/geometry.py": "f99fa203b0e6c2d5085f9ff168ba97222d4515f87c6a9ac621e2e7daf17fa732",
+        }))
+        self.assertEqual(self.dataset.audit_m2_dataset(path)["samples"], 2)
+        self.rewrite_manifest(path, lambda data: data["sources"].update({"sim/geometry.py": "1" * 64}))
+        with self.assertRaisesRegex(ValueError, "参考来源"):
+            self.dataset.audit_m2_dataset(path)
+
     def test_g_inputs_expose_raw_anchors_and_geometry_without_teacher_fields(self):
         path = self.export()
         names = self.dataset.load_m2_split(path, "training", "G").feature_names

@@ -294,10 +294,14 @@ def _sources(recipes):
 def _source_match(declared, sources):
     if declared == sources:
         return True
-    # 加入 C 的气象接触配方前，已按相同格式冻结过的一版制样入口。
-    # 旧分片仍要逐条重新生成，参考求解源码的指纹也必须一致。
-    return declared == {**sources, "ml/m2_dataset.py":
-                        "013daa946a2ac726a87eb74a20f59441dc287fc67054881bdb77efcfeaa62cd6"}
+    # 允许旧版制样入口与等价的遮挡几何实现。各分片仍须通过逐行参考重放。
+    previous = sources.copy()
+    geometry = "sim/geometry.py"
+    if sources.get(geometry) == "2618973cec1d44fd18a554885f69b0b7a86a9479bb3458ad8f21aa36d450cb51":
+        previous[geometry] = "f99fa203b0e6c2d5085f9ff168ba97222d4515f87c6a9ac621e2e7daf17fa732"
+    return any(declared == {**previous, "ml/m2_dataset.py": digest}
+               for digest in ("013daa946a2ac726a87eb74a20f59441dc287fc67054881bdb77efcfeaa62cd6",
+                              "e7fb486cc9e423f6d46b1084a811fbe890cff6825b7ffe22f154dadfaebf53f3"))
 
 
 def _schemas(recipes):

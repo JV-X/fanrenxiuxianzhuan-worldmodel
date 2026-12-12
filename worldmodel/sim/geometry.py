@@ -43,14 +43,16 @@ def box_contact(
 ) -> BoxContact | None:
     """Intersect a segment with an AABB, or a point sweep with sliding contact."""
 
-    offset = subtract(start, center)
-    if all(abs(value) < radius - EPSILON for value, radius in zip(offset, half)):
+    offset = (start[0] - center[0], start[1] - center[1], start[2] - center[2])
+    if (abs(offset[0]) < half[0] - EPSILON and abs(offset[1]) < half[1] - EPSILON
+            and abs(offset[2]) < half[2] - EPSILON):
         axis = min(range(3), key=lambda index: half[index] - abs(offset[index]))
         normal = tuple((1.0 if offset[axis] >= 0 else -1.0) if i == axis else 0.0 for i in range(3))
         return BoxContact(0.0, normal, half[axis] - abs(offset[axis]))
 
     entry, exit = -float("inf"), float("inf")
-    normal = (0.0, 0.0, 0.0)
+    normal_axis = None
+    normal_sign = 0.0
     for axis, (value, motion, radius) in enumerate(zip(offset, delta, half)):
         if abs(motion) <= EPSILON:
             limit = radius - EPSILON if sweep else radius + EPSILON
@@ -59,10 +61,13 @@ def box_contact(
             continue
         first = (-radius - value) / motion
         second = (radius - value) / motion
-        if min(first, second) > entry:
-            entry = min(first, second)
-            normal = tuple((-1.0 if motion > 0 else 1.0) if i == axis else 0.0 for i in range(3))
-        exit = min(exit, max(first, second))
+        near, far = (first, second) if first <= second else (second, first)
+        if near > entry:
+            entry = near
+            normal_axis = axis
+            normal_sign = -1.0 if motion > 0 else 1.0
+        if far < exit:
+            exit = far
         if entry > exit + EPSILON:
             return None
 
@@ -70,6 +75,7 @@ def box_contact(
         return None
     if sweep and (entry < -EPSILON or (exit <= EPSILON and entry < exit)):
         return None
+    normal = tuple(normal_sign if axis == normal_axis else 0.0 for axis in range(3))
     return BoxContact(max(0.0, min(1.0, entry)), normal)
 
 
