@@ -268,8 +268,12 @@ namespace S3
                 carriedSpeed = Speed;
                 Check("carried_speed", Attached(Crate) && carriedSpeed > .1f && carriedSpeed < 4);
             });
+            // 两版受风不同。瞄准同一块薄冰，按各自的落点调整实际玩家投掷输入。
+            bool m2Physics = state["modules"]?.Value<string>("B") == "m2-b";
+            var throwDirection = m2Physics ? new Vector3(.86f, 1.72f, .61f) : new Vector3(1, 1.7f, .55f);
+            var throwSpeed = m2Physics ? 10.3f : 10f;
             Timed(2, "向薄冰抛投", 56, () => ticks == 0
-                ? Actions(Target("throw", Crate, new Vector3(1, 1.7f, .55f).normalized, 10)) : Actions(),
+                ? Actions(Target("throw", Crate, throwDirection.normalized, throwSpeed)) : Actions(),
                 () => Check("crate_throw", !Attached(Crate) && events.Contains("crate_airborne")));
             Check("ice_break", false);
             WalkTo(2, "接近八百公斤巨石", () => EntityPos(Rock) + Vector3.forward * 1.7f);
