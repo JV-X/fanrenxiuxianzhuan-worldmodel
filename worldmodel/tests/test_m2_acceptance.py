@@ -173,6 +173,22 @@ class M2AcceptanceTests(unittest.TestCase):
             self.assertEqual(external.read_bytes(), b"original")
             self.assertEqual(json.loads(report.read_bytes()), {"status": "pending"})
 
+    def test_candidate_progress_keeps_stdout_machine_readable(self):
+        from worldmodel.ml import m2_acceptance, m2_candidate_acceptance
+
+        def verify(weights, _manifest, *, progress):
+            self.assertEqual(tuple(weights), ("G",))
+            progress("开始 M2 替换复验")
+            return {"status": "passed"}
+
+        stdout, stderr = StringIO(), StringIO()
+        args = ["m2_acceptance", "--weights", "unused", "--replace-through", "G"]
+        with patch.object(m2_candidate_acceptance, "grade_cluster_replacement", side_effect=verify), \
+                patch.object(sys, "argv", args), redirect_stdout(stdout), redirect_stderr(stderr):
+            self.assertEqual(m2_acceptance.main(), 0)
+        self.assertEqual(json.loads(stdout.getvalue()), {"status": "passed"})
+        self.assertIn("开始 M2 替换复验", stderr.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -61,12 +61,12 @@ def _grade_m1_candidate(service, trace):
     return report
 
 
-def grade_cluster_replacement(weights, manifest):
+def grade_cluster_replacement(weights, manifest, *, progress=None):
     """测一次依次替换后的组合，读取同一冻结卷并记录每个权重的实际调用。"""
     order = tuple(cluster for cluster in CLUSTERS if cluster in weights)
     if not order or order != CLUSTERS[:len(order)] or len(order) != len(weights):
         raise ValueError('逐簇复验须按 G、A、B、C、D、T 顺序启用')
-    m2_grader.load_manifest(manifest)
+    exam = m2_grader.load_manifest(manifest)
     source = CandidateTrace(weights)
     traces = []
 
@@ -83,7 +83,17 @@ def grade_cluster_replacement(weights, manifest):
         m1 = _grade_m1_candidate(service, traces[-1])
     finally:
         service.close()
-    m2 = m2_grader.grade_exam(manifest_path=manifest, service_factory=create)
+    if progress is not None:
+        progress(f'M1 七组完成，{m1["passed_cases"]}/{m1["offline_cases"]} 题通过。开始 M2 参考与替换复验。')
+    cases = [case['id'] for paper in exam['papers'] for case in paper['cases']]
+
+    def create_m2():
+        index = len(traces) - 1
+        if progress is not None and (index == 0 or index % 20 == 0 or index == len(cases) - 1):
+            progress(f'M2 替换复验 · 第 {index + 1}/{len(cases)} 题 {cases[index]}')
+        return create()
+
+    m2 = m2_grader.grade_exam(manifest_path=manifest, service_factory=create_m2)
     routes = _routing(traces)
     alive = set(routes) == set(order) and all(min(families) > 0 and min(count for group in members for count in group) > 0
                                               for families, members in routes.values())

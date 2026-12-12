@@ -4,6 +4,7 @@ from argparse import ArgumentParser
 from hashlib import sha256
 import json
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 
 from worldmodel.exams import grader as m1_grader, m2_grader
@@ -219,7 +220,8 @@ def main():
 
             chosen = CLUSTERS[:CLUSTERS.index(args.replace_through) + 1]
             weights = {cluster: args.weights / f'{cluster}.safetensors' for cluster in chosen}
-            report = grade_cluster_replacement(weights, args.manifest)
+            report = grade_cluster_replacement(weights, args.manifest,
+                                               progress=lambda message: print(message, file=sys.stderr, flush=True))
         elif args.weights is None:
             report = args.run(args.manifest)
         else:
