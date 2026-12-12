@@ -16,7 +16,7 @@ def _ecology_stage(candidate):
     return stage
 
 
-def candidate_service(weights, *, allow_partial=False, m1_layout=False):
+def candidate_service(weights, *, allow_partial=False, m1_layout=False, lock_backends=False):
     if isinstance(weights, CandidateTrace):
         trace = weights.fork()
         clusters = set(trace.summary(sample_limit=0)['checkpoints'])
@@ -48,4 +48,5 @@ def candidate_service(weights, *, allow_partial=False, m1_layout=False):
     from worldmodel.runtime.s3_layout import decorate
 
     return SimulationService(backends=operators, default_backends=defaults,
-                             decorate_generators=decorate if m1_layout else None, candidate_trace=trace), trace
+                             decorate_generators=decorate if m1_layout else None, candidate_trace=trace,
+                             lock_backends=lock_backends), trace

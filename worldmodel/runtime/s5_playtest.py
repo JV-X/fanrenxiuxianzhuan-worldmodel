@@ -33,7 +33,8 @@ def main(argv=None):
                 from worldmodel.runtime.s5_release import accepted_weights, verify_loaded_weights
 
                 expected = accepted_weights(args.acceptance) if args.acceptance is not None else None
-                service, trace = candidate_service(args.weights, m1_layout=args.m1_layout)
+                service, trace = candidate_service(args.weights, m1_layout=args.m1_layout,
+                                                   lock_backends=expected is not None)
                 if expected is not None:
                     try:
                         verify_loaded_weights(expected, trace.summary(sample_limit=0)['checkpoints'])

@@ -260,7 +260,8 @@ def _flat_chunk(_key, coord, *, height):
 
 class SimulationService:
     def __init__(self, *, backends: Mapping | None = None, preload_p99_seconds: float = 0.,
-                 default_backends: Mapping[str, str] | None = None, decorate_generators=None, candidate_trace=None):
+                 default_backends: Mapping[str, str] | None = None, decorate_generators=None, candidate_trace=None,
+                 lock_backends=False):
         self._backends = {
             stage: {**(backends or {}).get(stage, {}), REFERENCE: operator}
             for stage, operator in REFERENCE_BACKENDS.items()
@@ -276,6 +277,7 @@ class SimulationService:
             self._backend(stage, name)
             self._selected[stage] = name
         self._next_generator = self._selected["G"]
+        self._locked_backends = self._selected.copy() if lock_backends else None
         self._simulator = None
         self._chunks = None
         self._active_radius = ACTIVE_RADIUS
@@ -371,6 +373,8 @@ class SimulationService:
             flat_ground = _number(flat_ground, "flat_ground")
         position = _position(request.get("position", [64., 0., 64.]))
         generator_name = request.get("generator_backend", self._next_generator)
+        if self._locked_backends is not None and generator_name != self._locked_backends['G']:
+            raise ValueError('发行包开局须使用随包验收的地图模型')
         layout = PLAYTEST_LAYOUT if self._layout_generators is not None else None
         generator = self._generator(generator_name, layout)
         world = WorldState(key, flat_ground=flat_ground, generator=generator)
@@ -441,6 +445,10 @@ class SimulationService:
             for stage, name in stored.items():
                 self._backend(stage, name)
             selection = {**self._selected, **stored}
+        if self._locked_backends is not None and (
+            stored is None or {**selection, 'G': generator_name} != self._locked_backends
+        ):
+            raise ValueError('存档使用了不同的世界模型，请用创建存档时的版本打开')
         layout = self._stored_layout(runtime, data)
         if self._candidate_trace is not None:
             self._candidate_trace.begin_world()
@@ -557,6 +565,8 @@ class SimulationService:
         return events
 
     def switch_module(self, request):
+        if self._locked_backends is not None:
+            raise ValueError('发行包使用随包验收的世界模型')
         stage, backend = request.get("stage"), request.get("backend")
         if not isinstance(stage, str) or stage not in self._backends:
             raise ValueError("stage 必须是 A、B、C、D、G 或 T")

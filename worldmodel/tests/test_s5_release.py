@@ -8,6 +8,27 @@ from worldmodel.runtime.service import SimulationService
 
 
 class ReleaseBindingTests(TestCase):
+    def test_accepted_runtime_keeps_the_selected_backends_when_loading_or_switching(self):
+        from worldmodel.runtime.service import REFERENCE_BACKENDS
+
+        stage_a = REFERENCE_BACKENDS['A']
+        shipped = SimulationService(backends={'A': {'shipped': stage_a}}, default_backends={'A': 'shipped'},
+                                    lock_backends=True)
+        reference = SimulationService()
+        self.addCleanup(shipped.close)
+        self.addCleanup(reference.close)
+        start = {'op': 'start', 'ruleset': 'm2', 'active_radius': 0, 'flat_ground': 0.}
+        opened = shipped.handle(start)
+        reference.handle(start)
+        with TemporaryDirectory() as directory:
+            path = str(Path(directory) / '旧参考世界.json')
+            reference.handle({'op': 'save', 'path': path})
+            with self.assertRaisesRegex(ValueError, '存档.*模型'):
+                shipped.handle({'op': 'load', 'path': path})
+        with self.assertRaisesRegex(ValueError, '模型'):
+            shipped.handle({'op': 'switch_module', 'stage': 'A', 'backend': 'reference'})
+        self.assertEqual(shipped.snapshot()['modules'], opened['modules'])
+
     def test_receipt_requires_every_check_and_all_six_weights(self):
         checksums = {key: {"sha256": f"{index:064x}", "bytes": 100 + index}
                      for index, key in enumerate("GABCDT", 1)}

@@ -232,6 +232,15 @@ class M2GeographyCandidateTests(unittest.TestCase):
         for tick, trace in enumerate(traces):
             self.assertEqual(trace.summary()["executed_clusters"], ["G"])
             self.assertIn(tick, {sample["tick"] for sample in trace.summary()["step_activation"]["samples"]})
+    def test_training_far_wild_points_cover_every_quadrant(self):
+        from worldmodel.exams.m2_grader import m2_seed_for
+        from worldmodel.ml.m2_geography_map_data import geography_map_configuration
+
+        _, training = geography_map_configuration('training', m2_seed_for('training', 180000))
+        _, development = geography_map_configuration('development', m2_seed_for('development', 180000))
+        quadrants = {(x > 0., z > 0.) for x, _, z in training['positions'] if abs(x) > 12000. and abs(z) > 12000.}
+        self.assertEqual(quadrants, {(True, True), (True, False), (False, True), (False, False)})
+        self.assertTrue(set(map(tuple, training['positions'])).isdisjoint(map(tuple, development['positions'])))
 
 
 if __name__ == "__main__":

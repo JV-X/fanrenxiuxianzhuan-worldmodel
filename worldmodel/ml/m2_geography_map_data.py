@@ -16,7 +16,7 @@ from worldmodel.schema.units import CHUNK_SIZE_M, SURFACE_CELL_M
 from worldmodel.schema.world_state import WorldKey
 
 
-G_MAP_RECIPE_ID = "macro-geography-raw-blueprint-with-seafloor-v3"
+G_MAP_RECIPE_ID = "macro-geography-raw-blueprint-with-seafloor-v4"
 G_MAP_SOURCES = (
     "chunks/generator_ref.py", "chunks/m2_geography.py", "chunks/macro_map.py", "ml/m2_geography_features.py",
     "ml/m2_geography_map_data.py", "schema/cultivation_field.py", "schema/world_state.py", "schema/units.py",
@@ -26,16 +26,17 @@ G_MAP_SOURCES = (
 def geography_map_configuration(split, seed):
     random = Random(seed)
     if split == "training":
-        layout = "m2-g-training-west-anchor-and-sea-radials"
-        wild_x, wild_z = (-39, -11), (12, 34)
-        wild_rows = 8
+        layout = "m2-g-training-four-quadrants-and-sea-radials"
+        west, east = (-46, -11), (11, 46)
+        south, north = (-46, -11), (11, 46)
+        anchors = ((west, north), (west, south), (east, north), (east, south)) * 2
+        anchors += (((-10, 1), (-10, 1)), ((1, 11), (1, 11)))
         coast_phase = 0.
         landmark_offsets = ((.05, .85), (.97, 1.1), (1.65, 2.8))
         spirit_turn = (0., 2. * pi)
     elif split == "development":
         layout = "m2-g-development-east-anchor-and-diagonal-islands"
-        wild_x, wild_z = (13, 38), (-42, -15)
-        wild_rows = 7
+        anchors = (((13, 38), (-42, -15)),) * 7
         coast_phase = pi / 12.
         landmark_offsets = ((.15, .78), (.91, 1.19), (1.4, 2.5))
         spirit_turn = (pi / 8., 17. * pi / 8.)
@@ -43,7 +44,7 @@ def geography_map_configuration(split, seed):
         raise ValueError("G 地理地图须从训练或开发种子生成")
     surface_points = []
 
-    for _ in range(wild_rows):
+    for wild_x, wild_z in anchors:
         left = random.randrange(*wild_x) * BIOME_SPACING_M
         south = random.randrange(*wild_z) * BIOME_SPACING_M
         x = left + random.uniform(.08, .92) * BIOME_SPACING_M
