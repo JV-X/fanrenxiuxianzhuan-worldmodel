@@ -66,7 +66,21 @@ class M2DatasetTests(unittest.TestCase):
         self.assertEqual(train.feature_names[:9], (
             "x_m", "y_m", "z_m", "elevation_m", "temperature_c", "humidity", "woodland", "meadow", "rockland",
         ))
-        self.assertEqual(dev.target_names[-3:], ("spirit_background", "spirit_vein", "spirit_eye"))
+        self.assertEqual(train.target_names[-3:], ("spirit_background", "spirit_vein", "spirit_eye"))
+
+    def test_matter_samples_observe_real_ambient_changes_and_group_simultaneous_contacts(self):
+        from worldmodel.ml import m2_matter_candidate as original
+
+        path = self.export(count=1, start=83, clusters=("C",))
+        rows = list(self.dataset.read_m2_dataset(path))
+        for row in rows:
+            frames = row["frames"]
+            indices = {name: original.C_FEATURES.index(name)
+                       for name in ("task_contact", "contact_light", "contact_rain")}
+            contacts = [frame for frame in frames if frame["features"][indices["task_contact"]]]
+            self.assertGreater(len({frame["features"][indices["contact_light"]] for frame in contacts}), 12)
+            self.assertTrue(any(left["tick"] == right["tick"] for left, right in zip(contacts, contacts[1:])))
+            self.assertTrue(any(frame["features"][indices["contact_rain"]] > .05 for frame in contacts))
 
     def test_g_inputs_expose_raw_anchors_and_geometry_without_teacher_fields(self):
         path = self.export()

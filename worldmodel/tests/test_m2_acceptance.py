@@ -206,6 +206,22 @@ class M2AcceptanceTests(unittest.TestCase):
         self.assertEqual(json.loads(stdout.getvalue()), {'status': 'passed'})
         self.assertIn('开始真实时钟热区测量', stderr.getvalue())
 
+    def test_prior_manifest_is_accepted_only_for_unchanged_cluster_shards(self):
+        from worldmodel.ml.m2_candidate_acceptance import _unchanged_training_clusters
+        from worldmodel.ml.m2_dataset import _recipes
+
+        recipes = _recipes(("G", "C"), expanded=True)
+        sources = {path: "same" for recipe in recipes.values() for path in recipe.sources}
+        schemas = {cluster: {"recipe": recipe.id} for cluster, recipe in recipes.items()}
+        original = {"scope": "production", "reference": {"lock": "same"}, "schemas": schemas,
+                    "sources": sources,
+                    "shards": [{"cluster": "G", "sha256": "g"}, {"cluster": "C", "sha256": "c"}]}
+        updated = {**original, "shards": [{"cluster": "G", "sha256": "g"}, {"cluster": "C", "sha256": "new"}]}
+        self.assertEqual(_unchanged_training_clusters(original, updated), {"G"})
+        self.assertEqual(_unchanged_training_clusters(original, {**updated, "reference": {"lock": "new"}}), set())
+        changed = {**updated, "sources": sources | {recipes["G"].sources[0]: "new"}}
+        self.assertEqual(_unchanged_training_clusters(original, changed), set())
+
 
 if __name__ == "__main__":
     unittest.main()

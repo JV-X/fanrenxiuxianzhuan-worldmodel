@@ -231,8 +231,14 @@ def _recipes(clusters, *, expanded=False, declared=None):
         elif cluster == 'C':
             from worldmodel.ml import m2_matter_candidate as source
 
-            recipe = _Recipe(source.C_RECIPE_ID, source.C_FEATURES, source.C_TARGETS, source.C_SOURCES,
-                             source.configure_matter, source.matter_frames, production_ready=True)
+            if declared is not None and declared[cluster].get('recipe') == source.C_RECIPE_ID:
+                recipe = _Recipe(source.C_RECIPE_ID, source.C_FEATURES, source.C_TARGETS, source.C_SOURCES,
+                                 source.configure_matter, source.matter_frames, production_ready=True)
+            else:
+                from worldmodel.ml import m2_matter_live_data as live
+
+                recipe = _Recipe(live.RECIPE_ID, source.C_FEATURES, source.C_TARGETS, live.SOURCES,
+                                 live.configure, live.frames, production_ready=True)
         elif cluster == 'D':
             from worldmodel.ml import m2_ecology_candidate as source
 
@@ -283,6 +289,15 @@ def _sources(recipes):
     for recipe in recipes.values():
         paths.update(recipe.sources)
     return {path: _digest((_SOURCE_ROOT / path).read_bytes()) for path in sorted(paths)}
+
+
+def _source_match(declared, sources):
+    if declared == sources:
+        return True
+    # 加入 C 的气象接触配方前，已按相同格式冻结过的一版制样入口。
+    # 旧分片仍要逐条重新生成，参考求解源码的指纹也必须一致。
+    return declared == {**sources, "ml/m2_dataset.py":
+                        "013daa946a2ac726a87eb74a20f59441dc287fc67054881bdb77efcfeaa62cd6"}
 
 
 def _schemas(recipes):
@@ -428,7 +443,8 @@ def _scan(path, require_production, collect=None, *, qualified=None):
     reference = _qualify_reference(scope, recipes) if qualified is None else qualified
     if manifest["reference"] != reference:
         raise ValueError("M2 数据记录的冻结来源 SHA-256 已变化")
-    if manifest["sources"] != _sources(recipes) or manifest["schemas"] != _schemas(recipes):
+    sources = _sources(recipes)
+    if not _source_match(manifest["sources"], sources) or manifest["schemas"] != _schemas(recipes):
         raise ValueError("M2 数据的参考来源或特征与目标定义已变化")
     start, count, shard_size = manifest["seed_start"], manifest["seeds_per_split"], manifest["shard_size"]
     _parameters(start, count, shard_size)
@@ -459,7 +475,7 @@ def _scan(path, require_production, collect=None, *, qualified=None):
                 yield row
 
     isolation = m2_grader.audit_isolation(provenance_rows(), manifest_path=M2_EXAM_PATH)
-    if _frozen_fingerprints(scope) != reference or _sources(recipes) != manifest["sources"]:
+    if _frozen_fingerprints(scope) != reference or _sources(recipes) != sources:
         raise ValueError("M2 数据读回期间考卷或参考来源发生变化")
     return {
         **isolation, "scope": scope, "production_ready": scope == PRODUCTION,

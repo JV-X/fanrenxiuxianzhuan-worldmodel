@@ -198,6 +198,7 @@ def main():
                         help="M2 A、B 卷共用的考卷清单")
     parser.add_argument('--weights', type=Path, help='六簇权重及对应训练报告所在目录')
     parser.add_argument('--dataset', type=Path, help='候选使用的正式数据清单')
+    parser.add_argument('--prior-dataset', type=Path, help='复用内容相同分片的旧版正式清单')
     parser.add_argument('--replace-through', choices=('G', 'A', 'B', 'C', 'D', 'T'), help='只开启到指定专家簇，逐簇复验')
     parser.add_argument('--realtime', action='store_true', help='六簇总验的热区路线按真实 24 Hz 时钟运行')
     parser.add_argument("--output", type=Path, help="另存报告，路径须在项目的 assets/ 内")
@@ -216,6 +217,8 @@ def main():
         parser.error('--weights 和 --dataset 需要一起指定')
     if args.realtime and (args.weights is None or args.replace_through is not None):
         parser.error('--realtime 仅用于提供 --weights 和 --dataset 的六簇总验')
+    if args.prior_dataset is not None and args.dataset is None:
+        parser.error('--prior-dataset 需要六簇总验的 --dataset')
 
     def progress(message):
         print(message, file=sys.stderr, flush=True)
@@ -233,8 +236,9 @@ def main():
         else:
             from worldmodel.ml.m2_candidate_acceptance import evaluate_candidate
 
+            history = {'prior_dataset': args.prior_dataset} if args.prior_dataset is not None else {}
             report = evaluate_candidate(args.weights, args.dataset, args.manifest, realtime=args.realtime,
-                                        progress=progress)
+                                        progress=progress, **history)
     except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f'M2 验收未完成：{error}\n')
     encoded = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)

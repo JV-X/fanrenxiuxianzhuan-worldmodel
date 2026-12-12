@@ -9,7 +9,7 @@ from worldmodel.exams import grader, m2_grader
 from worldmodel.exams.m2_cases import run_case
 from worldmodel.ml.m2_backends import candidate_service
 from worldmodel.ml.m2_candidate_trace import CandidateTrace
-from worldmodel.ml.m2_dataset import audit_m2_dataset
+from worldmodel.ml.m2_dataset import PRODUCTION, _recipes, audit_m2_dataset
 from worldmodel.ml.m2_experts import CLUSTERS
 from worldmodel.ml.m2_wet_fire_acceptance import evaluate as wet_fire
 from worldmodel.runtime.s5_release import ACCEPTANCE_CHECKS
@@ -21,18 +21,49 @@ def _check(ok, **evidence):
     return {'status': 'passed' if ok else 'failed', **evidence}
 
 
-def _data_evidence(directory, dataset, checksums):
+def _dataset_manifest(dataset):
+    path = Path(dataset)
+    return (path / 'manifest.json' if path.is_dir() else path).read_bytes()
+
+
+def _unchanged_training_clusters(previous, current):
+    if previous['scope'] != PRODUCTION or previous['reference'] != current['reference']:
+        return set()
+    recipes = _recipes(current['schemas'], declared=current['schemas'])
+    return {cluster for cluster, recipe in recipes.items()
+            if previous['schemas'].get(cluster) == current['schemas'][cluster]
+            and all(previous['sources'].get(path) == current['sources'][path] for path in recipe.sources)
+            and [shard for shard in previous['shards'] if shard['cluster'] == cluster]
+            == [shard for shard in current['shards'] if shard['cluster'] == cluster]}
+
+
+def _data_evidence(directory, dataset, checksums, *, prior_dataset=None):
     audit = audit_m2_dataset(dataset, require_production=True)
+    eligible, prior_checksum = set(), None
+    if prior_dataset is not None:
+        current = _dataset_manifest(dataset)
+        if sha256(current).hexdigest() != audit['manifest_sha256']:
+            raise ValueError('正式数据清单在核对旧版期间发生变化')
+        prior = _dataset_manifest(prior_dataset)
+        eligible = _unchanged_training_clusters(json.loads(prior), json.loads(current))
+        prior_checksum = sha256(prior).hexdigest()
     reports = {}
+    reused = []
     for cluster in CLUSTERS:
         report = json.loads((directory / f'{cluster}.report.json').read_bytes())
+        trained_on = report['dataset_audit']['manifest_sha256']
+        matches = trained_on == audit['manifest_sha256']
+        if not matches and cluster in eligible and trained_on == prior_checksum:
+            matches = True
+            reused.append(cluster)
         if (report.get('status') != 'candidate_trained' or report.get('cluster') != cluster
-                or report['dataset_audit']['manifest_sha256'] != audit['manifest_sha256']
+                or not matches
                 or report['artifacts']['weights-fp16.safetensors']['sha256'] != checksums[cluster]['sha256']):
             raise ValueError(f'{cluster} 权重与训练报告或通过审计的数据清单不一致')
         reports[cluster] = report['artifacts']['weights-fp16.safetensors']
     return _check(audit['seed_overlaps'] == audit['layout_family_overlaps']
-                  == audit['reference_configuration_overlaps'] == 0, data=audit, bound_weights=reports)
+                  == audit['reference_configuration_overlaps'] == 0, data=audit, bound_weights=reports,
+                  reused_from_prior=reused, prior_manifest_sha256=prior_checksum)
 
 
 def _routing(traces):
@@ -178,7 +209,7 @@ def _cold_pond(case, factory):
     return _check(passed, metrics=metrics, returns=returns)
 
 
-def evaluate_candidate(directory, dataset, manifest, *, realtime=False, progress=None):
+def evaluate_candidate(directory, dataset, manifest, *, realtime=False, progress=None, prior_dataset=None):
     directory = Path(directory)
     exam_sources = m2_grader.load_manifest(manifest)
     cases = {case['id']: case for paper in exam_sources['papers'] for case in paper['cases']}
@@ -194,7 +225,7 @@ def evaluate_candidate(directory, dataset, manifest, *, realtime=False, progress
     service = create()
     try:
         checksums = traces[-1].summary(sample_limit=0)['checkpoints']
-        data = _data_evidence(directory, dataset, checksums)
+        data = _data_evidence(directory, dataset, checksums, prior_dataset=prior_dataset)
         if progress is not None:
             progress('六簇权重与正式制样核对完成，开始 M1 七组复验。')
         service.handle({'op': 'start', 'ruleset': 'm2', 'seed': SEED, 'active_radius': 1,
