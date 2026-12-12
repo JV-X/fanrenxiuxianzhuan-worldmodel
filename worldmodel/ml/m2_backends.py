@@ -33,7 +33,7 @@ def candidate_service(weights, *, allow_partial=False, m1_layout=False, lock_bac
         raise ValueError('M2 终版加载需要 G/A/B/C/D/T 六份权重')
     trace.check_online_budget()
 
-    from worldmodel.ml.m2_ecology_candidate import EcologyCandidate
+    from worldmodel.ml.m2_ecology_release import ReleaseEcology
     from worldmodel.ml.m2_environment_release import ReleaseEnvironment
     from worldmodel.ml.m2_geography_candidate import GeographyCandidate
     from worldmodel.ml.m2_matter_release import ReleaseMatter
@@ -41,7 +41,7 @@ def candidate_service(weights, *, allow_partial=False, m1_layout=False, lock_bac
     from worldmodel.ml.m2_timeskip_candidate import TimeskipCandidate
 
     adapters = dict(G=GeographyCandidate, A=ReleaseEnvironment, B=ReleasePhysics, C=ReleaseMatter,
-                    D=lambda reader: _ecology_stage(EcologyCandidate(reader)), T=TimeskipCandidate)
+                    D=lambda reader: _ecology_stage(ReleaseEcology(reader)), T=TimeskipCandidate)
     operators = {cluster: {f'm2-{cluster.lower()}': adapters[cluster](trace)}
                  for cluster in CLUSTERS if cluster in clusters}
     defaults = {cluster: next(iter(choices)) for cluster, choices in operators.items()}
