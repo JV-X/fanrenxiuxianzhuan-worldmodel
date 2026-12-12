@@ -742,6 +742,35 @@ namespace S3
             }
         }
 
+        public static void VerifyCampaignEntrancePosition()
+        {
+            var output = Path.Combine(Path.GetTempPath(), "s5-entrance-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var type = typeof(S5WorldLaunch).Assembly.GetType("S3.S5CampaignQa", throwOnError: true);
+                var instance = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var create = type.GetMethod("FromArguments");
+                using var qa = (IDisposable)create.Invoke(null, new object[] { new[] { "-s5Qa", output } });
+                var phase = type.GetField("part", instance);
+                phase.SetValue(qa, Enum.Parse(phase.FieldType, "XutianEnter"));
+                type.GetField("lastActionTick", instance).SetValue(qa, 69_601L);
+                type.GetMethod("Observe", instance).Invoke(qa, new object[] { new JObject
+                {
+                    ["tick"] = 69_601,
+                    ["player"] = new JObject { ["pos"] = new JArray(6077.40, 40.01, 2244.0), ["stance"] = "ground" },
+                    ["cultivation"] = new JObject { ["realm"] = 4 },
+                    ["collision_ready"] = true, ["collision_prefetched"] = true,
+                } });
+                S3BridgeCheck.Require(phase.GetValue(qa).ToString() == "XutianApproach",
+                    "批量等候后走出入口，应先重新靠近再入殿");
+                Debug.Log("S5_CAMPAIGN_ENTRANCE_PASS");
+            }
+            finally
+            {
+                if (Directory.Exists(output)) Directory.Delete(output, true);
+            }
+        }
+
         static JToken Step(S3WorldProcess bridge, JObject action = null, int ticks = 1)
         {
             var data = new JObject { ["op"] = "step", ["ticks"] = ticks };

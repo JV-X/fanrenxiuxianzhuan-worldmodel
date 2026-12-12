@@ -218,8 +218,11 @@ namespace S3
                     if (Held(Permit))
                         Change(Part.PortApproach, "拾取唯一传送凭证并返回阵台");
                     break;
-                case Part.XutianApproach when PlanarDistance(position, XutianEntrance) <= 2f && Grounded:
+                case Part.XutianApproach when AtXutianEntrance:
                     Change(Part.XutianEnter, "抵达虚天殿入口");
+                    break;
+                case Part.XutianEnter when !AtXutianEntrance:
+                    Change(Part.XutianApproach, "等候期间离开入口，重新靠近");
                     break;
                 case Part.XutianEnter:
                     if (lastActionTick < tick)
@@ -633,6 +636,7 @@ namespace S3
         int Realm => Practice.Value<int>("realm");
         bool Grounded => current["player"].Value<string>("stance") == "ground";
         bool Settled => Grounded && S3Wire.ToUnity(current["player"]["vel"]).sqrMagnitude <= .14f * .14f;
+        bool AtXutianEntrance => Grounded && PlanarDistance(position, XutianEntrance) <= .75f;
         bool Held(string identity) => current["entities"].Any(row => row.Value<string>("id") == identity &&
             row.Value<string>("attached_to") == "player");
         Vector3 Portal(string id) => S3Wire.ToUnity(relics["portals"][id]["position"]);

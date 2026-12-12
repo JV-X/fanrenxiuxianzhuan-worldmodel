@@ -172,3 +172,5 @@ caffeinate -disu "$app/Contents/MacOS/凡人修仙世界" \
 下一次完整参考复跑已在第 40,356 步落地黄龙山，前一轮世界服务超时没有复现。之后等待角兽过界超时，回执为 `assets/qa/s5/campaign-reference-r4.6Plqvl/summary.json`。同种子在实际黄龙山的独立服务复跑中，角兽从横坐标 3,325 自然跑到 3,329，跨过 3,328 米的区块线，生命值保持 100。自动路线现主动把必要的生态观测排入请求队列。Unity 已编译该路线，独立角兽复验确认过界后外观实例和世界账本仍是同一实体，回执为 `assets/qa/s5/reference-build/s5-campaign-priority-qa.log`。
 
 第五轮参考路线实测从凡人走到结婴，跨区识别同一只角兽，守住黄龙山，连续飞行超过 5 公里。魁星岛拾取剑匣后，世界仍在推进，但机关查询一直排在已到期的下一步之后。用 Unity Pipeline 补发实际机关查询，已能祭起原件、核对 72 柄实剑、收阵、拾取凭证与双向跨海。该轮含人工补查询和失焦样本，用于功能诊断。正式客户端现在定期查询机关，即使下一步已到时间也会发出查询。批处理在每次泵入时都让下一步到期，修复前收不到回执，修复后在第 6 步确认了第二次查询。回执为 `assets/qa/s5/reference-build/s5-campaign-query-after.log` 和 `assets/qa/s5/campaign-reference-r5.kY4QVz/events.ndjson`。
+
+同一参考复跑在第 52,166 步抵达虚天殿门口，批量等候后被服务拒绝入场。用相同地形、开窗时间和等待步数复现，角色从入口坡面滑出约 67 米。回到入口后同一轮实际动作取得入场凭证。自动路线现在每次等待后重新校验坐标，离开入口就继续靠近。Unity 批处理用复现的离场坐标验证了这一分支。 [参考路线回执](../../assets/qa/s5/campaign-reference-r5.kY4QVz/summary.json)
