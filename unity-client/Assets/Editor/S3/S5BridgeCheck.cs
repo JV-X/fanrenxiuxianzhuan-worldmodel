@@ -223,6 +223,96 @@ namespace S3
             Debug.Log("S5_PLAY_BRIDGE_PASS spells=5 xutian=1");
         }
 
+        public static void VerifyEntityArt()
+        {
+            const string npc = "m2:unity-wang-chan", jar = "m2:unity-green-vial", bag = "m2:unity-spirit-pouch";
+            const string actor = "m2:player";
+            var art = Resources.Load<S5WorldArt>("S5WorldArt");
+            S3BridgeCheck.Require(art && art.props?.Length == 17, "请先载入 S4 道具交接清单");
+            var host = new GameObject("M2 唯一实体视图检查");
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            var material = new Material(shader);
+            var path = Path.Combine(Path.GetTempPath(), "S5 唯一实体 " + Guid.NewGuid() + ".json");
+            try
+            {
+                using var bridge = S3WorldProcess.OpenM2(S3WorldLoop.RuntimeRoot, true);
+                using var views = new S3WorldViews(host.transform, shader, material, art);
+                var start = S5WorldLaunch.Start(7493989779944605365L);
+                start["flat_ground"] = 0;
+                start["active_radius"] = 0;
+                start["m2_practice"] = new JObject { ["realm"] = 1, ["mana"] = 100 };
+                start["m2_world"]["relics"] = new JObject
+                {
+                    ["items"] = new JObject { [bag] = new JObject { ["kind"] = "bag", ["capacity"] = 1.0 } },
+                };
+                start["m2_entities"] = new JArray(
+                    new JObject { ["id"] = npc, ["kind"] = "core-wang-chan", ["material"] = "flesh",
+                        ["pos"] = new JArray(67, .875, 67), ["vel"] = new JArray(1.2, 0, 0),
+                        ["half"] = new JArray(.32, .875, .32) },
+                    PropEntity(jar, "ep003-green-vial", "metal", 64.68),
+                    PropEntity(bag, "spirit-pouch", "cloth", 64.50));
+                var opened = (JObject)Read(bridge, start)["snapshot"];
+                views.Sync(opened);
+                views.Sync(opened);
+                S3BridgeCheck.Require(views.Evidence(npc)?.Value<string>("pose") == "walk" &&
+                    views.Evidence(jar)?.Value<string>("visual_asset") == "ep003-green-vial" &&
+                    ViewCount(host, npc) == ViewCount(host, jar) && ViewCount(host, jar) == 1,
+                    "实际角色速度或同一唯一物品多次回执的显示不符");
+                var npcView = host.transform.Find("World views/" + npc);
+                S3BridgeCheck.Require(npcView && npcView.GetComponentInChildren<Animator>().isHuman,
+                    "王蝉的实际视图缺少人形动画骨架");
+
+                var registration = new JArray(new JObject { ["kind"] = "spawn_creature", ["identity"] = actor,
+                    ["event_id"] = "unity-spawn-player", ["region"] = new JArray(0, 0) });
+                foreach (var item in new[] { jar, bag })
+                {
+                    registration.Add(new JObject { ["kind"] = "spawn_item", ["identity"] = item,
+                        ["event_id"] = "unity-spawn:" + item, ["region"] = new JArray(0, 0) });
+                    registration.Add(new JObject { ["kind"] = "transfer_item", ["identity"] = item,
+                        ["event_id"] = "unity-holds:" + item, ["holder"] = actor });
+                }
+                Read(bridge, new JObject { ["op"] = "step", ["m2_events"] = registration });
+                var struck = (JObject)Step(bridge, new JObject { ["kind"] = "cast", ["spell"] = "metal",
+                    ["target"] = npc, ["strength"] = .25 });
+                views.Sync(struck);
+                S3BridgeCheck.Require(struck["m2_results"]?[0]?.Value<float>("damage") > 0 &&
+                    views.Evidence(npc)?.Value<string>("pose") == "hit-reaction", "实扣伤势未驱动受击动作");
+
+                var store = new JObject { ["kind"] = "store_item", ["actor"] = actor, ["container"] = bag, ["item"] = jar };
+                var stored = (JObject)Step(bridge, store);
+                views.Sync(stored);
+                S3BridgeCheck.Require(stored["m2_results"]?[0]?.Value<bool>("applied") == true &&
+                    views.Evidence(jar) == null && ViewCount(host, jar) == 0, "真实收纳后仍显示唯一物品");
+                Read(bridge, new JObject { ["op"] = "save", ["path"] = path });
+                views.Sync((JObject)Read(bridge, new JObject { ["op"] = "load", ["path"] = path })["snapshot"]);
+                S3BridgeCheck.Require(views.Evidence(jar) == null, "读档后的包内物品重新露出");
+                store["kind"] = "retrieve_item";
+                var retrieved = (JObject)Step(bridge, store);
+                views.Sync(retrieved);
+                views.Sync(retrieved);
+                var identity = Read(bridge, new JObject { ["op"] = "m2_identity", ["identity"] = jar })["state"];
+                S3BridgeCheck.Require(retrieved["m2_results"]?[0]?.Value<bool>("applied") == true &&
+                    identity?.Value<string>("holder") == actor && ViewCount(host, jar) == 1 &&
+                    views.Evidence(jar)?.Value<string>("visual_asset") == "ep003-green-vial", "取出后原身份或视图有重复");
+                Debug.Log("S5_ENTITY_ART_PASS actors=1 unique_items=2");
+            }
+            finally
+            {
+                File.Delete(path);
+                UnityEngine.Object.DestroyImmediate(material);
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
+        static JObject PropEntity(string id, string kind, string material, double x) => new()
+        {
+            ["id"] = id, ["kind"] = kind, ["material"] = material, ["pos"] = new JArray(x, .875, 64),
+            ["half"] = new JArray(.15, .12, .15), ["mass"] = .4, ["static"] = true, ["solid"] = false,
+        };
+
+        static int ViewCount(GameObject host, string identity) =>
+            host.GetComponentsInChildren<Transform>().Count(node => node.name == identity);
+
         static JToken Step(S3WorldProcess bridge, JObject action = null, int ticks = 1)
         {
             var data = new JObject { ["op"] = "step", ["ticks"] = ticks };

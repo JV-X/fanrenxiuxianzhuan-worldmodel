@@ -23,6 +23,7 @@ namespace S3
         Mesh shelterRoofMesh;
         readonly Dictionary<string, View> objects = new();
         readonly Dictionary<string, JToken> entityIndex = new();
+        readonly Dictionary<string, (GameObject model, bool actor)> cultivationArt = new(StringComparer.Ordinal);
         readonly Dictionary<Collider, string> targets = new();
         readonly HashSet<string> present = new();
         readonly List<string> removed = new();
@@ -33,11 +34,20 @@ namespace S3
 
         public string Carried { get; private set; }
 
-        public S3WorldViews(Transform parent, Shader shader, Material rockSurface)
+        public S3WorldViews(Transform parent, Shader shader, Material rockSurface, S5WorldArt art = null)
         {
             root = new GameObject("World views").transform;
             root.SetParent(parent, false);
             assets = Resources.Load<S3Assets>("S3Assets");
+            if (art)
+            {
+                foreach (var entry in art.coreCharacters) cultivationArt.Add(entry.id, (entry.model, true));
+                foreach (var entry in art.secondaryCharacters)
+                    if (entry.id.EndsWith("-lod0", StringComparison.Ordinal))
+                        cultivationArt.Add(entry.id.Substring(0, entry.id.Length - "-lod0".Length), (entry.model, true));
+                foreach (var entry in art.props ?? Array.Empty<S5WorldArt.Entry>())
+                    cultivationArt.Add(entry.id, (entry.model, false));
+            }
             this.rockSurface = new Material(rockSurface);
             this.rockSurface.SetFloat("_RockSurface", 1);
             stone = MakeMaterial(shader, new Color(.38f, .41f, .39f));
@@ -101,6 +111,7 @@ namespace S3
             foreach (var entity in snapshot["entities"])
                 entityIndex[entity.Value<string>("id")] = entity;
             Carried = null;
+            var tick = snapshot.Value<long>("tick");
             var anchor = S3Wire.ToUnity(snapshot["player"]["pos"]);
             foreach (var entity in snapshot["entities"])
             {
@@ -109,6 +120,7 @@ namespace S3
                 var kind = entity.Value<string>("kind");
                 // 引火层仍由世界模型与特效驱动，外观由其宿主石件承担。
                 if (kind is "rock_fuel" or "ember") continue;
+                if (cultivationArt.Count > 0 && entity.Value<string>("container_id") != null) continue;
                 var position = S3Wire.ToUnity(entity["pos"]);
                 var difference = position - anchor;
                 if (difference.x * difference.x + difference.z * difference.z > 300 * 300) continue;
@@ -124,7 +136,7 @@ namespace S3
                 JToken coating = null;
                 if (kind == "trial_rock") entityIndex.TryGetValue(id.Replace(":trial_rock:", ":rock_fuel:"), out coating);
                 if (kind == "trial_rock_fragment") entityIndex.TryGetValue(id + ":fuel", out coating);
-                view.Apply(entity, anchor, coating);
+                view.Apply(entity, anchor, coating, tick);
             }
             removed.Clear();
             foreach (var id in objects.Keys)
@@ -146,6 +158,20 @@ namespace S3
             var half = Extents(entity["half"]);
             var collider = value.AddComponent<BoxCollider>();
             collider.size = 2 * half;
+            if (cultivationArt.TryGetValue(kind, out var art))
+            {
+                var model = Object.Instantiate(art.model, value.transform);
+                var special = new GameObject[4];
+                special[0] = model;
+                Animator actor = null;
+                if (art.actor)
+                {
+                    actor = model.GetComponentInChildren<Animator>();
+                    model.transform.localPosition = Vector3.down * half.y;
+                }
+                else Fit(model, 2 * half, preserveProportions: true);
+                return new View(value, collider, special, kind, actor);
+            }
             var pine = kind == "pine";
             var rock = kind is "rock" or "trial_rock";
             var stoneShape = rock || kind.StartsWith("shelter_", StringComparison.Ordinal);
@@ -470,19 +496,26 @@ namespace S3
             public readonly Collider Collider;
             readonly GameObject[] states;
             readonly MeshRenderer[] basic;
+            readonly string asset;
+            readonly Animator actor;
             readonly MaterialPropertyBlock block = new();
             int current;
             float previousWetness = -1, previousChar = -1;
+            float previousHealth = float.NaN;
+            long hitUntil;
+            string pose;
 
-            public View(GameObject root, Collider collider, GameObject[] states)
+            public View(GameObject root, Collider collider, GameObject[] states, string asset = null, Animator actor = null)
             {
                 Root = root;
                 Collider = collider;
                 this.states = states;
+                this.asset = asset;
+                this.actor = actor;
                 basic = root.GetComponentsInChildren<MeshRenderer>(true);
             }
 
-            public void Apply(JToken entity, Vector3 anchor, JToken coating)
+            public void Apply(JToken entity, Vector3 anchor, JToken coating, long tick)
             {
                 var pos = S3Wire.ToUnity(entity["pos"]);
                 if ((Root.transform.position - pos).sqrMagnitude > .00000004f)
@@ -500,6 +533,7 @@ namespace S3
                 }
                 var solid = entity.Value<bool>("solid") && !broken;
                 if (Collider.enabled != solid) Collider.enabled = solid;
+                if (actor && !broken) AnimateActor(entity, tick);
                 if ((pos - anchor).sqrMagnitude > 7200) return;
                 var wet = entity.Value<float>("wetness");
                 if (Mathf.Abs(wet - previousWetness) < .02f && Mathf.Abs(charred - previousChar) < .02f)
@@ -517,13 +551,43 @@ namespace S3
                 }
             }
 
-            public JObject Evidence() => new()
+            void AnimateActor(JToken entity, long tick)
             {
-                ["state"] = current,
-                ["visible"] = states.Any(value => value && value.activeInHierarchy),
-                ["collider"] = Collider.enabled,
-                ["position"] = S3Wire.ToWorld(Root.transform.position),
-            };
+                var velocity = S3Wire.ToUnity(entity["vel"]);
+                var direction = Vector3.ProjectOnPlane(velocity, Vector3.up);
+                var speed = direction.magnitude;
+                if (speed > .22f) states[0].transform.rotation = Quaternion.LookRotation(direction);
+                var health = entity.Value<float>("health");
+                if (health < previousHealth || health <= 0f && float.IsNaN(previousHealth)) hitUntil = tick + 16;
+                previousHealth = health;
+                var hit = tick < hitUntil || health <= 0;
+                var next = actor.isHuman
+                    ? hit ? "hit-reaction" : entity.Value<string>("stance") == "airborne" ? "jump"
+                        : speed >= 3.2f ? "run" : speed >= .22f ? "walk" : "idle"
+                    : hit ? "hit" : "run";
+                bool rest = !actor.isHuman && !hit && speed < .22f;
+                if (pose != next)
+                {
+                    if (actor.HasState(0, Animator.StringToHash("Base Layer." + next)))
+                        actor.CrossFadeInFixedTime(next, .08f);
+                    pose = next;
+                }
+                actor.speed = rest || health <= 0f && tick >= hitUntil ? 0f : 1f;
+            }
+
+            public JObject Evidence()
+            {
+                var result = new JObject
+                {
+                    ["state"] = current,
+                    ["visible"] = states.Any(value => value && value.activeInHierarchy),
+                    ["collider"] = Collider.enabled,
+                    ["position"] = S3Wire.ToWorld(Root.transform.position),
+                };
+                if (asset != null) result["visual_asset"] = asset;
+                if (pose != null) result["pose"] = pose;
+                return result;
+            }
         }
     }
 }

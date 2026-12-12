@@ -45,7 +45,7 @@ public static partial class S4LandmarkLab
         display.motionRig = model.transform;
     }
 
-    static AnimationClip ReadHanLiClip(string file, string sha256, SHA256 digest)
+    internal static AnimationClip ReadHanLiClip(string file, string sha256, SHA256 digest)
     {
         RequireMotionDigest(file, sha256, digest);
         var importer = (ModelImporter)AssetImporter.GetAtPath(file);

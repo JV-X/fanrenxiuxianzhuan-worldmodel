@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 
 namespace S3
@@ -13,6 +14,7 @@ namespace S3
     {
         const string Generated = "Assets/S3Generated/S5";
         const string Catalog = Generated + "/Resources/S5WorldArt.asset";
+        static readonly string[] Motions = { "idle", "walk", "run", "jump", "sword-swing", "hit-reaction" };
 
         public static void VerifyHandoff()
         {
@@ -27,6 +29,9 @@ namespace S3
             var biomes = Items((JObject)manifest["biomes"], 8);
             var landmarks = Items((JObject)manifest["landmarks"], 15);
             var characters = Items((JObject)manifest["core_characters"], 14);
+            var motions = Items((JObject)manifest["core_motions"], 6);
+            if (!motions.Select(item => item.id).ToHashSet().SetEquals(Motions))
+                throw new InvalidDataException("核心造型的 S4 动作输入无效");
             var secondary = Items((JObject)manifest["secondary_characters"], 9);
             var dais = ((JArray)manifest["outer_sea_dais_lods"]).Select((row, lod) => (id: $"dais-lod{lod}", row)).ToArray();
             if (dais.Length != 3) throw new InvalidDataException("外海传送阵台须依次提供三档");
@@ -34,10 +39,37 @@ namespace S3
             var placements = biomes.Concat(landmarks).Concat(characters).Concat(dais)
                 .ToDictionary(item => item.id, item => VerifyFile(assembly, item.row), StringComparer.Ordinal);
             foreach (var (id, row) in secondary) placements.Add(id, VerifyFile(secondaryAssembly, row));
+            var motionFiles = motions.ToDictionary(item => item.id, item => VerifyFile(assembly, item.row, suffix: ".fbx"));
+            var libraryIndex = Array.IndexOf(args, "-s5LibraryHandoff");
+            var props = Array.Empty<(string id, JToken row)>();
+            byte[] library = null;
+            if (libraryIndex >= 0)
+            {
+                library = File.ReadAllBytes(Argument(args, "-s5LibraryHandoff"));
+                var source = Argument(args, "-s5S4Library", fallback: Path.GetDirectoryName(Path.GetDirectoryName(assembly)));
+                var data = JObject.Parse(System.Text.Encoding.UTF8.GetString(library));
+                if (data.Value<string>("format") != "s5-s4-library-handoff-v1")
+                    throw new InvalidDataException("S4 全库交接格式无效");
+                var propGroups = Items((JObject)data["props"], 17);
+                foreach (var (id, row) in propGroups)
+                {
+                    if (row is not JArray { Count: 3 })
+                        throw new InvalidDataException($"道具缺少已验收的三个档位（{id}）");
+                    for (var lod = 0; lod < 3; lod++)
+                    {
+                        var file = VerifyFile(source, row[lod], pathField: "file");
+                        if (lod == 0) placements.Add(id, file);
+                    }
+                }
+                props = propGroups.Select(item => (item.id, item.row[0])).ToArray();
+            }
             Directory.CreateDirectory(Generated + "/Imports");
             Directory.CreateDirectory(Generated + "/Resources");
+            Directory.CreateDirectory(Generated + "/Actors");
             foreach (var (id, source) in placements)
                 File.Copy(source, ModelPath(id), overwrite: true);
+            foreach (var pair in motionFiles)
+                File.Copy(pair.Value, MotionPath(pair.Key), overwrite: true);
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
             var catalog = AssetDatabase.LoadAssetAtPath<S5WorldArt>(Catalog);
@@ -46,16 +78,99 @@ namespace S3
             catalog.handoffSha256 = Fingerprint(handoff);
             catalog.biomes = Models(biomes, skin: false);
             catalog.landmarks = Models(landmarks, skin: false, anchor: true);
-            catalog.coreCharacters = Models(characters, skin: true);
-            catalog.secondaryCharacters = Models(secondary, skin: true);
-            VerifySecondary(catalog.secondaryCharacters, secondary);
+            var controller = HumanMotions(motions);
+            catalog.coreCharacters = Models(characters, skin: true).Select(entry => AnimatedActor(entry, controller)).ToArray();
+            var secondaryModels = Models(secondary, skin: true);
+            VerifySecondary(secondaryModels, secondary);
+            catalog.secondaryCharacters = secondaryModels.Select(entry => AnimatedActor(entry, controller)).ToArray();
             catalog.outerSeaDais = Models(dais, skin: false);
+            catalog.librarySha256 = library == null ? "" : Fingerprint(library);
+            catalog.props = Models(props, skin: false);
             if (!exists) AssetDatabase.CreateAsset(catalog, Catalog);
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();
             Debug.Log($"S5_ART_IMPORT_PASS biomes={catalog.biomes.Length} landmarks={catalog.landmarks.Length} " +
                 $"characters={catalog.coreCharacters.Length} secondary={catalog.secondaryCharacters.Length} " +
-                $"dais={catalog.outerSeaDais.Length} sha256={catalog.handoffSha256}");
+                $"dais={catalog.outerSeaDais.Length} props={catalog.props.Length} sha256={catalog.handoffSha256}");
+        }
+
+        static RuntimeAnimatorController HumanMotions(IEnumerable<(string id, JToken row)> rows)
+        {
+            using var sha = SHA256.Create();
+            var clips = rows.ToDictionary(item => item.id,
+                item => S4LandmarkLab.ReadHanLiClip(MotionPath(item.id), item.row.Value<string>("sha256"), sha));
+            return MotionController("Human", Motions.Select(name => (name, clips[name])), "idle", human: true);
+        }
+
+        static AnimatorController MotionController(string stem, IEnumerable<(string name, AnimationClip clip)> clips,
+            string defaultMotion, bool human)
+        {
+            var path = $"{Generated}/Actors/{stem}.controller";
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(path)
+                ?? AnimatorController.CreateAnimatorControllerAtPath(path);
+            var machine = controller.layers[0].stateMachine;
+            foreach (var child in machine.states) machine.RemoveState(child.state);
+            foreach (var clip in AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>())
+                UnityEngine.Object.DestroyImmediate(clip, true);
+            foreach (var (name, source) in clips)
+            {
+                var state = machine.AddState(name);
+                if (human)
+                {
+                    var playable = UnityEngine.Object.Instantiate(source);
+                    playable.name = name;
+                    var settings = AnimationUtility.GetAnimationClipSettings(playable);
+                    settings.loopTime = name is "idle" or "walk" or "run";
+                    AnimationUtility.SetAnimationClipSettings(playable, settings);
+                    AssetDatabase.AddObjectToAsset(playable, path);
+                    state.motion = playable;
+                }
+                else state.motion = source;
+                if (name == defaultMotion) machine.defaultState = state;
+            }
+            return controller;
+        }
+
+        static S5WorldArt.Entry AnimatedActor(S5WorldArt.Entry entry, RuntimeAnimatorController humanMotions)
+        {
+            var actor = new GameObject(entry.id);
+            try
+            {
+                var model = (GameObject)PrefabUtility.InstantiatePrefab(entry.model, actor.transform);
+                var beast = entry.id.StartsWith("armored-pavilion-beast-", StringComparison.Ordinal);
+                Animator animator;
+                if (beast)
+                {
+                    animator = model.GetComponentInChildren<Animator>() ?? model.AddComponent<Animator>();
+                    var clips = AssetDatabase.LoadAllAssetsAtPath(ModelPath(entry.id)).OfType<AnimationClip>()
+                        .ToLookup(clip => clip.name);
+                    var names = new[] { "run", "turn", "hit" };
+                    animator.runtimeAnimatorController = MotionController(entry.id, names.Select(name => (name, clips[name].Single())),
+                        "run", human: false);
+                }
+                else
+                {
+                    animator = S0HumanoidPose.EnsureAvatar(actor.transform, $"{Generated}/Actors/{entry.id}-avatar.asset");
+                    if (!animator || !animator.isHuman || !animator.GetBoneTransform(HumanBodyBones.LeftToes) ||
+                        !animator.GetBoneTransform(HumanBodyBones.RightToes))
+                        throw new InvalidDataException($"S5 造型的 Humanoid 缺少已验收的鞋尖（{entry.id}）");
+                    var left = animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+                    var right = animator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+                    var toe = animator.GetBoneTransform(HumanBodyBones.RightToes);
+                    var foot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+                    var front = Vector3.Cross(Vector3.up, right.position - left.position).normalized;
+                    if (Vector3.Dot(toe.position - foot.position, front) < 0) front = -front;
+                    model.transform.rotation = Quaternion.FromToRotation(front, Vector3.forward) * model.transform.rotation;
+                    animator.runtimeAnimatorController = humanMotions;
+                }
+                animator.applyRootMotion = false;
+                animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+                var bottom = model.GetComponentsInChildren<Renderer>().Min(renderer => renderer.bounds.min.y);
+                model.transform.localPosition -= Vector3.up * bottom;
+                entry.model = PrefabUtility.SaveAsPrefabAsset(actor, $"{Generated}/Actors/{entry.id}.prefab");
+                return entry;
+            }
+            finally { UnityEngine.Object.DestroyImmediate(actor); }
         }
 
         static void VerifySecondary(S5WorldArt.Entry[] imported, (string id, JToken row)[] expected)
@@ -92,11 +207,11 @@ namespace S3
 
         static bool ValidId(string id) => id.Length > 0 && id.All(ch => ch == '-' || ch is >= 'a' and <= 'z' or >= '0' and <= '9');
 
-        static string VerifyFile(string project, JToken row)
+        static string VerifyFile(string project, JToken row, string suffix = ".glb", string pathField = "from_project")
         {
-            var source = Path.GetFullPath(Path.Combine(project, row.Value<string>("from_project")));
+            var source = Path.GetFullPath(Path.Combine(project, row.Value<string>(pathField)));
             if (!source.StartsWith(project.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
-                StringComparison.Ordinal) || Path.GetExtension(source) != ".glb")
+                StringComparison.Ordinal) || Path.GetExtension(source) != suffix)
                 throw new InvalidDataException("S4 数据文件必须位于已验收的 Unity 项目内");
             using var stream = File.OpenRead(source);
             using var sha = SHA256.Create();
@@ -131,6 +246,7 @@ namespace S3
         }).ToArray();
 
         static string ModelPath(string id) => $"{Generated}/Imports/{id}.glb";
+        static string MotionPath(string id) => $"{Generated}/Imports/core-{id}.fbx";
 
         static string Fingerprint(byte[] contents)
         {

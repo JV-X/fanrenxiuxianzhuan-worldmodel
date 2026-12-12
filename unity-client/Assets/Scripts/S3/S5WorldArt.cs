@@ -15,10 +15,12 @@ namespace S3
         }
 
         public string handoffSha256;
+        public string librarySha256;
         public Entry[] biomes;
         public Entry[] landmarks;
         public Entry[] coreCharacters;
         public Entry[] secondaryCharacters;
         public Entry[] outerSeaDais;
+        public Entry[] props;
     }
 }

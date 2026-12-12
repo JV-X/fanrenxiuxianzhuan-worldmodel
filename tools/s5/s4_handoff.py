@@ -17,8 +17,8 @@ LANDMARK_IDS = {"yan-fortress-route": "yan-clan-fortress",
                 "outer-sea-transport-hall-ep121": "outer-sea-transport-hall"}
 
 
-def checked_file(project, folder, filename, expected):
-    if not isinstance(filename, str) or Path(filename).name != filename or not filename.endswith(".glb"):
+def checked_file(project, folder, filename, expected, *, suffix=".glb"):
+    if not isinstance(filename, str) or Path(filename).name != filename or not filename.endswith(suffix):
         raise ValueError("S4 合体资源文件名无效")
     file = project / folder / filename
     with file.open("rb") as source:
@@ -97,10 +97,16 @@ def bind_handoff(source=BASELINE, secondary=None):
     if len(characters) != 14:
         raise ValueError("S4 合体交接缺少已验收的 14 个核心造型")
 
+    motions = {}
+    for motion in manifest["coreMotions"]:
+        name = motion["name"]
+        motions[name] = checked_file(project, imports, f"core-{name}.fbx", motion["sha256"], suffix=".fbx")
+    if set(motions) != {"idle", "walk", "run", "jump", "sword-swing", "hit-reaction"}:
+        raise ValueError("S4 核心造型动作交接不完整")
     secondary_levels, secondary_digest = bind_secondary(secondary or source.parent / "unity-secondary-assets")
     return {
         "format": "s5-s4-asset-handoff-v1", "s4_inputs_sha256": receipt_digest,
-        "biomes": biomes, "landmarks": landmarks, "core_characters": characters,
+        "biomes": biomes, "landmarks": landmarks, "core_characters": characters, "core_motions": motions,
         "s4_secondary_inputs_sha256": secondary_digest, "secondary_characters": secondary_levels,
         "outer_sea_dais_lods": [checked_file(project, transport_imports, filename, manifest["auxiliary"][filename])
                                 for filename in ("DaisLOD0.glb", "DaisLOD1.glb", "DaisLOD2.glb")],

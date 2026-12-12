@@ -88,7 +88,13 @@ namespace S3
             landmarks?.Dispose();
             effects?.Dispose();
             effects = new S3Effects(transform, mistShader, boltShader);
-            views = new S3WorldViews(transform, objectShader, ground);
+            S5WorldArt art = null;
+            if (Cultivation && m2.ArtEnabled)
+            {
+                art = Resources.Load<S5WorldArt>("S5WorldArt");
+                if (!art) throw new InvalidOperationException("请先导入已验收的 S4 地标清单");
+            }
+            views = new S3WorldViews(transform, objectShader, ground, art);
             stream = new S3ChunkStream(transform, ground, water, grass);
             loop = new S3WorldLoop(stream, seed, referenceOnly, m2);
             loop.SnapshotReceived += UpdateViews;
@@ -98,10 +104,8 @@ namespace S3
                 loop.QueryReceived += ResolveEventEntrance;
             }
             landmarks = null;
-            if (Cultivation && m2.ArtEnabled)
+            if (art)
             {
-                var art = Resources.Load<S5WorldArt>("S5WorldArt");
-                if (!art) throw new InvalidOperationException("请先导入已验收的 S4 地标清单");
                 landmarks = new S5LandmarkViews(transform, art);
                 loop.WorldReplaced += landmarks.Reset;
                 loop.SnapshotReceived += landmarks.Sync;
