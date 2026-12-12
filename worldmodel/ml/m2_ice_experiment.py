@@ -100,6 +100,9 @@ class IceExperimentModel(TimeSkipModel):
         self.clock = world.tick, world.day_ticks
         return super().advance_gap(world, records, requested_end)
 
+    def _temperature_slope(self, chunk):
+        return climate_features(chunk) @ self.climate
+
     def _surface_inputs(self, chunk, duration, thermal):
         surface = super()._surface_inputs(chunk, duration, thermal)
         if surface is None or self.climate is None:
@@ -113,7 +116,7 @@ class IceExperimentModel(TimeSkipModel):
         times, seconds = sample_path(start, start + duration)
         phase = sun_height(times, day_ticks) - sun_height(start, day_ticks)
         resolution = SURFACE_CELLS // AIR_CELLS
-        slope = climate_features(chunk)[1] @ self.climate
+        slope = self._temperature_slope(chunk)[1]
         slope = slope[tuple(axis[rows] // resolution for axis in indices)]
         path = raw.condition[rows, 0, None] + slope[:, None] * phase
         covered = (path.min(axis=1) >= TEMPERATURES_C[0]) & (path.max(axis=1) <= TEMPERATURES_C[-1])

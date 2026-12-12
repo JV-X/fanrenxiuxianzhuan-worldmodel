@@ -258,6 +258,25 @@ def _prepare_replay(world: WorldState, records: WorldRecords, coord: ChunkCoord,
     return replay
 
 
+def _run_replay_step(
+    replay, replay_records, replayed, run_tick, actions, incoming, on_arrival,
+):
+    context = StepContext(tuple(action for action in actions if _action_applies(action, replayed, replay.entities)),
+                          records=replay_records, replaying=True)
+    for event, at_start in incoming:
+        on_arrival(event)
+        if at_start or event.kind != 'entity':
+            _add_crossing(replay, context, event)
+    run_tick(replay, context)
+    # 自定义阶段 C 若没有消费来水，则在该步末尾合入。
+    for position, amount in context.incoming_water:
+        chunk, row, col = replay.surface_cell(position[0], position[2])
+        chunk.water_depth[row, col] += amount
+    for event, at_start in incoming:
+        if not at_start and event.kind == 'entity':
+            _add_crossing(replay, context, event)
+
+
 def restore(
     world: WorldState,
     records: WorldRecords,
@@ -293,24 +312,12 @@ def restore(
     delivered: dict[CrossingKey, int] = {}
 
     def replay_tick(tick):
-        context = StepContext(tuple(
-            action for action in records.actions_by_tick.get(tick, ())
-            if _action_applies(action, replayed, replay.entities)
-        ), records=replay_records, replaying=True)
-        incoming = crossings.get(tick, ())
-        for event, at_start in incoming:
+        def on_arrival(event):
             if event.key in records.pending_arrivals and event.to_region == coord:
                 delivered[event.key] = tick
-            if at_start or event.kind != 'entity':
-                _add_crossing(replay, context, event)
-        run_tick(replay, context)
-        # 自定义阶段 C 若没有消费来水，则在该步末尾合入。
-        for position, amount in context.incoming_water:
-            chunk, row, col = replay.surface_cell(position[0], position[2])
-            chunk.water_depth[row, col] += amount
-        for event, at_start in incoming:
-            if not at_start and event.kind == 'entity':
-                _add_crossing(replay, context, event)
+
+        _run_replay_step(replay, replay_records, replayed, run_tick, records.actions_by_tick.get(tick, ()),
+                         crossings.get(tick, ()), on_arrival)
 
     if advance_gap is None:
         for tick in range(saved.tick + 1, world.tick + 1):
@@ -355,6 +362,11 @@ def restore(
             if boundary == next_heat:
                 next_heat = next(heat_ticks, None)
 
+    return _merge_replay(world, records, coord, saved, replay, replay_records, origins, delivered)
+
+
+def _merge_replay(world, records, coord, saved, replay, replay_records, origins, delivered):
+    cultivation = records.cultivation
     returning = {entity_id: entity for entity_id, entity in replay.entities.items() if _region(entity.pos) == coord}
     if cultivation is not None:
         returning = {
