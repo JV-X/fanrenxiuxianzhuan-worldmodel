@@ -346,12 +346,16 @@ class SimulationService:
             raise ValueError("ruleset 必须为 m1 或 m2")
         if ruleset == "m1" and {"m2_field", "m2_practice", "m2_world", "m2_entities"} & request.keys():
             raise ValueError("修仙场、吐纳和场景配置只可用于 M2 开局")
+        campaign = request.get('s5_campaign', False)
+        if type(campaign) is not bool or (campaign and ruleset != 'm2'):
+            raise ValueError('s5_campaign 只接受 M2 开局的布尔值')
         scene_config = request.get("m2_world", {})
         raw_entities = request.get("m2_entities", [])
         if not isinstance(scene_config, dict) or not isinstance(raw_entities, list):
             raise ValueError("m2_world 必须为对象，m2_entities 必须为对象数组")
-        entities = tuple(_m2_entity(source) for source in raw_entities)
-        _validate_m2_associations(entities)
+        if campaign:
+            scene_config = {'magic': {}, 'player_sense': {}, 'sea_weather': {}, 'society': {},
+                            **scene_config, 'geography': True}
         geography = scene_config.get("geography", False)
         field_config = request.get("m2_field", {})
         if geography and "m2_field" not in request:
@@ -370,8 +374,17 @@ class SimulationService:
         layout = PLAYTEST_LAYOUT if self._layout_generators is not None else None
         generator = self._generator(generator_name, layout)
         world = WorldState(key, flat_ground=flat_ground, generator=generator)
+        if self._candidate_trace is not None:
+            self._candidate_trace.begin_world()
         if geography is True:
             world.generator = _m2_generator(self._backend('G', generator_name), generator, lambda: world.tick)
+        if campaign:
+            from worldmodel.runtime.s5_campaign import layout as populate_campaign
+
+            scene_config, story_entities = populate_campaign(world, position, scene_config)
+            raw_entities = [*raw_entities, *story_entities]
+        entities = tuple(_m2_entity(source) for source in raw_entities)
+        _validate_m2_associations(entities)
         world.tiered_active = radius >= 2
         world.cultivation_field = field
         if ruleset == "m2":
@@ -394,8 +407,6 @@ class SimulationService:
             simulator.records.cultivation = CultivationLedger()
             _bind_m2_candidates(simulator)
         chunks = self._chunk_manager(world)
-        if self._candidate_trace is not None:
-            self._candidate_trace.begin_world()
         try:
             terrain = chunks.visit(position, ready_radius=radius)
             simulator.restore(terrain.coord, terrain=terrain)
@@ -510,6 +521,11 @@ class SimulationService:
         if scene is None and "m2_actions" in request:
             raise ValueError("m2_actions 需要已配置的 M2 场景")
         m2_actions = scene.prepare(world, request.get("m2_actions", []), raw_events) if scene else ()
+        if scene is not None and world.tick == 0 and 'relics' in scene.components and 'resources' in scene.components:
+            from worldmodel.runtime.s5_campaign import opening_events
+
+            if opening := opening_events(world, simulator.records):
+                raw_events = opening + (raw_events or [])
         meditate = request.get("meditate")
         if "meditate" in request and (world.cultivation_practice is None or type(meditate) is not bool):
             raise ValueError("meditate 只接受 M2 世界的布尔值")
@@ -604,9 +620,15 @@ class SimulationService:
                     domains.append('practice')
                 if world.magic_state is not None:
                     domains.append('magic')
-                domains.extend(name for name in ('player_sense', 'society') if name in scene.components)
-                if 'ecology' in scene.components:
-                    snapshot['m2_observation_domains'] = ['ecology']
+                domains.extend(name for name in ('player_sense', 'society', 'relics', 'resources') if name in scene.components)
+                observations = ['ecology'] if 'ecology' in scene.components else []
+                if 'relics' in scene.components:
+                    from worldmodel.runtime.s5_campaign import enabled as campaign_enabled
+
+                    if campaign_enabled(scene):
+                        observations.append('campaign')
+                if observations:
+                    snapshot['m2_observation_domains'] = observations
             snapshot['m2_action_domains'] = domains
             practice = world.cultivation_practice
             if practice is not None:
@@ -672,6 +694,11 @@ class SimulationService:
                 return {"tick": world.tick, "scene": projected}
             if scene is None:
                 raise ValueError("当前世界未配置 M2 场景")
+            if domain == 'campaign':
+                from worldmodel.runtime.s5_campaign import interactions
+
+                options = interactions(world, self._simulator.records.cultivation)
+                return {'tick': world.tick, 'scene': {'interactions': options}}
             if domain == "caves":
                 caves = scene.components.get("caves")
                 positions = request.get("positions", [list(world.entities[PLAYER].pos)])

@@ -54,3 +54,88 @@ class ReleaseBindingTests(TestCase):
         service.handle({'op': 'teleport', 'position': [320., .875, 64.]})
         near = service.query(query | {'visible_only': True})['scene']['creatures']
         self.assertEqual([row['id'] for row in near], ['m2:distant'])
+
+    def test_campaign_opening_places_unique_item_and_restores_its_identity(self):
+        service = SimulationService()
+        self.addCleanup(service.close)
+        opened = service.handle({'op': 'start', 'ruleset': 'm2', 's5_campaign': True, 'active_radius': 0})
+        self.assertEqual(opened['cultivation']['realm'], 0)
+        identity = 'm2:story:ep003-green-vial'
+        self.assertIn(identity, [entity['id'] for entity in opened['entities']])
+        with TemporaryDirectory() as temporary:
+            path = str(Path(temporary) / '开局.json')
+            service.handle({'op': 'save', 'path': path})
+            service.handle({'op': 'load', 'path': path})
+            service.handle({'op': 'step'})
+            state = service.query({'op': 'm2_identity', 'identity': identity})['state']
+            self.assertEqual(state['kind'], 'item')
+            self.assertIsNone(state['holder'])
+            service.handle({'op': 'save', 'path': path})
+            service.handle({'op': 'load', 'path': path})
+            service.handle({'op': 'step'})
+            ledger = service._simulator.records.cultivation
+            self.assertEqual(sum(event['identity'] == identity for _, event in ledger.to_data()), 1)
+
+    def test_campaign_dais_reuses_held_permit_and_ruin_claims_once(self):
+        from worldmodel.chunks.m2_geography import LANDMARKS
+        from worldmodel.runtime.s5_campaign import RUIN, RUIN_CORE, SEA_PORTALS, TRAVEL_PERMIT, TRIPOD
+        from worldmodel.runtime.self_test import SEED
+        from worldmodel.schema.units import chunk_at
+
+        service = SimulationService()
+        self.addCleanup(service.close)
+        opened = service.handle({'op': 'start', 'ruleset': 'm2', 's5_campaign': True, 'seed': SEED,
+                                 'active_radius': 0, 'm2_practice': {'realm': 3, 'mana': 90.}})
+        self.assertIn('campaign', opened['m2_observation_domains'])
+        service.handle({'op': 'step'})
+        relics = service.query({'op': 'm2_state', 'domain': 'relics'})['scene']
+
+        def travel(position):
+            return service.handle({'op': 'teleport', 'position': list(position)})
+
+        def use(action):
+            frame = service.handle({'op': 'step', 'm2_actions': [action]})
+            return frame['m2_results'][-1], frame
+
+        def interaction():
+            choices = service.query({'op': 'm2_state', 'domain': 'campaign'})['scene']['interactions']
+            return choices[0]['action']
+
+        origin, destination = (relics['portals'][key]['position'] for key in SEA_PORTALS)
+        travel(origin)
+        refused, _ = use(interaction())
+        self.assertFalse(refused['applied'])
+        service.handle({'op': 'step', 'actions': [{'kind': 'pickup', 'target': TRAVEL_PERMIT, 'source': 'player'}]})
+        admitted, arrived = use(interaction())
+        self.assertTrue(admitted['applied'], admitted)
+        self.assertEqual(arrived['player']['pos'], destination)
+        self.assertEqual(arrived['cultivation']['mana'], 78.)
+        state = service.query({'op': 'm2_identity', 'identity': TRAVEL_PERMIT})['state']
+        self.assertEqual(state['holder'], 'm2:player')
+
+        x, z = LANDMARKS['xutian-inner-hall'].entrance_xz
+        ground, _ = service._simulator.world.make_chunk(chunk_at(x, z)).ground(x, z)
+        before = travel((x, ground + .875, z))
+        early, _ = use({'kind': 'enter_event', 'event': 'xutian'})
+        self.assertFalse(early['accepted'])
+        remaining = 480 - before['tick'] - 1
+        while remaining > 0:
+            batch = min(remaining, 240)
+            service.handle({'op': 'step', 'ticks': batch})
+            remaining -= batch
+        admitted, _ = use({'kind': 'enter_event', 'event': 'xutian'})
+        self.assertTrue(admitted['accepted'])
+        for number, point in enumerate(relics['ruins'][RUIN]['gates'], 1):
+            travel(point)
+            result, _ = use(interaction())
+            self.assertEqual(result['gate'], number)
+        travel(relics['formations'][RUIN_CORE]['position'])
+        result, _ = use(interaction())
+        self.assertTrue(result['applied'])
+        claim = interaction()
+        result, _ = use(claim)
+        self.assertEqual(result['item'], TRIPOD)
+        hint = service.query({'op': 'm2_state', 'domain': 'campaign'})['scene']['interactions']
+        self.assertEqual(hint, [])
+        result, _ = use(claim)
+        self.assertFalse(result['applied'])
