@@ -51,6 +51,38 @@ class M2EnvironmentCandidateTests(unittest.TestCase):
         self.assertGreater(actual.chunk((0, 0)).humidity.mean(), expected.chunk((0, 0)).humidity.mean())
         self.assertEqual(trace.summary()['executed_clusters'], ['A'])
 
+    def test_release_retains_the_wind_used_for_physics(self):
+        from worldmodel.ml.m2_environment_release import ReleaseEnvironment
+
+        actual = WorldState(WorldKey(49), flat_ground=0.)
+        expected = WorldState(actual.key, flat_ground=0.)
+        for world in (actual, expected):
+            world.chunk((0, 0))
+            world.tick = 807
+            world.weather.wind = (8., .2, -3.)
+        ReleaseEnvironment(self.weights(wind=.66))(actual, StepContext())
+        stage_a_environment.step(expected, StepContext())
+        np.testing.assert_allclose(actual.chunk((0, 0)).wind, expected.chunk((0, 0)).wind,
+                                   rtol=0., atol=1e-12)
+
+    def test_release_limits_dense_smoke_inference_and_keeps_the_plume_conservative(self):
+        from worldmodel.ml.m2_environment_release import ReleaseEnvironment
+
+        actual = WorldState(WorldKey(49), flat_ground=0.)
+        expected = WorldState(actual.key, flat_ground=0.)
+        for world in (actual, expected):
+            chunk = world.chunk((0, 0))
+            chunk.smoke[1, 3:13, 3:13] = .045
+            chunk.smoke[1, 5, 5] = .5
+            chunk.wind[..., 0] = .7
+        trace = self.weights(rise=.2)
+        ReleaseEnvironment(trace)._transport(actual, "smoke", diffuse=.009, buoyancy=True)
+        stage_a_environment._transport(expected, "smoke", diffuse=.009, buoyancy=True)
+        smoke, reference = (world.chunk((0, 0)).smoke for world in (actual, expected))
+        self.assertLessEqual(trace.summary()["routes"]["A"]["rows"], 8)
+        self.assertNotEqual(smoke[2, 5, 5], reference[2, 5, 5])
+        self.assertAlmostEqual(smoke.sum(), reference.sum(), places=12)
+
     def weights(self, *, temperature=0., wind=0., east=0., rise=0., wetting=0.):
         from worldmodel.ml.m2_environment_candidate import A_FEATURES, A_TARGETS
 

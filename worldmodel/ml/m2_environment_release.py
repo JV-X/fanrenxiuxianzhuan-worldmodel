@@ -4,11 +4,14 @@ import numpy as np
 
 from worldmodel.ml.m2_environment_candidate import (
     EnvironmentCandidate, _DIRECTIONS, _FRACTION_SCALE, _WEATHER_END, _WEATHER_OUTPUTS,
-    _WeatherProjection, _air_inputs, _unique_rows, _weather_rows,
+    _WeatherProjection, _air_inputs, _flow_rows, _unique_rows, _weather_rows,
 )
 from worldmodel.schema.units import AIR_CELL_M, AIR_LEVEL_HEIGHTS, DT
 from worldmodel.sim import stage_a_environment as physics
 from worldmodel.sim.m2_atmosphere import _MAX_CELL
+
+
+_SMOKE_MODEL_CELLS_PER_CHUNK = 8
 
 
 class ReleaseEnvironment(EnvironmentCandidate):
@@ -26,13 +29,56 @@ class ReleaseEnvironment(EnvironmentCandidate):
             # 日相和底温是宏观边界条件。湿雾可学习局地变化，不能改变日温的周期和相位。
             values[:, 0] = (item.chunk.base_temp + 4. * warmth) / 20.
             np.clip(values[:, 1:5], [.22, .047, .22, .060], [.26, .063, .26, .080], out=values[:, 1:5])
-            if world.sea_weather is not None:
-                # 暴心能增强实际风，暴风半径外的风不受暴心所在层的平均值影响。
-                values[:, 5] = layer_wind
-            else:
-                np.clip(values[:, 5], layer_wind - .012, layer_wind + .012, out=values[:, 5])
+            # 碰撞和碎片速度使用可复演的分层风，避免把相邻格的预测偏差累加到碰撞时点。
+            values[:, 5] = layer_wind
             fog |= item.publish(values)
         return fog
+
+    def _transport(self, world, field, diffuse=0., buoyancy=False):
+        if not buoyancy:
+            physics._transport(world, field, diffuse=diffuse)
+            return
+
+        plumes = []
+        observations = []
+        for chunk in world.chunks.values():
+            density = getattr(chunk, field)
+            indices = np.flatnonzero(density)
+            if not indices.size:
+                continue
+            if indices.size > _SMOKE_MODEL_CELLS_PER_CHUNK:
+                ranks = np.argpartition(density.ravel()[indices], -_SMOKE_MODEL_CELLS_PER_CHUNK)
+                indices = np.sort(indices[ranks[-_SMOKE_MODEL_CELLS_PER_CHUNK:]])
+            cells = np.unravel_index(indices, density.shape)
+            plumes.append((density, cells))
+            observations.append(_flow_rows(density[cells], cells[0], chunk.wind[cells], chunk.roof[cells],
+                                           np.full(len(indices), diffuse)))
+        if not plumes:
+            return
+
+        # 浓烟用同一步的一个预测批次，扩散到周边的大量低浓度格沿用定量输运。
+        learned = self._fractions(np.concatenate(observations), world.tick)
+        changed = {}
+        offset = 0
+        for density, cells in plumes:
+            end = offset + len(cells[0])
+            changed[id(density)] = cells, learned[offset:end] * density[cells][:, None]
+            offset = end
+
+        def horizontal(density, wind, diffuse):
+            cells, flux = changed[id(density)]
+            amounts = physics._horizontal_flux(density, wind, diffuse)
+            for amount, direction in zip(amounts, (0, 1, 4, 5), strict=True):
+                amount[cells] = flux[:, direction]
+            return amounts
+
+        def vertical(density, wind, roof):
+            cells, flux = changed[id(density)]
+            up, down = physics._vertical_flux(density, wind, roof)
+            up[cells], down[cells] = flux[:, 3], flux[:, 2]
+            return up, down
+
+        physics._transport(world, field, diffuse=diffuse, buoyancy=True, horizontal=horizontal, vertical=vertical)
 
     def _outgoing(self, air, inventory):
         keys, rows = _air_inputs(air, inventory)
