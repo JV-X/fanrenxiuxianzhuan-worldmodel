@@ -143,7 +143,9 @@ unity run "$project" --timeout 420 --log-file "$qa/s5-full-library-wiring.log" -
 
 参考首轮在 1920×1080 从默认种子神手谷步行至黄枫谷，位于世界坐标 `(1214.15, 39.09, 257.13)`。第 14,076 步完成步行段，采样 61,969 帧、零失焦、零模型碰撞准备错误，平均 65.38 FPS、P99 帧时间 52.63 毫秒。第 14,078 步的引气提示条件未满足。自动输入当时只确认脚底接地，未等待速度低于引气的 0.15 米／秒门槛。复跑加入速度校验与短暂等待，并在真实引气成功后保存 `灵眼起修检查点.json`。首轮回执见 `assets/qa/s5/campaign-editor-reference/summary.json`，完整实机与正式权重仍待验收。
 
-参考复跑于第 14,076 步再次步行抵达灵眼，第 14,082 步站稳后正常引气，已写入起修检查点。该轮前半程有桌面失焦，作为功能取证。落云宗改线另在独立 Unity 批处理中调用真实突破，回执确认一个天兆外观在服务时限结束后退场。回执在 `assets/qa/s5/campaign-editor-reference-r2/` 和 `assets/qa/s5/reference-build/s5-cave-omen.log`。
+参考复跑于第 14,076 步再次步行抵达灵眼，第 14,082 步站稳后正常引气，已写入起修检查点。此轮沿旧路线在黄枫谷经历三次突破，至第 35,685 步进入元婴。前半程失焦显著拖慢步进，一小时上限触发前连续飞行 1,517.30 米，运行错误和碰撞准备异常均为 0。该轮整段未通过。落云宗改线另在独立 Unity 批处理中调用真实突破，回执确认一个天兆外观在服务时限结束后退场。见 `assets/qa/s5/campaign-editor-reference-r2/summary.json` 和 `assets/qa/s5/reference-build/s5-cave-omen.log`。
+
+共享并压缩全库贴图后，隔离项目实测生成 arm64 参考应用，Unity 构建为 1,759,848,084 字节，ZIP 为 762,591,120 字节。随包运行环境在空用户目录中通过开局、引气、吐纳、神识扣费与签名校验。产物位于 `assets/builds/s5-reference/`。全库参考应用可带 `-s5ArtPreview` 启动。正式版签验仍使用同一套终版六簇权重完成双端全路线。
 
 ```bash
 project="$PWD/assets/qa/s5/reference-workspace/unity-client"
