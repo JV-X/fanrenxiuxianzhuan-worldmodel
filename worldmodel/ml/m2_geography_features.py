@@ -20,6 +20,8 @@ GEOGRAPHY_FEATURES = (
       for index in range(len(sources)) for column in ("dx_m", "dy_m", "dz_m", "radius_m", "strength")),
 )
 GEOGRAPHY_TARGETS = (*M2_BIOMES, "spirit_background", "spirit_vein", "spirit_eye")
+G_MAP_FEATURES = GEOGRAPHY_FEATURES
+G_MAP_TARGETS = (*GEOGRAPHY_TARGETS, "seafloor_cut_m")
 
 
 def geography_features(key: WorldKey, x, z, *, y=None) -> SurfaceGrid:

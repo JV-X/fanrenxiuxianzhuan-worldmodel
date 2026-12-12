@@ -47,6 +47,7 @@ class OfflineChunk:
     removed_generated: frozenset[str] = frozenset()
     neighbors: tuple[ChunkCoord, ...] = ()
     streamed: bool = False
+    isolated_player_through: int | None = None
 
     def to_dict(self) -> dict:
         from worldmodel.schema.protocol import chunk_to_dict
@@ -59,10 +60,11 @@ class OfflineChunk:
         if (
             self.chunk is None and self.weather == Weather() and self.local_weather is None
             and not entities and not self.removed_generated and not self.neighbors and not self.streamed
+            and self.isolated_player_through is None
         ):
             # 生成器可以复原全部内容。保留坐标和时刻，读档后仍能按离屏区处理未来来水。
             return {'tick': self.tick}
-        return {
+        data = {
             'tick': self.tick,
             'weather': asdict(self.weather),
             'local_weather': asdict(self.local_weather) if self.local_weather is not None else None,
@@ -72,6 +74,9 @@ class OfflineChunk:
             'neighbors': self.neighbors,
             'streamed': self.streamed,
         }
+        if self.isolated_player_through is not None:
+            data['isolated_player_through'] = self.isolated_player_through
+        return data
 
 
 @dataclass(slots=True)
@@ -113,6 +118,7 @@ class WorldRecords:
     pending_arrivals: dict[CrossingKey, int] = field(default_factory=dict)
     delivered_arrivals: dict[CrossingKey, int] = field(default_factory=dict)
     influenced_regions: set[ChunkCoord] = field(default_factory=set)
+    isolated_player_regions: set[ChunkCoord] = field(default_factory=set)
     _crossings_by_region: dict[ChunkCoord, dict[CrossingKey, Crossing]] = field(default_factory=dict)
     cultivation: 'CultivationLedger | None' = None
 
@@ -312,12 +318,17 @@ class WorldRecords:
             if identities.intersection(entities):
                 raise ValueError('offline entity is already present in another chunk')
             identities.update(entities)
+            isolated_through = saved.get('isolated_player_through')
+            if isolated_through is not None:
+                if type(isolated_through) is not int or not saved['tick'] <= isolated_through <= world.tick:
+                    raise ValueError('隔离玩家的世界步无效')
+                records.isolated_player_regions.add(coord)
             records.offscreen[coord] = OfflineChunk(
                 saved['tick'], weather_from_dict(saved['weather']) if 'weather' in saved else Weather(),
                 weather_from_dict(saved['local_weather']) if saved.get('local_weather') is not None else None,
                 chunk_from_dict(saved['chunk'], world) if saved.get('chunk') is not None else None,
                 entities, unmodified, removed, tuple(map(tuple, saved.get('neighbors', ()))),
-                saved.get('streamed', False),
+                saved.get('streamed', False), isolated_through,
             )
         if 'cultivation' in data:
             from worldmodel.schema.cultivation_ledger import CultivationLedger

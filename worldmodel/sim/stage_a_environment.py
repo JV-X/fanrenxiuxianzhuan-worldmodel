@@ -1,3 +1,4 @@
+from collections import OrderedDict
 from itertools import product
 from math import acos, atan2, cos, dist, hypot, sin, tau
 from random import Random
@@ -8,7 +9,7 @@ from worldmodel.schema.units import AIR_CELLS, AIR_CELL_M, AIR_LEVEL_HEIGHTS, CH
 from worldmodel.schema.world_state import Weather, WorldState
 from worldmodel.schema.protocol import StepContext
 from worldmodel.sim.environment_geometry import CENTERS, air_weights, geometry_for
-from worldmodel.sim.geometry import line_blocked
+from worldmodel.sim.geometry import EPSILON, box_contact, line_blocked
 
 WIND_LIMIT = 45.0
 RAIN_RATE = 0.36 * DT
@@ -337,27 +338,65 @@ def add_light(world: WorldState, position, strength: float, *, radius: float = 2
     geometry = geometry_for(world)
     if geometry.grids.keys() != world.chunks.keys():
         geometry.sync(world)
-    ignore = (source,) if source else ()
     x, _, z = position
-    west, south = chunk_at(x - radius, z - radius)
-    east, north = chunk_at(x + radius, z + radius)
-    for coord, grid in geometry.grids.items():
-        if not (west <= coord[0] <= east and south <= coord[1] <= north):
-            continue
-        points = grid.points
-        distance = np.sqrt(np.sum((points - position)**2, axis=-1))
+    west, south = chunk_at(x - radius - EPSILON, z - radius - EPSILON)
+    east, north = chunk_at(x + radius + EPSILON, z + radius + EPSILON)
+    coords = tuple(sorted(coord for coord in world.chunks.keys() | world.passive_chunks.keys()
+                          if west <= coord[0] <= east and south <= coord[1] <= north))
+    ground = {coord: chunk.height for coord in coords
+              if (chunk := world.chunks.get(coord) or world.passive_chunks.get(coord)) is not None}
+    blockers = tuple((entity.id, entity.pos, entity.half) for entity in world.entities.values()
+                     if entity.id != source and entity.solid and entity.integrity > 0.
+                     and all(abs(center - origin) <= radius + half + EPSILON
+                             for center, origin, half in zip(entity.pos, position, entity.half)))
+    cache = world.environment_cache.setdefault('point_lights', OrderedDict())
+    key = source, tuple(position), radius
+    cached = cache.get(key)
+    active = tuple(coord for coord in coords if coord in geometry.grids)
+    grids = tuple(geometry.grids[coord] for coord in active)
+    if (cached is None or cached[0] != blockers or len(grids) != len(cached[1])
+            or any(left is not right for left, right in zip(grids, cached[1])) or ground.keys() != cached[2].keys()
+            or any(not np.array_equal(height, cached[2][coord]) for coord, height in ground.items())):
+        factors = _light_factors(world, geometry, position, radius, source, active, ground, blockers)
+        cache[key] = blockers, grids, {coord: height.copy() for coord, height in ground.items()}, factors
+        if len(cache) > 32:
+            cache.popitem(last=False)
+    else:
+        factors = cached[3]
+        cache.move_to_end(key)
+    for coord, indices, distances in factors:
         light = world.chunks[coord].light
-        for index in zip(*np.nonzero(distance < radius)):
-            endpoint = tuple(points[index])
-            if not line_blocked(world, position, endpoint, ignore=ignore):
-                contribution = strength * (1.0 - distance[index] / radius)**2
-                light[index] = min(1.0, light[index] + contribution)
+        light[indices] = np.minimum(1., light[indices] + strength * distances ** 2)
+
+
+def _light_factors(world, geometry, position, radius, source, coords, ground, blockers):
+    ignore = (source,) if source else ()
+    high = max((float(height.max()) for height in ground.values()), default=-float('inf'))
+    factors = []
+    for coord in coords:
+        grid = geometry.grids[coord]
+        points = grid.points
+        delta = points - position
+        distance = np.sqrt(np.sum(delta**2, axis=-1))
+        visible = [index for index in zip(*np.nonzero(distance < radius))
+                   if not (any(box_contact(position, delta[index], center, half) is not None
+                               for _, center, half in blockers)
+                           if min(position[1], points[index][1]) > high
+                           else line_blocked(world, position, tuple(points[index]), ignore=ignore))]
+        if visible:
+            indices = tuple(np.asarray(axis, dtype=np.intp) for axis in zip(*visible))
+            factors.append((coord, indices, 1. - distance[indices] / radius))
+    return factors
+
+
+def sound_shielded(world: WorldState, start, listener, *, source: str = '', target: str = '') -> bool:
+    ignore = tuple(name for name in (source, target) if name)
+    return line_blocked(world, start, listener, ignore=ignore)
 
 
 def sound_level(world: WorldState, start, listener, strength: float, *, source: str = '', target: str = '') -> float:
-    ignore = tuple(name for name in (source, target) if name)
     distance = dist(start, listener)
-    shielding = 0.12 if line_blocked(world, start, listener, ignore=ignore) else 1.0
+    shielding = 0.12 if sound_shielded(world, start, listener, source=source, target=target) else 1.0
     return max(0.0, strength) * shielding / (1.0 + (distance / 8.0)**2)
 
 

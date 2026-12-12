@@ -9,7 +9,7 @@ from worldmodel.schema.ledger import Crossing, CrossingKey, OfflineChunk, Replay
 from worldmodel.schema.protocol import Action, StepContext
 from worldmodel.schema.units import ChunkCoord, Position, chunk_at
 from worldmodel.schema.world_state import ChunkState, Entity, WorldState
-from worldmodel.sim.m2_item_custody import admit_arrival
+from worldmodel.sim.m2_item_custody import admit_arrival, remember_replayed_item_crossing
 from worldmodel.sim.stage_c_water import MIN_DEPTH, initialize_streamed_soil_wetness
 from worldmodel.sim.stage_d_records import _follows_player, render_entity
 
@@ -259,10 +259,10 @@ def _prepare_replay(world: WorldState, records: WorldRecords, coord: ChunkCoord,
 
 
 def _run_replay_step(
-    replay, replay_records, replayed, run_tick, actions, incoming, on_arrival,
+    replay, replay_records, replayed, run_tick, actions, incoming, on_arrival, *, boundary_reads=None,
 ):
     context = StepContext(tuple(action for action in actions if _action_applies(action, replayed, replay.entities)),
-                          records=replay_records, replaying=True)
+                          records=replay_records, replaying=True, replay_boundary_reads=boundary_reads)
     for event, at_start in incoming:
         on_arrival(event)
         if at_start or event.kind != 'entity':
@@ -285,6 +285,7 @@ def restore(
     *,
     advance_gap: Callable[[WorldState, WorldRecords, int], bool] | None = None,
     settle_before_heat: int = 0,
+    omit_neighbor_player: bool = False,
 ) -> ChunkState:
     if type(settle_before_heat) is not int or settle_before_heat < 0:
         raise ValueError("time skip settling window must be a non-negative number of ticks")
@@ -292,6 +293,8 @@ def restore(
     if saved is None:
         return world.chunk(coord)
     replay = _prepare_replay(world, records, coord, saved)
+    if omit_neighbor_player and 'player' not in saved.entities:
+        replay.entities.pop('player', None)
     replayed = set(replay.chunks)
     if advance_gap is not None and replay.sea_weather is not None and replay.sea_weather.overlaps_steps(
         replayed, saved.tick, world.tick,
@@ -368,12 +371,11 @@ def restore(
 def _merge_replay(world, records, coord, saved, replay, replay_records, origins, delivered):
     cultivation = records.cultivation
     returning = {entity_id: entity for entity_id, entity in replay.entities.items() if _region(entity.pos) == coord}
-    if cultivation is not None:
-        returning = {
-            key: entity for key, entity in returning.items()
-            if admit_arrival(world, cultivation, entity, origins.get(key, coord), world.tick)
-        }
     duplicates = returning.keys() & world.entities.keys()
+    if cultivation is not None:
+        duplicates = {key for key in duplicates if admit_arrival(
+            world, cultivation, returning[key], origins.get(key, coord), world.tick,
+        )}
     if duplicates:
         transferred = {
             event.target for event in records.entering(coord, saved.tick, world.tick) if event.kind == 'entity'
@@ -384,6 +386,13 @@ def _merge_replay(world, records, coord, saved, replay, replay_records, origins,
         # 玩家和随行物从活动区跨入时始终保留在活动表，影子中的旧副本不能覆盖它们。
         for entity_id in duplicates:
             del returning[entity_id]
+    outgoing = tuple(event for event in replay_records.crossings if event.from_region == coord
+                     and remember_replayed_item_crossing(world, cultivation, event))
+    if cultivation is not None:
+        returning = {
+            key: entity for key, entity in returning.items()
+            if admit_arrival(world, cultivation, entity, origins.get(key, coord), world.tick)
+        }
     # 只有请求的区块加入活动世界。影子结果只用于提供当时的邻区边界条件。
     world.chunks[coord] = replay.chunks[coord]
     world.entities.update(returning)
@@ -393,6 +402,7 @@ def _merge_replay(world, records, coord, saved, replay, replay_records, origins,
         world.local_weather.pop(coord, None)
     world.passive_chunks.pop(coord, None)
     del records.offscreen[coord]
+    records.isolated_player_regions.discard(coord)
     world.environment_cache.clear()
     for entity_id in saved.entities.keys() | returning.keys():
         if entity_id in replay_records.entity_deltas:
@@ -402,8 +412,8 @@ def _merge_replay(world, records, coord, saved, replay, replay_records, origins,
     for key, tick in delivered.items():
         records.delivered_arrivals[key] = tick
         del records.pending_arrivals[key]
-    for event in replay_records.crossings:
-        if event.from_region == coord and records.record_crossing(event):
+    for event in outgoing:
+        if records.record_crossing(event):
             destination = records.offscreen.get(event.to_region)
             if destination is None or destination.tick >= event.tick:
                 records.pending_arrivals[event.key] = world.tick + 1

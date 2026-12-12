@@ -1,0 +1,165 @@
+"""为同一组六簇候选权重采集十一项实际验收证据。"""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+
+from worldmodel.exams import grader, m2_grader
+from worldmodel.exams.m2_cases import run_case
+from worldmodel.ml.m2_backends import candidate_service
+from worldmodel.ml.m2_candidate_trace import CandidateTrace
+from worldmodel.ml.m2_dataset import audit_m2_dataset
+from worldmodel.ml.m2_experts import CLUSTERS
+from worldmodel.ml.m2_wet_fire_acceptance import evaluate as wet_fire
+from worldmodel.schema.units import TICK_RATE, chunk_at
+from worldmodel.runtime.self_test import SEED
+
+
+def _check(ok, **evidence):
+    return {'status': 'passed' if ok else 'failed', **evidence}
+
+
+def _data_evidence(directory, dataset, checksums):
+    audit = audit_m2_dataset(dataset, require_production=True)
+    reports = {}
+    for cluster in CLUSTERS:
+        report = json.loads((directory / f'{cluster}.report.json').read_bytes())
+        if (report.get('status') != 'candidate_trained' or report.get('cluster') != cluster
+                or report['dataset_audit']['manifest_sha256'] != audit['manifest_sha256']
+                or report['artifacts']['weights-fp16.safetensors']['sha256'] != checksums[cluster]['sha256']):
+            raise ValueError(f'{cluster} 权重与训练报告或通过审计的数据清单不一致')
+        reports[cluster] = report['artifacts']['weights-fp16.safetensors']
+    return _check(audit['seed_overlaps'] == audit['layout_family_overlaps']
+                  == audit['reference_configuration_overlaps'] == 0, data=audit, bound_weights=reports)
+
+
+def _routing(traces):
+    combined = {}
+    for trace in traces:
+        for cluster, load in trace.summary(sample_limit=0)['routes'].items():
+            family_counts, expert_counts = combined.setdefault(cluster, (
+                [0] * len(load['family_counts']), [[0] * len(group) for group in load['expert_counts']],
+            ))
+            for index, family in enumerate(load['family_counts']):
+                family_counts[index] += family
+                for expert, count in enumerate(load['expert_counts'][index]):
+                    expert_counts[index][expert] += count
+    return combined
+
+
+def _conservation(factory):
+    from worldmodel.exams.m2_cases_life import _creature
+
+    seed = m2_grader.m2_seed_for('development', 100_153)
+    home, away = [490., .875, 104.], [-170., .875, 104.]
+    position, pond = [511.8, 1., 118.], [515., 1., 118.]
+    source, destination = (chunk_at(point[0], point[2]) for point in (position, pond))
+    identity = 'm2:s5-migrant'
+    routes = {}
+    for mode in ('present', 'away', 'split'):
+        service = factory()
+        try:
+            service.handle({'op': 'start', 'ruleset': 'm2', 'seed': seed, 'flat_ground': 0.,
+                            'position': home, 'active_radius': 1, 'm2_world': {'ecology': {
+                                'creatures': [_creature('s5-migrant', position, thirst=.9, health=3., poison=1., speed=6)],
+                                'resources': [{'id': 'm2:s5-pond', 'kind': 'water', 'position': pond}],
+                            }}})
+            service.handle({'op': 'step'})
+            streamed = True
+            if mode != 'present':
+                snapshot = service.handle({'op': 'teleport', 'position': away, 'active_radius': 0})
+                streamed = source not in snapshot['active_chunks'] and destination not in snapshot['active_chunks']
+            for half in (1, 2):
+                for _ in range(300 * TICK_RATE // 240):
+                    snapshot = service.handle({'op': 'step', 'ticks': 240})
+                if mode == 'split' and half == 1:
+                    checkpoint = service.handle({'op': 'teleport', 'position': home, 'active_radius': 1})
+                    returned = service.handle({'op': 'teleport', 'position': away, 'active_radius': 0})
+                    streamed &= (source in checkpoint['active_chunks'] and source not in returned['active_chunks']
+                                 and checkpoint['tick'] == returned['tick'] == 1 + 300 * TICK_RATE)
+            if mode != 'present':
+                snapshot = service.handle({'op': 'teleport', 'position': home, 'active_radius': 1})
+            ledger = service._simulator.records.cultivation
+            history = [(tick, event) for tick, event in ledger.to_data() if event['identity'] == identity]
+            queried = [ledger.inspect(identity, step) for step in (0, 1, 2, snapshot['tick'])]
+            routes[mode] = {'streamed': streamed, 'tick': snapshot['tick'], 'history': history, 'states': queried}
+        finally:
+            service.close()
+    reference = routes['present']
+    observed = [event['kind'] for _, event in reference['history']]
+    return _check(observed == ['spawn_creature', 'move_creature', 'kill_creature']
+                  and reference['states'][0] is None and reference['states'][-1]['alive'] is False
+                  and reference['states'][-1]['region'] == destination
+                  and all(route == reference for route in routes.values()), seed=seed, routes=routes)
+
+
+def evaluate_candidate(directory, dataset, manifest):
+    directory = Path(directory)
+    exam_sources = m2_grader.load_manifest(manifest)
+    cases = {case['id']: case for paper in exam_sources['papers'] for case in paper['cases']}
+    checkpoint_paths = {cluster: directory / f'{cluster}.safetensors' for cluster in CLUSTERS}
+    source = CandidateTrace(checkpoint_paths)
+    traces = []
+
+    def create():
+        service, trace = candidate_service(source)
+        traces.append(trace)
+        return service
+
+    service = create()
+    try:
+        checksums = traces[-1].summary(sample_limit=0)['checkpoints']
+        data = _data_evidence(directory, dataset, checksums)
+        service.handle({'op': 'start', 'ruleset': 'm2', 'seed': SEED, 'active_radius': 1,
+                        'm2_world': {'geography': True}})
+        service.handle({'op': 'step', 'ticks': TICK_RATE})
+        sim = service._simulator
+        m1 = grader.grade_exam(set(range(1, 8)), stages=sim.stages, generator=service._backend('G', 'm2-g'),
+                               time_skip=sim.time_skip)
+    finally:
+        service.close()
+    m2 = m2_grader.grade_exam(manifest_path=manifest, service_factory=create)
+    # 明确另读原冷潭题，直接验实际学习调用与冰厚误差。
+    cold_stats = []
+
+    before_cold = len(traces)
+    cold = run_case(cases['B-580'], service_factory=create)
+    for trace in traces[before_cold:]:
+        calls = trace.summary(sample_limit=0)['routes'].get('T')
+        if calls:
+            cold_stats.append(calls['calls'])
+    burn = wet_fire(service_factory=create, legacy_fallback=True)
+    activation = max((trace.summary(sample_limit=0)['step_activation']['max_online_active_parameters'] or 0
+                      for trace in traces), default=0)
+    routing = _routing(traces)
+    executed = set(routing)
+    parameters = sum(weight['parameters'] for weight in checksums.values())
+    size = sum(weight['bytes'] for weight in checksums.values())
+    lifecycle = next(row for paper in m2['papers'] for row in paper['cases'] if row['id'] == 'A-159')
+    precise_lifecycle = _conservation(create)
+    results = {
+        'candidate_binding': _check(executed == set(CLUSTERS), checksums=checksums, executed=sorted(executed)),
+        'frozen_exams': _check(m1['offline_status'] == m2['status'] == 'passed'
+                               and m1['critical_errors'] == m2['critical_errors'] == 0, m1=m1, m2=m2),
+        'data_isolation': data,
+        'total_parameters': _check(22_000_000 <= parameters <= 25_000_000, actual=parameters),
+        'weight_size': _check(45_000_000 <= size <= 100_000_000, bytes=size),
+        'step_activation': _check(0 < activation <= 4_100_000, maximum=activation),
+        'routing': _check(executed == set(CLUSTERS) and all(
+            min(families) > 0 and min(count for group in experts for count in group) > 0
+            for families, experts in routing.values()), routed_counts=routing),
+        'main_loop_p99': _check(burn['gates']['main_loop_p99_under_8_ms'], timings=burn['latency']),
+        'conservation': _check(lifecycle['passed'] and precise_lifecycle['status'] == 'passed',
+                               migration=lifecycle, ten_minute=precise_lifecycle),
+        'burn_return': _check(burn['passed'], evidence=burn),
+        'cold_pond': _check(bool(cold_stats) and cold['pond_streamed_full_600_seconds']
+                            and cold['pond_away_ice_absolute_error_m'] <= .01
+                            and cold['pond_split_ice_absolute_error_m'] <= .01, metrics=cold, calls=cold_stats),
+    }
+    changed = [cluster for cluster, path in checkpoint_paths.items()
+               if sha256(path.read_bytes()).hexdigest() != checksums[cluster]['sha256']]
+    if changed:
+        raise ValueError(f'候选验收期间权重发生变化：{", ".join(changed)}')
+    return {'stage': 'S5-4', 'mode': 'candidate',
+            'status': 'passed' if all(row['status'] == 'passed' for row in results.values()) else 'failed',
+            'candidate': results}

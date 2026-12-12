@@ -1,5 +1,7 @@
 """由实际候选推理收集权重身份、两级路由和逐步参数并集。"""
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
@@ -75,9 +77,33 @@ class CandidateTrace:
             raise ValueError("M2 候选权重只接受 G/A/B/C/D/T 簇")
         self._checkpoints = {cluster: _Checkpoint.load(cluster, checkpoints[cluster])
                              for cluster in CLUSTERS if cluster in checkpoints}
+        self._initialize_counts()
+
+    def _initialize_counts(self):
         self._loads = {cluster: _Load.empty(source.predictor.config) for cluster, source in self._checkpoints.items()}
-        self._ticks: dict[int, dict[str, _Usage]] = {}
+        self._ticks: dict[tuple[int, int], dict[str, _Usage]] = {}
+        self._world = 0
+        self._execution_tick = ContextVar('m2_candidate_execution_tick', default=None)
         self._lock = Lock()
+
+    def fork(self):
+        """保留同一份已加载权重，独立记录另一条路线的世界步。"""
+        other = object.__new__(type(self))
+        other._checkpoints = self._checkpoints
+        other._initialize_counts()
+        return other
+
+    def begin_world(self):
+        with self._lock:
+            self._world += 1
+
+    @contextmanager
+    def in_world_step(self, tick):
+        token = self._execution_tick.set(tick)
+        try:
+            yield
+        finally:
+            self._execution_tick.reset(token)
 
     def predict(self, cluster, features, *, tick):
         """调用加载的权重，并返回模型输出供适配器直接使用。"""
@@ -85,6 +111,8 @@ class CandidateTrace:
             raise ValueError("M2 候选调用步号须为非负整数")
         if cluster not in self._checkpoints:
             raise ValueError(f"没有已加载的 {cluster} 簇候选权重")
+        world = self._world
+        executing = self._execution_tick.get()
         predictor = self._checkpoints[cluster].predictor
         values, routes = predictor.predict_with_routes(features)
         stats = routes.statistics(predictor.config)
@@ -92,7 +120,7 @@ class CandidateTrace:
             usage = _Usage(stats.family_counts > 0, stats.expert_counts > 0)
             with self._lock:
                 self._loads[cluster].add(stats)
-                uses = self._ticks.setdefault(tick, {})
+                uses = self._ticks.setdefault((world, tick if executing is None else executing), {})
                 if cluster in uses:
                     uses[cluster].include(usage)
                 else:
@@ -113,15 +141,18 @@ class CandidateTrace:
             }
             routes = {cluster: load.summary() for cluster, load in self._loads.items() if load.calls}
             steps = []
-            for tick, uses in self._ticks.items():
+            for (world, tick), uses in self._ticks.items():
                 counts = {cluster: uses[cluster].parameters(self._checkpoints[cluster].predictor.config)
                           for cluster in self._checkpoints if cluster in uses}
-                steps.append({
+                step = {
                     "tick": tick, "by_cluster": counts,
                     "active_parameters": sum(counts.values()),
                     "online_active_parameters": sum(counts.get(cluster, 0) for cluster in ONLINE_CLUSTERS),
-                })
-        steps.sort(key=lambda step: (-step["active_parameters"], step["tick"]))
+                }
+                if world:
+                    step['timeline'] = world
+                steps.append(step)
+        steps.sort(key=lambda step: (-step["active_parameters"], step.get('timeline', 0), step["tick"]))
         return {
             "scope": "observed_candidate_calls",
             "checkpoints": checkpoints,

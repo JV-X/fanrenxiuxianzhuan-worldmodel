@@ -157,6 +157,8 @@ def move_water(world, ctx, *, outflow=_reference_outflow, evolve=_reference_evol
                 neighbor_level[source_inner] = level[target_inner]
                 neighbor = world.chunks.get(neighbor_coord)
                 if neighbor is None and np.any((mobile_water[source_edge] > MIN_DEPTH) & (chunk.ice[source_edge] <= .012)):
+                    if ctx.replay_boundary_reads is not None:
+                        ctx.replay_boundary_reads.add(('water', neighbor_coord))
                     if neighbor_coord in offline:
                         neighbor = offline[neighbor_coord].chunk or world.chunk(neighbor_coord)
                     elif neighbor_coord in world.offscreen_coords:

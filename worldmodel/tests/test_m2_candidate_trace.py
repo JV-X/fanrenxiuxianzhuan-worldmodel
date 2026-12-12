@@ -95,6 +95,24 @@ class M2CandidateTraceTests(unittest.TestCase):
             "ticks_observed": 0, "max_active_parameters": None, "max_online_active_parameters": None, "samples": [],
         })
 
+    def test_world_restart_and_catchup_use_the_actual_execution_tick(self):
+        from worldmodel.ml.m2_candidate_trace import CandidateTrace
+
+        path = self.root / 'a.safetensors'
+        config = _checkpoint(path, 'A')
+        trace = CandidateTrace({'A': path})
+        trace.begin_world()
+        with trace.in_world_step(800):
+            trace.predict('A', [[1.]], tick=50)
+            trace.predict('A', [[-1.]], tick=51)
+        trace.begin_world()
+        trace.predict('A', [[1.]], tick=800)
+        observed = trace.summary()['step_activation']
+        self.assertEqual(observed['ticks_observed'], 2)
+        self.assertEqual(observed['samples'][0]['tick'], 800)
+        self.assertEqual(observed['samples'][0]['online_active_parameters'], config.parameters_for_routes(3, 7))
+        self.assertEqual(observed['samples'][1]['online_active_parameters'], config.active_parameters_per_row)
+
     def test_checkpoint_cluster_must_match_the_supplied_cluster(self):
         from worldmodel.ml.m2_candidate_trace import CandidateTrace
 

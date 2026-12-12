@@ -1,10 +1,11 @@
-"""开发试验。用独立样本学习静水冰厚变化，再按气温路径推进。"""
+"""用独立样本学习静水冻融速度，并打包为离屏权重。"""
 
 import argparse
 from dataclasses import dataclass
 from hashlib import sha256
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import numpy as np
 from safetensors import safe_open
@@ -12,72 +13,19 @@ from safetensors.numpy import save_file
 
 from worldmodel.exams.m2_grader import audit_isolation, m2_seed_for
 from worldmodel.exams.seeds import SeedPool, seed_for
-from worldmodel.ml.model_timeskip_t import TimeInput, TimeSkipModel, climate_features
+from worldmodel.ml.model_timeskip_t import FORMAT, TimeInput, TimeSkipModel, climate_features
 from worldmodel.ml.model_timeskip_t_eval import scene
+from worldmodel.ml.timeskip_ice import IcePath, TEMPERATURES_C, WEIGHT_FORMAT, sample_path, sun_height, temperature_basis
 from worldmodel.schema.protocol import StepContext
 from worldmodel.schema.units import AIR_CELLS, DAY_TICKS, SURFACE_CELLS, TICK_RATE
 from worldmodel.schema.world_state import WorldKey, WorldState
 
 
-TEMPERATURES_C = np.array([-24., -12., -6., -3., -1., -.3, 0., .3, 1., 3., 6., 12., 24.])
 SPANS_S = (2, 12, 45, 120, 300, 600)
-PATH_STEP_TICKS = 6 * TICK_RATE
 TRAIN_SEED = 4_472_100
 VALIDATION_SEED = 4_472_200
 ROUTES = (("cold_pond", 4_400_000, (300, 420, 600, 720)), ("cooling_pond", 4_413_300, (600,)))
-WEIGHT_FORMAT = "m2-development-ice-path-v1"
 _ASSETS = Path(__file__).resolve().parents[2] / "assets"
-
-
-def temperature_basis(temperatures):
-    """相邻气温结点之间连续插值，结点上的冰厚变化量从样本求出。"""
-    temperatures = np.clip(temperatures, TEMPERATURES_C[0], TEMPERATURES_C[-1])
-    knots = np.searchsorted(TEMPERATURES_C, temperatures, side="right")
-    knots = np.clip(knots, 1, len(TEMPERATURES_C) - 1)
-    left, right = TEMPERATURES_C[knots - 1], TEMPERATURES_C[knots]
-    fraction = (temperatures - left) / (right - left)
-    selectors = np.eye(len(TEMPERATURES_C))
-    return selectors[knots - 1] * (1. - fraction[..., None]) + selectors[knots] * fraction[..., None]
-
-
-def sample_path(start_tick, end_tick):
-    boundaries = np.append(np.arange(start_tick, end_tick, PATH_STEP_TICKS), end_tick)
-    # 参考在每个世界步结束时发布气温，因而取首尾实际采样步的中点。
-    midpoints = (boundaries[:-1] + boundaries[1:] + 1.) / 2.
-    return midpoints, np.diff(boundaries) / TICK_RATE
-
-
-def sun_height(tick, day_ticks):
-    return -np.cos(2. * np.pi * (tick % day_ticks) / day_ticks)
-
-
-@dataclass(frozen=True)
-class IcePath:
-    rates: np.ndarray
-
-    @classmethod
-    def fit(cls, features, observed):
-        rates, _, _, _ = np.linalg.lstsq(features, observed, rcond=None)
-        return cls(rates)
-
-    @classmethod
-    def load(cls, filename):
-        with safe_open(str(filename), framework="numpy") as source:
-            if (source.metadata() or {}).get("format") != WEIGHT_FORMAT or source.keys() != ["rates"]:
-                raise ValueError("静水冰厚试验权重格式无效")
-            rates = source.get_tensor("rates")
-        if rates.shape != TEMPERATURES_C.shape or not np.isfinite(rates).all():
-            raise ValueError("静水冰厚试验权重无效")
-        return cls(rates)
-
-    def rate(self, temperature):
-        return np.interp(temperature, TEMPERATURES_C, self.rates)
-
-    def advance(self, initial, depth, air_path, seconds):
-        ice = initial.copy()
-        for change in (self.rate(air_path) * seconds).T:
-            ice = np.clip(ice + change, 0., depth)
-        return ice
 
 
 @dataclass(frozen=True)
@@ -93,7 +41,7 @@ class IceExperimentModel(TimeSkipModel):
     @classmethod
     def load(cls, path, *, ice_weights):
         instance = super().load(path)
-        instance.ice_path = IcePath.load(ice_weights)
+        instance.experimental_ice_path = IcePath.load(ice_weights)
         return instance
 
     def advance_gap(self, world, records, requested_end):
@@ -126,7 +74,7 @@ class IceExperimentModel(TimeSkipModel):
         predicted = super()._predict(network, raw, kind)
         if isinstance(raw, IceTimeInput):
             rows = raw.wet_rows
-            predicted[rows, 1] = self.ice_path.advance(
+            predicted[rows, 1] = self.experimental_ice_path.advance(
                 raw.state[rows, 1], raw.condition[rows, 2], raw.air_path, raw.seconds,
             )
         return predicted
@@ -245,14 +193,42 @@ def compare(base, candidate):
             yield {"case": case, "seed": seed, "seconds": seconds, "present": present, "departures": routes}
 
 
+def package_checkpoint(baseline, calibration, output):
+    baseline, calibration, output = (Path(path).resolve() for path in (baseline, calibration, output))
+    if output in (baseline, calibration):
+        raise ValueError('输出须使用独立的离屏权重路径')
+    with safe_open(baseline, framework='numpy') as checkpoint:
+        metadata = checkpoint.metadata()
+        if (metadata or {}).get('format') != FORMAT or 'ice_path.rates' in checkpoint.keys():
+            raise ValueError('需要尚未加入静水校准的同版本离屏权重')
+        tensors = {name: checkpoint.get_tensor(name) for name in checkpoint.keys()}
+    tensors['ice_path.rates'] = IcePath.load(calibration).rates
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=output.parent, suffix='.safetensors', delete=False) as temporary:
+        scratch = Path(temporary.name)
+    try:
+        save_file(tensors, scratch, metadata=metadata)
+        TimeSkipModel.load(scratch)
+        scratch.replace(output)
+    finally:
+        scratch.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument('--package-ice', type=Path, help='将已训练的静水冰厚权重加入正式 T 检查点；输出为文件')
     args = parser.parse_args()
     destination = args.output.resolve()
     if not destination.is_relative_to(_ASSETS) or destination == _ASSETS:
-        parser.error("开发权重和报告须写入 assets/ 下的新目录")
+        parser.error("权重或报告须写入 assets/ 下的独立路径")
+    if args.package_ice is not None:
+        try:
+            package_checkpoint(args.baseline, args.package_ice, destination)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        return
     try:
         baseline_digest = sha256(args.baseline.read_bytes()).hexdigest()
         baseline = TimeSkipModel.load(args.baseline)
@@ -277,7 +253,7 @@ def main():
     save_file({"rates": ice.rates}, str(weight), metadata={"format": WEIGHT_FORMAT})
     print(json.dumps({"training_samples": learned_samples, "weight": str(weight)}), flush=True)
     candidate = IceExperimentModel.load(args.baseline, ice_weights=weight)
-    checked = check_ponds(candidate.ice_path, dev)
+    checked = check_ponds(candidate.experimental_ice_path, dev)
     print(json.dumps({"independent_spans": checked}), flush=True)
     output = destination / "evaluation.json"
     digests = {"baseline_sha256": baseline_digest, "ice_path_sha256": sha256(weight.read_bytes()).hexdigest()}

@@ -190,18 +190,21 @@ def spirit_surface_bonus_at(key: WorldKey, x: float, z: float) -> float:
     return float(weights @ _SURFACE_SPIRIT_BONUSES)
 
 
-def _sea_bed_grid(x, z, elevation, weights) -> tuple[SurfaceGrid, SurfaceGrid]:
-    sea_weight = weights[..., _BIOME_INDEX["star-sea"]]
-    ocean_slope = _smoothstep(np.clip((sea_weight - .15) / .85, 0., 1.))
-    cut = 480. * ocean_slope
-    protection = np.ones_like(cut)
+def _sea_protection_grid(x, z) -> SurfaceGrid:
+    protection = np.ones(np.broadcast_shapes(np.shape(x), np.shape(z)))
     for landmark in LANDMARKS.values():
         lx, lz = landmark.center_xz
         half_x, half_z = landmark.half_size_xz
         relative = np.maximum(abs(x - lx) / half_x, abs(z - lz) / half_z)
         # 整个蓝图占地保留原地形，再沿周围两倍占地宽度逐步下切。
         protection = np.minimum(protection, _smoothstep(np.clip((relative - 1.) / 2., 0., 1.)))
-    cut *= protection
+    return protection
+
+
+def _sea_bed_grid(x, z, elevation, weights) -> tuple[SurfaceGrid, SurfaceGrid]:
+    sea_weight = weights[..., _BIOME_INDEX["star-sea"]]
+    ocean_slope = _smoothstep(np.clip((sea_weight - .15) / .85, 0., 1.))
+    cut = 480. * ocean_slope * _sea_protection_grid(x, z)
     return elevation - cut, cut
 
 
@@ -242,7 +245,7 @@ def _with_sea(terrain: TerrainChunk, bed: SurfaceGrid, cut: SurfaceGrid) -> Terr
     return replace(modified, objects=objects)
 
 
-def decorate_m2_generator(generate: ChunkGenerator, *, seafloor: bool = True) -> ChunkGenerator:
+def decorate_m2_generator(generate: ChunkGenerator, *, seafloor: bool = True, geometry=None) -> ChunkGenerator:
     """为 M2 专用生成器补上八群系、可碰撞海床与海平面下的水量。"""
     def generate_m2(key: WorldKey, coord: ChunkCoord) -> TerrainChunk:
         terrain = generate(key, coord)
@@ -251,9 +254,15 @@ def decorate_m2_generator(generate: ChunkGenerator, *, seafloor: bool = True) ->
         x = cx * CHUNK_SIZE_M + vertices[None, :]
         z = cz * CHUNK_SIZE_M + vertices[:, None]
         climate = climate_grid(key, x, z)
-        weights = _world_biome_weights(key, x, z, climate)
+        if geometry is None:
+            weights, cut = _world_biome_weights(key, x, z, climate), None
+        else:
+            weights, cut = geometry(key, x, z, climate)
         if seafloor:
-            bed, cut = _sea_bed_grid(x, z, climate[..., 0], weights)
+            if cut is None:
+                bed, cut = _sea_bed_grid(x, z, climate[..., 0], weights)
+            else:
+                bed = climate[..., 0] - cut
             terrain = _with_sea(terrain, bed, cut)
             weights = weights[_INTERIOR].copy()
         weights.flags.writeable = False

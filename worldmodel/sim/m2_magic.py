@@ -221,7 +221,18 @@ def _immersion(chunk, row: int, col: int, target: Entity) -> float:
     return _fraction((ground + depth - y + target.half[1]) / (2. * target.half[1])) if depth > 0. else 0.
 
 
-def _fire(world: WorldState, target: Entity, status: _TargetState, power: float) -> dict:
+def reference_thermal(channel, target, power, medium_temp, tick):
+    """在命中和五行抵消后，计算可进入材质相变的热量。"""
+    if channel == "fire":
+        return power * _FIRE_HEAT
+    if channel == "water":
+        return -max(0., target.temp - medium_temp) * (.6 * power)
+    if channel == "ice":
+        return -100. * power
+    return 35. * power  # Conductive charge has already been allocated to this target.
+
+
+def _fire(world: WorldState, target: Entity, status: _TargetState, power: float, thermal) -> dict:
     before = target.temp
     chunk, row, col = _water_cell(world, target)
     immersion = _immersion(chunk, row, col, target)
@@ -232,7 +243,7 @@ def _fire(world: WorldState, target: Entity, status: _TargetState, power: float)
     quenched = min(power - negated, status.frozen)
     status.frozen -= quenched
     residual = power - negated - quenched
-    heat = residual * _FIRE_HEAT
+    heat = thermal("fire", target, residual, 0., world.tick) if residual > 0. else 0.
     # 同刻对消的水火离开可燃通道，蒸发和升温共用本次法术的预算。
     melt_energy = melted = 0.
     if residual > 0. and target.material == "metal":
@@ -271,24 +282,26 @@ def _quench(target: Entity, power: float) -> float:
     return canceled
 
 
-def _water(world: WorldState, target: Entity, power: float) -> dict:
+def _water(world: WorldState, target: Entity, power: float, thermal) -> dict:
     before = target.temp
     steam = _quench(target, power)
     residual = power - steam
     target.wetness += (1. - target.wetness) * residual
     if residual > 0.:
         chunk, row, col = _water_cell(world, target)
-        target.temp -= max(0., target.temp - float(chunk.water_temp[row, col])) * (.6 * residual)
+        water_temp = float(chunk.water_temp[row, col])
+        if target.temp > water_temp:
+            target.temp += thermal("water", target, residual, water_temp, world.tick)
         chunk.water_depth[row, col] = min(12., float(chunk.water_depth[row, col]) + .1 * residual)
     return {"steam": steam, "water_remaining": residual, "fire_remaining": target.fire_intensity,
             "temp_delta": target.temp - before, "burning": target.burning}
 
 
-def _ice(target: Entity, status: _TargetState, power: float, *, erosion: float) -> dict:
+def _ice(world: WorldState, target: Entity, status: _TargetState, power: float, *, erosion: float, thermal) -> dict:
     before = target.temp
     cold = power - _quench(target, power)
     if cold > 0.:
-        target.temp = max(-100., target.temp - 100. * cold)
+        target.temp = max(-100., target.temp + thermal("ice", target, cold, 0., world.tick))
         status.frozen = _fraction(status.frozen + cold)
     status.erosion = _fraction(status.erosion + erosion)
     return {"cold_flux": -cold, "erosion": erosion, "frozen": status.frozen,
@@ -376,7 +389,7 @@ def _conduction(world: WorldState, target: Entity, power: float) -> dict[str, fl
 
 
 def _lightning(world: WorldState, state: MagicState, target: Entity, status: _TargetState,
-               power: float, *, bane: bool, multiplier: float, base_damage: float) -> tuple[float, dict]:
+               power: float, *, bane: bool, multiplier: float, base_damage: float, thermal) -> tuple[float, dict]:
     demonic = ghost = 0.
     exorcism = 2. * (1. - status.ward)
     if bane and exorcism > 0.:
@@ -391,7 +404,7 @@ def _lightning(world: WorldState, state: MagicState, target: Entity, status: _Ta
         entity = world.entities[entity_id]
         if _is_actor(entity):
             shock_damage[entity_id] = _damage(state, entity, charge * base_damage * multiplier)
-        entity.temp = min(MAX_TEMPERATURE, entity.temp + charge * 35.)
+        entity.temp = min(MAX_TEMPERATURE, entity.temp + thermal("lightning", entity, charge, 0., world.tick))
         _sync_heat_reserve(world, entity)
     purified = _damage(state, target, (demonic + ghost) * 30. * multiplier)
     return shock_damage.get(target.id, 0.) + purified, {
@@ -454,7 +467,7 @@ def cast_rejection(world: WorldState, action: dict, *, check_duplicate: bool = T
     return None
 
 
-def apply_magic(world: WorldState, action: dict) -> dict:
+def apply_magic(world: WorldState, action: dict, *, thermal=reference_thermal) -> dict:
     validate_magic(action)
     spell, target_id, strength = action["spell"], action["target"], float(action["strength"])
     result = {"applied": False, "spell": spell, "target": target_id, "mana_spent": 0., "damage": 0., "effects": {}}
@@ -508,17 +521,17 @@ def apply_magic(world: WorldState, action: dict) -> dict:
     damage = 0.
     before_temp = target.temp
     if spell == "fire":
-        effects = _fire(world, target, status, power)
+        effects = _fire(world, target, status, power, thermal)
         damage = _damage(state, target, effects["fire_remaining"] * skill.damage * multiplier)
     elif spell == "water":
-        effects = _water(world, target, power)
+        effects = _water(world, target, power, thermal)
     elif spell in {"ice", "blue_ice_flame"}:
         erosion = power if spell == "blue_ice_flame" else 0.
-        effects = _ice(target, status, power, erosion=erosion)
+        effects = _ice(world, target, status, power, erosion=erosion, thermal=thermal)
         damage = _damage(state, target, (erosion or -effects["cold_flux"]) * skill.damage * multiplier)
     elif spell in {"lightning", "bane_lightning"}:
         damage, effects = _lightning(world, state, target, status, power, bane=spell == "bane_lightning",
-                                     multiplier=multiplier, base_damage=skill.damage)
+                                     multiplier=multiplier, base_damage=skill.damage, thermal=thermal)
     elif spell == "golden_light":
         removed = min(status.ghost, power * (1. - status.ward))
         status.ghost -= removed

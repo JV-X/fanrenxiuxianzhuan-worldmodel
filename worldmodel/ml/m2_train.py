@@ -236,20 +236,49 @@ def _column_metrics(values, names):
     return dict(zip(names, values.tolist(), strict=True))
 
 
-def _error_metrics(predicted, expected, names):
+def _task_mask(cluster, sample):
+    names = sample.feature_names
+    if cluster == 'D' and names[0] == 'task_intent':
+        from worldmodel.ml.m2_ecology_candidate import ecology_output_mask
+
+        return ecology_output_mask(sample.features)
+    layouts = {
+        'A': ('weather_task', (6, 6)),
+        'B': ('medium_response', (5, 1)),
+        'C': ('task_contact', (5, 1, 3)),
+        'T': ('quiet_entity', (3, 2, 1)),
+    }
+    if cluster not in layouts:
+        return None
+    flag, widths = layouts[cluster]
+    if flag not in names:
+        return None
+    start = names.index(flag)
+    flags = sample.features[:, start:start + (3 if cluster in ('A', 'B') else len(widths))] == 1.
+    if not np.all(flags.sum(axis=1) == 1):
+        raise ValueError(f'{cluster} 簇每行只能归属一个制样任务')
+    if cluster in ('A', 'B'):
+        flags = np.column_stack((flags[:, 0], flags[:, 1:].any(axis=1)))
+    return np.repeat(flags, widths, axis=1)
+
+
+def _error_metrics(predicted, expected, names, mask=None):
     difference = predicted.astype(np.float64) - expected
     if not np.isfinite(difference).all():
         raise FloatingPointError("M2 持出预测出现非有限数值")
-    return {
-        "mae": _column_metrics(np.abs(difference).mean(axis=0), names),
-        "rmse": _column_metrics(np.sqrt(np.mean(difference ** 2, axis=0)), names),
-    }
+    mask = np.ones_like(difference, dtype=bool) if mask is None else mask
+    count = mask.sum(axis=0)
+    if not count.all():
+        raise ValueError('持出样本缺少至少一种输出的观测')
+    errors = np.where(mask, difference, 0.)
+    return {"mae": _column_metrics(np.abs(errors).sum(axis=0) / count, names),
+            "rmse": _column_metrics(np.sqrt((errors ** 2).sum(axis=0) / count), names)}
 
 
 def _development_score(predicted, routes, development, config):
     stats = routes.statistics(config)
     return {
-        **_error_metrics(predicted, development.targets, development.target_names),
+        **_error_metrics(predicted, development.targets, development.target_names, _task_mask(config.cluster, development)),
         "routing": {
             "rows": stats.rows,
             "family_counts": stats.family_counts.tolist(),
@@ -280,7 +309,9 @@ def _write_candidate(output, result, development, report):
         reopened = M2Predictor.load(weight_path)
         quantized, quantized_routes = reopened.predict_with_routes(development.features)
         report["development"] = {
-            "training_mean_baseline": _error_metrics(predictor.target_mean, development.targets, development.target_names),
+            "training_mean_baseline": _error_metrics(predictor.target_mean, development.targets,
+                                                     development.target_names,
+                                                     _task_mask(predictor.config.cluster, development)),
             "float32": source_score,
             "float16": _development_score(quantized, quantized_routes, development, reopened.config),
             "quantization": {
@@ -330,7 +361,7 @@ def main(argv=None):
     try:
         result = train_cluster(config, training.features, training.targets, epochs=args.epochs, batch_size=args.batch_size,
                                learning_rate=args.learning_rate, seed=args.seed, balance=args.balance,
-                               device=getattr(mx, args.device))
+                               device=getattr(mx, args.device), output_mask=_task_mask(config.cluster, training))
         report = {
             "status": "candidate_trained",
             "cluster": config.cluster,

@@ -195,6 +195,12 @@ def _spread_fire(world, entities, contacts, doses, ctx):
     offline = ctx.records.offscreen if ctx.records is not None else {}
     for source in sources:
         region = chunk_at(source.pos[0], source.pos[2])
+        if ctx.replay_boundary_reads is not None:
+            for dx in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    peer = region[0] + dx, region[1] + dz
+                    if peer not in world.chunks:
+                        ctx.replay_boundary_reads.add(('heat', peer))
         contact = contacts[source.id]
         neighbors = [(coord, entry) for coord, entry in offline.items()
                      if max(abs(region[0] - coord[0]), abs(region[1] - coord[1])) <= 1]

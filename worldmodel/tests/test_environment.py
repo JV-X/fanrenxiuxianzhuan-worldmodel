@@ -311,6 +311,38 @@ class EnvironmentTests(unittest.TestCase):
         _advance(world, 1)
         self.assertAlmostEqual(world.ambient(torch).light, night)
 
+    def test_stationary_light_reuses_rays_and_invalidates_a_moved_blocker(self):
+        from unittest.mock import patch
+        from worldmodel.sim import stage_a_environment
+
+        world = _world()
+        wall = _rock(world, '测试岩墙', (68, 7, 68), (2, 7, 12))
+        if wall is None:
+            wall = world.entities['测试岩墙']
+        _advance(world, 1)
+        torch = (60., 2., 68.)
+        shaded = (76., 2., 68.)
+        dark = world.ambient(shaded).light
+        with patch.object(stage_a_environment, '_light_factors', wraps=stage_a_environment._light_factors) as rays:
+            add_light(world, torch, 1.)
+            first = rays.call_count
+            self.assertGreater(first, 0)
+            add_light(world, torch, .8)
+            self.assertEqual(rays.call_count, first)
+            self.assertEqual(world.ambient(shaded).light, dark)
+            wall.pos = (100., 7., 68.)
+            add_light(world, torch, 1.)
+            self.assertGreater(rays.call_count, first)
+            self.assertGreater(world.ambient(shaded).light, dark)
+
+            # 当步地形变形后，下一步的空气格位置也会更新。
+            world.chunks[0, 0].height.fill(.5)
+            add_light(world, torch, .5)
+            before_geometry_sync = rays.call_count
+            _advance(world, 1)
+            add_light(world, torch, .5)
+            self.assertGreater(rays.call_count, before_geometry_sync)
+
     def test_r10_04_timed_weather_and_summed_wind_ease_back_to_climate(self):
         world = _world()
         point = (60, 2, 68)

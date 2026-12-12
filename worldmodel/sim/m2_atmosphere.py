@@ -230,6 +230,7 @@ class Atmosphere:
         self._last_tick = last_tick
         self._background_owner = None
         self._background = OrderedDict()
+        self._outgoing_candidate = None
 
     @classmethod
     def from_dict(cls, data: object) -> "Atmosphere":
@@ -296,6 +297,9 @@ class Atmosphere:
         sample = {kind: self._cells.get((cell, kind), 0.) for kind in _CHANNELS}
         return {**sample, "smoke": smoke, "temperature_c": min(1200., max(-100., temperature + bias))}
 
+    def set_outgoing_candidate(self, predict=None):
+        self._outgoing_candidate = predict
+
     def _transmission(self, air, origin, destination, kind):
         if air.terrain_blocks(origin, destination):
             return 0.
@@ -338,11 +342,13 @@ class Atmosphere:
 
     def _move_and_settle(self, air, inventory):
         offers = defaultdict(list)
+        candidate = (self._outgoing_candidate(air, inventory) if self._outgoing_candidate is not None else None)
         for (origin, kind), amount in sorted(inventory.items()):
             if amount < _MIN_FLUX:
                 continue
-            wind, _, _ = air.weather(origin)
-            for destination, fraction in _outgoing(origin, wind):
+            edges = (_outgoing(origin, air.weather(origin)[0]) if candidate is None
+                     else candidate.get((origin, kind), ()))
+            for destination, fraction in edges:
                 proposed = amount * fraction * self._transmission(air, origin, destination, kind)
                 # Below the flux threshold, the inventory stays in its original cell.
                 if proposed >= _MIN_FLUX:

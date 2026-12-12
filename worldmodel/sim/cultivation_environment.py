@@ -15,7 +15,8 @@ def _spirit_surface_bonus(field: CultivationField, world: WorldState, position: 
     if scene is not None and scene.geography and field.sources:
         from worldmodel.chunks.m2_geography import spirit_surface_bonus_at
 
-        return spirit_surface_bonus_at(world.key, position[0], position[2])
+        bonus_at = getattr(world.generator, 'spirit_surface_bonus_at', spirit_surface_bonus_at)
+        return bonus_at(world.key, position[0], position[2])
     return 0.
 
 

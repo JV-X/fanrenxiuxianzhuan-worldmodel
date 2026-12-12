@@ -2,7 +2,7 @@
 
 import argparse
 from collections.abc import Mapping
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 from dataclasses import asdict, fields
 from functools import partial
 from importlib import import_module
@@ -32,7 +32,7 @@ from worldmodel.sim.environment_geometry import geometry_for
 from worldmodel.sim.m2_runtime import CultivationRuntime
 from worldmodel.sim.stage_a_environment import _macro_wind, _regional_wind
 from worldmodel.sim.stage_c_water import initialize_streamed_soil_wetness
-from worldmodel.sim.stage_d_records import render_entity
+from worldmodel.sim.stage_d_records import _follows_player, render_entity
 from worldmodel.sim.timeskip_ref import refresh_chunk_weather, restore
 
 
@@ -93,7 +93,9 @@ def _sync_window(simulator, chunks, radius, *, newly_loaded=()):
     active = _window(position, radius)
     existing = world.chunks.keys()
     fresh = active.intersection(newly_loaded)
-    for coord in sorted(existing - active):
+    resident = (simulator.streamed_water.set_window(world, active, newly_loaded)
+                if simulator.records.cultivation is not None else active)
+    for coord in sorted(existing - resident):
         simulator.unload(coord, discard_clean=True)
     for coord in sorted(active - existing):
         if coord not in simulator.records.offscreen:
@@ -114,6 +116,44 @@ def _sync_window(simulator, chunks, radius, *, newly_loaded=()):
             refresh(world, coords)
             for coord in coords:
                 initialize(world.chunks[coord])
+
+
+def _bind_m2_candidates(simulator):
+    scene = simulator.world.cultivation_runtime
+    if scene is None:
+        return
+    environment, _, matter, records = simulator.stages
+    atmosphere = scene.components.get('atmosphere')
+    if atmosphere is not None:
+        bind = getattr(environment, 'bind', None)
+        if bind is None:
+            atmosphere.set_outgoing_candidate()
+        else:
+            bind(atmosphere)
+    candidate = getattr(records, 'ecology_candidate', None)
+    if candidate is not None:
+        candidate.bind_runtime(scene)
+    else:
+        ecology = scene.components.get('ecology')
+        if ecology is not None:
+            ecology.select_intent = None
+            ecology.sense_signals = None
+        society = scene.components.get('society')
+        if society is not None:
+            society.sense_signals = None
+    scene.matter_thermal = getattr(matter, 'thermal', None)
+    relics = scene.components.get('relics')
+    if relics is not None:
+        relics.blend_channels = getattr(matter, 'blend_channels', None)
+
+
+def _m2_generator(source, generator, tick, *, seafloor=True):
+    bind = getattr(source, 'for_m2', None)
+    if bind is not None:
+        return bind(seafloor=seafloor, tick=tick, generate=generator)
+    from worldmodel.chunks.m2_geography import decorate_m2_generator
+
+    return decorate_m2_generator(generator, seafloor=seafloor)
 
 
 def _warm_air_geometry(world, *, stage_a=None):
@@ -220,7 +260,7 @@ def _flat_chunk(_key, coord, *, height):
 
 class SimulationService:
     def __init__(self, *, backends: Mapping | None = None, preload_p99_seconds: float = 0.,
-                 default_backends: Mapping[str, str] | None = None, decorate_generators=None):
+                 default_backends: Mapping[str, str] | None = None, decorate_generators=None, candidate_trace=None):
         self._backends = {
             stage: {**(backends or {}).get(stage, {}), REFERENCE: operator}
             for stage, operator in REFERENCE_BACKENDS.items()
@@ -242,6 +282,7 @@ class SimulationService:
         self._preload_p99_seconds = preload_p99_seconds
         self._collision_prefetched = True
         self._last_m2_results = ()
+        self._candidate_trace = candidate_trace
 
     def close(self):
         if self._chunks is not None:
@@ -328,11 +369,9 @@ class SimulationService:
         generator_name = request.get("generator_backend", self._next_generator)
         layout = PLAYTEST_LAYOUT if self._layout_generators is not None else None
         generator = self._generator(generator_name, layout)
-        if geography is True:
-            from worldmodel.chunks.m2_geography import decorate_m2_generator
-
-            generator = decorate_m2_generator(generator)
         world = WorldState(key, flat_ground=flat_ground, generator=generator)
+        if geography is True:
+            world.generator = _m2_generator(self._backend('G', generator_name), generator, lambda: world.tick)
         world.tiered_active = radius >= 2
         world.cultivation_field = field
         if ruleset == "m2":
@@ -353,7 +392,10 @@ class SimulationService:
         )
         if ruleset == "m2":
             simulator.records.cultivation = CultivationLedger()
+            _bind_m2_candidates(simulator)
         chunks = self._chunk_manager(world)
+        if self._candidate_trace is not None:
+            self._candidate_trace.begin_world()
         try:
             terrain = chunks.visit(position, ready_radius=radius)
             simulator.restore(terrain.coord, terrain=terrain)
@@ -389,16 +431,23 @@ class SimulationService:
                 self._backend(stage, name)
             selection = {**self._selected, **stored}
         layout = self._stored_layout(runtime, data)
+        if self._candidate_trace is not None:
+            self._candidate_trace.begin_world()
         generator = self._generator(generator_name, layout)
         world_data = data.get("world")
         scene_config = world_data.get("cultivation_runtime") if isinstance(world_data, dict) else None
+        clock = None
         if isinstance(scene_config, dict) and scene_config.get("geography") is True:
-            from worldmodel.chunks.m2_geography import decorate_m2_generator
-
-            generator = decorate_m2_generator(generator, seafloor=scene_config.get("geography_seafloor") is True)
+            seafloor = scene_config.get("geography_seafloor") is True
+            clock = [lambda: world_data.get('tick', 0)]
+            generator = _m2_generator(self._backend('G', generator_name), generator,
+                                      lambda: clock[0](), seafloor=seafloor)
         simulator = Simulator.from_dict(
             data, stages=self._stages(selection), generator=generator, time_skip=self._backend("T", selection["T"]),
         )
+        _bind_m2_candidates(simulator)
+        if clock is not None:
+            clock[0] = lambda: simulator.world.tick
         simulator.world.tiered_active = radius >= 2
         player = simulator.world.entities.get(PLAYER)
         if player is None or player.kind != PLAYER:
@@ -435,6 +484,10 @@ class SimulationService:
         player.support_parent = None
         for entity_id in moved:
             simulator.records.render.pop(entity_id, None)
+        if simulator.records.cultivation is not None:
+            from worldmodel.sim.cold_pond_isolation import invalidate_player_isolation_on_teleport
+
+            invalidate_player_isolation_on_teleport(simulator.world, simulator.records)
         _sync_window(simulator, chunks, radius, newly_loaded=newly_loaded)
         simulator.world.tiered_active = radius >= 2
         self._active_radius = radius
@@ -465,21 +518,23 @@ class SimulationService:
         for index in range(ticks):
             if timings is not None:
                 started = perf_counter_ns()
-            existing = set(world.chunks)
-            natural = (simulator.step(actions, meditate=meditate, m2_events=raw_events, m2_actions=m2_actions)
-                       if index == 0 else simulator.step())
-            events.extend(natural)
-            m2_results.extend(simulator.last_m2_results)
-            position = world.entities[PLAYER].pos
-            x, _, z = position
-            self._collision_prefetched &= chunks.collision_ready(x, z)
-            missing = _window(position, self._active_radius) - world.chunks.keys()
-            if any(chunks.get_loaded(coord) is None for coord in missing):
-                chunks.visit(position, ready_radius=self._active_radius)
-                _sync_window(simulator, chunks, self._active_radius, newly_loaded=world.chunks.keys() - existing)
-            else:
-                _sync_window(simulator, chunks, self._active_radius, newly_loaded=world.chunks.keys() - existing)
-                chunks.visit(position, ready_radius=self._active_radius)
+            trace = self._candidate_trace
+            with (nullcontext() if trace is None else trace.in_world_step(world.tick + 1)):
+                existing = set(world.chunks)
+                natural = (simulator.step(actions, meditate=meditate, m2_events=raw_events, m2_actions=m2_actions)
+                           if index == 0 else simulator.step())
+                events.extend(natural)
+                m2_results.extend(simulator.last_m2_results)
+                position = world.entities[PLAYER].pos
+                x, _, z = position
+                self._collision_prefetched &= chunks.collision_ready(x, z)
+                missing = _window(position, self._active_radius) - world.chunks.keys()
+                if any(chunks.get_loaded(coord) is None for coord in missing):
+                    chunks.visit(position, ready_radius=self._active_radius)
+                    _sync_window(simulator, chunks, self._active_radius, newly_loaded=world.chunks.keys() - existing)
+                else:
+                    _sync_window(simulator, chunks, self._active_radius, newly_loaded=world.chunks.keys() - existing)
+                    chunks.visit(position, ready_radius=self._active_radius)
             if timings is not None:
                 timings.append(perf_counter_ns() - started)
         self._last_m2_results = tuple(m2_results)
@@ -498,6 +553,7 @@ class SimulationService:
             self._simulator.time_skip = operator
         else:
             self._simulator.set_stages(self._stages(selected))
+            _bind_m2_candidates(self._simulator)
             if stage == "A":
                 _warm_air_geometry(self._simulator.world, stage_a=operator)
         self._selected = selected
@@ -507,7 +563,10 @@ class SimulationService:
         world, records = simulator.world, simulator.records
         player = world.entities[PLAYER]
         x, _, z = player.pos
-        entities = sorted(world.entities.values(), key=lambda entity: entity.id)
+        visible = simulator.streamed_water.visible
+        entities = sorted((entity for entity in world.entities.values()
+                           if visible is None or entity.id == PLAYER or _follows_player(world, entity)
+                           or chunk_at(entity.pos[0], entity.pos[2]) in visible), key=lambda entity: entity.id)
         render = {}
         for entity in entities:
             signals = records.render.get(entity.id)
@@ -522,7 +581,7 @@ class SimulationService:
             "player": _entity_snapshot(player),
             "entities": [_entity_snapshot(entity) for entity in entities],
             "current_chunk": chunk_at(x, z),
-            "active_chunks": sorted(world.chunks),
+            "active_chunks": sorted(world.chunks if visible is None else visible),
             "collision_ready": self._chunks.collision_ready(x, z),
             "base_collision_height": self._chunks.ground_height(x, z),
             "collision_prefetched": self._collision_prefetched,
@@ -568,9 +627,10 @@ class SimulationService:
                 raise ValueError("修仙地理查询仅用于 M2 世界")
             scene = world.cultivation_runtime
             seafloor = scene.geography_seafloor if scene is not None else True
-            return {"tick": world.tick, "geography": geography_at(
-                world.key, _position(request.get("position")), seafloor=seafloor,
-            )}
+            point = _position(request.get("position"))
+            geography = getattr(world.generator, 'geography_at', None)
+            return {"tick": world.tick, "geography": (geography(world.key, point) if geography is not None
+                                                       else geography_at(world.key, point, seafloor=seafloor))}
         if request["op"] == "m2_state":
             scene = world.cultivation_runtime
             domain = request.get("domain")

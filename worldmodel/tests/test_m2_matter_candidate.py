@@ -1,0 +1,140 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+import numpy as np
+
+from worldmodel.ml import m2_matter_candidate as candidate
+from worldmodel.ml.m2_candidate_trace import CandidateTrace
+from worldmodel.ml.m2_experts import ExpertConfig, M2Predictor
+from worldmodel.runtime.service import SimulationService
+from worldmodel.schema.cultivation_practice import CultivationPractice
+from worldmodel.schema.materials import MATERIALS
+from worldmodel.schema.protocol import StepContext
+from worldmodel.schema.units import chunk_at
+from worldmodel.schema.world_state import Ambient, Entity, WorldKey, WorldState
+from worldmodel.sim.m2_magic import apply_magic
+from worldmodel.sim.m2_relics import Relics
+from worldmodel.sim.stage_c_matter import Contact
+
+
+class M2MatterCandidateTests(unittest.TestCase):
+    def operator(self, **predictions):
+        config = ExpertConfig("C", len(candidate.C_FEATURES), len(candidate.C_TARGETS), 4, 2, 2, 4)
+        weights = {name: np.zeros(shape, dtype=np.float32) for name, shape in config.parameter_shapes.items()}
+        target_mean = np.array([predictions.get(name, 0.) for name in candidate.C_TARGETS], dtype=np.float32)
+        model = M2Predictor(config, weights, target_mean=target_mean)
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "matter.safetensors"
+        model.save(path)
+        trace = CandidateTrace({"C": path})
+        return candidate.MatterCandidate(trace), trace
+
+    def test_recipe_records_real_contact_spell_and_formation_outputs(self):
+        traces = []
+        for split, seed in (("training", 218), ("development", 339)):
+            key = WorldKey(seed)
+            layout, configuration = candidate.configure_matter(split, seed)
+            frames = candidate.matter_frames(key, configuration)
+            source, target = configuration["positions"][0], configuration["positions"][3]
+            crosses_seam = chunk_at(source[0], source[2]) != chunk_at(target[0], target[2])
+            self.assertEqual(crosses_seam, split == "development")
+            self.assertEqual(frames, candidate.matter_frames(key, configuration))
+            self.assertTrue(all(len(frame["features"]) == len(candidate.C_FEATURES) and
+                                len(frame["targets"]) == len(candidate.C_TARGETS) for frame in frames))
+            for mode, name in (("contact", "wetness_delta"), ("spell", "spell_temperature_change"),
+                               ("formation", "formation_spirit")):
+                selector = candidate.C_FEATURES.index(f"task_{mode}")
+                column = candidate.C_TARGETS.index(name)
+                self.assertTrue(any(frame["features"][selector] and frame["targets"][column] for frame in frames))
+            traces.append((layout, {tuple(point) for point in configuration["positions"]}))
+
+        self.assertNotEqual(traces[0][0], traces[1][0])
+        self.assertTrue(traces[0][1].isdisjoint(traces[1][1]))
+
+    def test_candidate_weight_changes_normal_stage_c_contact(self):
+        operator, trace = self.operator(wetness_delta=-.12)
+        world = WorldState(WorldKey(71), flat_ground=0.)
+        world.tick = 17
+        plank = Entity("plank", "dry_wood", (16., .5, 16.), wetness=.8, static=True)
+        world.add(plank)
+
+        operator(world, StepContext())
+
+        self.assertAlmostEqual(plank.wetness, .68)
+        self.assertEqual(trace.summary()["routes"]["C"]["rows"], 1)
+
+    def test_contact_does_not_emit_steam_without_cooling_and_cannot_freeze_dry_warm_object(self):
+        metal = Entity("blade", "metal", (12., 1., 12.), temp=200.)
+        contact = Contact(Ambient(temp=20.), MATERIALS["metal"], .6, 0., 0., 10.)
+        candidate.MatterCandidate._apply_contact(metal, contact, (.3, 0., 0., .02, .4))
+        self.assertEqual(contact.steam, 0.)
+        self.assertEqual(metal.surface_ice, 0.)
+        self.assertEqual(metal.temp, 200.)
+
+    def test_candidate_spell_uses_weight_and_keeps_hit_and_opposition_rules(self):
+        operator, trace = self.operator(spell_temperature_change=30.)
+        world = WorldState(WorldKey(72), flat_ground=0.)
+        world.tick = 21
+        world.cultivation_practice = CultivationPractice(realm=2, mana=100.)
+        player = Entity("player", "flesh", (20., 1., 16.))
+        target = Entity("target", "dry_wood", (24., 1., 16.))
+        world.add(player)
+        world.add(target)
+        cast = dict(kind="cast", spell="fire", target=target.id, strength=.5)
+
+        self.assertFalse(apply_magic(world, dict(cast, aim=[24., 1., 24.]), thermal=operator.thermal)["applied"])
+        self.assertNotIn("C", trace.summary()["routes"])
+        target.wetness = 1.
+        damp = apply_magic(world, cast, thermal=operator.thermal)
+        self.assertTrue(damp["applied"])
+        self.assertEqual(damp["effects"]["fire_remaining"], 0.)
+        self.assertEqual(target.temp, 20.)
+        self.assertNotIn("C", trace.summary()["routes"])
+
+        world.tick += 1
+        target.wetness = 0.
+        dry = apply_magic(world, cast, thermal=operator.thermal)
+        self.assertTrue(dry["applied"])
+        self.assertEqual(dry["mana_spent"], 5.)
+        self.assertEqual(target.temp, 50.)
+        self.assertEqual(trace.summary()["routes"]["C"]["rows"], 1)
+
+    def test_candidate_formation_changes_partial_channels_without_making_full_barriers(self):
+        operator, trace = self.operator(formation_spirit=.51, formation_visible=4., formation_physical=0.)
+        start, end = (10., 1., 16.), (21., 1., 16.)
+        relics = Relics.from_dict({"formations": {
+            key: {"position": [x, 1., 16.], "half": [.4, 2., 4.], "active": True, "energy": 20,
+                  "channels": {"physical": physical, "visible": .5, "spirit": .5}}
+            for key, x, physical in (("m2:first", 13., 1.), ("m2:second", 15., .55))
+        }})
+        self.assertAlmostEqual(relics.formation_occlusion(start, end)["spirit"], .75)
+        relics.blend_channels = operator.blend_channels
+        signals = relics.formation_occlusion(start, end, tick=25)
+        self.assertEqual(signals["physical"], 1.)
+        self.assertLess(signals["visible"], 1.)
+        self.assertAlmostEqual(signals["spirit"], .51)
+        self.assertEqual(trace.summary()["routes"]["C"]["rows"], 1)
+        self.assertEqual(relics.formation_occlusion((10., 1., 40.), (21., 1., 40.), tick=25)["spirit"], 0.)
+
+    def test_candidate_thermal_is_used_by_the_natural_spell_release_service(self):
+        operator, trace = self.operator(spell_temperature_change=25.)
+        service = SimulationService()
+        self.addCleanup(service.close)
+        service.start({"ruleset": "m2", "active_radius": 0, "flat_ground": 0., "position": [12., 1., 12.],
+                       "m2_practice": {"realm": 2, "mana": 100.}, "m2_world": {"magic": {}},
+                       "m2_entities": [{"id": "m2:post", "material": "rock", "pos": [16., 1., 12.],
+                                        "static": True}]})
+        simulator = service._simulator
+        simulator.world.cultivation_runtime.matter_thermal = operator.thermal
+        service.handle({"op": "step", "m2_actions": [{"kind": "cast", "spell": "fire", "target": "m2:post",
+                                                         "strength": .5}]})
+        release = service.handle({"op": "step", "ticks": 24})
+        target = next(item for item in release["entities"] if item["id"] == "m2:post")
+        self.assertAlmostEqual(target["temp"], 43., delta=8.)
+        self.assertEqual(trace.summary()["routes"]["C"]["rows"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

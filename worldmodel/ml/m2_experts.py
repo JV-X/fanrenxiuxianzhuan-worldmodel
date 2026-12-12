@@ -186,6 +186,11 @@ class M2Predictor:
         if set(weights) != set(shapes):
             raise ValueError("M2 权重文件的网络字段不匹配")
         self.weights = MappingProxyType({name: self._array(weights[name], shape) for name, shape in shapes.items()})
+        self._compute_weights = {}
+        for name, weight in self.weights.items():
+            expanded = weight.astype(np.float32, copy=False)
+            expanded.flags.writeable = False
+            self._compute_weights[name] = expanded
         self.feature_mean = self._normalizer(feature_mean, config.inputs, 0.)
         self.feature_scale = self._normalizer(feature_scale, config.inputs, 1.)
         self.target_mean = self._normalizer(target_mean, config.outputs, 0.)
@@ -207,7 +212,7 @@ class M2Predictor:
         return cls._array(data, (width,))
 
     def _affine(self, name, data, index=None):
-        weight, bias = self.weights[f"{name}.weight"], self.weights[f"{name}.bias"]
+        weight, bias = self._compute_weights[f"{name}.weight"], self._compute_weights[f"{name}.bias"]
         if index is None:
             return data @ weight.T + bias
         return data @ weight[index] + bias[index]

@@ -176,8 +176,26 @@ class CultivationLedger:
             self._history.setdefault(identity, []).append((tick, state))
         self._events.update((key, (tick, event)) for key, event in batch.events.items())
 
+    def record_replayed_item_move(self, tick: int, source: ChunkCoord, raw: dict) -> bool:
+        """按物理世界步补记脱手物品越界。该物品已有较新的权威变更时拒绝回填。"""
+        event = CultivationEvent.parse(raw)
+        if tick < 1 or event.kind != "move_item" or event.region == source:
+            raise ValueError("回放移动需要有效的世界步和两个区块")
+        previous = self._events.get(event.event_id)
+        if previous is not None:
+            return previous == (tick, event)
+        history = self._history.get(event.identity)
+        if not history or history[-1][0] > tick:
+            return False
+        state = self.inspect(event.identity, tick)
+        if state["kind"] != "item" or state.get("consumed") or state["holder"] is not None or state["region"] != source:
+            return False
+        self.commit(tick, self.prepare(tick, [raw]))
+        return True
+
     def to_data(self) -> list:
-        return [[tick, event.to_dict()] for tick, event in self._events.values()]
+        # 回访可以晚于真实越界步。稳定排序保留同一步的权威发布顺序。
+        return [[tick, event.to_dict()] for tick, event in sorted(self._events.values(), key=lambda row: row[0])]
 
     @classmethod
     def from_data(cls, data: object, world_tick: int) -> "CultivationLedger":

@@ -46,7 +46,7 @@ def validate_manual_custody(world, offscreen, events):
 
 
 def admit_arrival(world, ledger, item, source, tick):
-    """离屏物品在正式投递时落账，过期的自由物副本不得覆盖现有状态。"""
+    """权威账本与实物投递分别结算。过期的自由物副本不得覆盖现有状态。"""
     if ledger is None or item is None:
         return True
     state = ledger.inspect(item.id, tick)
@@ -58,13 +58,32 @@ def admit_arrival(world, ledger, item, source, tick):
         return True
     region = _region(item)
     if source == region:
+        # 所有者可人器分离，账本投影跟随人，留置原件仍在原区。
+        return state["holder"] is not None or state["region"] == region
+    return state["holder"] is None and state["region"] == region
+
+
+def remember_replayed_item_crossing(world, ledger, crossing):
+    """源区回放确认的自然越界可回填历史。返回是否接收这条物理流水。"""
+    item = crossing.entity
+    if (ledger is None or crossing.kind != "entity" or item is None or not item.id.startswith("m2:")
+            or item.attached_to is not None or item.container_id is not None):
         return True
-    if state["holder"] is not None or state["region"] not in (source, region):
+    state = ledger.inspect(item.id, world.tick)
+    if state is None or state["kind"] != "item":
+        return True
+    if item.id in world.entities or _region(item) != crossing.to_region:
         return False
-    if state["region"] != region:
-        move = _event("move_item", item.id, tick, "delivered", region=region)
-        ledger.commit(tick, ledger.prepare(tick, [move]))
-    return True
+    move = _event("move_item", item.id, crossing.tick, "cross", region=crossing.to_region)
+    return ledger.record_replayed_item_move(crossing.tick, crossing.from_region, move)
+
+
+def remember_saved_item_crossings(world, records):
+    """旧档可能已发现物理越界、还未登记物品。以留存的源区流水补齐。"""
+    if records.cultivation is not None:
+        for crossing in records.crossings:
+            if crossing.kind == "entity":
+                remember_replayed_item_crossing(world, records.cultivation, crossing)
 
 
 def pickup(world, ledger, item, carrier, ordinal):

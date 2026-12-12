@@ -11,7 +11,7 @@ from worldmodel.sim.geometry import add, box_contact, scale, subtract
 from worldmodel.sim.m2_cast_queue import CastQueue, validate_cast_intent
 from worldmodel.sim.m2_formation_signals import emit_formation_pulse
 from worldmodel.sim.m2_item_custody import release_dead_carriers
-from worldmodel.sim import m2_retreat
+from worldmodel.sim import m2_initiation, m2_retreat
 from worldmodel.sim.m2_ecology import reserved_wildlife_identity
 from worldmodel.sim.m2_signals import emit_notice
 from worldmodel.sim.m2_spell_field import apply_field_cast, validate_field_cast
@@ -56,6 +56,7 @@ class CultivationRuntime:
         self.geography = geography
         self.geography_seafloor = geography_seafloor
         self.casting = casting
+        self.matter_thermal = None
 
     @classmethod
     def from_dict(cls, world: "WorldState", data: object, *, saved: bool = False) -> "CultivationRuntime":
@@ -167,6 +168,8 @@ class CultivationRuntime:
                     raise ValueError("修仙结算的保留事件编号")
                 if isinstance(identity, str) and identity.startswith(("m2:player-breakthrough:", m2_retreat.MILESTONE_PREFIX)):
                     raise ValueError("突破里程碑由修为结算写入账本")
+                if identity == m2_initiation.IDENTITY:
+                    raise ValueError("引气里程碑由修为结算写入账本")
                 if isinstance(identity, str) and identity.startswith("m2:relic:break:"):
                     raise ValueError("破阵里程碑由阵法结算写入账本")
                 if (isinstance(identity, str) and raw.get("kind") in ("spawn_creature", "spawn_item", "milestone")
@@ -184,9 +187,9 @@ class CultivationRuntime:
                     raise ValueError("修士闭关需要已配置的生态场景")
                 validated.append(SceneAction("retreat", m2_retreat.validate_action(action)))
                 continue
-            if kind == "breakthrough":
+            if kind in ("breakthrough", m2_initiation.ACTION):
                 if action.keys() != {"kind"}:
-                    raise ValueError("breakthrough 不接受额外字段")
+                    raise ValueError(f"{kind} 不接受额外字段")
                 validated.append(SceneAction("practice", dict(action)))
                 continue
             if kind == "begin_cast" and world.magic_state is not None:
@@ -361,9 +364,11 @@ class CultivationRuntime:
                 contact = box_contact(player.pos, delta, target.pos, target.half)
                 if contact is not None:
                     endpoint = add(player.pos, scale(delta, contact.fraction))
-                    if relics.formation_occlusion(player.pos, endpoint)["physical"] >= 1.:
+                    if relics.formation_occlusion(player.pos, endpoint, tick=world.tick)["physical"] >= 1.:
                         return {"applied": False, "reason": "blocked", "spell": spell["spell"], "target": target.id}
-            result = _domain("magic").apply_magic(world, spell)
+            magic = _domain("magic")
+            thermal = self.matter_thermal if self.matter_thermal is not None else magic.reference_thermal
+            result = magic.apply_magic(world, spell, thermal=thermal)
             self._note_spell(world, records, result)
             if sense is not None and result.get("applied"):
                 sense.note_attack(world)
@@ -392,7 +397,8 @@ class CultivationRuntime:
                     emit_notice(world, records, natural_events, "nascent_soul_omen", actor.id,
                                 result["event_id"], actor.position)
             elif action.domain == "practice":
-                result = self._breakthrough(world, ledger)
+                result = (m2_initiation.apply(world, ledger, health_before=health_before)
+                          if action.data["kind"] == m2_initiation.ACTION else self._breakthrough(world, ledger))
                 results.append(result)
                 if result.get("realm") == 4:
                     emit_notice(world, records, natural_events, "nascent_soul_omen", "player",

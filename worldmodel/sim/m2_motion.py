@@ -24,6 +24,20 @@ class _FlightProfile:
     acceleration: float
 
 
+@dataclass(frozen=True, slots=True)
+class MotionConditions:
+    mode: str
+    direction: Position
+    medium: Position
+    requested_speed: float
+    motion_mass: float
+    capacity: float
+    speed_limit: float
+    clearance: float
+    starting: bool
+    supported: bool
+
+
 # 无挂剑的修士可使用基础御空，挂剑后按实体类型提高额定载重和控制能力。
 _PROFILES = {
     "player": _FlightProfile(95., 32., 22.),
@@ -79,12 +93,18 @@ def natural_ocean_for_player(world: WorldState, entity: Entity, surface: Surface
     if scene is not None and not scene.geography_seafloor:
         sea = geography_at(world.key, entity.pos, seafloor=False)
     else:
-        sea = sea_at(world.key, entity.pos)
+        sea = getattr(world.generator, "sea_at", sea_at)(world.key, entity.pos)
     return sea if sea["sea_depth_m"] > 0. else None
 
 
+def _steer(entity, target, max_change, conditions, response):
+    if response is None:
+        return _approach(entity.vel, target, max_change)
+    return response(entity.vel, target, max_change, conditions)
+
+
 def _swim(entity: Entity, control: Action | None, force: Position,
-          motion_mass: float, surface: Surface, sea: dict | None) -> bool:
+          motion_mass: float, surface: Surface, sea: dict | None, response) -> bool:
     if sea is None or not sea["submerged"]:
         return False
     usable_depth = min(sea["sea_depth_m"], sea["sea_surface_m"] - surface.height)
@@ -98,7 +118,10 @@ def _swim(entity: Entity, control: Action | None, force: Position,
         direction = _unit(control.vector) if control is not None and control.kind in {"move", "run", "crouch"} else ZERO_VECTOR
     flow_x, flow_z = sea["deep_current_mps"]
     target = (direction[0] * 2.8 + flow_x, direction[1] * 2.4, direction[2] * 2.8 + flow_z)
-    entity.vel = add(_approach(entity.vel, target, 9. * DT), scale(force, DT / motion_mass))
+    conditions = (MotionConditions("ocean_swim", direction, (flow_x, 0., flow_z), 2.8, motion_mass,
+                                   0., 2.8, sea["sea_surface_m"] - entity.pos[1], entity.stance != "swimming", False)
+                  if response is not None else None)
+    entity.vel = add(_steer(entity, target, 9. * DT, conditions, response), scale(force, DT / motion_mass))
     entity.stance = "swimming"
     entity.support_parent = None
     return True
@@ -119,13 +142,13 @@ def _requested_flight(entity: Entity, control: Action | None, speed_limit: float
 
 def integrate_m2_motion(
     world: WorldState, entity: Entity, control: Action | None, force: Position, payload_mass: float,
-    surface: Surface, wind: Position, *, supported: bool, ocean: dict | None,
+    surface: Surface, wind: Position, *, supported: bool, ocean: dict | None, response=None,
 ) -> tuple[bool, Action | None]:
     """结算受控速度，或把经许可检查的控制交还原空气和地面动力。"""
     mass = entity.mass + payload_mass
     flight_requested = control is not None and control.kind in _FLIGHT_CONTROLS
     landing = control is not None and control.kind == "land"
-    if _swim(entity, control, force, mass, surface, ocean):
+    if _swim(entity, control, force, mass, surface, ocean, response):
         return True, control
     if landing or (entity.stance != "flying" and not flight_requested):
         return False, control
@@ -155,7 +178,9 @@ def integrate_m2_motion(
     target = (target[0], min(target[1], profile.speed_mps * lift), target[2])
     if hypot(*target) > profile.speed_mps:
         target = scale(_unit(target), profile.speed_mps)
-    velocity = _approach(entity.vel, target, profile.acceleration * agility * DT)
+    conditions = (MotionConditions("sword_flight", direction, wind, speed, mass, profile.capacity_kg, profile.speed_mps,
+                                   remaining, starting, supported) if response is not None else None)
+    velocity = _steer(entity, target, profile.acceleration * agility * DT, conditions, response)
     if starting and supported:
         velocity = (velocity[0], max(velocity[1], 4. * agility * lift), velocity[2])
     velocity = add(velocity, scale(force, DT / mass))

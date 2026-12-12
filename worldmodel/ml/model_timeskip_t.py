@@ -8,11 +8,13 @@ import numpy as np
 from safetensors import SafetensorError, safe_open
 
 from worldmodel.ml.timeskip_burn import SteadyBurn
+from worldmodel.ml.timeskip_ice import IcePath, solar_slope, sun_height
 from worldmodel.ml.timeskip_passive import PassiveAir, contact_delta, safe_air
 from worldmodel.ml.wet_offline_head import ImmersedContact, immersion_delta, safe_immersion
 from worldmodel.schema.materials import MATERIALS
 from worldmodel.schema.protocol import Event, PriorEntity
 from worldmodel.schema.units import AIR_CELLS, AIR_CELL_M, SURFACE_CELLS, TICK_RATE, chunk_at
+from worldmodel.sim.cold_pond_isolation import is_still_pond, isolated_neighbor_player
 from worldmodel.sim.stage_c_electric import touching
 from worldmodel.sim.stage_d_records import _edge_events, _remember_entity
 from worldmodel.sim.timeskip_ref import restore
@@ -152,7 +154,7 @@ class TimeSkipModel:
     components = ("offline_entity_thermal", "offline_fire_and_char", "offline_surface_phase")
 
     def __init__(self, entities, surfaces, climate=None, *, heat_tail=_HEAT_SETTLING_TICKS, passive=None, immersion=None,
-                 warm_ice_guard=False, burn=None):
+                 warm_ice_guard=False, burn=None, ice_path=None):
         self.entities, self.surfaces = entities, surfaces
         self.climate = climate
         self.heat_tail = heat_tail
@@ -160,6 +162,7 @@ class TimeSkipModel:
         self.immersion = immersion
         self.warm_ice_guard = warm_ice_guard
         self.burn = burn
+        self.ice_path = ice_path
         self.parameters = entities.parameters + surfaces.parameters + (0 if climate is None else climate.size)
         if passive is not None:
             self.parameters += passive.parameters
@@ -167,7 +170,10 @@ class TimeSkipModel:
             self.parameters += immersion.parameters
         if burn is not None:
             self.parameters += burn.parameters
-        self.statistics = dict(learned_ticks=0, scheduler_ticks=0, segments=0, learned_entities=0)
+        if ice_path is not None:
+            self.parameters += ice_path.rates.size
+        self.statistics = dict(learned_ticks=0, scheduler_ticks=0, segments=0, learned_entities=0,
+                               learned_ice_ticks=0, learned_ice_cells=0)
 
     @classmethod
     def load(cls, path: Path):
@@ -205,27 +211,48 @@ class TimeSkipModel:
             passive = PassiveAir.load_tensors(tensors) if "passive.mean" in tensors else None
             immersion = ImmersedContact.load_tensors(tensors) if "wet.mean" in tensors else None
             burn = SteadyBurn.load_tensors(tensors) if "burn.clock" in tensors else None
+            ice_path = IcePath(tensors.pop('ice_path.rates')) if 'ice_path.rates' in tensors else None
             if tensors or climate.shape != (85,) or climate.dtype != np.float16 or not np.isfinite(climate).all():
                 raise ValueError("TimeSkip-T 权重包含无效的环境系数")
         except (KeyError, SafetensorError) as error:
             raise ValueError("TimeSkip-T 权重不完整") from error
         return cls(entities, surfaces, climate.astype(np.float32), passive=passive, immersion=immersion,
-                   warm_ice_guard=metadata.get("surface_ice_guard") == "warm", burn=burn)
+                   warm_ice_guard=metadata.get("surface_ice_guard") == "warm", burn=burn, ice_path=ice_path)
 
     def __call__(self, world, records, coord, run_tick):
         def exact(replay, context):
             self.statistics["scheduler_ticks"] += 1
             run_tick(replay, context)
 
-        return restore(world, records, coord, exact, advance_gap=self.advance_gap,
-                       settle_before_heat=self.heat_tail)
+        saved = records.offscreen.get(coord)
+        if self.ice_path is None or saved is None or not is_still_pond(saved):
+            return restore(world, records, coord, exact, advance_gap=self.advance_gap, settle_before_heat=self.heat_tail)
+        if not isolated_neighbor_player(world, records, coord):
+            return restore(world, records, coord, exact)
+
+        def advance(replay, replay_records, end):
+            return self._advance_gap(replay, replay_records, end, pond_coord=coord)
+
+        return restore(world, records, coord, exact, advance_gap=advance,
+                       settle_before_heat=self.heat_tail, omit_neighbor_player=True)
 
     def advance_gap(self, world, records, requested_end):
+        return self._advance_gap(world, records, requested_end)
+
+    def _advance_gap(self, world, records, requested_end, *, pond_coord=None):
         elapsed = self._eligible_duration(world, records, requested_end)
         if elapsed < 2:
             return False
         end = world.tick + elapsed
-        thermal = self._climate_change(world, end)
+        slopes = {coord: solar_slope(chunk) for coord, chunk in world.chunks.items()} if pond_coord is not None else None
+
+        def temperature_change(until):
+            return self._climate_change(world, until) if slopes is None else {
+                coord: slope * (sun_height(until, world.day_ticks) - sun_height(world.tick, world.day_ticks))
+                for coord, slope in slopes.items()
+            }
+
+        thermal = temperature_change(end)
         prior, entities, conditions = self._entity_inputs(world, end, thermal)
         if entities:
             raw = TimeInput(prior, conditions, np.full(len(entities), elapsed))
@@ -238,18 +265,29 @@ class TimeSkipModel:
                     return False
                 elapsed = boundary - 1
                 end = world.tick + elapsed
-                thermal = self._climate_change(world, end)
+                thermal = temperature_change(end)
                 _, _, conditions = self._entity_inputs(world, end, thermal)
                 raw = TimeInput(prior, conditions, np.full(len(entities), elapsed))
                 next_state = self._predict_entity(raw, self._water_end(world, raw, entities, thermal))
                 transitions = self._transition_ticks(raw, next_state)
         surface = []
-        minimum_air = self._minimum_surface_air(world, end, thermal) if self.warm_ice_guard else {}
+        ice_cells = 0
+        minimum_air = self._minimum_surface_air(world, end, thermal, temperature_change) if self.warm_ice_guard else {}
         for coord, chunk in world.chunks.items():
             inputs = self._surface_inputs(chunk, elapsed, thermal[coord])
             if inputs is not None:
                 raw, indices = inputs
                 predicted = self._predict(self.surfaces, raw, "surface")
+                if coord == pond_coord:
+                    wet = (raw.condition[:, 2] >= _MIN_DEPTH) & (raw.condition[:, 3] == 0.)
+                    if wet.any():
+                        ice = self.ice_path.forecast(raw.state[wet, 1], raw.condition[wet, 2], raw.condition[wet, 0],
+                                                     slopes[coord], tuple(axis[wet] for axis in indices),
+                                                     world.tick, end, world.day_ticks)
+                        if ice is None:
+                            return False
+                        predicted[wet, 1] = ice
+                        ice_cells = len(ice)
                 if coord in minimum_air:
                     resolution = SURFACE_CELLS // AIR_CELLS
                     air = minimum_air[coord][indices[0] // resolution, indices[1] // resolution]
@@ -267,6 +305,9 @@ class TimeSkipModel:
         self.statistics["segments"] += 1
         self.statistics["learned_ticks"] += elapsed
         self.statistics["learned_entities"] += len(entities)
+        if ice_cells:
+            self.statistics['learned_ice_ticks'] += elapsed
+            self.statistics['learned_ice_cells'] += ice_cells
         return True
 
     @staticmethod
@@ -393,14 +434,14 @@ class TimeSkipModel:
         return {coord: climate_features(chunk) @ self.climate * phase_change if self.climate is not None
                 else np.zeros_like(chunk.temp) for coord, chunk in world.chunks.items()}
 
-    def _minimum_surface_air(self, world, end, thermal):
+    def _minimum_surface_air(self, world, end, thermal, temperature_change=None):
         minimum = {coord: np.minimum(chunk.temp[1], chunk.temp[1] + thermal[coord][1])
                    for coord, chunk in world.chunks.items()}
         # 昼夜温度的极点是正午和午夜。跨过极点的片段需要同时检查中间温度。
         for phase in (0, world.day_ticks // 2):
             peak = phase + ((world.tick - phase) // world.day_ticks + 1) * world.day_ticks
             if peak < end:
-                change = self._climate_change(world, peak)
+                change = self._climate_change(world, peak) if temperature_change is None else temperature_change(peak)
                 for coord, air in minimum.items():
                     np.minimum(air, world.chunks[coord].temp[1] + change[coord][1], out=air)
         return minimum

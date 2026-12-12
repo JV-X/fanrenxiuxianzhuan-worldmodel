@@ -1,37 +1,22 @@
 """由神经网络直接预测实体与空气、水接触后的变化。"""
 
-from math import hypot
 from pathlib import Path
 
 import mlx.core as mx
 import mlx.nn as nn
 import numpy as np
 
+from worldmodel.ml.matter_features import CONTACT_ENVIRONMENT, STATE_FIELDS, contact_features, contact_state
 from worldmodel.ml.moe_layers import SparseMoE
 from worldmodel.sim import stage_c_matter as matter
 
 MODEL_FORMAT = "s2-contact-c-direct-v1"
 DRYING_FORMAT = "s2-contact-c-direct-drying-v2"
 DRYING_SCALE = .001
-ENV_DIM = 13
-STATE_FIELDS = ("wetness", "temp", "fire_intensity", "surface_ice")
+ENV_DIM = len(CONTACT_ENVIRONMENT)
 STATE_DIM = len(STATE_FIELDS)
 OUTPUT_DIM = 6
 CHANNEL_SCALE = (.03, 2., .03, .0001, .03)
-
-
-def contact_features(entity, contact):
-    air, material = contact.air, contact.material
-    return (
-        air.temp, air.humidity, air.light, hypot(*air.wind),
-        contact.rain, contact.immersion, contact.splash, contact.water_temp,
-        material.absorbency, material.conductivity, float(entity.material == "metal"),
-        float(entity.burning), float(material.ignition is not None),
-    )
-
-
-def contact_state(entity):
-    return tuple(getattr(entity, field) for field in STATE_FIELDS)
 
 
 def _features(environment, state, xp):

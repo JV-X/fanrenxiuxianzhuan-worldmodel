@@ -219,7 +219,7 @@ class HistoryBoundaryTests(unittest.TestCase):
         request("step", m2_events=[{"kind": "consume_item", "identity": item, "event_id": "consume-released"}])
         self.assertTrue(request("m2_identity", identity=item)["state"]["consumed"])
 
-    def test_replayed_item_crossing_updates_history_only_upon_live_delivery(self):
+    def test_replayed_item_crossing_uses_its_original_step_before_live_delivery(self):
         request = self.request
         item = "m2:offline-border-bead"
         request("start", ruleset="m2", active_radius=0, flat_ground=0, position=[100, .875, 32], m2_entities=[{
@@ -231,15 +231,41 @@ class HistoryBoundaryTests(unittest.TestCase):
             for kind, identity in (("spawn_item", item), ("spawn_creature", "m2:player"))
         ])
         request("teleport", position=[299, .875, 32])
-        request("step", ticks=4)
+        request("step")
+        events = [
+            {"kind": "milestone", "identity": f"m2:other-event-{index}",
+             "event_id": f"other-event-{index}", "region": [2, 0]}
+            for index in range(2)
+        ]
+        request("step", m2_events=events)
+        request("step", ticks=2)
         request("teleport", position=[100, .875, 32])
-        before = request("m2_identity", identity=item)["state"]
-        self.assertEqual(before["region"], [0, 0])
-        request("teleport", position=[129.8, .875, 32])
+        before = {"kind": "item", "region": [0, 0], "holder": None}
+        moved = {**before, "region": [1, 0]}
+        self.assertEqual(request("m2_identity", identity=item, at_tick=2)["state"], before)
+        self.assertEqual(request("m2_identity", identity=item, at_tick=3)["state"], moved)
+        self.assertEqual(request("m2_identity", identity=item)["state"], moved)
+        with TemporaryDirectory() as directory:
+            save = Path(directory, "before-delivery.json")
+            request("save", path=str(save))
+            archive = json.loads(save.read_text())
+            ledger = archive["records"]["cultivation"]
+            self.assertEqual([event["event_id"] for tick, event in ledger if tick == 3],
+                             ["other-event-0", "other-event-1", f"runtime:carry:3:cross:{item}"])
+            request("load", path=str(save), active_radius=0)
+            self.assertEqual(request("m2_identity", identity=item, at_tick=3)["state"], moved)
+            archive["records"]["cultivation"] = [row for row in ledger if row[1]["kind"] != "move_item"]
+            save.write_text(json.dumps(archive))
+            request("load", path=str(save), active_radius=0)
+            self.assertEqual(request("m2_identity", identity=item, at_tick=3)["state"], moved)
+            request("save", path=str(save))
+            self.assertEqual(json.loads(save.read_text())["records"]["cultivation"], ledger)
+        arriving = request("teleport", position=[129.8, .875, 32])["snapshot"]
+        self.assertNotIn(item, [row["id"] for row in arriving["entities"]])
         delivered = request("step")["snapshot"]
         self.assertEqual(sum(row["id"] == item for row in delivered["entities"]), 1)
-        self.assertEqual(request("m2_identity", identity=item)["state"], {**before, "region": [1, 0]})
-        self.assertEqual(request("m2_identity", identity=item, at_tick=delivered["tick"] - 1)["state"], before)
+        self.assertEqual(request("m2_identity", identity=item)["state"], moved)
+        self.assertEqual(request("m2_identity", identity=item, at_tick=delivered["tick"] - 1)["state"], moved)
         frame = request("step", actions=[{"kind": "pickup", "target": item, "source": "player"}])["snapshot"]
         self.assertEqual(next(row["attached_to"] for row in frame["entities"] if row["id"] == item), "player")
         self.assertEqual(request("m2_identity", identity=item)["state"]["holder"], "m2:player")
@@ -262,12 +288,14 @@ class HistoryBoundaryTests(unittest.TestCase):
         request("teleport", position=[299, .875, 32])
         request("step", ticks=4)
         request("teleport", position=here)
-        before = request("m2_identity", identity=item)["state"]
-        self.assertEqual(before["region"], [0, 0])
+        before = {"kind": "item", "region": [0, 0], "holder": None}
+        moved = {**before, "region": [1, 0]}
+        self.assertEqual(request("m2_identity", identity=item, at_tick=2)["state"], before)
+        self.assertEqual(request("m2_identity", identity=item, at_tick=3)["state"], moved)
         delivered = request("teleport", position=there)["snapshot"]
         self.assertEqual(sum(row["id"] == item for row in delivered["entities"]), 1)
-        self.assertEqual(request("m2_identity", identity=item)["state"], {**before, "region": [1, 0]})
-        self.assertEqual(request("m2_identity", identity=item, at_tick=delivered["tick"] - 1)["state"], before)
+        self.assertEqual(request("m2_identity", identity=item)["state"], moved)
+        self.assertEqual(request("m2_identity", identity=item, at_tick=delivered["tick"] - 1)["state"], moved)
         frame = request("step", actions=[{"kind": "pickup", "target": item, "source": "player"}])["snapshot"]
         self.assertEqual(next(row["attached_to"] for row in frame["entities"] if row["id"] == item), "player")
 
@@ -285,6 +313,35 @@ class HistoryBoundaryTests(unittest.TestCase):
         request("step", ok=False, m2_events=[{**event, "kind": "move_item", "event_id": "move-by-hand"}])
         self.assertEqual(request("m2_identity", identity=item)["state"]["region"], [0, 0])
         self.assertEqual(request("m2_identity", identity=virtual["identity"])["state"]["region"], [1, 0])
+
+    def test_owned_unmounted_item_keeps_one_original_in_its_physical_region(self):
+        request = self.request
+        item = "m2:owned-item-left-at-home"
+        home, away = [100, .875, 32], [299, .875, 32]
+        request("start", ruleset="m2", active_radius=0, flat_ground=0, position=home, m2_entities=[{
+            "id": item, "pos": [110, .2, 32], "kind": "relic", "material": "metal", "static": True,
+        }])
+        request("step", m2_events=[
+            {"kind": "spawn_creature", "identity": "m2:player", "event_id": "player-at-home", "region": [0, 0]},
+            {"kind": "spawn_item", "identity": item, "event_id": "item-at-home", "region": [0, 0]},
+            {"kind": "transfer_item", "identity": item, "event_id": "item-owner", "holder": "m2:player"},
+        ])
+        frame = request("teleport", position=away)["snapshot"]
+        self.assertNotIn(item, [row["id"] for row in frame["entities"]])
+        request("step", m2_events=[
+            {"kind": "move_creature", "identity": "m2:player", "event_id": "owner-abroad", "region": [2, 0]},
+        ])
+        state = request("m2_identity", identity=item)["state"]
+        self.assertEqual(state, {"kind": "item", "region": [2, 0], "holder": "m2:player"})
+        with TemporaryDirectory() as directory:
+            path = str(Path(directory, "owned-unmounted.json"))
+            request("save", path=path)
+            request("load", path=path, active_radius=0)
+        frame = request("teleport", position=home)["snapshot"]
+        original, = [row for row in frame["entities"] if row["id"] == item]
+        self.assertEqual(original["pos"], [110., .2, 32.])
+        self.assertIsNone(original["attached_to"])
+        self.assertEqual(request("m2_identity", identity=item)["state"], state)
 
     def test_outdated_replayed_item_does_not_return_after_a_new_owner_or_consumption(self):
         request = self.request
@@ -314,6 +371,8 @@ class HistoryBoundaryTests(unittest.TestCase):
                 state = request("m2_identity", identity=item)["state"]
                 self.assertEqual({k: v for k, v in state.items() if k != "region"},
                                  {k: v for k, v in updated.items() if k != "region"})
+                self.assertEqual(request("m2_identity", identity=item, at_tick=3)["state"],
+                                 {"kind": "item", "region": [0, 0], "holder": None})
 
     def test_failed_physics_does_not_publish_prepared_events(self):
         request = self.request

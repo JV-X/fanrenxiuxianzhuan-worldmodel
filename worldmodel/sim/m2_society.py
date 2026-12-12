@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from copy import deepcopy
 from dataclasses import dataclass
 from math import dist, hypot
@@ -9,8 +10,9 @@ from math import dist, hypot
 from worldmodel.chunks.m2_geography import LANDMARKS, permission_zone_at
 from worldmodel.schema.cultivation_ledger import CultivationLedger
 from worldmodel.schema.units import Position, chunk_at
-from worldmodel.schema.world_state import Entity, WorldState, finite_number
+from worldmodel.schema.world_state import Entity, WorldState, ZERO_VECTOR, finite_number
 from worldmodel.sim.geometry import EPSILON, line_blocked, subtract
+from worldmodel.sim.m2_ecology import SensedSignal, _reference_sense
 from worldmodel.sim.stage_b_physics import _actor as _is_natural_actor
 
 
@@ -163,20 +165,22 @@ def _notice(world: WorldState, ledger: CultivationLedger, key: str, kind: str,
     return {"event_id": key, "tick": world.tick, "kind": kind, "position": list(position), **content}
 
 
-def _confidence(world: WorldState, witness: Entity, subject: Entity) -> float:
+def _witness_signal(world: WorldState, witness: Entity, subject: Entity) -> SensedSignal | None:
     delta = subtract(subject.pos, witness.pos)
     distance = hypot(*delta)
     if distance > 32 or witness.id == subject.id:
-        return 0.
+        return None
     moving = hypot(witness.vel[0], witness.vel[2])
     horizontal = hypot(delta[0], delta[2])
     facing = witness.vel[0] * delta[0] + witness.vel[2] * delta[2]
     if moving > .25 and horizontal > EPSILON and facing < .25 * moving * horizontal:
-        return 0.
+        return None
     if line_blocked(world, witness.pos, subject.pos, ignore=(witness.id, subject.id)):
-        return 0.
+        return None
     seen = world.ambient(subject.pos)
-    return min(1., max(0., seen.light * (1 - seen.fog) * (1 - seen.smoke) * (1 - distance / 64)))
+    direction = tuple(axis / distance for axis in delta) if distance else ZERO_VECTOR
+    return SensedSignal('witness', subject.id, distance, direction, seen.light * (1 - seen.fog),
+                        64., obscuration=seen.smoke, threshold=_RELIABLE_SIGHT)
 
 
 class Society:
@@ -189,6 +193,7 @@ class Society:
         self.relations = relations
         self.windows = windows
         self.state = state
+        self.sense_signals: Callable[[int, list[SensedSignal]], Iterable[float]] | None = None
 
     @classmethod
     def from_dict(cls, data: object) -> Society:
@@ -276,6 +281,15 @@ class Society:
         for identity in sorted(recipients):
             self._store_pursuit(world, identity, reporter.id, subject, confidence)
 
+    def _confidence(self, world: WorldState, witness: Entity, subject: Entity) -> float:
+        sample = _witness_signal(world, witness, subject)
+        if sample is None:
+            return 0.
+        if self.sense_signals is None:
+            return _reference_sense(sample)
+        strength, = self.sense_signals(world.tick, [sample])
+        return strength
+
     def _report_hostility(self, world: WorldState, ledger: CultivationLedger, action: dict) -> dict:
         witness_id, target_id = action["witness"], action["target"]
         if self.relation(self._actor(witness_id).faction, self._actor(target_id).faction) >= 0:
@@ -283,7 +297,7 @@ class Society:
         witness, target = _living(world, ledger, witness_id), _living(world, ledger, target_id)
         if witness is None or target is None:
             return {"accepted": False, "reason": "actor_unavailable"}
-        confidence = _confidence(world, witness, target)
+        confidence = self._confidence(world, witness, target)
         if confidence < _RELIABLE_SIGHT:
             return {"accepted": False, "reason": "unreliable_evidence"}
         self._relay(world, ledger, witness, target, confidence)
@@ -302,7 +316,7 @@ class Society:
                 continue
             guard = _living(world, ledger, identity)
             if guard is not None and permission_zone_at(guard.pos) == zone:
-                witnesses.append((_confidence(world, guard, actor), guard))
+                witnesses.append((self._confidence(world, guard, actor), guard))
         evidence = [(score, guard) for score, guard in witnesses if score >= _RELIABLE_SIGHT]
         if evidence:
             confidence, witness = max(evidence, key=lambda entry: entry[0])

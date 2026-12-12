@@ -15,6 +15,8 @@ from worldmodel.schema.protocol import (
 from worldmodel.schema.units import ChunkCoord
 from worldmodel.schema.world_state import ChunkState, TerrainChunk, WorldState
 from worldmodel.sim.cultivation_environment import sample_spirit
+from worldmodel.sim.m2_replay_checkpoint import ReplayCheckpoints
+from worldmodel.sim.m2_streaming import StreamedWater
 
 if TYPE_CHECKING:
     from worldmodel.sim.m2_runtime import SceneAction
@@ -69,6 +71,8 @@ class Simulator:
         self.last_m2_results: tuple[dict, ...] = ()
         self.world.offscreen_coords = self.records.offscreen.keys()
         self.world.passive_snapshot = self._passive_snapshot
+        self.streamed_water = StreamedWater()
+        self.replay_checkpoints = ReplayCheckpoints()
         self.time_skip = restore if time_skip is None else time_skip
         self.set_stages(DEFAULT_STAGES if stages is None else stages)
 
@@ -80,6 +84,7 @@ class Simulator:
         if len(stages) != 4 or any(not callable(stage) for stage in stages):
             raise ValueError("environment, physics, matter and records stages are required")
         self.stages = tuple(stages)
+        self.replay_checkpoints.clear()
 
     def run_tick(self, world: WorldState, context: StepContext) -> None:
         if context.records is None:
@@ -126,6 +131,8 @@ class Simulator:
             actions = filter_natural(self.world, self.records, actions)
         if scene is not None:
             actions, rejected_flights = scene.restrict_natural(self.world, actions)
+        if ledger is not None:
+            self.streamed_water.prepare(self, actions)
         cultivation_step = CultivationStep(ledger, tick, ledger_batch) if ledger is not None else None
         context = StepContext(actions, records=self.records, cultivation_step=cultivation_step)
         deliver_pending(self.world, self.records, context)
@@ -154,25 +161,39 @@ class Simulator:
                           player_breath=player_breath)
             if scene is not None else ()
         )
+        if ledger is not None and self.records.isolated_player_regions:
+            from worldmodel.sim.cold_pond_isolation import record_player_isolation
+
+            record_player_isolation(self.world, self.records, context, m2_actions=m2_actions, m2_events=m2_events)
+        if self.replay_checkpoints.order:
+            self.replay_checkpoints.pump(self)
         return tuple(context.events)
 
     def unload(self, coord: ChunkCoord, *, discard_clean: bool = False) -> None:
         from worldmodel.sim.timeskip_ref import unload
 
         unload(self.world, self.records, coord, discard_clean=discard_clean)
+        if self.records.cultivation is not None:
+            from worldmodel.sim.cold_pond_isolation import begin_player_isolation
+
+            begin_player_isolation(self.world, self.records, coord)
+            if self.streamed_water.visible is not None:
+                self.replay_checkpoints.nominate(self, coord)
 
     def restore(self, coord: ChunkCoord, *, terrain: TerrainChunk | None = None):
         saved = self.records.offscreen.get(coord)
         if saved is not None:
             magic = self.world.magic_state
             if magic is None:
-                self.time_skip(self.world, self.records, coord, self.run_tick)
+                if not self.replay_checkpoints.restore(self, coord):
+                    self.time_skip(self.world, self.records, coord, self.run_tick)
             else:
                 states = {identity: replace(magic.targets[identity]) for identity in saved.entities.keys() & magic.targets.keys()
                           if magic.targets[identity].frozen > 0. or magic.targets[identity].melted > 0.}
                 if states:
+                    self.replay_checkpoints.discard(coord)
                     self._restore_magic(coord, states)
-                else:
+                elif not self.replay_checkpoints.restore(self, coord):
                     self.time_skip(self.world, self.records, coord, self.run_tick)
         return self.world.chunk(coord, terrain=terrain)
 
@@ -213,6 +234,8 @@ class Simulator:
         }
         if runtime is not None:
             data["runtime"] = runtime
+        if self.records.cultivation is not None and self.replay_checkpoints.jobs:
+            data["m2_replay_checkpoints"] = self.replay_checkpoints.to_dict(self)
         temporary = None
         try:
             with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as file:
@@ -258,8 +281,14 @@ class Simulator:
             simulator = cls(world, stages=stages, time_skip=time_skip)
             simulator.records = WorldRecords.from_dict(records_data, world)
             world.offscreen_coords = simulator.records.offscreen.keys()
+            if simulator.records.cultivation is not None:
+                from worldmodel.sim.m2_item_custody import remember_saved_item_crossings
+
+                remember_saved_item_crossings(world, simulator.records)
             if world.cultivation_runtime is not None:
                 world.cultivation_runtime.validate_loaded(world, simulator.records.cultivation)
+            if simulator.records.cultivation is not None:
+                simulator.replay_checkpoints.load(simulator, data.get("m2_replay_checkpoints", []))
         except (KeyError, TypeError) as error:
             raise ValueError("invalid simulator save") from error
         return simulator

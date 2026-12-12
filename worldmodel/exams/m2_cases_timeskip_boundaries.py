@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from worldmodel.exams.m2_cases_wet_seam import WET_SEAM_CRITERIA
 from worldmodel.schema.units import TICK_RATE, chunk_at
 
 
@@ -249,4 +250,22 @@ SCENARIOS = {
     "timeskip_burn_events": _burn_events,
     "timeskip_ventilation": _ventilation,
 }
-COMPLETE_RULE_CRITERIA = {}
+COMPLETE_RULE_CRITERIA = {"R11-08": {
+    "timeskip_cold_pond": (
+        ("pond_streamed_full_600_seconds", "eq", True),
+        ("pond_freezes_then_melts", "eq", True),
+        ("pond_away_ice_absolute_error_m", "le", .01),
+        ("pond_split_ice_absolute_error_m", "le", .01),
+    ),
+    "timeskip_burn_events": tuple((name, "eq", True) for name in (
+        "burn_streamed_full_600_seconds", "burn_reference_ignition_burnout_and_fracture",
+        "burn_once_event_identities_and_ticks", "burn_split_event_identities_and_ticks",
+        "burn_fragment_identities_preserved",
+    )),
+    "timeskip_ventilation": tuple((name, "eq", True) for name in (
+        "oxygen_close_douses_fire_and_keeps_fuel", "oxygen_reopen_reignites_fuel",
+        "oxygen_distant_actor_cannot_restore_air", "oxygen_ordinary_container_keeps_legacy_behavior",
+        "oxygen_replay_preserves_switch_and_fire_event_identities",
+    )),
+    **WET_SEAM_CRITERIA,
+}}

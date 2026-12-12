@@ -407,11 +407,12 @@ def _flight(entity: Entity, surface: Surface, wind: Position, control: Action | 
 
 def _integrate(
     world: WorldState, entity: Entity, control: Action | None, force: Position,
-    payload: dict[str, float], released: bool, old_immersion: float, *, response=None,
+    payload: dict[str, float], released: bool, old_immersion: float, *, response=None, controlled_response=None,
+    pending_responses=None,
 ) -> None:
     mass = _mass_in_motion(entity, payload)
     surface = world.surface(entity.pos[0], entity.pos[2])
-    wind = world.ambient(entity.pos).wind
+    wind = world.wind_at(entity.pos)
     original_velocity = entity.vel
     floor = _floor(world, entity.pos, surface)
     leaving_floor = entity.vel[1] if floor > surface.height else dot(entity.vel, surface.normal)
@@ -434,7 +435,7 @@ def _integrate(
             ocean = natural_ocean_for_player(world, entity, surface)
             handled, control = integrate_m2_motion(
                 world, entity, control, force, payload.get(entity.id, 0.), surface, wind,
-                supported=supported, ocean=ocean,
+                supported=supported, ocean=ocean, response=controlled_response,
             )
             if handled:
                 entity.acc = scale(subtract(entity.vel, original_velocity), 1 / DT)
@@ -477,46 +478,59 @@ def _integrate(
             parent = world.entities[entity.support_parent]
             contact_surface = Surface(surface.height, (0.0, 1.0, 0.0), 0.0, (0.0, 0.0), 0.0, 0.0, parent.material)
         immersion = old_immersion if floor == surface.height else 0.
-        grip = None
+
+        def finish(acceleration, grip, flow):
+            if swimming:
+                entity.support_parent = None
+                entity.stance = "swimming"
+                direction = _unit((control.vector[0], 0.0, control.vector[2])) if control is not None else ZERO_VECTOR
+                target = scale(direction, 2.8)
+                horizontal = add(target, scale(flow, 0.65))
+                planar = _approach((entity.vel[0], 0.0, entity.vel[2]), horizontal, 9 * DT)
+                desired_y = (surface.height + entity.half[1] if m2_player and mode == "dive"
+                             else surface.height + surface.water_depth - entity.half[1] * 0.25)
+                lift = max(-25.0, min(25.0, (desired_y - entity.pos[1]) * 12 - entity.vel[1] * 6))
+                entity.vel = (planar[0], entity.vel[1] + lift * DT, planar[2])
+            elif climbing is not None:
+                entity.support_parent = None
+                entity.stance = "climbing"
+                entity.vel = climbing
+            elif supported and acceleration[1] <= GRAVITY:
+                entity.vel = _floor_velocity(
+                    entity, contact_surface, control, acceleration, payload.get(entity.id, 0.0), grip=grip,
+                )
+                if _actor(entity):
+                    entity.stance = ("rolling" if mode == "roll" else "crouching"
+                                     if compact or mode == "crouch" else "ground")
+            else:
+                if _actor(entity):
+                    entity.stance = "airborne"
+                acceleration = add(acceleration, (0.0, -GRAVITY, 0.0))
+                entity.vel = add(entity.vel, scale(acceleration, DT))
+            entity.acc = scale(subtract(entity.vel, original_velocity), 1 / DT)
+
+        if pending_responses is not None or response is not None:
+            def apply_prediction(prediction):
+                acceleration = add(add(prediction.air, scale(force, 1 / mass)), prediction.water)
+                finish(acceleration, prediction.grip, prediction.flow)
+
+            request = (entity, surface, contact_surface, wind, mass, immersion, released)
+            if pending_responses is not None:
+                pending_responses.append((request, apply_prediction))
+            else:
+                apply_prediction(response(*request))
+            return
+
         flow = ZERO_VECTOR
-        if response is None:
-            acceleration = ZERO_VECTOR if released else _air_acceleration(entity, wind, mass)
-            acceleration = add(acceleration, scale(force, 1 / mass))
-            if immersion > 0.:
-                buoyancy, coupling, flow_fraction = _water_coefficients(entity, surface, mass, immersion)
-                flow = (surface.water_flow[0] * flow_fraction, 0.0, surface.water_flow[1] * flow_fraction)
-                acceleration = add(acceleration, scale(subtract(flow, entity.vel), coupling))
-                acceleration = add(acceleration, (0.0, buoyancy, 0.0))
-        else:
-            prediction = response(entity, surface, contact_surface, wind, mass, immersion, released)
-            flow, grip = prediction.flow, prediction.grip
-            acceleration = add(add(prediction.air, scale(force, 1 / mass)), prediction.water)
-        if swimming:
-            entity.support_parent = None
-            entity.stance = "swimming"
-            direction = _unit((control.vector[0], 0.0, control.vector[2])) if control is not None else ZERO_VECTOR
-            target = scale(direction, 2.8)
-            horizontal = add(target, scale(flow, 0.65))
-            planar = _approach((entity.vel[0], 0.0, entity.vel[2]), horizontal, 9 * DT)
-            desired_y = (surface.height + entity.half[1] if m2_player and mode == "dive"
-                         else surface.height + surface.water_depth - entity.half[1] * 0.25)
-            lift = max(-25.0, min(25.0, (desired_y - entity.pos[1]) * 12 - entity.vel[1] * 6))
-            entity.vel = (planar[0], entity.vel[1] + lift * DT, planar[2])
-        elif climbing is not None:
-            entity.support_parent = None
-            entity.stance = "climbing"
-            entity.vel = climbing
-        elif supported and acceleration[1] <= GRAVITY:
-            entity.vel = _floor_velocity(
-                entity, contact_surface, control, acceleration, payload.get(entity.id, 0.0), grip=grip,
-            )
-            if _actor(entity):
-                entity.stance = "rolling" if mode == "roll" else "crouching" if compact or mode == "crouch" else "ground"
-        else:
-            if _actor(entity):
-                entity.stance = "airborne"
-            acceleration = add(acceleration, (0.0, -GRAVITY, 0.0))
-            entity.vel = add(entity.vel, scale(acceleration, DT))
+        acceleration = ZERO_VECTOR if released else _air_acceleration(entity, wind, mass)
+        acceleration = add(acceleration, scale(force, 1 / mass))
+        if immersion > 0.:
+            buoyancy, coupling, flow_fraction = _water_coefficients(entity, surface, mass, immersion)
+            flow = (surface.water_flow[0] * flow_fraction, 0.0, surface.water_flow[1] * flow_fraction)
+            acceleration = add(acceleration, scale(subtract(flow, entity.vel), coupling))
+            acceleration = add(acceleration, (0.0, buoyancy, 0.0))
+        finish(acceleration, None, flow)
+        return
     entity.acc = scale(subtract(entity.vel, original_velocity), 1 / DT)
 
 
@@ -554,7 +568,8 @@ def _ground_contact(
     if terrain is None:
         return None
     point = add(floor_start, scale(delta, terrain))
-    surface = world.surface(point[0], point[2])
+    if point[0] != end[0] or point[2] != end[2]:
+        surface = world.surface(point[0], point[2])
     normal = surface.normal
     overlap = max(0.0, (surface.height - point[1]) * normal[1])
     if normal[1] < cos(radians(55)) and dot(delta, (normal[0], 0.0, normal[2])) < -EPSILON:
@@ -566,7 +581,8 @@ def _pair_contact(body: Entity, peer: Entity, delta: Position, other_delta: Posi
     motion = subtract(delta, other_delta)
     extent = add(body.half, peer.half)
     offsets = subtract(body.pos, peer.pos)
-    if any(abs(offsets[i]) > extent[i] + abs(motion[i]) for i in range(3)):
+    if (abs(offsets[0]) > extent[0] + abs(motion[0]) or abs(offsets[2]) > extent[2] + abs(motion[2])
+            or abs(offsets[1]) > extent[1] + abs(motion[1])):
         return None
     return box_contact(body.pos, motion, peer.pos, extent, sweep=True)
 
@@ -841,7 +857,7 @@ def _fire(world: WorldState, ctx: StepContext, action: Action, destroyed: set[st
     ctx.heat_sources.setdefault(target.id, []).append(dose)
 
 
-def step(world: WorldState, ctx: StepContext, *, response=None) -> None:
+def step(world: WorldState, ctx: StepContext, *, response=None, batch_response=None, controlled_response=None) -> None:
     runtime = world.cultivation_runtime
     caves = runtime.components.get("caves") if runtime is not None else None
     if caves is not None:
@@ -857,13 +873,20 @@ def step(world: WorldState, ctx: StepContext, *, response=None) -> None:
         entity.id: _immersion(entity, world.surface(entity.pos[0], entity.pos[2]))
         for entity in entities if not entity.static and entity.integrity > 0
     }
+    pending_responses = [] if batch_response is not None else None
     for entity in entities:
         if entity.static or entity.integrity <= 0 or _parent_id(entity) is not None or entity.id in destroyed:
             continue
         _integrate(
             world, entity, controls.get(entity.id), forces.get(entity.id, ZERO_VECTOR),
             payload, entity.id in released, prior_immersion[entity.id], response=response,
+            controlled_response=controlled_response, pending_responses=pending_responses,
         )
+    if pending_responses:
+        # 同一步内各介质请求先取状态，再将每一行结果应用给原实体。
+        requests, publish = zip(*pending_responses, strict=True)
+        for apply, prediction in zip(publish, batch_response(requests), strict=True):
+            apply(prediction)
     _advance_swept(world, ctx, entities, payload, destroyed)
     if runtime is not None and runtime.geography:
         from worldmodel.sim.m2_motion import motion_controls_player, settle_flight

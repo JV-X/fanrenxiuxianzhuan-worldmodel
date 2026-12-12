@@ -84,14 +84,25 @@ class StageB:
         physics.step(world, context, response=self.response)
 
     def response(self, entity, surface, floor, wind, mass, immersion, released):
+        return self.responses(((entity, surface, floor, wind, mass, immersion, released),))[0]
+
+    def responses(self, requests):
+        requests = tuple(requests)
+        if not requests:
+            return ()
         data = np.asarray([features(
             entity, surface, floor, wind, mass, immersion,
             air_normalized=self.air_normalized, medium_relative=self.medium_relative,
-        )], dtype=np.float32)
+        ) for entity, surface, floor, wind, mass, immersion, _ in requests], dtype=np.float32)
         result = np.asarray(self.predict(data))
-        if result.shape != (1, len(CHANNELS)) or not np.isfinite(result).all():
+        if result.shape != (len(requests), len(CHANNELS)) or not np.isfinite(result).all():
             raise ValueError("阶段 B 模型输出无效")
-        grip, aero, lift, drag, drift = np.maximum(0., result[0]).tolist()
+        return tuple(self._response(row, entity, surface, wind, mass, immersion, released)
+                     for row, (entity, surface, _, wind, mass, immersion, released)
+                     in zip(np.maximum(0., result).tolist(), requests, strict=True))
+
+    def _response(self, row, entity, surface, wind, mass, immersion, released):
+        grip, aero, lift, drag, drift = row
         relative = tuple(w - v for w, v in zip(wind, entity.vel, strict=True))
         # 阻力朝介质的速度方向，单步内不超过相对速度差。
         air_strength = aero * area_scale(entity) if self.air_normalized else aero

@@ -14,7 +14,7 @@ from worldmodel.schema.world_state import Ambient, WorldState, ZERO_VECTOR, fini
 from worldmodel.sim.cultivation_environment import SpiritDraw, allocate_spirit
 from worldmodel.sim.geometry import add, box_contact, dot, line_blocked, scale, subtract
 from worldmodel.sim.m2_retreat import MILESTONE_PREFIX, retreat_draw
-from worldmodel.sim.stage_a_environment import _sun_and_moon, sound_level
+from worldmodel.sim.stage_a_environment import _sun_and_moon, sound_shielded
 
 
 _SPIRIT_RADIUS = (0., 8., 16., 32., 64.)
@@ -391,7 +391,7 @@ class _Space:
             return 1.
         pair = start, end
         if pair not in self.formations:
-            self.formations[pair] = self.relics.formation_occlusion(start, end)
+            self.formations[pair] = self.relics.formation_occlusion(start, end, tick=self.world.tick)
         return 1. - self.formations[pair][channel]
 
     def reachable(self, start: Position, end: Position, *, ignore=()) -> bool:
@@ -429,6 +429,51 @@ class _Space:
         return self.air[position]
 
 
+@dataclass(frozen=True, slots=True)
+class EcologyDecision:
+    tick: int
+    actor: Creature
+    perception: dict
+    light: float
+    options: Mapping[str, Intent]
+    creatures: Mapping[str, Creature]
+
+
+@dataclass(frozen=True, slots=True)
+class SensedSignal:
+    channel: str
+    identity: str
+    distance: float
+    direction: Position
+    emission: float
+    range_m: float
+    transmission: float = 1.
+    obscuration: float = 0.
+    direction_bias: float = 0.
+    threshold: float = 0.
+    further_transmissions: tuple[float, ...] = ()
+
+
+def _reference_sense(sample: SensedSignal) -> float:
+    unoccluded = sample.emission * sample.transmission
+    scaled_distance = sample.distance / sample.range_m
+    if sample.channel == 'vision':
+        luminosity = _unit(sample.emission * (1 - sample.obscuration)) * sample.transmission
+        if sample.distance > sample.range_m * sqrt(luminosity):
+            return 0.
+        return luminosity / (1 + scaled_distance)
+    if sample.channel == 'spirit':
+        strength = sample.emission * (1 - scaled_distance) * sample.transmission
+        for attenuation in sample.further_transmissions:
+            strength *= attenuation
+        return strength
+    if sample.channel == 'witness':
+        return _unit(sample.emission * (1 - sample.obscuration) * (1 - scaled_distance))
+    if sample.channel == 'smell':
+        unoccluded = sample.emission * (1 + sample.direction_bias)
+    return _unit(unoccluded / (1 + scaled_distance**2))
+
+
 def _indexed(raw, model) -> dict:
     if not isinstance(raw, list):
         raise ValueError('生态生物、资源、信号和挡识配置必须为数组')
@@ -451,6 +496,8 @@ class Ecology:
         self.tick = tick
         self.species = species
         self._generated = OrderedDict()
+        self.select_intent: Callable[[EcologyDecision], str] | None = None
+        self.sense_signals: Callable[[int, list[SensedSignal]], Iterable[float]] | None = None
 
     @classmethod
     def from_dict(cls, data: object) -> 'Ecology':
@@ -529,37 +576,48 @@ class Ecology:
                 seen.add(event.key)
         return tuple(active)
 
-    def _spirit(self, observer: Creature, target: Creature, space: _Space, distance: float) -> float:
+    def _spirit_signal(self, observer, target, space, distance, direction) -> SensedSignal | None:
         radius = _SPIRIT_RADIUS[observer.realm]
         if not radius or distance >= radius or not target.aura:
-            return 0.
+            return None
         tick = space.world.tick
         hidden = target.mana >= DT and tick >= target.attack_exposed_until
         aura = target.aura * (1 - target.concealment if hidden else 1.)
-        strength = aura * (1 - distance / radius) * space.transmission(observer.position, target.position, 'spirit')
+        transmission = space.transmission(observer.position, target.position, 'spirit')
+        further = []
         start, delta = observer.position, subtract(target.position, observer.position)
         barriers = self.barriers
         if space.world.cultivation_field is not None:
             barriers += space.world.cultivation_field.barriers
         for barrier in barriers:
             if box_contact(start, delta, barrier.center, barrier.half) is not None:
-                strength *= 1 - barrier.attenuation
-        if strength and space.blocked(start, target.position, ignore=(observer.id, target.id)):
-            strength *= .65
-        return strength
+                further.append(1 - barrier.attenuation)
+        if not aura or not transmission or 0. in further:
+            return None
+        if space.blocked(start, target.position, ignore=(observer.id, target.id)):
+            further.append(.65)
+        return SensedSignal('spirit', target.id, distance, direction, aura, radius, transmission, threshold=.025,
+                            further_transmissions=tuple(further))
+
+    @staticmethod
+    def _vision_signal(actor, target, space, distance, direction) -> SensedSignal | None:
+        cone = cos(radians(actor.vision_angle / 2))
+        if distance > actor.vision_range or (distance and dot(actor.heading, direction) < cone - 1e-12):
+            return None
+        ambient = space.ambient(target.position)
+        obscuration = max(ambient.fog, ambient.smoke)
+        transmission = space.transmission(actor.position, target.position, 'visible')
+        light = transmission * _unit(ambient.light * (1 - obscuration))
+        if (not light or distance > actor.vision_range * sqrt(light)
+                or space.blocked(actor.position, target.position, ignore=(actor.id, target.id))):
+            return None
+        return SensedSignal('vision', target.id, distance, direction, ambient.light,
+                            actor.vision_range, transmission, obscuration)
 
     @staticmethod
     def _vision(actor: Creature, target: Creature, space: _Space, distance: float, direction: Position) -> float:
-        cone = cos(radians(actor.vision_angle / 2))
-        if distance > actor.vision_range or (distance and dot(actor.heading, direction) < cone - 1e-12):
-            return 0.
-        ambient = space.ambient(target.position)
-        light = _unit(ambient.light * (1 - max(ambient.fog, ambient.smoke)))
-        light *= space.transmission(actor.position, target.position, 'visible')
-        if (not light or distance > actor.vision_range * sqrt(light)
-                or space.blocked(actor.position, target.position, ignore=(actor.id, target.id))):
-            return 0.
-        return light / (1 + distance / actor.vision_range)
+        signal = Ecology._vision_signal(actor, target, space, distance, direction)
+        return _reference_sense(signal) if signal is not None else 0.
 
     def _perceive(self, actor: Creature, space: _Space, signals: tuple[Signal, ...]) -> dict:
         result = {'vision': {}, 'hearing': [], 'smell': [], 'spirit': []}
@@ -567,20 +625,16 @@ class Ecology:
             return result
         start = actor.position
         _, malice = space.exposure(start)
+        samples = []
         for target in sorted(self.creatures.values(), key=lambda item: item.id):
             if target.id == actor.id or not target.alive:
                 continue
             distance = dist(start, target.position)
             direction = _distorted_direction(_direction(subtract(target.position, start)), malice)
-            strength = self._vision(actor, target, space, distance, direction)
-            if strength:
-                result['vision'][target.id] = strength
-            strength = self._spirit(actor, target, space, distance)
-            if strength >= .025:
-                clue = {'direction': direction, 'strength': strength}
-                if strength >= .12:
-                    clue['identity'] = target.id
-                result['spirit'].append(clue)
+            for sample in (self._vision_signal(actor, target, space, distance, direction),
+                           self._spirit_signal(actor, target, space, distance, direction)):
+                if sample is not None:
+                    samples.append(sample)
         scene = space.world.cultivation_runtime
         player_sense = scene.components.get("player_sense") if scene is not None else None
         if player_sense is not None:
@@ -596,20 +650,29 @@ class Ecology:
                 if signal.strength / (1 + (distance / 8.)**2) < actor.hearing_threshold:
                     continue
                 scene = space.geometry(signal.position, start)
-                strength = _unit(sound_level(scene, signal.position, start, signal.strength,
-                                             source=signal.id, target=actor.id))
-                if strength >= actor.hearing_threshold:
-                    direction = _distorted_direction(_direction(toward), malice)
-                    result['hearing'].append({'direction': direction, 'strength': strength})
+                transmission = .12 if sound_shielded(scene, signal.position, start, source=signal.id, target=actor.id) else 1.
+                direction = _distorted_direction(_direction(toward), malice)
+                samples.append(SensedSignal('hearing', signal.id, distance, direction, signal.strength, 8.,
+                                            transmission, threshold=actor.hearing_threshold))
             elif not signal.sealed and distance <= 64.:
                 wind = space.ambient(start).wind
                 downstream = -dot(_direction(toward), _direction(wind))
                 bias = min(.75, hypot(*wind) / 8.) * downstream
-                strength = _unit(signal.strength * (1 + bias) / (1 + (distance / 12.)**2))
-                if strength >= actor.scent_threshold:
-                    sample_direction = _direction(subtract(toward, scale(wind, min(2., distance / 8.))))
-                    direction = _distorted_direction(sample_direction, malice)
-                    result['smell'].append({'direction': direction, 'strength': strength})
+                sample_direction = _direction(subtract(toward, scale(wind, min(2., distance / 8.))))
+                direction = _distorted_direction(sample_direction, malice)
+                samples.append(SensedSignal('smell', signal.id, distance, direction, signal.strength, 12.,
+                                            direction_bias=bias, threshold=actor.scent_threshold))
+        strengths = (self.sense_signals(space.world.tick, samples) if self.sense_signals is not None and samples
+                     else map(_reference_sense, samples))
+        for sample, strength in zip(samples, strengths, strict=True):
+            if sample.channel == 'vision':
+                if strength > 0:
+                    result['vision'][sample.identity] = strength
+            elif strength >= sample.threshold:
+                clue = {'direction': sample.direction, 'strength': strength}
+                if sample.channel == 'spirit' and strength >= .12:
+                    clue['identity'] = sample.identity
+                result[sample.channel].append(clue)
         for channel in ('hearing', 'smell', 'spirit'):
             result[channel].sort(key=lambda clue: (-clue['strength'], clue['direction'], clue.get('identity', '')))
         return result
@@ -725,47 +788,68 @@ class Ecology:
         now = space.world.tick
         if actor.frozen >= .8:
             return Intent('frozen')
-        visible = set(view['vision'])
-        known = visible | {clue['identity'] for clue in view['spirit'] if 'identity' in clue}
-        nearest = sorted((self.creatures[key] for key in known if key in self.creatures), key=lambda row: (dist(actor.position, row.position), row.id))
         if view['smell']:
             actor.last_scent = view['smell'][0]['direction']
             actor.tracking_until = now + 2 * TICK_RATE
         if view['hearing']:
             actor.alert_until = now + TICK_RATE
+        choices = self._intent_options(actor, space, view, leaders, nests)
+        if self.select_intent is None:
+            intent = next(choices)
+        else:
+            available = {}
+            for option in choices:
+                available.setdefault(option.kind, option)
+            decision = EcologyDecision(now, actor, view, space.ambient(actor.position).light, available, self.creatures)
+            kind = self.select_intent(decision)
+            if kind not in available:
+                raise ValueError(f'生态候选选择了不可用意图：{kind!r}')
+            intent = available[kind]
+        if intent.kind == 'rest':
+            nests.setdefault(intent.target, set()).add(actor.id)
+        if intent.kind == 'patrol':
+            return self._patrol(actor)
+        return intent
+
+    def _intent_options(self, actor: Creature, space: _Space, view: dict, leaders: dict, nests: dict):
+        visible = set(view['vision'])
+        known = visible | {clue['identity'] for clue in view['spirit'] if 'identity' in clue}
+        nearest = sorted((self.creatures[key] for key in known if key in self.creatures),
+                         key=lambda row: (dist(actor.position, row.position), row.id))
         for other in nearest:
             hostile = actor.faction is not None and other.faction is not None and actor.faction != other.faction
             prey = other.id in visible and self._can_hunt(actor, other)
             threat = other.id in visible and self._can_hunt(other, actor)
             if threat or ((hostile or prey) and actor.health <= 25.):
-                return Intent('flee', other.id, self._flee_destination(actor, other, space))
+                yield Intent('flee', other.id, self._flee_destination(actor, other, space))
+                continue
             if hostile or prey:
                 distance = dist(actor.position, other.position)
                 if (not actor.cooldown and distance <= _CAST_RANGE and space.reachable(
                         actor.position, other.position, ignore=(actor.id, other.id))):
                     direction = _direction(subtract(other.position, actor.position))
                     if distance and dot(actor.heading, direction) < cos(radians(actor.vision_angle / 2)) - 1e-12:
-                        return Intent('turn', position=direction)
-                    if distance <= _MELEE_RANGE:
-                        return Intent('strike', other.id)
-                    if actor.realm >= 1 and actor.mana >= _CAST_COST and other.resistance < .85:
-                        return Intent('cast', other.id)
-                return Intent('pursue', other.id, other.position)
+                        yield Intent('turn', position=direction)
+                    elif distance <= _MELEE_RANGE:
+                        yield Intent('strike', other.id)
+                    elif actor.realm >= 1 and actor.mana >= _CAST_COST and other.resistance < .85:
+                        yield Intent('cast', other.id)
+                yield Intent('pursue', other.id, other.position)
         if view['hearing']:
             toward = view['hearing'][0]['direction']
             if toward != ZERO_VECTOR and dot(toward, actor.heading) < .999:
-                return Intent('turn', position=toward)
+                yield Intent('turn', position=toward)
         needs = [('drink', 'water', actor.thirst), ('eat', 'food', actor.hunger)]
         for intent, kind, value in sorted(needs, key=lambda row: -row[2]):
             if value <= _NEED_THRESHOLD:
                 continue
             resource = self._nearest_resource(actor, space, kind, lambda item: item.stock > 0)
             if resource is not None:
-                return Intent(intent, resource.id, resource.position)
+                yield Intent(intent, resource.id, resource.position)
         leader = leaders.get(actor.group)
         if leader is not None and leader != actor.id:
-            return Intent('follow', leader, self.creatures[leader].position)
-        if (now >= actor.alert_until and actor.malice_alert < _MALICE_REST_LIMIT
+            yield Intent('follow', leader, self.creatures[leader].position)
+        if (space.world.tick >= actor.alert_until and actor.malice_alert < _MALICE_REST_LIMIT
                 and space.ambient(actor.position).light <= .15):
             def available(item: Resource) -> bool:
                 occupants = nests.get(item.id, ())
@@ -773,11 +857,10 @@ class Ecology:
 
             nest = self._nearest_resource(actor, space, 'nest', available)
             if nest is not None:
-                nests.setdefault(nest.id, set()).add(actor.id)
-                return Intent('rest', nest.id, nest.position)
-        if actor.hunger > _NEED_THRESHOLD and actor.last_scent and now < actor.tracking_until:
-            return Intent('track', position=add(actor.position, scale(actor.last_scent, 2.)))
-        return self._patrol(actor)
+                yield Intent('rest', nest.id, nest.position)
+        if actor.hunger > _NEED_THRESHOLD and actor.last_scent and space.world.tick < actor.tracking_until:
+            yield Intent('track', position=add(actor.position, scale(actor.last_scent, 2.)))
+        yield Intent('patrol')
 
     def _nearest_resource(self, actor: Creature, space: _Space, kind: str, available) -> Resource | None:
         options = []

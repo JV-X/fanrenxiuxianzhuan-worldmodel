@@ -1,0 +1,36 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+import numpy as np
+
+from worldmodel.ml.m2_backends import candidate_service
+from worldmodel.ml.m2_dataset import _recipes
+from worldmodel.ml.m2_experts import CLUSTERS, ExpertConfig, M2Predictor
+
+
+class M2BackendTests(unittest.TestCase):
+    def test_six_weight_contracts_are_loaded_by_the_normal_service(self):
+        recipes = _recipes(CLUSTERS, expanded=True)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for cluster, recipe in recipes.items():
+                config = ExpertConfig(cluster, len(recipe.features), len(recipe.targets), 3, 2, 2, 4)
+                weights = {key: np.zeros(size, dtype=np.float16) for key, size in config.parameter_shapes.items()}
+                M2Predictor(config, weights).save(root / f'{cluster}.safetensors')
+            service, trace = candidate_service(root)
+            self.addCleanup(service.close)
+            result = service.handle({'op': 'start', 'ruleset': 'm2', 'active_radius': 0, 'flat_ground': 0.,
+                                     'position': [64., .875, 64.], 'm2_world': {'geography': True}})
+            self.assertEqual(result['modules'], {cluster: f'm2-{cluster.lower()}' for cluster in CLUSTERS})
+            service.query({'op': 'm2_geography', 'position': [64., 0., 64.]})
+            step = service.handle({'op': 'step'})
+            self.assertEqual(step['tick'], 1)
+            summary = trace.summary()
+            self.assertEqual(set(summary['checkpoints']), set(CLUSTERS))
+            self.assertEqual(set(summary['executed_clusters']), {'G', 'A', 'B', 'C'})
+            self.assertTrue(all(probe['timeline'] == 1 for probe in summary['step_activation']['samples']))
+
+    def test_missing_weights_are_rejected_before_world_start(self):
+        with TemporaryDirectory() as directory, self.assertRaisesRegex(ValueError, '缺少权重'):
+            candidate_service(Path(directory))

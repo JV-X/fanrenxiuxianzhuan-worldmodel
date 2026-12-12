@@ -16804,6 +16804,94 @@
               "criterion": "在场、一次回访、分次回访并读档获得相同的关门、熄火、开门和点火身份及步号"
             }
           ]
+        },
+        {
+          "id": "B-583",
+          "name": "两个燃烧区共享水道在六条访问路线的自然流水",
+          "seed": 8070450532248509415,
+          "layout_family": "m2-timeskip-north-south-shared-spillway",
+          "scenario": "timeskip_wet_seam",
+          "inputs": {
+            "origin": [
+              17,
+              -11
+            ],
+            "total_ticks": 720
+          },
+          "checks": [
+            {
+              "rule": "R11-08",
+              "metric": "seam_uses_six_routes_with_real_departures",
+              "op": "eq",
+              "value": true,
+              "criterion": "六条路线走同一世界时钟，离场路线确实让两个热点离开活动窗口",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R11-08",
+              "metric": "seam_reference_water_moves_both_ways",
+              "op": "eq",
+              "value": true,
+              "criterion": "参考路线在两个水口都实际出现双向过水",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R11-08",
+              "metric": "seam_reference_fire_chains_and_fragments",
+              "op": "eq",
+              "value": true,
+              "criterion": "两处热点各出现断氧、复燃、燃尽和破碎，碎片编号可查询",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R11-08",
+              "metric": "seam_keeps_every_water_crossing",
+              "op": "eq",
+              "value": true,
+              "criterion": "六条路线逐笔水账的世界步、接缝坐标、方向与体积一致",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R11-08",
+              "metric": "seam_keeps_every_fire_event",
+              "op": "eq",
+              "value": true,
+              "criterion": "六条路线的通风、点火、熄火、燃尽、破碎事件身份和世界步完全一致",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R11-08",
+              "metric": "seam_water_depth_error_m",
+              "op": "le",
+              "value": 1e-10,
+              "criterion": "两处热点及供水区逐格最深偏差不超过 10⁻¹⁰ 米",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R11-08",
+              "metric": "seam_keeps_fragments",
+              "op": "eq",
+              "value": true,
+              "criterion": "破碎后的原件编号、碎片编号与碎片坐标在六条路线一致",
+              "critical": true,
+              "partial": true
+            },
+            {
+              "rule": "R11-08",
+              "metric": "seam_both_first_cold_returns_are_offscreen",
+              "op": "eq",
+              "value": true,
+              "criterion": "冷读档时两个热点确实离屏，分别作为档后首个回访目标复验",
+              "critical": true,
+              "partial": true
+            }
+          ]
         }
       ]
     }

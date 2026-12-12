@@ -20,6 +20,10 @@ _RUIN_ACTIONS = {"pass_ruin_gate", "claim_ruin", "reset_ruin"}
 _STONE_ENERGY = 20
 
 
+def reference_blend_channels(prior, active):
+    return {key: 1. - (1. - prior[key]) * (1. - active[key]) for key in _CHANNELS}
+
+
 def _word(value: object) -> str:
     if not isinstance(value, str) or not value or value != value.strip():
         raise ValueError("预期非空且首尾无空白的字符串")
@@ -386,6 +390,7 @@ class Relics:
     ruins: dict[str, dict] = field(default_factory=dict)
     last_tick: int = 0
     last_wing_burst: int = 0
+    blend_channels: Callable[[dict, dict, int], dict] | None = field(default=None, repr=False)
 
     @classmethod
     def from_dict(cls, data: object) -> "Relics":
@@ -516,12 +521,13 @@ class Relics:
         endpoint_entities = (entity.id for entity in world.entities.values()
                              if _contains(start, entity.pos, entity.half) or _contains(end, entity.pos, entity.half))
         geometry = float(line_blocked(world, start, end, ignore=endpoint_entities))
-        signals = self.formation_occlusion(start, end)
+        signals = self.formation_occlusion(start, end, tick=world.tick)
         if geometry:
             signals.update(physical=1., visible=1.)
         return signals
 
-    def formation_occlusion(self, start: Position, end: Position, *, via: Position | None = None) -> dict:
+    def formation_occlusion(self, start: Position, end: Position, *, via: Position | None = None,
+                            tick: int | None = None) -> dict:
         signals = {"physical": 0., "visible": 0., "spirit": 0.}
         segments = ((start, subtract(end, start)),) if via is None else (
             (start, subtract(via, start)), (via, subtract(end, via)),
@@ -529,8 +535,11 @@ class Relics:
         for formation in self.formations.values():
             if formation["active"] and any(box_contact(origin, delta, formation["position"], formation["half"])
                                            for origin, delta in segments):
-                for key, value in formation["channels"].items():
-                    signals[key] = 1. - (1. - signals[key]) * (1. - value)
+                active = formation["channels"]
+                if self.blend_channels is None:
+                    signals = reference_blend_channels(signals, active)
+                else:
+                    signals = self.blend_channels(signals, active, self.last_tick if tick is None else tick)
         return signals
 
     def _owned_item(self, world, ledger, identity, actor, kind=None):

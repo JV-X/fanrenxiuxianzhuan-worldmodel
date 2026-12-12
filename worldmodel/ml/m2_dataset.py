@@ -178,7 +178,7 @@ def _atmosphere_frames(key, configuration):
 _AIR_TARGETS = ("source_miasma", "downwind_miasma", "source_ghost", "downwind_ghost")
 
 
-_RECIPES = {
+_ORIGINAL_RECIPES = {
     "G": _Recipe(
         "macro-geography-raw-blueprint-v2",
         GEOGRAPHY_FEATURES,
@@ -199,6 +199,49 @@ _RECIPES = {
         probe_key=_air_cell,
     ),
 }
+
+
+def _recipes(clusters, *, expanded=False, declared=None):
+    recipes = {}
+    for cluster in clusters:
+        previous = _ORIGINAL_RECIPES.get(cluster)
+        if previous is not None and (declared is None and not expanded
+                                     or declared is not None and declared[cluster].get('recipe') == previous.id):
+            recipes[cluster] = previous
+            continue
+        if cluster == 'G':
+            from worldmodel.ml import m2_geography_map_data as source
+
+            recipe = _Recipe(source.G_MAP_RECIPE_ID, source.G_MAP_FEATURES, source.G_MAP_TARGETS,
+                             source.G_MAP_SOURCES, source.geography_map_configuration,
+                             source.geography_map_frames, production_ready=True)
+        elif cluster == 'A':
+            from worldmodel.ml import m2_environment_candidate as source
+
+            recipe = _Recipe(source.A_RECIPE_ID, source.A_FEATURES, source.A_TARGETS, source.A_SOURCES,
+                             source.environment_configuration, source.environment_frames, source.environment_probe_key)
+        elif cluster == 'B':
+            from worldmodel.ml import m2_physics_candidate as source
+
+            recipe = _Recipe('media-and-controlled-motion-v2', source.PHYSICS_FEATURES, source.PHYSICS_TARGETS,
+                             source.PHYSICS_SOURCES, source.physics_configuration, source.physics_frames)
+        elif cluster == 'C':
+            from worldmodel.ml import m2_matter_candidate as source
+
+            recipe = _Recipe(source.C_RECIPE_ID, source.C_FEATURES, source.C_TARGETS, source.C_SOURCES,
+                             source.configure_matter, source.matter_frames)
+        elif cluster == 'D':
+            from worldmodel.ml import m2_ecology_candidate as source
+
+            recipe = _Recipe(source.D_RECIPE_ID, source.D_FEATURES, source.D_TARGETS, source.D_SOURCES,
+                             source.ecology_configuration, source.ecology_frames, source.ecology_probe_key)
+        else:
+            from worldmodel.ml import m2_timeskip_candidate as source
+
+            recipe = _Recipe(source.T_RECIPE_ID, source.T_FEATURES, source.T_TARGETS, source.T_SOURCES,
+                             source.timeskip_configuration, source.timeskip_frames)
+        recipes[cluster] = recipe
+    return recipes
 
 
 def _json_bytes(value):
@@ -225,23 +268,22 @@ def _digest(raw):
 
 def _select_clusters(names):
     names = tuple(names)
-    if (not names or any(not isinstance(name, str) or name not in _RECIPES for name in names)
+    if (not names or any(not isinstance(name, str) or name not in CLUSTERS for name in names)
             or len(set(names)) != len(names)):
         raise ValueError(f"M2 数据专家簇无效或缺少可用配方：{names!r}")
     return tuple(cluster for cluster in CLUSTERS if cluster in names)
 
 
-def _sources(clusters):
+def _sources(recipes):
     paths = {"ml/m2_dataset.py"}
-    for cluster in clusters:
-        paths.update(_RECIPES[cluster].sources)
+    for recipe in recipes.values():
+        paths.update(recipe.sources)
     return {path: _digest((_SOURCE_ROOT / path).read_bytes()) for path in sorted(paths)}
 
 
-def _schemas(clusters):
+def _schemas(recipes):
     schemas = {}
-    for cluster in clusters:
-        recipe = _RECIPES[cluster]
+    for cluster, recipe in recipes.items():
         schemas[cluster] = {"recipe": recipe.id, "features": list(recipe.features), "targets": list(recipe.targets)}
     return schemas
 
@@ -261,14 +303,14 @@ def _frozen_fingerprints(scope):
     }
 
 
-def _qualify_reference(scope, clusters):
+def _qualify_reference(scope, recipes):
     fingerprints = _frozen_fingerprints(scope)
     if scope == PRODUCTION:
         result = m2_grader.grade_exam(manifest_path=M2_EXAM_PATH)
         if (result["status"] != "passed" or not result["coverage"]["complete"]
                 or result.get("checks_passed") is not True or result.get("critical_errors") != 0):
             raise ValueError("M2 正式数据需要参考模拟器满分通过 M1 七组和 M2 两卷")
-        preview = [cluster for cluster in clusters if not _RECIPES[cluster].production_ready]
+        preview = [cluster for cluster, recipe in recipes.items() if not recipe.production_ready]
         if preview:
             raise ValueError(f"M2 专家簇尚无正式制样配方：{', '.join(preview)}")
     return fingerprints
@@ -317,9 +359,10 @@ def _expected_shards(clusters, start, count, shard_size):
                 }
 
 
-def _row(split, cluster, index):
+def _row(split, cluster, index, recipe=None):
     seed = m2_grader.m2_seed_for(split, index)
-    recipe = _RECIPES[cluster]
+    if recipe is None:
+        recipe = _recipes((cluster,))[cluster]
     layout, config = recipe.configure(split, seed)
     return {
         "id": f"m2-{split}-{cluster.lower()}-{index}", "split": split, "cluster": cluster,
@@ -328,7 +371,7 @@ def _row(split, cluster, index):
     }
 
 
-def _shard_rows(directory, declared, expected):
+def _shard_rows(directory, declared, expected, recipe):
     name = expected["file"]
     if (not isinstance(declared, dict) or declared.keys() != expected.keys() | {"sha256"}
             or _json_bytes({key: declared[key] for key in expected}) != _json_bytes(expected)):
@@ -348,7 +391,7 @@ def _shard_rows(directory, declared, expected):
             raise ValueError(f"M2 分片样本数不匹配：{name}")
         for offset, line in enumerate(lines):
             row = _read_json(line)
-            replayed = _row(expected["split"], expected["cluster"], expected["seed_start"] + offset)
+            replayed = _row(expected["split"], expected["cluster"], expected["seed_start"] + offset, recipe)
             if _json_bytes(row) != _json_bytes(replayed):
                 raise ValueError(f"M2 分片来源、配置或参考真值重放不一致：{replayed['id']}")
             yield row
@@ -374,13 +417,14 @@ def _scan(path, require_production, collect=None, *, qualified=None):
         raise ValueError(f"M2 数据清单用途无效：{scope!r}")
     if require_production and scope != PRODUCTION:
         raise ValueError("M2 开发预览不能用于正式训练")
-    if not isinstance(manifest["schemas"], dict):
+    if not isinstance(manifest["schemas"], dict) or not all(isinstance(row, dict) for row in manifest["schemas"].values()):
         raise ValueError("M2 数据特征定义无效")
     clusters = _select_clusters(manifest["schemas"])
-    reference = _qualify_reference(scope, clusters) if qualified is None else qualified
+    recipes = _recipes(clusters, declared=manifest['schemas'])
+    reference = _qualify_reference(scope, recipes) if qualified is None else qualified
     if manifest["reference"] != reference:
         raise ValueError("M2 数据记录的冻结来源 SHA-256 已变化")
-    if manifest["sources"] != _sources(clusters) or manifest["schemas"] != _schemas(clusters):
+    if manifest["sources"] != _sources(recipes) or manifest["schemas"] != _schemas(recipes):
         raise ValueError("M2 数据的参考来源或特征与目标定义已变化")
     start, count, shard_size = manifest["seed_start"], manifest["seeds_per_split"], manifest["shard_size"]
     _parameters(start, count, shard_size)
@@ -390,16 +434,17 @@ def _scan(path, require_production, collect=None, *, qualified=None):
         raise ValueError("M2 数据清单的训练与开发分片不完整")
 
     frozen_points = _frozen_probes(scope)
-    frozen_probes = {(cluster, _RECIPES[cluster].probe_key(point))
-                     for cluster in clusters for point in frozen_points}
+    frozen_probes = {(cluster, recipe.probe_key(point)) for cluster, recipe in recipes.items()
+                     for point in frozen_points}
     probes = {"frozen": frozen_probes, **{split: set() for split in SPLITS}}
     totals = {split: {cluster: 0 for cluster in clusters} for split in SPLITS}
 
     def provenance_rows():
         for declaration, expected in zip(shards, _expected_shards(clusters, start, count, shard_size), strict=True):
             split, cluster = expected["split"], expected["cluster"]
-            probe_key = _RECIPES[cluster].probe_key
-            for row in _shard_rows(path.parent, declaration, expected):
+            recipe = recipes[cluster]
+            probe_key = recipe.probe_key
+            for row in _shard_rows(path.parent, declaration, expected, recipe):
                 positions = {(cluster, probe_key(point)) for point in _points(row["configuration"]["positions"])}
                 if any(positions & keys for owner, keys in probes.items() if owner != split):
                     raise ValueError(f"M2 样本配置探针复用了其他用途的位置：{row['id']}")
@@ -410,13 +455,14 @@ def _scan(path, require_production, collect=None, *, qualified=None):
                 yield row
 
     isolation = m2_grader.audit_isolation(provenance_rows(), manifest_path=M2_EXAM_PATH)
-    if _frozen_fingerprints(scope) != reference or _sources(clusters) != manifest["sources"]:
+    if _frozen_fingerprints(scope) != reference or _sources(recipes) != manifest["sources"]:
         raise ValueError("M2 数据读回期间考卷或参考来源发生变化")
     return {
         **isolation, "scope": scope, "production_ready": scope == PRODUCTION,
         "manifest_sha256": _digest(raw), "reference": reference,
         "reference_configuration_overlaps": 0,
         "shards": len(shards), "frames": sum(sum(sizes.values()) for sizes in totals.values()),
+        "schemas": _schemas(recipes),
         "frames_by_split_and_cluster": totals,
     }
 
@@ -436,9 +482,6 @@ def read_m2_dataset(path: Path, *, require_production: bool = False) -> Iterator
 def _load_cluster_splits(path, splits, cluster, require_production):
     if any(split not in SPLITS for split in splits) or cluster not in CLUSTERS:
         raise ValueError("M2 样本用途或专家簇无效")
-    if cluster not in _RECIPES:
-        raise ValueError(f"M2 还没有 {cluster} 簇的参考轨迹")
-    recipe = _RECIPES[cluster]
     columns = {split: ([], []) for split in splits}
 
     def collect(row):
@@ -453,8 +496,9 @@ def _load_cluster_splits(path, splits, cluster, require_production):
     for split, (features, targets) in columns.items():
         if not features:
             raise ValueError(f"M2 数据清单没有 {cluster} 簇的 {split} 样本")
+        schema = audit['schemas'][cluster]
         samples[split] = M2Split(np.asarray(features, dtype=np.float32), np.asarray(targets, dtype=np.float32),
-                                 recipe.features, recipe.targets)
+                                 tuple(schema['features']), tuple(schema['targets']))
     return samples, audit
 
 
@@ -471,7 +515,7 @@ def load_m2_training_dataset(path: Path, cluster: str, *, require_production: bo
 
 
 def export_m2_dataset(directory: Path, *, count: int = 1, start: int = 0, shard_size: int = 4,
-                      scope: str = PREVIEW, clusters: Iterable[str] = ("G",)) -> Path:
+                      scope: str = PREVIEW, clusters: Iterable[str] = ("G",), expanded: bool = False) -> Path:
     """生成确定性分片，读回审计后一次发布整个目录。"""
     _parameters(start, count, shard_size)
     if scope not in (PREVIEW, PRODUCTION):
@@ -480,8 +524,9 @@ def export_m2_dataset(directory: Path, *, count: int = 1, start: int = 0, shard_
     if directory.is_symlink() or (directory.exists() and (not directory.is_dir() or any(directory.iterdir()))):
         raise FileExistsError(f"M2 样本输出目录已有内容：{directory}")
     clusters = _select_clusters(clusters)
-    reference = _qualify_reference(scope, clusters)
-    sources = _sources(clusters)
+    recipes = _recipes(clusters, expanded=expanded or scope == PRODUCTION)
+    reference = _qualify_reference(scope, recipes)
+    sources = _sources(recipes)
     directory.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=directory.parent, prefix=".m2-data-") as temporary:
         staging = Path(temporary) / "dataset"
@@ -494,11 +539,11 @@ def export_m2_dataset(directory: Path, *, count: int = 1, start: int = 0, shard_
             ) as destination:
                 first = shard["seed_start"]
                 for index in range(first, first + shard["rows"]):
-                    destination.write(_json_bytes(_row(shard["split"], shard["cluster"], index)))
+                    destination.write(_json_bytes(_row(shard["split"], shard["cluster"], index, recipes[shard['cluster']])))
             shards.append({**shard, "sha256": _digest(file.read_bytes())})
         manifest = {
             "schema_version": _SCHEMA_VERSION, "generator_version": GENERATOR_VERSION, "scope": scope,
-            "sources": sources, "reference": reference, "schemas": _schemas(clusters), "shards": shards,
+            "sources": sources, "reference": reference, "schemas": _schemas(recipes), "shards": shards,
             "seed_start": start, "seeds_per_split": count, "shard_size": shard_size,
         }
         path = staging / "manifest.json"
@@ -517,14 +562,15 @@ def main() -> None:
     export.add_argument("--start", type=int, default=0)
     export.add_argument("--shard-size", type=int, default=4)
     export.add_argument("--scope", choices=(PREVIEW, PRODUCTION), default=PREVIEW)
-    export.add_argument("--clusters", choices=tuple(_RECIPES), nargs="+", default=("G",))
+    export.add_argument("--clusters", choices=CLUSTERS, nargs="+", default=("G",))
+    export.add_argument('--expanded', action='store_true', help='预览新版 G/A 与其他专家簇的合同')
     audit = commands.add_parser("audit", help="读回数据并核对冻结参考")
     audit.add_argument("path", type=Path)
     audit.add_argument("--require-production", action="store_true")
     args = parser.parse_args()
     if args.command == "export":
         print(export_m2_dataset(args.directory, count=args.count, start=args.start, shard_size=args.shard_size,
-                                scope=args.scope, clusters=args.clusters))
+                                scope=args.scope, clusters=args.clusters, expanded=args.expanded))
     else:
         print(json.dumps(audit_m2_dataset(args.path, require_production=args.require_production), ensure_ascii=False))
 

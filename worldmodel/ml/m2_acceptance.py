@@ -195,6 +195,8 @@ def main():
                         help="复跑 M1 七组与 M2 两卷，并探测实际 M2 服务（默认）")
     parser.add_argument("--manifest", type=Path, default=m2_grader.MANIFEST_PATH,
                         help="M2 A、B 卷共用的考卷清单")
+    parser.add_argument('--weights', type=Path, help='六簇权重及对应训练报告所在目录')
+    parser.add_argument('--dataset', type=Path, help='候选使用的正式数据清单')
     parser.add_argument("--output", type=Path, help="另存报告，路径须在项目的 assets/ 内")
     args = parser.parse_args()
     output = args.output.resolve() if args.output is not None else None
@@ -205,7 +207,17 @@ def main():
         if output in tuple(path.resolve() for path in inputs):
             parser.error("--output 不能覆盖 M2 考卷清单或冻结锁")
 
-    report = args.run(args.manifest)
+    if (args.weights is None) != (args.dataset is None):
+        parser.error('--weights 和 --dataset 需要一起指定')
+    try:
+        if args.weights is None:
+            report = args.run(args.manifest)
+        else:
+            from worldmodel.ml.m2_candidate_acceptance import evaluate_candidate
+
+            report = evaluate_candidate(args.weights, args.dataset, args.manifest)
+    except (OSError, ValueError, KeyError) as error:
+        parser.exit(1, f'M2 验收未完成：{error}\n')
     encoded = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
     if output is not None:
         try:

@@ -17,7 +17,8 @@ def _column(world: WorldState, point: Position) -> tuple[float, float | None]:
     surface = world.surface(x, z)
     runtime = world.cultivation_runtime
     if runtime is not None and runtime.geography and surface.height < 0.:
-        sea = (sea_at(world.key, point) if runtime.geography_seafloor
+        sample_sea = getattr(world.generator, 'sea_at', sea_at)
+        sea = (sample_sea(world.key, point) if runtime.geography_seafloor
                else geography_at(world.key, point, seafloor=False))
         level = sea["sea_surface_m"]
         if level is not None and level > surface.height:
@@ -124,7 +125,8 @@ def water_optics(world: WorldState, observer: Position, target: Position) -> dic
         return dict(result, channel="blocked")
     runtime = world.cultivation_runtime
     relics = runtime.components.get("relics") if runtime is not None else None
-    occlusion = relics.formation_occlusion(observer, target, via=result["surface_hit"])["visible"] if relics else 0.
+    occlusion = (relics.formation_occlusion(observer, target, via=result["surface_hit"], tick=world.tick)["visible"]
+                 if relics else 0.)
     visibility = 1. - occlusion
     if visibility <= 0.:
         return dict(result, channel="blocked")

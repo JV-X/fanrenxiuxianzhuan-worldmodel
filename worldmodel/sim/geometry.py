@@ -142,6 +142,16 @@ def terrain_fraction(
         lower_x, lower_z = xs + ix * SURFACE_CELL_M, zs + iz * SURFACE_CELL_M
         h00, h10 = chunk.height[iz, ix:ix + 2]
         h01, h11 = chunk.height[iz + 1, ix:ix + 2]
+        if h00 == h10 == h01 == h11:
+            level = float(h00)
+            lo = start[1] + dy * start_t - level
+            if lo < -EPSILON:
+                return start_t
+            hi = start[1] + dy * end_t - level
+            if hi < -EPSILON:
+                above = max(0.0, lo)
+                return start_t + (end_t - start_t) * above / (above - hi)
+            continue
 
         def difference(fraction: float) -> float:
             local_x = (start[0] + dx * fraction - lower_x) / SURFACE_CELL_M
