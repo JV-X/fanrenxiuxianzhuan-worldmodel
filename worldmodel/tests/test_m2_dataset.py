@@ -10,6 +10,7 @@ from unittest.mock import patch
 import numpy as np
 
 from worldmodel.chunks.m2_geography import M2_BIOMES, geography_at
+from worldmodel.chunks.macro_map import coordinate_value, macro_climate
 from worldmodel.exams import m2_grader
 from worldmodel.schema.world_state import WorldKey
 
@@ -42,7 +43,6 @@ class M2DatasetTests(unittest.TestCase):
         self.assertEqual(report["scope"], "development-preview")
         self.assertFalse(report["production_ready"])
         self.assertEqual(report["samples"], 6)
-        self.assertEqual(report["frames"], 30)
         self.assertEqual(report["seed_overlaps"], 0)
         self.assertEqual(report["layout_family_overlaps"], 0)
         self.assertEqual(report["reference_configuration_overlaps"], 0)
@@ -50,27 +50,85 @@ class M2DatasetTests(unittest.TestCase):
         rows = list(self.dataset.read_m2_dataset(path))
         for row in rows:
             key = WorldKey(row["seed"])
-            eye = []
             for frame, position in zip(row["frames"], row["configuration"]["positions"], strict=True):
                 self.assertEqual(frame["features"][:3], position)
                 truth = geography_at(key, position)
-                eye.append(frame["targets"][-1])
                 np.testing.assert_allclose(
                     frame["targets"],
                     [truth["biome_weights"][biome] for biome in M2_BIOMES]
                     + [truth["spirit_background"], truth["spirit_vein"], truth["spirit_eye"]],
                 )
-            self.assertEqual(eye[0], 0.)
-            self.assertGreater(max(eye), .25)
-            self.assertEqual(eye[-1], 0.)
 
         train = self.dataset.load_m2_split(path, "training", "G")
         dev = self.dataset.load_m2_split(path, "development", "G")
-        self.assertEqual(train.features.shape, (15, 9))
-        self.assertEqual(dev.targets.shape, (15, 11))
-        self.assertEqual(train.feature_names[:3], ("x_m", "y_m", "z_m"))
+        self.assertEqual(train.features.shape, (report["frames"] // 2, len(train.feature_names)))
+        self.assertEqual(dev.targets.shape, (len(train.features), 11))
+        self.assertEqual(train.feature_names[:9], (
+            "x_m", "y_m", "z_m", "elevation_m", "temperature_c", "humidity", "woodland", "meadow", "rockland",
+        ))
         self.assertEqual(dev.target_names[-3:], ("spirit_background", "spirit_vein", "spirit_eye"))
-        self.assertLess(train.features[:, 2].max(), dev.features[:, 2].min())
+
+    def test_g_inputs_expose_raw_anchors_and_geometry_without_teacher_fields(self):
+        path = self.export()
+        names = self.dataset.load_m2_split(path, "training", "G").feature_names
+        key = WorldKey(982)
+        position = [1216., 85., 256.]
+        actual = self.dataset._geography_frames(key, {"positions": [position]})[0]
+        values = dict(zip(names, actual["features"], strict=True))
+        self.assertIn("biome_cell_x", values)
+        climate = macro_climate(key, position[0], position[2])
+        self.assertEqual(tuple(values[name] for name in ("woodland", "meadow", "rockland")), climate.biome_weights)
+        self.assertAlmostEqual(values["biome_cell_x"], .1875)
+        self.assertAlmostEqual(values["biome_cell_z"], .25)
+        for corner, (ix, iz) in {"sw": (1, 0), "se": (2, 0), "nw": (1, 1), "ne": (2, 1)}.items():
+            selected = coordinate_value(key, "m2-biome", ix, iz) % 8
+            self.assertEqual([values[f"anchor_{corner}_{biome}"] for biome in M2_BIOMES],
+                             [float(index == selected) for index in range(8)])
+        self.assertEqual(values["landmark_yellow-maple-terrace_dx_m"], 0.)
+        self.assertEqual(values["landmark_yellow-maple-terrace_half_x_m"], 62.)
+        self.assertEqual(values["spirit_eye_0_dy_m"], 40.)
+        self.assertEqual(values["spirit_eye_0_radius_m"], 52.)
+        self.assertEqual(values["spirit_eye_0_strength"], .88)
+        self.assertLess(actual["targets"][-1], values["spirit_eye_0_strength"])
+        self.assertTrue(set(names).isdisjoint((*M2_BIOMES, "spirit_background", "spirit_vein", "spirit_eye")))
+        with (patch("worldmodel.chunks.m2_geography._world_biome_weights", side_effect=AssertionError),
+              patch("worldmodel.schema.cultivation_field.CultivationField.sample", side_effect=AssertionError),
+              patch.object(self.dataset, "geography_at", return_value={
+                  "biome_weights": dict.fromkeys(M2_BIOMES, 0.), "spirit_background": 0.,
+                  "spirit_vein": 0., "spirit_eye": 0.,
+              })):
+            alternate = self.dataset._geography_frames(key, {"positions": [position]})[0]
+        self.assertEqual(alternate["features"], actual["features"])
+        self.assertNotEqual(alternate["targets"], actual["targets"])
+
+    def test_g_preview_contains_unseen_wild_anchors_seams_and_near_far_sources(self):
+        path = self.export(count=3, start=7)
+        names = self.dataset.load_m2_split(path, "training", "G").feature_names
+        wild_anchors = {"training": set(), "development": set()}
+        for row in self.dataset.read_m2_dataset(path):
+            probes = [(dict(zip(names, frame["features"], strict=True)), frame["targets"])
+                      for frame in row["frames"]]
+            wild = [features for features, _ in probes if abs(features["x_m"]) > 10_000]
+            for axis in ("x", "z"):
+                values = {features[f"biome_cell_{axis}"] for features in wild}
+                self.assertIn(0., values)
+                self.assertIn(1. - 4 / 1024, values)
+                self.assertIn(4 / 1024, values)
+            wild_anchors[row["split"]].update(
+                tuple(features[f"anchor_{corner}_{biome}"] for corner in ("sw", "se", "nw", "ne")
+                      for biome in M2_BIOMES) for features in wild
+            )
+            for source in range(3):
+                prefix = f"spirit_eye_{source}"
+                nearby = [(features, targets) for features, targets in probes
+                          if hypot(*(features[f"{prefix}_d{axis}_m"] for axis in "xyz")) < 600.]
+                self.assertTrue(any(targets[-1] > .25 for _, targets in nearby))
+                self.assertTrue(any(targets[-1] == 0. and targets[-2] > 0. for _, targets in nearby))
+                self.assertTrue(any(targets[-2] == 0. for _, targets in nearby))
+                self.assertTrue(any(features[f"{prefix}_dy_m"] > 30. and targets[-1] > 0.
+                                    for features, targets in nearby))
+        self.assertGreaterEqual(len(wild_anchors["training"]), 6)
+        self.assertGreaterEqual(len(wild_anchors["development"] - wild_anchors["training"]), 6)
 
     def test_atmosphere_slice_moves_two_channels_under_separate_wind_and_rain_layouts(self):
         path = self.export(count=2, clusters=("A",))

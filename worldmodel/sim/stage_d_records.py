@@ -110,6 +110,16 @@ def _follows_player(world: WorldState, entity: Entity) -> bool:
     return False
 
 
+def _release_region(world: WorldState, entity: Entity, released: dict):
+    visited = set()
+    while entity is not None and entity.id not in visited:
+        if entity.id in released:
+            return released[entity.id]
+        visited.add(entity.id)
+        entity = world.entities.get(entity.attached_to or entity.container_id)
+    return None
+
+
 def step(world: WorldState, ctx: StepContext) -> None:
     records = ctx.records if ctx.records is not None else WorldRecords()
     records.expire(world.tick)
@@ -132,6 +142,8 @@ def step(world: WorldState, ctx: StepContext) -> None:
             drafts.extend(_edge_events(world.tick, entity, before, burned_out=entity_id in burned_out))
             new_region = chunk_at(entity.pos[0], entity.pos[2])
             old_region = chunk_at(before.pos[0], before.pos[2])
+            if ctx.released_from:
+                old_region = _release_region(world, entity, ctx.released_from) or old_region
             if (
                 old_region != new_region and (ctx.replaying or new_region in world.offscreen_coords)
                 and not _follows_player(world, entity)

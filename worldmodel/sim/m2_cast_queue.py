@@ -32,10 +32,12 @@ class _Intent:
     strength: float
     aim: Position
     release_tick: int
+    allow_overdraw: bool = False
 
     @classmethod
     def from_dict(cls, data: object) -> "_Intent":
-        if not isinstance(data, dict) or data.keys() != {"spell", "target", "strength", "aim", "release_tick"}:
+        required = {"spell", "target", "strength", "aim", "release_tick"}
+        if not isinstance(data, dict) or not required <= data.keys() <= required | {"allow_overdraw"}:
             raise ValueError("无效的施法前摇记录")
         values = dict(data)
         release_tick = values.pop("release_tick")
@@ -44,11 +46,15 @@ class _Intent:
         validate_magic(values | {"kind": "cast"})
         if values["strength"] <= 0.:
             raise ValueError("前摇中的施法强度须大于 0")
-        return cls(values["spell"], values["target"], float(values["strength"]), vector3(values["aim"]), release_tick)
+        return cls(values["spell"], values["target"], float(values["strength"]), vector3(values["aim"]), release_tick,
+                   values.get("allow_overdraw", False))
 
     def to_action(self) -> dict:
-        return {"kind": "cast", "spell": self.spell, "target": self.target,
-                "strength": self.strength, "aim": list(self.aim)}
+        action = {"kind": "cast", "spell": self.spell, "target": self.target,
+                  "strength": self.strength, "aim": list(self.aim)}
+        if self.allow_overdraw:
+            action["allow_overdraw"] = True
+        return action
 
     def to_dict(self) -> dict:
         action = self.to_action()
@@ -95,7 +101,8 @@ class CastQueue:
 
         aim = vector3(action.get("aim", world.entities[target_id].pos))
         release_tick = world.tick + action.get("windup_ticks", _DEFAULT_WINDUP_TICKS)
-        self.pending = _Intent(spell, target_id, float(action["strength"]), aim, release_tick)
+        self.pending = _Intent(spell, target_id, float(action["strength"]), aim, release_tick,
+                               action.get("allow_overdraw", False))
         return result | {"applied": True, "phase": "windup", "release_tick": release_tick}
 
     def advance(self, world: WorldState, *, health_before: float, impact: float, release_spell=apply_magic) -> list[dict]:

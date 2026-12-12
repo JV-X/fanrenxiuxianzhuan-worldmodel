@@ -151,6 +151,8 @@ def _weather_fields(world, coord):
                 rain = rain + weight * (local.rain - base.rain)
                 storm = storm + weight * (local.storm - base.storm)
                 wind = wind + weight[..., None] * (np.asarray(local.wind) - base.wind)
+    if world.sea_weather is not None:
+        return world.sea_weather.weather_fields(coord, world.tick, rain, storm, wind)
     return rain, storm, wind
 
 
@@ -380,6 +382,8 @@ def step(
     drift_fog = publish(world, geometry, sun, warmth)
     smoke = False
     has_storm = world.weather.storm > 0.0 or any(w.storm > 0.0 for w in world.local_weather.values())
+    if world.sea_weather is not None:
+        has_storm |= world.sea_weather.has_active_storm(world.tick)
     for coord, chunk in sorted(world.chunks.items()):
         if not smoke and chunk.smoke.any():
             smoke = True

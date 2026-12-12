@@ -4,11 +4,12 @@ from collections.abc import Iterable, Mapping
 from math import dist, hypot
 
 from worldmodel.schema.ledger import WorldRecords
-from worldmodel.schema.protocol import Action
+from worldmodel.schema.protocol import Action, Event
 from worldmodel.schema.units import DT, Position, chunk_at
 from worldmodel.schema.world_state import Entity, WorldState
 from worldmodel.sim.geometry import dot, subtract
 from worldmodel.sim.m2_ecology import _direction
+from worldmodel.sim.m2_formation_signals import formation_pulses, illusion_signals
 
 
 _FIELDS = {"spirit": "cyan", "scent": "amber", "miasma": "purple", "ghost": "gray"}
@@ -16,9 +17,17 @@ _VISIBLE_THRESHOLD = .05
 _FROZEN_THRESHOLD = .8
 _DYING_HEALTH = 20.
 _POISON_RESIDUE_PER_SECOND = .01
-_MOVEMENT = frozenset({"move", "run", "crouch", "jump", "fly", "land", "waypoint", "dive", "climb", "roll"})
-_SOURCED_INTERACTIONS = frozenset({"fire", "impact", "push", "throw", "pickup"})
+_MOVEMENT = frozenset({"move", "run", "crouch", "jump", "fly", "land", "waypoint", "dive", "climb", "roll", "stand"})
+_DOOR_INTERACTIONS = frozenset({"open_door", "close_door"})
+_SOURCED_INTERACTIONS = frozenset({"fire", "impact", "push", "throw", "pickup"}) | _DOOR_INTERACTIONS
 _SWORDS = frozenset({"sword", "flying_sword"})
+_NOTICE_TTL = 120
+_NOTICE_CUES = {
+    "formation_break": ("formation_shatter", "formation_crack"),
+    "portal_travel": ("portal_flash", "portal_chime"),
+    "nascent_soul_omen": ("nascent_soul_omen", "breakthrough_peal"),
+    "nascent_soul_escape": ("nascent_soul_escape", "soul_departure"),
+}
 
 
 def _unit(value: float) -> float:
@@ -113,6 +122,8 @@ def filter_natural(world: WorldState, records: WorldRecords, actions: Iterable[A
                 continue
         elif action.kind in _SOURCED_INTERACTIONS:
             source = action.source
+            if not source and action.kind in _DOOR_INTERACTIONS:
+                source = "player"
             if action.kind == "throw" and not source:
                 target = world.entities.get(_entity_id(action.target))
                 if target is not None:
@@ -147,8 +158,60 @@ def _location(position: Position | None, region: tuple[int, int]) -> dict:
     return {"position": position if position is not None and _region(position) == region else None, "region": region}
 
 
+def emit_notice(world: WorldState, records: WorldRecords, events: list[Event], kind: str,
+                source: str, event_id: str, position: Position) -> None:
+    event = Event(world.tick, kind, source, event_id, position, ttl=_NOTICE_TTL)
+    if records.emit(event):
+        events.append(event)
+
+
+def _active_notices(world: WorldState, records: WorldRecords) -> list[dict]:
+    notices = []
+    for event in records.transients.values():
+        cues = _NOTICE_CUES.get(event.kind)
+        expiration = event.tick + event.ttl
+        if cues is None or not event.tick <= world.tick < expiration or _region(event.position) not in world.chunks:
+            continue
+        visual, sound = cues
+        notices.append({"event_id": event.target, "kind": event.kind, "position": event.position,
+                        "tick": event.tick, "expires_tick": expiration, "visual": visual, "sound": sound})
+    return notices
+
+
+def _equipment_signals(world: WorldState, records: WorldRecords, relics) -> dict:
+    mounts, arrays, swarms = {}, {}, {}
+    ledger = records.cultivation
+    if relics is None or ledger is None:
+        return {"mounts": mounts, "sword_arrays": arrays, "swarms": swarms}
+    for identity, entity in sorted(world.entities.items()):
+        item = relics.items.get(identity)
+        parent = world.entities.get(entity.attached_to)
+        if (item is None or item.get("projection", False) or parent is None or entity.container_id is not None or entity.integrity <= 0.
+                or item.get("durability", 0.) <= 0. or _region(entity.pos) not in world.chunks):
+            continue
+        state = ledger.inspect(identity, world.tick)
+        owner = state.get("holder") if state is not None else None
+        if owner is None or _entity_id(owner) != parent.id or parent.health <= 0. or parent.integrity <= 0.:
+            continue
+        mounts[identity] = {"parent": parent.id, "kind": item["kind"], "position": entity.pos}
+        array = relics.array_status(world, ledger, identity)
+        if array is not None:
+            arrays[identity] = array
+    for identity, groups in sorted(relics.swarms.items()):
+        state = ledger.inspect(identity, world.tick)
+        owner = state.get("holder") if state is not None else None
+        holder = world.entities.get(_entity_id(owner)) if owner is not None else None
+        if holder is None or holder.health <= 0. or holder.integrity <= 0. or _region(holder.pos) not in world.chunks:
+            continue
+        visible_groups = {name: dict(group) for name, group in sorted(groups.items()) if group["count"] > 0}
+        if visible_groups:
+            swarms[identity] = {"holder": owner, "count": sum(group["count"] for group in visible_groups.values()),
+                                "groups": visible_groups}
+    return {"mounts": mounts, "sword_arrays": arrays, "swarms": swarms}
+
+
 def entity_signals(world: WorldState, records: WorldRecords) -> dict:
-    """投影活动区块中的人物动作和持久遗迹。"""
+    """投影活动区块中的人物动作、持久遗迹和短时通知。"""
     components = _components(world)
     ecology, materials = components.get("ecology"), components.get("materials")
     resources, relics = components.get("resources"), components.get("relics")
@@ -215,5 +278,9 @@ def entity_signals(world: WorldState, records: WorldRecords) -> dict:
             if formation["broken"] and region in active:
                 formations[identity] = {**_location(formation["position"], region), "revision": formation["revision"]}
 
+    fronts, illusions = illusion_signals(world, relics)
     return {"entities": signals, "remains": {"relics": items, "corpses": corpses,
-                                              "scorch": scorch, "broken_formations": formations}}
+                                              "scorch": scorch, "broken_formations": formations},
+            "notifications": _active_notices(world, records), "equipment": _equipment_signals(world, records, relics),
+            "formation_fronts": fronts, "formation_illusions": illusions,
+            "formation_pulses": formation_pulses(world, records)}

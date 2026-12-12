@@ -7,13 +7,14 @@ from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING
 
 from worldmodel.schema.cultivation_field import CultivationField
+from worldmodel.schema.cultivation_ledger import CultivationStep
 from worldmodel.schema.cultivation_practice import CultivationPractice
 from worldmodel.schema.protocol import (
     Action, Event, PriorEntity, StepContext, world_from_dict, world_to_dict,
 )
 from worldmodel.schema.units import ChunkCoord
 from worldmodel.schema.world_state import ChunkState, TerrainChunk, WorldState
-from worldmodel.sim.cultivation_environment import sample_field
+from worldmodel.sim.cultivation_environment import sample_spirit
 
 if TYPE_CHECKING:
     from worldmodel.sim.m2_runtime import SceneAction
@@ -104,6 +105,9 @@ class Simulator:
             if ledger is None or not isinstance(m2_events, list):
                 raise ValueError("m2_events 仅接受 M2 世界的修仙事件数组")
             ledger_batch = ledger.prepare(tick, m2_events)
+            from worldmodel.sim.m2_item_custody import validate_manual_custody
+
+            validate_manual_custody(self.world, self.records.offscreen, ledger_batch.events.values())
 
         practice = self.world.cultivation_practice
         player = self.world.entities.get("player") if practice is not None else None
@@ -122,31 +126,32 @@ class Simulator:
             actions = filter_natural(self.world, self.records, actions)
         if scene is not None:
             actions, rejected_flights = scene.restrict_natural(self.world, actions)
-        context = StepContext(actions, records=self.records)
+        cultivation_step = CultivationStep(ledger, tick, ledger_batch) if ledger is not None else None
+        context = StepContext(actions, records=self.records, cultivation_step=cultivation_step)
         deliver_pending(self.world, self.records, context)
         self.records.prepare_effect_targets(self.world, context)
-        self.records.record_actions(self.world.tick + 1, context.actions)
+        if ledger is None:
+            self.records.record_actions(tick, context.actions)
         self.run_tick(self.world, context)
+        if cultivation_step is not None:
+            cultivation_step.publish()
+            self.records.record_actions(tick, context.actions)
         self.records.mark_effects(self.world, context)
-        if ledger_batch is not None:
-            ledger.commit(tick, ledger_batch)
-        resources = None
         if scene is not None:
             scene.advance_environment(self.world)
-            resources = scene.components.get("resources")
+        player_breath = None
         if was_meditating:
             field = self.world.cultivation_field
             if player.health <= 0 or player.health < health_before or player.stance != "ground" or hypot(*player.vel) > .15:
                 practice.meditating = False
             elif field is not None:
-                spirit = sample_field(field, self.world, player.pos)["spirit"]
-                if resources is None:
-                    practice.breathe(spirit)
-                else:
-                    resources.breathe(self.world, ledger, spirit)
+                player_breath = sample_spirit(field, self.world, player.pos)
+                if scene is None:
+                    practice.breathe(player_breath)
         self.last_m2_results = (
             scene.advance(self.world, self.records, m2_actions, context.events, rejected_flights,
-                          health_before=health_before, player_impulse=context.collision_impulses.get("player", 0.))
+                          health_before=health_before, player_impulse=context.collision_impulses.get("player", 0.),
+                          player_breath=player_breath)
             if scene is not None else ()
         )
         return tuple(context.events)

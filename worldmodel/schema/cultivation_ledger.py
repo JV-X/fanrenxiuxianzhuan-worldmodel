@@ -7,7 +7,7 @@ from worldmodel.schema.protocol import coordinate
 from worldmodel.schema.units import ChunkCoord
 
 
-_REGION_KINDS = {"spawn_creature", "spawn_item", "move_creature", "milestone"}
+_REGION_KINDS = {"spawn_creature", "spawn_item", "move_creature", "move_item", "milestone"}
 
 
 def _event_key(value: object) -> str:
@@ -90,6 +90,10 @@ class CultivationLedger:
         index = bisect_right(history, tick, key=lambda entry: entry[0])
         return history[index - 1][1] if index else None
 
+    def _prior_event(self, event_id: str) -> CultivationEvent | None:
+        previous = self._events.get(event_id)
+        return previous[1] if previous is not None else None
+
     def inspect(self, identity: str, at_tick: int) -> dict | None:
         state = self._state(identity, at_tick)
         if state is None:
@@ -116,8 +120,8 @@ class CultivationLedger:
         for raw in events:
             event = CultivationEvent.parse(raw)
             prior = pending.get(event.event_id)
-            if prior is None and event.event_id in self._events:
-                prior = self._events[event.event_id][1]
+            if prior is None:
+                prior = self._prior_event(event.event_id)
             if prior is not None:
                 if prior != event:
                     raise ValueError(f"事件编号 {event.event_id} 已用于不同内容")
@@ -138,6 +142,14 @@ class CultivationLedger:
                     changes[event.identity] = replace(state, region=event.region)
                 else:
                     changes[event.identity] = replace(state, alive=False)
+            elif event.kind == "move_item":
+                if state is None or state.kind != "item" or state.consumed:
+                    raise ValueError(f"{event.identity} 不是可移动的唯一物品")
+                carrier = current(state.holder) if state.holder is not None else None
+                region = carrier.region if carrier is not None else state.region
+                if (carrier is not None and carrier.alive) or region == event.region:
+                    raise ValueError("只有脱手物品才能独立跨区")
+                changes[event.identity] = replace(state, holder=None, region=event.region)
             else:
                 if state is None or state.kind != "item":
                     raise ValueError(f"{event.identity} 不是已登记的唯一物品")
@@ -185,3 +197,30 @@ class CultivationLedger:
             ledger.commit(tick, batch)
             previous = tick
         return ledger
+
+
+class CultivationStep(CultivationLedger):
+    """物理步骤看到本步准备和发生的事件，成功后才并入永久账本。"""
+
+    def __init__(self, ledger: CultivationLedger, tick: int, prepared: LedgerBatch | None = None) -> None:
+        super().__init__()
+        self._ledger = ledger
+        self._tick = tick
+        if prepared is not None:
+            self.commit(tick, prepared)
+
+    def _state(self, identity: str, tick: int | None = None) -> IdentityState | None:
+        return super()._state(identity, tick) or self._ledger._state(identity, tick)
+
+    def _prior_event(self, event_id: str) -> CultivationEvent | None:
+        return super()._prior_event(event_id) or self._ledger._prior_event(event_id)
+
+    def to_data(self) -> list:
+        return self._ledger.to_data() + super().to_data()
+
+    def publish(self) -> None:
+        if self._events:
+            self._ledger.commit(self._tick, LedgerBatch(
+                {key: event for key, (_, event) in self._events.items()},
+                {key: history[-1][1] for key, history in self._history.items()},
+            ))

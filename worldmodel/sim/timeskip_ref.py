@@ -9,8 +9,9 @@ from worldmodel.schema.ledger import Crossing, CrossingKey, OfflineChunk, Replay
 from worldmodel.schema.protocol import Action, StepContext
 from worldmodel.schema.units import ChunkCoord, Position, chunk_at
 from worldmodel.schema.world_state import ChunkState, Entity, WorldState
+from worldmodel.sim.m2_item_custody import admit_arrival
 from worldmodel.sim.stage_c_water import MIN_DEPTH, initialize_streamed_soil_wetness
-from worldmodel.sim.stage_d_records import render_entity
+from worldmodel.sim.stage_d_records import _follows_player, render_entity
 
 
 def _region(position: Position) -> ChunkCoord:
@@ -58,6 +59,7 @@ def _pristine_for_streaming(
         coord in records.influenced_regions or coord in records.terrain_deltas
         or coord in world.local_weather
         or any(peer in world.local_weather for peer in _neighbors(coord))
+        or (world.sea_weather is not None and world.sea_weather.intersects(coord))
         or entities.keys() != initial.keys()
     ):
         return False
@@ -107,8 +109,9 @@ def _capture_neighbors(world: WorldState, records: WorldRecords, coord: ChunkCoo
     needed = {peer for peer in neighbors if (world.tick, peer) not in records.replay_neighbors}
     if needed:
         entities = defaultdict(dict)
+        player = world.entities.get("player") if records.cultivation is not None else None
         for entity_id, entity in world.entities.items():
-            region = _region(entity.pos)
+            region = _region(player.pos) if player is not None and _follows_player(world, entity) else _region(entity.pos)
             if region in needed:
                 entities[region][entity_id] = replace(entity)
         for peer in sorted(needed):
@@ -122,10 +125,15 @@ def unload(world: WorldState, records: WorldRecords, coord: ChunkCoord, *, disca
     if coord in records.offscreen:
         return
     chunk = world.chunks.get(coord)
-    active_entities = {entity_id: entity for entity_id, entity in world.entities.items() if _region(entity.pos) == coord}
+    physical = {entity_id: entity for entity_id, entity in world.entities.items() if _region(entity.pos) == coord}
+    followers = set()
+    if records.cultivation is not None:
+        followers = {entity_id for entity_id, entity in physical.items() if _follows_player(world, entity)}
+    active_entities = {entity_id: entity for entity_id, entity in physical.items() if entity_id not in followers}
     initial = world.initial_entities(coord)
-    entities = initial | active_entities if chunk is None else active_entities
-    if discard_clean and _pristine_for_streaming(world, records, coord, chunk, entities, initial):
+    entities = ({key: entity for key, entity in initial.items() if key not in followers} | active_entities
+                if chunk is None else active_entities)
+    if discard_clean and not followers and _pristine_for_streaming(world, records, coord, chunk, entities, initial):
         world.chunks.pop(coord, None)
         world.passive_chunks.pop(coord, None)
         for entity_id in active_entities:
@@ -190,7 +198,10 @@ def deliver_pending(world: WorldState, records: WorldRecords, context: StepConte
     for key, due in sorted(records.pending_arrivals.items(), key=lambda item: (item[1], item[0])):
         if due > tick or key[3] in records.offscreen:
             continue
-        _add_crossing(world, context, records.get_crossing(key))
+        event = records.get_crossing(key)
+        if (event.kind != "entity"
+                or admit_arrival(world, context.cultivation_step, event.entity, event.from_region, tick)):
+            _add_crossing(world, context, event)
         records.delivered_arrivals[key] = tick
         del records.pending_arrivals[key]
 
@@ -231,6 +242,7 @@ def _prepare_replay(world: WorldState, records: WorldRecords, coord: ChunkCoord,
     replay = WorldState(world.key, world.flat_ground, generator=world.generator)
     replay.tick = saved.tick
     replay.day_ticks = world.day_ticks
+    replay.sea_weather = world.sea_weather
     replay.weather = deepcopy(saved.weather)
     replay.chunks[coord] = deepcopy(saved.chunk) if saved.chunk is not None else world.make_chunk(coord)
     replay.entities = {entity_id: replace(entity) for entity_id, entity in saved.entities.items()}
@@ -262,8 +274,22 @@ def restore(
         return world.chunk(coord)
     replay = _prepare_replay(world, records, coord, saved)
     replayed = set(replay.chunks)
+    if advance_gap is not None and replay.sea_weather is not None and replay.sea_weather.overlaps_steps(
+        replayed, saved.tick, world.tick,
+    ):
+        # M1 的候选快进没有局地海风暴输入，相关区块要逐步结算降水、受风和积湿。
+        advance_gap = None
     replay_records = WorldRecords(offscreen=_readonly_targets(world, records, replayed))
     crossings = _crossings_by_tick(records, coord, replayed, saved.tick, world.tick)
+    cultivation = records.cultivation
+    origins = {}
+    if cultivation is not None:
+        origins = {entity.id: _region(entity.pos) for entity in replay.entities.values()}
+        for tick in sorted(crossings):
+            incoming = crossings[tick]
+            for event, _ in incoming:
+                if event.kind == "entity" and event.to_region == coord:
+                    origins[event.target] = event.from_region
     delivered: dict[CrossingKey, int] = {}
 
     def replay_tick(tick):
@@ -330,6 +356,11 @@ def restore(
                 next_heat = next(heat_ticks, None)
 
     returning = {entity_id: entity for entity_id, entity in replay.entities.items() if _region(entity.pos) == coord}
+    if cultivation is not None:
+        returning = {
+            key: entity for key, entity in returning.items()
+            if admit_arrival(world, cultivation, entity, origins.get(key, coord), world.tick)
+        }
     duplicates = returning.keys() & world.entities.keys()
     if duplicates:
         transferred = {

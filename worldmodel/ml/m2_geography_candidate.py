@@ -5,15 +5,17 @@ from dataclasses import replace
 
 import numpy as np
 
-from worldmodel.chunks.m2_geography import LANDMARKS, M2_BIOMES, ChunkGenerator, _landmark_record, sea_at, permission_zone_at
-from worldmodel.chunks.macro_map import climate_grid
+from worldmodel.chunks.m2_geography import (
+    LANDMARKS, M2_BIOMES, ChunkGenerator, _landmark_record, permission_zone_at, sea_at,
+)
 from worldmodel.ml.m2_candidate_trace import CandidateTrace
+from worldmodel.ml.m2_geography_features import GEOGRAPHY_FEATURES, GEOGRAPHY_TARGETS, geography_features
 from worldmodel.schema.units import CHUNK_SIZE_M, SURFACE_CELL_M, SURFACE_CELLS, ChunkCoord, Position
 from worldmodel.schema.world_state import WorldKey, vector3
 
-_INPUTS = 9
+_INPUTS = len(GEOGRAPHY_FEATURES)
 _BIOMES = len(M2_BIOMES)
-_OUTPUTS = _BIOMES + 3
+_OUTPUTS = len(GEOGRAPHY_TARGETS)
 _VERTICES = np.arange(SURFACE_CELLS + 1, dtype=np.float64) * SURFACE_CELL_M
 
 
@@ -42,10 +44,8 @@ class GeographyCandidate:
     def at(self, key: WorldKey, position: Position, *, tick: int) -> dict:
         """群系统一查宏观地表高度，灵场按请求点实际高度查询。"""
         x, y, z = vector3(position)
-        climate = climate_grid(key, x, z)
-        ground = np.array([x, climate[0], z, *climate])
-        point = ground.copy()
-        point[1] = y
+        ground = geography_features(key, x, z)
+        point = geography_features(key, x, z, y=y)
         ground_output, point_output = self._predict((ground, point), tick)
         weights = dict(zip(M2_BIOMES, map(float, _biome_weights(ground_output)), strict=True))
         background, vein, eye = map(float, np.clip(point_output[_BIOMES:], 0., 1.))
@@ -66,8 +66,7 @@ class GeographyCandidate:
             observed_tick = tick()
             terrain = generate(key, coord)
             x, z = np.meshgrid(coord[0] * CHUNK_SIZE_M + _VERTICES, coord[1] * CHUNK_SIZE_M + _VERTICES)
-            climate = climate_grid(key, x, z)
-            rows = np.concatenate((np.stack((x, climate[..., 0], z), axis=-1), climate), axis=-1)
+            rows = geography_features(key, x, z)
             values = np.empty((*x.shape, _BIOMES), dtype=np.float64)
 
             def fill(index):

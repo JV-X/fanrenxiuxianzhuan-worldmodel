@@ -7,8 +7,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from worldmodel.exams import (
-    m2_cases_environment, m2_cases_extra, m2_cases_life, m2_cases_player_sense,
-    m2_cases_relics, m2_cases_signals, m2_cases_society,
+    m2_cases_element_boundaries, m2_cases_environment, m2_cases_equipment_signals, m2_cases_extra, m2_cases_flight,
+    m2_cases_formation_boundaries,
+    m2_cases_history_boundaries, m2_cases_life, m2_cases_optics, m2_cases_overdraw,
+    m2_cases_physical_boundaries, m2_cases_player_sense,
+    m2_cases_practice_boundaries, m2_cases_relic_boundaries, m2_cases_relics, m2_cases_resource_boundaries,
+    m2_cases_sea_weather, m2_cases_sense_boundaries, m2_cases_signals, m2_cases_society, m2_cases_spell_timing,
+    m2_cases_timeskip_boundaries, m2_cases_wings,
 )
 from worldmodel.runtime.service import SimulationService, serve
 
@@ -646,8 +651,13 @@ COMPLETE_RULE_CRITERIA = {
 
 
 for extra in (
-    m2_cases_environment, m2_cases_extra, m2_cases_life, m2_cases_player_sense,
-    m2_cases_relics, m2_cases_signals, m2_cases_society,
+    m2_cases_element_boundaries, m2_cases_environment, m2_cases_equipment_signals, m2_cases_extra, m2_cases_flight,
+    m2_cases_formation_boundaries,
+    m2_cases_history_boundaries, m2_cases_life, m2_cases_optics, m2_cases_overdraw,
+    m2_cases_physical_boundaries, m2_cases_player_sense,
+    m2_cases_practice_boundaries, m2_cases_relic_boundaries, m2_cases_relics, m2_cases_resource_boundaries,
+    m2_cases_sea_weather, m2_cases_sense_boundaries, m2_cases_signals, m2_cases_society, m2_cases_spell_timing,
+    m2_cases_timeskip_boundaries, m2_cases_wings,
 ):
     if SCENARIOS.keys() & extra.SCENARIOS.keys() or COMPLETE_RULE_CRITERIA.keys() & extra.COMPLETE_RULE_CRITERIA.keys():
         raise ValueError("重复登记的 M2 场景或完整规则判据")

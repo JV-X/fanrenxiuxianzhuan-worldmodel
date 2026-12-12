@@ -1,21 +1,23 @@
 """修仙生物的感知、意图与跨区生命周期。"""
 
 from collections import OrderedDict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, fields, replace
 from math import cos, dist, hypot, radians, sin, sqrt
 from types import SimpleNamespace
 
 from worldmodel.schema.cultivation_ledger import CultivationEvent, identity_key
+from worldmodel.schema.cultivation_practice import breath_gain, mana_capacity
 from worldmodel.schema.protocol import Event
 from worldmodel.schema.units import DT, TICK_RATE, ChunkCoord, Position, chunk_at
 from worldmodel.schema.world_state import Ambient, WorldState, ZERO_VECTOR, finite_number, vector3
+from worldmodel.sim.cultivation_environment import SpiritDraw, allocate_spirit
 from worldmodel.sim.geometry import add, box_contact, dot, line_blocked, scale, subtract
+from worldmodel.sim.m2_retreat import MILESTONE_PREFIX, retreat_draw
 from worldmodel.sim.stage_a_environment import _sun_and_moon, sound_level
 
 
 _SPIRIT_RADIUS = (0., 8., 16., 32., 64.)
-_MANA_CAP = (0., 100., 250., 600., 1200.)
 _CARDINALS = ((1., 0., 0.), (0., 0., 1.), (-1., 0., 0.), (0., 0., -1.))
 _CAST_COST = 8.
 _NEED_THRESHOLD = .6
@@ -24,6 +26,8 @@ _MELEE_RANGE = 1.5
 _CAST_RANGE = 12.
 _DEMONIC_DAMAGE_THRESHOLD = .35
 _MALICE_REST_LIMIT = .3
+_OFFSPRING_PREFIX = 'm2:ecology:offspring:'
+_DROP_PREFIX = 'm2:ecology:drop:'
 _INTENTS = {
     'idle', 'dead', 'frozen', 'patrol', 'turn', 'track', 'follow', 'drink', 'eat', 'rest',
     'flee', 'pursue', 'strike', 'cast',
@@ -138,15 +142,24 @@ class Creature:
     alert_until: int = 0
     registered: bool = False
     death_tick: int | None = None
+    species: str | None = None
+    born_at: int | None = None
+    retreating: bool = False
+    retreat_progress: float = 0.
 
     @property
     def alive(self) -> bool:
         return self.health > 0. and self.death_tick is None
 
+    def breathe(self, spirit: float) -> None:
+        self.mana, self.retreat_progress = breath_gain(self.realm, self.mana, self.retreat_progress, spirit)
+
     @classmethod
     def from_dict(cls, raw: object) -> 'Creature':
         data = _object(raw, cls)
         data['id'] = identity_key(data.get('id'))
+        if data['id'].startswith(MILESTONE_PREFIX):
+            raise ValueError('闭关晋阶里程碑编号不能作为修士身份')
         data['position'] = vector3(data.get('position'))
         if 'heading' in data:
             heading = vector3(data['heading'])
@@ -166,7 +179,7 @@ class Creature:
             data['waypoints'] = tuple(map(vector3, data['waypoints']))
         for key in ('hearing_threshold', 'scent_threshold', 'sound', 'scent', 'aura', 'concealment',
                     'injury', 'poison', 'frozen', 'hunger', 'thirst', 'resistance',
-                    'demonic_guard', 'demonic_erosion', 'malice_alert'):
+                    'demonic_guard', 'demonic_erosion', 'malice_alert', 'retreat_progress'):
             if key in data:
                 data[key] = _number(data[key], key, 0., 1.)
         for key, low, high in (('health', 0., 100.), ('speed', 0., 64.), ('size', .01, 64.),
@@ -177,14 +190,14 @@ class Creature:
         if 'realm' in data:
             data['realm'] = _integer(data['realm'], 'realm', 0, 4)
         if 'mana' in data:
-            data['mana'] = _number(data['mana'], 'mana', 0., _MANA_CAP[data.get('realm', 0)])
+            data['mana'] = _number(data['mana'], 'mana', 0., mana_capacity(data.get('realm', 0)))
         for key in ('waypoint', 'cooldown', 'attack_exposed_until', 'tracking_until', 'alert_until'):
             if key in data:
                 data[key] = _integer(data[key], key, 0)
-        for key in ('sealed', 'predator', 'escape', 'registered'):
+        for key in ('sealed', 'predator', 'escape', 'registered', 'retreating'):
             if key in data and type(data[key]) is not bool:
                 raise ValueError(f'{key} 必须为布尔值')
-        for key in ('group', 'faction'):
+        for key in ('group', 'faction', 'species'):
             if data.get(key) is not None:
                 data[key] = _name(data[key])
         if 'intent' in data:
@@ -193,7 +206,15 @@ class Creature:
             data['death_tick'] = _integer(data['death_tick'], 'death_tick', 1)
             if not data.get('registered') or data.get('health', 100.) != 0:
                 raise ValueError('死亡记录必须对应已登记且生命为零的生物')
+        if data.get('born_at') is not None:
+            data['born_at'] = _integer(data['born_at'], 'born_at', 1)
+            if not data.get('registered') or data.get('species') is None or not data['id'].startswith(_OFFSPRING_PREFIX):
+                raise ValueError('新生记录必须对应已登记的同种灵兽')
+            if data.get('death_tick') is not None and data['death_tick'] <= data['born_at']:
+                raise ValueError('新生灵兽的死亡时点须晚于出生')
         actor = cls(**data)
+        if actor.retreating and (not actor.alive or actor.realm == 0):
+            raise ValueError('正在闭关的生物须为存活修士')
         if any(dist(actor.territory_center, point) > actor.territory_radius for point in actor.waypoints):
             raise ValueError('巡逻点须在领地半径内')
         return actor
@@ -216,6 +237,56 @@ class Resource:
         return cls(_name(data.get('id')), kind, vector3(data.get('position')),
                    _number(data.get('stock', 1.), 'stock', 0., 2**53),
                    _integer(data.get('capacity', 1), 'capacity', 1))
+
+
+@dataclass(frozen=True, slots=True)
+class Breeding:
+    nests: tuple[str, ...]
+    start_tick: int
+    end_tick: int
+    interval_ticks: int
+    population_capacity: int
+    maturity_ticks: int
+
+    @classmethod
+    def from_dict(cls, raw: object, resources: dict[str, Resource]) -> 'Breeding':
+        data = _object(raw, cls)
+        nests = data.get('nests')
+        if not isinstance(nests, (list, tuple)) or not nests:
+            raise ValueError('繁殖须配置至少一个巢位')
+        nests = tuple(map(_name, nests))
+        if len(set(nests)) != len(nests) or any(
+            nest not in resources or resources[nest].kind != 'nest' for nest in nests
+        ):
+            raise ValueError('繁殖巢位必须存在且不得重复')
+        start = _integer(data.get('start_tick'), 'start_tick', 1)
+        return cls(tuple(sorted(nests)), start, _integer(data.get('end_tick'), 'end_tick', start + 1),
+                   _integer(data.get('interval_ticks'), 'interval_ticks', 1),
+                   _integer(data.get('population_capacity'), 'population_capacity', 1),
+                   _integer(data.get('maturity_ticks', 60 * TICK_RATE), 'maturity_ticks', 1))
+
+    def is_due(self, tick: int) -> bool:
+        return self.start_tick <= tick < self.end_tick and (tick - self.start_tick) % self.interval_ticks == 0
+
+
+@dataclass(frozen=True, slots=True)
+class Species:
+    drops: dict[str, int]
+    breeding: Breeding | None
+
+    @classmethod
+    def from_dict(cls, raw: object, resources: dict[str, Resource]) -> 'Species':
+        data = _object(raw, cls)
+        drops = data.get('drops', {})
+        if not isinstance(drops, dict):
+            raise ValueError('种属掉落必须是种类到正整数数量的对象')
+        amounts = {_name(kind): _integer(quantity, '掉落数量', 1) for kind, quantity in drops.items()}
+        breeding = Breeding.from_dict(data['breeding'], resources) if data.get('breeding') is not None else None
+        return cls(amounts, breeding)
+
+
+def reserved_wildlife_identity(identity: str) -> bool:
+    return identity.startswith((_OFFSPRING_PREFIX, _DROP_PREFIX))
 
 
 @dataclass(slots=True)
@@ -371,17 +442,19 @@ def _indexed(raw, model) -> dict:
 
 
 class Ecology:
-    def __init__(self, creatures: dict, resources: dict, signals: dict, barriers: tuple, tick: int) -> None:
+    def __init__(self, creatures: dict, resources: dict, signals: dict, barriers: tuple, tick: int,
+                 species: dict[str, Species]) -> None:
         self.creatures: dict[str, Creature] = creatures
         self.resources: dict[str, Resource] = resources
         self.signals: dict[str, Signal] = signals
         self.barriers: tuple[SpiritBarrier, ...] = barriers
         self.tick = tick
+        self.species = species
         self._generated = OrderedDict()
 
     @classmethod
     def from_dict(cls, data: object) -> 'Ecology':
-        keys = {'creatures', 'resources', 'signals', 'barriers', 'tick'}
+        keys = {'creatures', 'resources', 'signals', 'barriers', 'tick', 'species', 'drops'}
         if not isinstance(data, dict) or data.keys() - keys:
             raise ValueError('无效的生态状态字段')
         tick = _integer(data.get('tick', 0), 'tick', 0)
@@ -391,14 +464,54 @@ class Ecology:
         barriers = data.get('barriers', [])
         if not isinstance(barriers, list):
             raise ValueError('挡识范围必须为数组')
-        return cls(creatures, _indexed(data.get('resources', []), Resource),
-                   _indexed(data.get('signals', []), Signal), tuple(map(SpiritBarrier.from_dict, barriers)), tick)
+        resources = _indexed(data.get('resources', []), Resource)
+        species = data.get('species', {})
+        if not isinstance(species, dict):
+            raise ValueError('灵兽种属配置必须为对象')
+        species = {_name(key): Species.from_dict(value, resources) for key, value in species.items()}
+        for actor in creatures.values():
+            if actor.id.startswith(_DROP_PREFIX) or (actor.id.startswith(_OFFSPRING_PREFIX) != (actor.born_at is not None)):
+                raise ValueError('生态生物占用了新生或掉落的保留身份')
+            remains = resources.get(f'{actor.id}:remains')
+            if remains is not None and (actor.death_tick is None or remains.kind != 'food'
+                                        or remains.position != actor.position or remains.stock > actor.size):
+                raise ValueError('可食尸体的库存、位置须对应已死亡的生物')
+            if actor.born_at is not None:
+                recipe = species.get(actor.species)
+                if (actor.born_at > tick or recipe is None or recipe.breeding is None
+                        or not recipe.breeding.is_due(actor.born_at)):
+                    raise ValueError('新生灵兽的出生时点与种属繁殖配置不符')
+        ecology = cls(creatures, resources, _indexed(data.get('signals', []), Signal),
+                      tuple(map(SpiritBarrier.from_dict, barriers)), tick, species)
+        if 'drops' in data and data['drops'] != ecology.drops():
+            raise ValueError('掉落明细与种属及死亡状态不符')
+        return ecology
 
     def to_dict(self) -> dict:
-        return {'creatures': [asdict(self.creatures[key]) for key in sorted(self.creatures)],
+        data = {'creatures': [asdict(self.creatures[key]) for key in sorted(self.creatures)],
                 'resources': [asdict(self.resources[key]) for key in sorted(self.resources)],
                 'signals': [asdict(self.signals[key]) for key in sorted(self.signals)],
                 'barriers': [asdict(barrier) for barrier in self.barriers], 'tick': self.tick}
+        if self.species:
+            data['species'] = {name: asdict(self.species[name]) for name in sorted(self.species)}
+            data['drops'] = self.drops()
+        return data
+
+    def _death_drops(self, actor: Creature) -> dict:
+        species = self.species.get(actor.species)
+        if species is None:
+            return {}
+        return {
+            f'{_DROP_PREFIX}{len(actor.id)}:{actor.id}:{kind}': {
+                'kind': kind, 'quantity': quantity, 'creature': actor.id,
+                'position': list(actor.position), 'death_tick': actor.death_tick,
+            }
+            for kind, quantity in sorted(species.drops.items())
+        }
+
+    def drops(self) -> dict:
+        return {identity: drop for actor in self.creatures.values() if actor.death_tick is not None
+                for identity, drop in self._death_drops(actor).items()}
 
     def _signals(self, tick: int, sounds: Iterable[Event]) -> tuple[Signal, ...]:
         active = [signal for signal in self.signals.values()
@@ -582,7 +695,6 @@ class Ecology:
         actor.attack_exposed_until = space.world.tick + TICK_RATE
         damage = 14. * (1 + .25 * actor.realm) * (1 - target.resistance) if casting else 10. * actor.size
         target.health = max(0., target.health - damage)
-        target.injury = _unit(target.injury + damage / 100.)
         if target.health <= 0:
             deaths[target.id] = actor.id
 
@@ -591,6 +703,23 @@ class Ecology:
         return (hunter.predator and not prey.predator and hunter.hunger > _NEED_THRESHOLD
                 and (prey.group is None or hunter.group != prey.group)
                 and prey.size / hunter.size <= hunter.hunger + .2)
+
+    @staticmethod
+    def _flee_destination(actor: Creature, other: Creature, space: _Space) -> Position:
+        origin = actor.position
+        heading = _direction(subtract(origin, other.position))
+        if heading == ZERO_VECTOR:
+            heading = actor.heading
+        straight = add(origin, scale(heading, 4.))
+        if _region(straight) == _region(origin) or space.reachable(origin, straight, ignore=(actor.id,)):
+            return straight
+        x, y, z = heading
+        # 跨区直路被堵时，先试两侧仍远离威胁的方向。
+        for direction in ((x - z, y, z + x), (x + z, y, z - x)):
+            detour = add(origin, scale(_direction(direction), 4.))
+            if space.reachable(origin, detour, ignore=(actor.id,)):
+                return detour
+        return origin
 
     def _choose(self, actor: Creature, space: _Space, view: dict, leaders: dict, nests: dict) -> Intent:
         now = space.world.tick
@@ -609,8 +738,7 @@ class Ecology:
             prey = other.id in visible and self._can_hunt(actor, other)
             threat = other.id in visible and self._can_hunt(other, actor)
             if threat or ((hostile or prey) and actor.health <= 25.):
-                heading = _direction(subtract(actor.position, other.position))
-                return Intent('flee', other.id, add(actor.position, scale(heading if heading != ZERO_VECTOR else actor.heading, 4.)))
+                return Intent('flee', other.id, self._flee_destination(actor, other, space))
             if hostile or prey:
                 distance = dist(actor.position, other.position)
                 if (not actor.cooldown and distance <= _CAST_RANGE and space.reachable(
@@ -683,7 +811,6 @@ class Ecology:
         actor.health = max(0., actor.health - (4. * actor.poison + 10. * erosion) * DT)
         actor.poison = max(0., actor.poison - .01 * DT)
         actor.frozen = max(0., actor.frozen - .008 * DT)
-        actor.injury = max(0., actor.injury - .005 * DT)
         actor.hunger = _unit(actor.hunger + .006 * DT)
         actor.thirst = _unit(actor.thirst + .01 * DT)
         actor.cooldown = max(0, actor.cooldown - 1)
@@ -692,7 +819,11 @@ class Ecology:
         actor.health = 0.
         actor.death_tick = space.world.tick
         actor.intent = Intent('dead')
+        actor.retreating = False
         events.append(CultivationEvent(f'ecology:death:{actor.id}', 'kill_creature', actor.id).to_dict())
+        for identity in self._death_drops(actor):
+            events.append(CultivationEvent(f'ecology:drop:{identity}', 'spawn_item', identity,
+                                           _region(actor.position)).to_dict())
         identity = f'{actor.id}:nascent_soul'
         if not actor.escape or actor.realm != 4 or identity in self.creatures:
             return
@@ -712,13 +843,51 @@ class Ecology:
                 continue
             soul = replace(actor, id=identity, position=destination, territory_center=destination, waypoint=0,
                            waypoints=(), health=35., injury=0., poison=0., frozen=0., demonic_erosion=0.,
-                           escape=False, intent=Intent(), death_tick=None)
+                           escape=False, intent=Intent(), death_tick=None, retreat_progress=0., species=None,
+                           born_at=None)
             self.creatures[identity] = soul
             events.append(CultivationEvent(f'ecology:spawn:{identity}', 'spawn_creature', identity,
                                            _region(destination)).to_dict())
             return
 
-    def step(self, world: WorldState, sounds: Iterable[Event] = (), *, offscreen=None) -> list[dict]:
+    def _breed(self, space: _Space, events: list[dict]) -> None:
+        now = space.world.tick
+        used_nests = set()
+        used_parents = set()
+        population = [actor for actor in self.creatures.values() if actor.alive]
+        for name, species in sorted(self.species.items()):
+            plan = species.breeding
+            if plan is None or not plan.is_due(now):
+                continue
+            remaining = plan.population_capacity - sum(actor.species == name for actor in population)
+            for nest_id in plan.nests:
+                if remaining <= 0:
+                    break
+                nest = self.resources[nest_id]
+                if nest_id in used_nests or not nest.stock:
+                    continue
+                occupants = [actor for actor in population if dist(actor.position, nest.position) <= _CONTACT_RANGE]
+                if len(occupants) >= nest.capacity:
+                    continue
+                parents = [actor for actor in occupants if actor.species == name and actor.frozen < .8
+                           and actor.id not in used_parents and not actor.retreating
+                           and (actor.born_at is None or actor.born_at + plan.maturity_ticks <= now)
+                           and space.reachable(actor.position, nest.position, ignore=(actor.id,))]
+                if len(parents) < 2:
+                    continue
+                identity = f'{_OFFSPRING_PREFIX}{now}:{len(name)}:{name}:{nest.id}'
+                child = Creature(identity, nest.position, territory_center=nest.position, species=name,
+                                 registered=True, born_at=now)
+                self.creatures[identity] = child
+                population.append(child)
+                used_nests.add(nest_id)
+                used_parents.update(actor.id for actor in sorted(parents, key=lambda actor: actor.id)[:2])
+                remaining -= 1
+                events.append(CultivationEvent(f'ecology:spawn:{identity}', 'spawn_creature', identity,
+                                               _region(nest.position)).to_dict())
+
+    def step(self, world: WorldState, sounds: Iterable[Event] = (), *, offscreen=None,
+             allocate_breaths: Callable[[list[SpiritDraw]], None] | None = None) -> list[dict]:
         """一个世界步。调用方以 world.tick 将返回的事件并入身份账本。"""
         if world.tick == self.tick:
             return []
@@ -726,9 +895,12 @@ class Ecology:
             raise ValueError('生态须按递增的世界步结算')
         self.tick = world.tick
         if not self.creatures:
+            if allocate_breaths is not None:
+                allocate_breaths([])
             return []
         space = _Space(world, offscreen or {}, self._generated)
         actors = [self.creatures[key] for key in sorted(self.creatures)]
+        health_before = {actor.id: actor.health for actor in actors}
         events = []
         for actor in actors:
             old_region = _region(actor.position)
@@ -737,7 +909,8 @@ class Ecology:
                 actor.registered = True
             if not actor.alive:
                 continue
-            self._motion(actor, space)
+            if not actor.retreating:
+                self._motion(actor, space)
             new_region = _region(actor.position)
             if old_region != new_region:
                 events.append(CultivationEvent(f'ecology:move:{world.tick}:{actor.id}', 'move_creature',
@@ -747,9 +920,14 @@ class Ecology:
                 self._physiology(actor, space)
         deaths = {}
         for actor in actors:
-            if actor.alive:
+            if actor.alive and not actor.retreating:
                 self._apply_intent(actor, space, deaths)
         for actor in actors:
+            damage = health_before[actor.id] - actor.health
+            if damage > 0.:
+                actor.injury = _unit(actor.injury + damage / 100.)
+            elif actor.alive and not actor.poison:
+                actor.injury = max(0., actor.injury - .005 * DT)
             if not actor.alive and actor.death_tick is None:
                 self._death(actor, space, events)
                 predator = self.creatures.get(deaths.get(actor.id))
@@ -758,7 +936,14 @@ class Ecology:
                     portion = min(predator.hunger, remains.stock, .75)
                     remains.stock -= portion
                     predator.hunger -= portion
-                    self.resources.setdefault(remains.id, remains)
+                    self.resources[remains.id] = remains
+        if self.species:
+            self._breed(space, events)
+        draws = [draw for actor in actors if (draw := retreat_draw(world, actor, health_before[actor.id])) is not None]
+        if allocate_breaths is None:
+            allocate_spirit(world, draws)
+        else:
+            allocate_breaths(draws)
         leaders = {}
         for actor in actors:
             if actor.alive and actor.group is not None:
@@ -766,14 +951,14 @@ class Ecology:
         signals = self._signals(world.tick, sounds)
         nests = {}
         for actor in actors:
-            if actor.alive and actor.intent.kind == 'rest':
+            if actor.alive and not actor.retreating and actor.intent.kind == 'rest':
                 nest = self.resources.get(actor.intent.target)
                 if nest is not None and nest.kind == 'nest':
                     occupants = nests.setdefault(nest.id, set())
                     if len(occupants) < nest.capacity:
                         occupants.add(actor.id)
         for actor in actors:
-            if actor.alive:
+            if actor.alive and not actor.retreating:
                 view = self._perceive(actor, space, signals)
                 actor.intent = self._choose(actor, space, view, leaders, nests)
         for actor in actors:

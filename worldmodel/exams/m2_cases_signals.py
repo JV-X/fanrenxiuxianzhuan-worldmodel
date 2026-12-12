@@ -1,6 +1,7 @@
 """从正式服务读取动作、场外显和遗迹，供 M2 草卷校验。"""
 
 import json
+from math import dist, isclose
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -32,6 +33,8 @@ def _player_death_controls(request, inputs):
     live_move = request(op="step", actions=[steering])["snapshot"]
     open_world()
     live_fire = request(op="step", actions=[fire])["snapshot"]
+    open_world()
+    live_cast = request(op="step", m2_actions=[cast])["snapshot"]["m2_results"][0]
 
     def death_route(actions):
         initial = open_world()
@@ -47,10 +50,14 @@ def _player_death_controls(request, inputs):
     _, _, baseline = death_route([])
     states, health, ignored = death_route([steering, fire])
     ledger = request(op="m2_identity", identity="m2:player")["state"]
+    later = _signals(request)["entities"]["player"]
     return {
         "life_normal_to_death": [row["action"] for row in states] == ["normal", "hit", "dying", "death"],
         "life_health_crosses_all_states": health[0] > health[1] > 20 >= health[2] > health[3] == 0,
-        "life_one_final_action": all(row["death"] == 0 for row in states[:-1]) and states[-1]["death"] == 1,
+        "life_one_final_action": all(row["death"] == 0 for row in states[:-1]) and states[-1]["death"] == 1
+        and later["action"] == "death" and later["death"] == 1,
+        "life_injury_tracks_settled_loss": all(isclose(row["injury"], 1. - life / 100.)
+                                               for row, life in zip(states, health, strict=True)),
         "life_movement_filtered": live_move["player"]["stance"] == "flying"
         and ignored["player"]["pos"] == baseline["player"]["pos"]
         and ignored["player"]["vel"] == baseline["player"]["vel"],
@@ -58,7 +65,8 @@ def _player_death_controls(request, inputs):
         and _entity(ignored, target)["temp"] == _entity(baseline, target)["temp"],
         "life_external_hazard_still_settles": any(row["kind"] == "lightning" and row["target"] == "player"
                                                  for row in ignored["events"]),
-        "life_magic_rejected": ignored["m2_results"][0].get("applied") is False
+        "life_magic_rejected": live_cast.get("applied") is True and live_cast.get("mana_spent", 0) > 0
+        and ignored["m2_results"][0].get("applied") is False
         and ignored["m2_results"][0].get("mana_spent") == 0,
         "life_ledger_keeps_dead_identity": ledger == {"kind": "creature", "region": ignored["current_chunk"],
                                                         "alive": False},
@@ -109,7 +117,7 @@ def _condition_visibility(request, inputs):
     request(op="step", ticks=inputs["recovery_ticks"])
     recovered = _signals(request)["entities"]
     names = ("injury", "frozen", "poison", "death")
-    return {
+    result = {
         "condition_strengths_bounded": all(0 <= frame[identity][name] <= 1
                                            for frame in (onset, settled, recovered)
                                            for identity in (mortal, survivor, clear) for name in names),
@@ -125,6 +133,18 @@ def _condition_visibility(request, inputs):
         "condition_healthy_control_has_no_effects": all(frame[clear]["action"] == "normal"
             and all(frame[clear][name] == 0 for name in names) for frame in (onset, settled, recovered)),
     }
+    if "isolated" in inputs:
+        isolated = inputs["isolated"]
+        result["condition_actions_match_isolated_states"] = all(
+            settled[identity]["action"] == action and settled[identity][intensity] > 0
+            and settled[identity]["death"] == 0
+            for identity, action, intensity in isolated
+        ) and all(onset[identity]["action"] == action for identity, action, _ in isolated)
+        result["condition_poison_only_action_fades"] = all(
+            recovered[identity]["poison"] == 0 and recovered[identity]["action"] != "poisoned"
+            for identity, action, _ in isolated if action == "poisoned"
+        )
+    return result
 
 
 def _persistent_remains(request, inputs):
@@ -139,8 +159,14 @@ def _persistent_remains(request, inputs):
 
     pre = _signals(request)["remains"]
     request(op="step", m2_events=[spawn("m2:player", "creature"), *[spawn(i, "item") for i in (relic, stone, lost)]])
-    request(op="step", m2_actions=[{"kind": "break_formation", "actor": "m2:player", "formation": formation}])
+    broken = request(op="step", m2_actions=[{"kind": "break_formation", "actor": "m2:player",
+                                            "formation": formation}])["snapshot"]
     present = _signals(request)["remains"]
+    body = next(row for row in request(op="m2_state", domain="ecology")["scene"]["creatures"] if row["id"] == beast)
+    array = request(op="m2_state", domain="relics")["scene"]["formations"][formation]
+    request(op="teleport", position=inputs["away"])
+    request(op="teleport", position=start["position"])
+    direct_revisit = _signals(request)["remains"]
     with TemporaryDirectory() as directory:
         path = str(Path(directory, "遗迹.json"))
         away = request(op="teleport", position=inputs["away"])["snapshot"]
@@ -155,20 +181,161 @@ def _persistent_remains(request, inputs):
     }])["snapshot"]
     after = _signals(request)["remains"]
     consumed = request(op="m2_identity", identity=stone)["state"]
+    request(op="teleport", position=inputs["away"])
+    request(op="teleport", position=start["position"])
+    after_revisit = _signals(request)["remains"]
     return {
         "remains_no_unsettled_marks": all(not rows for rows in pre.values()),
         "remains_known_locations": all(identity in present[category] and present[category][identity]["position"]
             is not None for category, identity in (("scorch", wood), ("corpses", beast), ("relics", relic),
                                                      ("broken_formations", formation))),
         "remains_burning_left_scorch": present["scorch"].get(wood, {}).get("strength", 0) > 0,
+        "remains_exact_persistent_sources": (
+            present["scorch"].get(wood) == {"position": _entity(broken, wood)["pos"], "region": region,
+                                           "strength": _entity(broken, wood)["char_level"]}
+            and body["death_tick"] is not None
+            and present["corpses"].get(beast) == {"position": body["position"], "region": region}
+            and present["relics"].get(relic) == {"position": _entity(broken, relic)["pos"], "region": region}
+            and array["broken"] and present["broken_formations"].get(formation) == {
+                "position": array["position"], "region": region, "revision": array["revision"]}
+        ),
         "remains_save_and_revisit_same": away["current_chunk"] != region and returned["current_chunk"] == region
-        and all(not rows for rows in distant.values()) and revisit == present,
+        and all(not rows for rows in distant.values()) and direct_revisit == revisit == present,
         "remains_unknown_position_not_fabricated": present["relics"].get(lost) == {"position": None, "region": region},
         "remains_consumed_visible_item_removed": stone in present["relics"] and stone not in after["relics"]
-        and consumed.get("consumed") is True,
+        and stone not in after_revisit["relics"] and consumed.get("consumed") is True,
         "remains_repaired_formation_removed": formation in present["broken_formations"]
         and formation not in after["broken_formations"] and repaired["m2_results"][0].get("applied") is True,
         "remains_unrelated_corpse_and_relic_still_present": beast in after["corpses"] and relic in after["relics"],
+    }
+
+
+def _injury_recovery(request, inputs):
+    request(op="start", **inputs["start"])
+
+    def actors():
+        return {row["id"].split(":", 1)[1]: row for row in
+                request(op="m2_state", domain="ecology")["scene"]["creatures"]}
+
+    before = actors()
+    request(op="step")
+    first = actors()
+    request(op="step", ticks=inputs["comparison_ticks"])
+    early = actors()
+    request(op="step", ticks=inputs["recovery_ticks"])
+    resting = actors()
+    request(op="step", ticks=inputs["comparison_ticks"])
+    late = actors()
+
+    def matches_net_damage(initial, final):
+        wounds = min(1., initial["injury"] + (initial["health"] - final["health"]) / 100.)
+        return final["health"] < initial["health"] and isclose(final["injury"], wounds, abs_tol=1e-12)
+
+    def moved(first_frame, last_frame, actor):
+        return dist(first_frame[actor]["position"], last_frame[actor]["position"])
+
+    return {
+        "injury_net_damage_carries_over": matches_net_damage(before["poisoned"], first["poisoned"])
+        and matches_net_damage(first["poisoned"], late["poisoned"]),
+        "injury_overkill_counts_remaining_health": first["struck"]["health"] == 0
+        and matches_net_damage(before["struck"], first["struck"]),
+        "injury_active_poison_blocks_recovery": late["poisoned"]["poison"] > 0
+        and late["poisoned"]["injury"] > first["poisoned"]["injury"]
+        and late["resting"]["injury"] < first["resting"]["injury"],
+        "injury_saturates_and_stays_bounded": late["saturated"]["injury"] == 1
+        and all(0 <= row["injury"] <= 1 for frame in (before, first, early, resting, late) for row in frame.values()),
+        "injury_after_death_does_not_heal": first["struck"]["health"] == late["struck"]["health"] == 0
+        and first["struck"]["injury"] == late["struck"]["injury"]
+        and first["struck"]["death_tick"] == late["struck"]["death_tick"],
+        "injury_recovery_restores_pace": 0 < moved(first, early, "resting")
+        < moved(resting, late, "resting") < moved(resting, late, "healthy"),
+        "injury_unhurt_control_unchanged": late["healthy"]["injury"] == 0 and late["healthy"]["health"] == 100,
+    }
+
+
+def _world_notifications(request, inputs):
+    start = inputs["start"]
+    player, formation = "m2:player", inputs["formation"]
+    eligible, unqualified = inputs["creatures"]
+    source, destination = inputs["portals"]
+    portal_command = {"kind": "teleport", "actor": player, "portal": source, "event_id": "notice-span"}
+    break_command = {"kind": "break_formation", "actor": player, "formation": formation}
+    promotion = {"kind": "breakthrough"}
+    cues = {"formation_break", "portal_travel", "nascent_soul_omen", "nascent_soul_escape"}
+
+    def notices():
+        return _signals(request).get("notifications", [])
+
+    def scene_events(frame):
+        return [event for event in frame["events"] if event["kind"] in cues]
+
+    def state(identity):
+        return request(op="m2_identity", identity=identity)["state"]
+
+    origin = request(op="start", **start)["snapshot"]["current_chunk"]
+    opening = notices()
+    permits = inputs["permits"]
+    first = request(op="step", m2_events=[
+        {"kind": "spawn_creature", "event_id": "register-player", "identity": player, "region": origin},
+        *[{"kind": "spawn_item", "event_id": f"spawn:{item}", "identity": item, "region": origin}
+          for item in permits],
+    ], m2_actions=[portal_command])["snapshot"]
+    escape = notices()
+    at_home = request(op="step", m2_events=[
+        {"kind": "transfer_item", "event_id": f"take:{item}", "identity": item, "holder": player}
+        for item in permits
+    ], m2_actions=[break_command, break_command, promotion, promotion])["snapshot"]
+    home = {notice["kind"]: notice for notice in notices()}
+    crossed = request(op="step", m2_actions=[portal_command])["snapshot"]
+    arrival = notices()
+    duplicate = request(op="step", m2_actions=[{**portal_command, "portal": destination}])["snapshot"]
+    expected = {
+        "formation_break": f"relic:break:{formation}:0",
+        "portal_travel": "relic:teleport:notice-span",
+        "nascent_soul_omen": "practice:breakthrough:4",
+        "nascent_soul_escape": f"ecology:spawn:{eligible}:nascent_soul",
+    }
+    with TemporaryDirectory() as directory:
+        path = str(Path(directory, "notices.json"))
+        request(op="save", path=path)
+        fresh_load = request(op="load", path=path, active_radius=0)["snapshot"]
+        loaded_while_fresh = notices()
+        request(op="step", ticks=inputs["ttl"] - 2)
+        before_expiry = notices()
+        expired = request(op="step")["snapshot"]
+        after_expiry = notices()
+        crossed_identity = state(player)
+        request(op="save", path=path)
+        expired_load = request(op="load", path=path, active_radius=0)["snapshot"]
+        request(op="teleport", position=start["position"])
+        after_revisit = notices()
+    first_kind = [row["kind"] for row in scene_events(first)]
+    pulse = scene_events(first) + scene_events(at_home) + scene_events(crossed)
+    visible = [*home.values(), *arrival]
+    verified = {notice["kind"]: notice["event_id"] for notice in visible}
+    lasting = {"formation": state(f"m2:{expected['formation_break']}"),
+               "promotion": state("m2:player-breakthrough:4"), "soul": state(f"{eligible}:nascent_soul"),
+               "body": state(eligible)}
+    return {
+        "notice_stable_after_success": len(pulse) == len(visible) == 4 and verified == expected
+        and {event["kind"]: event["target"] for event in pulse} == expected,
+        "notice_both_channels_and_position": len({notice["visual"] for notice in visible}) == 4
+        and len({notice["sound"] for notice in visible}) == 4 and all(
+            notice["position"] == event["position"] and notice["tick"] == event["tick"]
+            and notice["expires_tick"] == event["tick"] + event["ttl"] == event["tick"] + inputs["ttl"]
+            for notice in visible for event in pulse if notice["event_id"] == event["target"]
+        ) and bool(arrival) and arrival[0]["position"] == crossed["player"]["pos"],
+        "notice_disallowed_causes_silent": not opening and first["m2_results"][0]["applied"] is False
+        and first_kind == ["nascent_soul_escape"] and len(escape) == 1 and state(f"{unqualified}:nascent_soul") is None,
+        "notice_no_duplicate_or_reload_pulse": [result["applied"] for result in at_home["m2_results"]]
+        == [True, False, True, False] and duplicate["m2_results"][0]["applied"] is False
+        and not scene_events(duplicate) and not scene_events(fresh_load) and loaded_while_fresh == arrival,
+        "notice_expires_at_boundary_and_stays_clear": bool(arrival) and before_expiry == arrival
+        and not after_expiry and not after_revisit and not scene_events(expired_load) and not scene_events(expired),
+        "notice_does_not_replace_permanent_state": lasting["formation"] is not None and lasting["promotion"] is not None
+        and lasting["soul"] is not None and lasting["soul"]["alive"] and not lasting["body"]["alive"]
+        and crossed_identity["region"] == crossed["current_chunk"] != origin
+        and formation in _signals(request)["remains"]["broken_formations"],
     }
 
 
@@ -219,10 +386,22 @@ SCENARIOS = {
     "field_visibility": _field_visibility,
     "condition_visibility": _condition_visibility,
     "persistent_remains": _persistent_remains,
+    "injury_recovery": _injury_recovery,
+    "world_notifications": _world_notifications,
     "shared_spirit_and_interrupt": _shared_spirit_and_interrupt,
 }
 
 COMPLETE_RULE_CRITERIA = {
+    "R05-12": {"injury_recovery": tuple((name, "eq", True) for name in (
+        "injury_net_damage_carries_over", "injury_overkill_counts_remaining_health",
+        "injury_active_poison_blocks_recovery", "injury_saturates_and_stays_bounded",
+        "injury_after_death_does_not_heal", "injury_recovery_restores_pace", "injury_unhurt_control_unchanged",
+    ))},
+    "R08-06": {"player_death_controls": tuple((name, "eq", True) for name in (
+        "life_normal_to_death", "life_health_crosses_all_states", "life_one_final_action",
+        "life_injury_tracks_settled_loss", "life_movement_filtered", "life_sourced_attack_filtered",
+        "life_external_hazard_still_settles", "life_magic_rejected", "life_ledger_keeps_dead_identity",
+    ))},
     "R13-02": {"shared_spirit_and_interrupt": tuple((key, "eq", True) for key in (
         "sharing_alone_gains_mana", "sharing_same_cell_both_gain", "sharing_no_overdraw",
         "sharing_other_cell_unaffected",
@@ -231,5 +410,22 @@ COMPLETE_RULE_CRITERIA = {
         "visibility_four_channels", "visibility_unique_fixed_colors", "visibility_strengths_bounded",
         "visibility_above_threshold", "visibility_exact_threshold_visible", "visibility_below_threshold_hidden",
         "visibility_original_field_retained", "visibility_expired_scent_clears", "visibility_thresholds_per_channel",
+    ))},
+    "R12-07": {"condition_visibility": tuple((name, "eq", True) for name in (
+        "condition_strengths_bounded", "condition_overlap_preserved", "condition_death_takes_priority",
+        "condition_poison_reduces_then_expires", "condition_corpse_visual_poison_clears",
+        "condition_healthy_control_has_no_effects", "condition_actions_match_isolated_states",
+        "condition_poison_only_action_fades",
+    ))},
+    "R12-09": {"world_notifications": tuple((name, "eq", True) for name in (
+        "notice_stable_after_success", "notice_both_channels_and_position", "notice_disallowed_causes_silent",
+        "notice_no_duplicate_or_reload_pulse", "notice_expires_at_boundary_and_stays_clear",
+        "notice_does_not_replace_permanent_state",
+    ))},
+    "R12-10": {"persistent_remains": tuple((name, "eq", True) for name in (
+        "remains_no_unsettled_marks", "remains_known_locations", "remains_burning_left_scorch",
+        "remains_exact_persistent_sources", "remains_save_and_revisit_same", "remains_unknown_position_not_fabricated",
+        "remains_consumed_visible_item_removed", "remains_repaired_formation_removed",
+        "remains_unrelated_corpse_and_relic_still_present",
     ))},
 }

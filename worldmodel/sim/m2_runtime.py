@@ -6,9 +6,15 @@ from typing import TYPE_CHECKING
 
 from worldmodel.schema.protocol import Event
 from worldmodel.schema.units import chunk_at
-from worldmodel.sim.cultivation_environment import sample_field
+from worldmodel.sim.cultivation_environment import SpiritDraw, allocate_spirit
 from worldmodel.sim.geometry import add, box_contact, scale, subtract
 from worldmodel.sim.m2_cast_queue import CastQueue, validate_cast_intent
+from worldmodel.sim.m2_formation_signals import emit_formation_pulse
+from worldmodel.sim.m2_item_custody import release_dead_carriers
+from worldmodel.sim import m2_retreat
+from worldmodel.sim.m2_ecology import reserved_wildlife_identity
+from worldmodel.sim.m2_signals import emit_notice
+from worldmodel.sim.m2_spell_field import apply_field_cast, validate_field_cast
 
 if TYPE_CHECKING:
     from worldmodel.schema.ledger import CultivationLedger, WorldRecords
@@ -18,15 +24,18 @@ if TYPE_CHECKING:
 
 _COMPONENTS = {
     "atmosphere": ("m2_atmosphere", "Atmosphere"),
+    "caves": ("m2_caves", "Caves"),
     "ecology": ("m2_ecology", "Ecology"),
     "magic": ("m2_magic", "MagicState"),
     "materials": ("m2_materials", "Materials"),
     "player_sense": ("m2_player_sense", "PlayerSense"),
     "relics": ("m2_relics", "Relics"),
     "resources": ("m2_resources", "Resources"),
+    "sea_weather": ("m2_sea_weather", "SeaWeather"),
     "society": ("m2_society", "Society"),
 }
 _ACTION_DOMAINS = ("relics", "resources", "society", "player_sense")
+_CARGO_MOTION = {"pickup", "drop", "throw", "move", "run", "crouch", "jump", "fly", "land", "waypoint", "push"}
 
 
 def _domain(name: str):
@@ -71,12 +80,21 @@ class CultivationRuntime:
                 raise ValueError("开局不能注入已结算的事件状态")
             component = getattr(_domain(name), _COMPONENTS[name][1]).from_dict(config)
             if name == "magic":
+                if (not saved and component.temporary_fields
+                        or any(not field.active_at(world.tick) for field in component.temporary_fields.values())):
+                    raise ValueError("临时术法场只能从匹配世界时点的存档恢复")
                 world.magic_state = component
             else:
+                if name == "sea_weather":
+                    world.sea_weather = component
                 if name in {"ecology", "resources", "relics"}:
                     component_tick = component.tick if name == "ecology" else component.last_tick
                     if component_tick != world.tick:
                         raise ValueError(f"{name} 的结算时间不等于当前世界步")
+                if name == "relics" and not saved and any(
+                    row["active"] and row["disc"] is not None for row in component.formations.values()
+                ):
+                    raise ValueError("千音幻化阵须在开局后登记阵盘和操作者再开启")
                 if name == "ecology" and not saved and any(
                     creature.registered or creature.death_tick is not None for creature in component.creatures.values()
                 ):
@@ -96,6 +114,9 @@ class CultivationRuntime:
         return state
 
     def validate_loaded(self, world: "WorldState", ledger: "CultivationLedger") -> None:
+        relics = self.components.get("relics")
+        if relics is not None and next(relics.inoperable_formations(world, ledger), None) is not None:
+            raise ValueError("运行中的千音幻化阵与存档中的阵盘状态不一致")
         ecology = self.components.get("ecology")
         if ecology is None:
             return
@@ -109,6 +130,19 @@ class CultivationRuntime:
             if (state is None or state["kind"] != "creature"
                     or state["alive"] != creature.alive or state["region"] != region):
                 raise ValueError(f"生态生物 {identity} 与全局流水不一致")
+            if creature.born_at is not None:
+                before = ledger.inspect(identity, creature.born_at - 1)
+                born = ledger.inspect(identity, creature.born_at)
+                if before is not None or born is None or born["kind"] != "creature" or not born["alive"]:
+                    raise ValueError(f"新生灵兽 {identity} 与出生流水不一致")
+        for identity, drop in ecology.drops().items():
+            death = drop["death_tick"]
+            x, _, z = drop["position"]
+            if (ledger.inspect(identity, death - 1) is not None
+                    or ledger.inspect(identity, death) != {
+                        "kind": "item", "region": chunk_at(x, z), "holder": None,
+                    }):
+                raise ValueError(f"生态掉落 {identity} 与死亡当步的流水不一致")
 
     def prepare(self, world: "WorldState", actions: object, manual_events: object) -> tuple[SceneAction, ...]:
         if not isinstance(actions, list):
@@ -131,14 +165,25 @@ class CultivationRuntime:
                 event_id, identity = raw.get("event_id"), raw.get("identity")
                 if isinstance(event_id, str) and event_id.startswith(("relic:", "practice:", "runtime:")):
                     raise ValueError("修仙结算的保留事件编号")
-                if isinstance(identity, str) and identity.startswith("m2:player-breakthrough:"):
+                if isinstance(identity, str) and identity.startswith(("m2:player-breakthrough:", m2_retreat.MILESTONE_PREFIX)):
                     raise ValueError("突破里程碑由修为结算写入账本")
+                if isinstance(identity, str) and identity.startswith("m2:relic:break:"):
+                    raise ValueError("破阵里程碑由阵法结算写入账本")
+                if (isinstance(identity, str) and raw.get("kind") in ("spawn_creature", "spawn_item", "milestone")
+                        and reserved_wildlife_identity(identity)):
+                    raise ValueError("生态新生和掉落由推演写入账本")
 
         validated = []
+        field_actions: dict[str, int] = {}
         for action in actions:
             if not isinstance(action, dict) or not isinstance(action.get("kind"), str):
                 raise ValueError("修仙场景动作缺少 kind")
             kind = action["kind"]
+            if kind == "set_retreat" or (kind == "breakthrough" and "actor" in action):
+                if ecology is None:
+                    raise ValueError("修士闭关需要已配置的生态场景")
+                validated.append(SceneAction("retreat", m2_retreat.validate_action(action)))
+                continue
             if kind == "breakthrough":
                 if action.keys() != {"kind"}:
                     raise ValueError("breakthrough 不接受额外字段")
@@ -152,6 +197,18 @@ class CultivationRuntime:
                 _domain("magic").validate_magic(action)
                 validated.append(SceneAction("magic", dict(action)))
                 continue
+            if kind == "cast_field" and world.magic_state is not None:
+                data = validate_field_cast(action)
+                identity = data["source_id"]
+                if identity in field_actions:
+                    previous = validated[field_actions[identity]].data
+                    if previous | {"strength": data["strength"]} != data:
+                        raise ValueError("同一步同来源的术法场须有一致的通道、范围和时长")
+                    previous["strength"] = max(previous["strength"], data["strength"])
+                else:
+                    field_actions[identity] = len(validated)
+                    validated.append(SceneAction("field_magic", data))
+                continue
             for name in _ACTION_DOMAINS:
                 if name in self.components and kind in _domain(name).ACTIONS:
                     prepared = _domain(name).validate_action(action)
@@ -163,6 +220,11 @@ class CultivationRuntime:
 
     def restrict_natural(self, world: "WorldState", actions: tuple["Action", ...]) -> tuple[tuple["Action", ...], tuple[str, ...]]:
         society = self.components.get("society")
+        relics = self.components.get("relics")
+        if relics is not None and relics.stored:
+            # 在写入回放历史之前拒绝对储物袋内物品的普通搬运动作。
+            actions = tuple(action for action in actions
+                            if action.target not in relics.stored or action.kind not in _CARGO_MOTION)
         if society is None:
             return actions, ()
         allowed, denied = [], []
@@ -175,16 +237,16 @@ class CultivationRuntime:
 
     @staticmethod
     def _breakthrough(world: "WorldState", ledger: "CultivationLedger") -> dict:
-        practice, field = world.cultivation_practice, world.cultivation_field
+        practice = world.cultivation_practice
         player = world.entities.get("player")
-        if (practice is None or field is None or player is None or player.health <= 0
-                or player.stance != "ground" or practice.progress < 1 or not 1 <= practice.realm < 4):
+        if practice is None or player is None:
             return {"kind": "breakthrough", "applied": False, "reason": "requirements_not_met"}
-        cost = practice.mana_cap * .5
-        if practice.mana < cost:
-            return {"kind": "breakthrough", "applied": False, "reason": "insufficient_mana"}
-        if sample_field(field, world, player.pos)["spirit"] < .4:
-            return {"kind": "breakthrough", "applied": False, "reason": "spirit_too_low"}
+        cost, reason = m2_retreat.breakthrough_cost(
+            world, player.pos, realm=practice.realm, mana=practice.mana, progress=practice.progress,
+            ready=player.health > 0 and player.stance == "ground",
+        )
+        if reason is not None:
+            return {"kind": "breakthrough", "applied": False, "reason": reason}
 
         new_realm = practice.realm + 1
         identity = f"m2:player-breakthrough:{new_realm}"
@@ -239,24 +301,57 @@ class CultivationRuntime:
 
     def advance(self, world: "WorldState", records: "WorldRecords", actions: tuple[SceneAction, ...],
                 natural_events=(), rejected_flights=(), *, health_before: float = 0.,
-                player_impulse: float = 0.) -> tuple[dict, ...]:
+                player_impulse: float = 0., player_breath: float | None = None) -> tuple[dict, ...]:
         ledger = records.cultivation
         self._sync_player_identity(world, ledger)
+        release_dead_carriers(world, ledger)
+        relics = self.components.get("relics")
         sense = self.components.get("player_sense")
-        results = sense.advance(world, ledger) if sense is not None else []
+        resources = self.components.get("resources")
+        player_draw = None
+        if player_breath is not None:
+            if resources is not None:
+                player_draw = resources.player_breath(world, ledger, player_breath)
+            else:
+                practice = world.cultivation_practice
+                if practice.realm > 0 and (practice.mana < practice.mana_cap or practice.progress < 1):
+                    player_draw = SpiritDraw(world.entities["player"].pos, player_breath, player_breath, practice.breathe)
+
+        results = relics.close_inoperable_formations(world, ledger) if relics is not None else []
+
+        def settle_breathing(npc_draws):
+            if player_draw is not None:
+                npc_draws.append(player_draw)
+            if resources is not None:
+                resources.allocate_breathing(world, npc_draws)
+            else:
+                allocate_spirit(world, npc_draws)
+            if sense is not None:
+                results.extend(sense.advance(world, ledger))
+
         ecology = self.components.get("ecology")
         if ecology is not None:
             events = ecology.step(world, sounds=(*records.transients.values(), *natural_events),
-                                  offscreen=records.offscreen)
+                                  offscreen=records.offscreen, allocate_breaths=settle_breathing)
             if events:
-                ledger.commit(world.tick, ledger.prepare(world.tick, events))
-        resources = self.components.get("resources")
+                batch = ledger.prepare(world.tick, events)
+                ledger.commit(world.tick, batch)
+                fallen = set()
+                for event in batch.events.values():
+                    if event.kind == "kill_creature":
+                        fallen.add(event.identity)
+                    elif event.kind == "spawn_creature" and event.identity.endswith(":nascent_soul"):
+                        body = event.identity.removesuffix(":nascent_soul")
+                        if body in fallen:
+                            emit_notice(world, records, natural_events, "nascent_soul_escape", body,
+                                        event.event_id, ecology.creatures[event.identity].position)
+        else:
+            settle_breathing([])
         if resources is not None:
             resources.advance(world, ledger, natural_events=natural_events)
 
         if world.magic_state is not None:
             _domain("magic").advance_magic(world)
-        relics = self.components.get("relics")
 
         def release_spell(world, spell):
             player = world.entities.get("player")
@@ -284,16 +379,24 @@ class CultivationRuntime:
             return saved.entities.values() if saved is not None else world.initial_entities(coord).values()
 
         for action in actions:
+            # 同一步的上一动作可能已经损坏阵盘，后续动作要读取更新后的阵面。
+            if relics is not None:
+                results.extend(relics.close_inoperable_formations(world, ledger))
             if action.domain == "society":
                 social_actions.append(action.data)
+            elif action.domain == "retreat":
+                result = m2_retreat.apply(world, ledger, ecology, action.data)
+                results.append(result)
+                if result.get("realm") == 4:
+                    actor = ecology.creatures[result["actor"]]
+                    emit_notice(world, records, natural_events, "nascent_soul_omen", actor.id,
+                                result["event_id"], actor.position)
             elif action.domain == "practice":
                 result = self._breakthrough(world, ledger)
                 results.append(result)
                 if result.get("realm") == 4:
-                    omen = Event(world.tick, "nascent_soul_omen", "player", result["event_id"],
-                                 world.entities["player"].pos, ttl=120)
-                    if records.emit(omen):
-                        natural_events.append(omen)
+                    emit_notice(world, records, natural_events, "nascent_soul_omen", "player",
+                                result["event_id"], world.entities["player"].pos)
             elif action.domain == "casting":
                 if self.casting is None:
                     self.casting = CastQueue()
@@ -304,8 +407,31 @@ class CultivationRuntime:
                                     "target": action.data["target"]})
                     continue
                 results.append(release_spell(world, action.data))
+            elif action.domain == "field_magic":
+                pending = self.casting is not None and self.casting.pending is not None
+                result = apply_field_cast(world, action.data, busy=pending)
+                results.append(result)
+                if result["applied"]:
+                    field = world.magic_state.temporary_fields[result["source_id"]]
+                    event = Event(world.tick, "spell_field", "player", result["source_id"], field.source.position,
+                                  field.source.strength, field.end_tick - world.tick)
+                    if records.emit(event):
+                        natural_events.append(event)
+                    if sense is not None:
+                        sense.note_attack(world)
             elif action.domain == "relics":
-                results.append(relics.apply(world, ledger, action.data, landing_entities=landing_entities))
+                result = relics.apply(world, ledger, action.data, landing_entities=landing_entities)
+                results.append(result)
+                if result.get("signal_energy"):
+                    formation = action.data["formation"]
+                    emit_formation_pulse(world, records, natural_events, formation, relics.formations[formation])
+                elif result.get("applied") and result["kind"] == "break_formation":
+                    formation = action.data["formation"]
+                    emit_notice(world, records, natural_events, "formation_break", formation,
+                                result["event_id"], relics.formations[formation]["position"])
+                elif result.get("applied") and result["kind"] == "teleport":
+                    emit_notice(world, records, natural_events, "portal_travel", "player",
+                                result["event_id"], world.entities["player"].pos)
             elif action.domain == "player_sense":
                 results.append(sense.apply(world, ledger, action.data, offscreen=records.offscreen))
             else:
@@ -316,6 +442,9 @@ class CultivationRuntime:
         materials = self.components.get("materials")
         if materials is not None:
             materials.after_actions(world, ledger, results)
+        if actions or self.casting is not None or world.magic_state is not None:
+            self._sync_player_identity(world, ledger)
+            release_dead_carriers(world, ledger)
         society = self.components.get("society")
         if society is not None:
             results.extend(society.advance(world, ledger))

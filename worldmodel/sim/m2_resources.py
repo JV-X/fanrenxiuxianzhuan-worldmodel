@@ -2,16 +2,16 @@
 
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
-from math import dist, floor, fsum
+from math import dist
 
 from worldmodel.chunks.macro_map import macro_climate
 from worldmodel.chunks.m2_geography import permission_zone_at
 from worldmodel.schema.cultivation_field import CultivationField
 from worldmodel.schema.cultivation_ledger import CultivationLedger, identity_key
 from worldmodel.schema.protocol import Event
-from worldmodel.schema.units import AIR_CELL_M, Position, TICK_RATE, chunk_at
-from worldmodel.schema.world_state import Ambient, Entity, WorldState, air_layer, finite_number, vector3
-from worldmodel.sim.cultivation_environment import sample_field
+from worldmodel.schema.units import Position, TICK_RATE, chunk_at
+from worldmodel.schema.world_state import Ambient, Entity, WorldState, finite_number, vector3
+from worldmodel.sim.cultivation_environment import SpiritDraw, allocate_spirit, sample_field, sample_spirit
 from worldmodel.sim.stage_a_environment import _sun_and_moon
 
 
@@ -155,7 +155,7 @@ class Plant:
         light = _clamp((ambient.light - .05) / .95)
         if not light * water * warmth:
             return 0., 0.
-        spirit = _site_spirit(world, self.position)
+        spirit = sample_spirit(_field(world), world, self.position)
         return spirit, min((1. - self.progress) * self.growth_ticks,
                            spirit * light * water * warmth * self.site_suitability)
 
@@ -489,20 +489,6 @@ def _component(world: WorldState, name: str):
     return scene.components.get(name) if scene is not None else None
 
 
-def _site_spirit(world: WorldState, position: Position) -> float:
-    atmosphere = _component(world, "atmosphere")
-    base = _field(world).sample(position, moon_phase=0., rain=0., roof=0.)["spirit"]
-    return base if atmosphere is None else _clamp(base + atmosphere.sample(world, position)["spirit"])
-
-
-def _air_cell(world: WorldState, position: Position) -> tuple[int, int, int]:
-    x, y, z = position
-    coord = chunk_at(x, z)
-    chunk = world.chunks.get(coord) or world.passive_chunks.get(coord)
-    ground = chunk.ground(x, z)[0] if chunk is not None else world.flat_ground or 0.
-    return floor(x / AIR_CELL_M), air_layer(y - ground), floor(z / AIR_CELL_M)
-
-
 def _site_conditions(world: WorldState, position: Position) -> tuple[Ambient, float]:
     x, altitude, z = position
     coord = chunk_at(x, z)
@@ -577,7 +563,7 @@ class Resources:
     trees: dict[str, Tree] = field(default_factory=dict)
     coins: int = 0
     markets: dict[str, Market] = field(default_factory=dict)
-    _breathing_growth: list[tuple[Plant, float]] | None = field(default=None, init=False, repr=False)
+    _spirit_allocated: bool = field(default=False, init=False, repr=False)
 
     @classmethod
     def from_dict(cls, raw: object) -> "Resources":
@@ -627,54 +613,41 @@ class Resources:
             "markets": {key: asdict(market) for key, market in self.markets.items()},
         }
 
-    def _share_spirit(
-        self, world: WorldState, player: Entity | None = None, local_spirit: float = 0.,
-    ) -> tuple[list[tuple[Plant, float]], float]:
-        cells: dict[tuple[int, int, int], list[tuple[Plant | None, float, float]]] = {}
-        if player is not None and local_spirit > 0.:
-            cells[_air_cell(world, player.pos)] = [(None, local_spirit, local_spirit)]
-        for plant in self.plants.values():
-            supply, demand = plant.request(world)
-            if demand > 0.:
-                cells.setdefault(_air_cell(world, plant.position), []).append((plant, supply, demand))
-        growth = []
-        absorbed = 0.
-        for requests in cells.values():
-            total = fsum(demand for _, _, demand in requests)
-            available = max(supply for _, supply, _ in requests)
-            share = min(1., available / total)
-            for plant, _, demand in requests:
-                if plant is None:
-                    absorbed = demand * share
-                else:
-                    growth.append((plant, demand * share))
-        return growth, absorbed
-
-    def breathe(self, world: WorldState, ledger: CultivationLedger, local_spirit: float) -> None:
-        if world.tick == self.last_tick or self._breathing_growth is not None:
+    def allocate_breathing(self, world: WorldState, cultivators: Iterable[SpiritDraw] = ()) -> None:
+        if world.tick == self.last_tick or self._spirit_allocated:
             return
         if world.tick != self.last_tick + 1:
             raise ValueError("吐纳须与资源使用同一世界步")
+        draws = list(cultivators)
+        for plant in self.plants.values():
+            supply, demand = plant.request(world)
+            if demand > 0.:
+                draws.append(SpiritDraw(plant.position, supply, demand, plant.grow))
+        allocate_spirit(world, draws)
+        self._spirit_allocated = True
+
+    def player_breath(self, world: WorldState, ledger: CultivationLedger, local_spirit: float) -> SpiritDraw | None:
         practice = world.cultivation_practice
         player = _active_player(world, ledger)
         if player is None or practice is None or practice.realm == 0:
-            return
+            return None
         if practice.mana == practice.mana_cap and practice.progress == 1.:
-            return
-        self._breathing_growth, absorbed = self._share_spirit(world, player, _clamp(local_spirit))
-        practice.breathe(absorbed)
+            return None
+        spirit = _clamp(local_spirit)
+        return SpiritDraw(player.pos, spirit, spirit, practice.breathe)
+
+    def breathe(self, world: WorldState, ledger: CultivationLedger, local_spirit: float) -> None:
+        draw = self.player_breath(world, ledger, local_spirit)
+        if draw is not None:
+            self.allocate_breathing(world, (draw,))
 
     def advance(self, world: WorldState, ledger: CultivationLedger, *, natural_events: Iterable[Event] = ()) -> None:
         if world.tick == self.last_tick:
             return
         if world.tick != self.last_tick + 1:
             raise ValueError("资源须按连续世界步结算")
-        growth = self._breathing_growth
-        if growth is None:
-            growth, _ = self._share_spirit(world)
-        for plant, amount in growth:
-            plant.grow(amount)
-        self._breathing_growth = None
+        self.allocate_breathing(world)
+        self._spirit_allocated = False
         if self.trees:
             burned = {event.target for event in natural_events if event.kind == "burnout" and event.tick == world.tick}
             for site_id, tree in self.trees.items():

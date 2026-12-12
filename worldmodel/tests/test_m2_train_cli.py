@@ -66,10 +66,10 @@ class M2TrainingCliTests(unittest.TestCase):
         with patch.object(m2_dataset, "_scan", wraps=m2_dataset._scan) as scan:
             training, development, audit = m2_dataset.load_m2_training_dataset(path, "G")
         scan.assert_called_once()
-        self.assertEqual(training.features.shape, (5, 9))
-        self.assertEqual(development.targets.shape, (5, 11))
+        self.assertEqual(training.features.shape, (33, 139))
+        self.assertEqual(development.targets.shape, (33, 11))
         self.assertEqual(audit["frames_by_split_and_cluster"], {
-            "training": {"G": 5, "A": 6}, "development": {"G": 5, "A": 6},
+            "training": {"G": 33, "A": 6}, "development": {"G": 33, "A": 6},
         })
 
     def test_output_columns_must_agree_before_training_or_creating_directory(self):

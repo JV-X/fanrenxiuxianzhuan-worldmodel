@@ -1,5 +1,7 @@
 """由施法、物理接触、修炼和城规协议获取考题判据。"""
 
+from math import isclose
+
 
 def _world(request, position, *, realm=3, mana=500, world=None, entities=(), practice=None, **options):
     return request(
@@ -256,42 +258,80 @@ def _tianxing_city_permissions(request, inputs):
 
 
 def _metal_penetration_budget(request, inputs):
-    x, y, z = inputs["position"]
+    position, points = inputs["position"], inputs["probes"]
     identity = "m2:sword-practice-target"
-    target = _target(identity, [x + 12, y, z], static=False, mass=70)
+    target = _target(identity, points["target"], static=False, mass=70)
     cast = _cast(identity, inputs["strength"], spell="metal")
 
-    def panel(identity, dx, half, material):
-        return _target(identity, [x + dx, y, z], material=material, half=[half, 1, 1])
+    def panel(identity, probe, half, material):
+        return _target(identity, points[probe], material=material, half=[half, 1, 1])
 
     def trial(*boards):
-        before = _world(request, inputs["position"], world={"magic": {}}, entities=[target, *boards])
+        before = _world(request, position, world={"magic": {}}, entities=[target, *boards])
         after = _step(request, cast)
         cast_report = after["m2_results"][0]
-        damage = _entity(before, identity)["health"] - _entity(after, identity)["health"]
-        impulse = cast_report["effects"].get("impulse", 0)
-        return (cast_report["applied"], cast_report.get("reason"), damage, impulse,
-                before["cultivation"]["mana"] - after["cultivation"]["mana"])
+        return {
+            "applied": cast_report["applied"], "reason": cast_report.get("reason"),
+            "damage": _entity(before, identity)["health"] - _entity(after, identity)["health"],
+            "impulse": cast_report["effects"].get("impulse", 0),
+            "mana": before["cultivation"]["mana"] - after["cultivation"]["mana"],
+            "penetration": cast_report["effects"]["penetration"],
+        }
 
     thin = inputs["wood_half"]
+    near = panel("m2:board-z", "near", thin, "dry_wood")
+    middle = panel("m2:board-a", "middle", thin, "dry_wood")
+    far = panel("m2:board-b", "far", thin, "dry_wood")
     unobstructed = trial()
-    one = trial(panel("m2:board-a", 7, thin, "dry_wood"))
-    both = trial(panel("m2:board-a", 7, thin, "dry_wood"), panel("m2:board-z", 4, thin, "dry_wood"))
-    thick = trial(panel("m2:board-a", 7, inputs["thick_wood_half"], "dry_wood"))
-    metal = trial(panel("m2:board-a", 7, thin, "metal"))
-    depleted = trial(panel("m2:board-a", 7, inputs["exhausting_half"], "dry_wood"))
-    beyond_target = trial(panel("m2:board-a", 15, thin, "metal"))
+    one = trial(middle)
+    both = trial(middle, near)
+    thick = trial(panel(middle["id"], "middle", inputs["thick_wood_half"], "dry_wood"))
+    metal_board = panel(middle["id"], "middle", thin, "metal")
+    metal = trial(metal_board)
+    depleted = trial(panel(middle["id"], "middle", inputs["exhausting_half"], "dry_wood"))
+    beyond_target = trial(panel(middle["id"], "behind_target", thin, "metal"))
+    overdrawn = trial(far, metal_board, near)
 
     def stopped(outcome):
-        return outcome == (False, "blocked", 0, 0, 0)
+        return (not outcome["applied"] and outcome["reason"] == "blocked"
+                and outcome["damage"] == outcome["impulse"] == outcome["mana"] == 0)
 
+    def weakened(outcome, stronger):
+        return (outcome["applied"] and 0 < outcome["damage"] < stronger["damage"]
+                and 0 < outcome["impulse"] < stronger["impulse"])
+
+    ordered = overdrawn["penetration"]["contacts"]
+    thin_contact = one["penetration"]["contacts"][0]
+    thick_contact = thick["penetration"]["contacts"][0]
+    metal_contact = metal["penetration"]["contacts"][0]
+    receipts = [outcome["penetration"] for outcome in (unobstructed, one, both, thick, metal, depleted, overdrawn)]
     return {
-        "sword_wood_penetrated": one[0] and 0 < one[2] < unobstructed[2] and 0 < one[3] < unobstructed[3],
+        "sword_wood_penetrated": weakened(one, unobstructed),
         "sword_metal_stopped": stopped(metal),
-        "sword_insufficient_stopped": stopped(depleted),
-        "sword_second_panel_reduces_impulse": both[0] and 0 < both[3] < one[3] and 0 < both[2] < one[2],
-        "sword_thickness_reduces_impulse": thick[0] and 0 < thick[3] < one[3] and 0 < thick[2] < one[2],
+        "sword_insufficient_stopped": stopped(depleted) and depleted["penetration"]["remaining"] == 0,
+        "sword_second_panel_reduces_impulse": weakened(both, one),
+        "sword_thickness_reduces_impulse": weakened(thick, one),
         "sword_beyond_target_unchanged": beyond_target == unobstructed,
+        "sword_contacts_follow_distance": (
+            len(ordered) == 2 and [entry["target"] for entry in ordered] == [near["id"], middle["id"]]
+            and all(isclose(entry["distance"], points[probe][0] - position[0] - thin, abs_tol=1e-4)
+                    for entry, probe in zip(ordered, ("near", "middle"), strict=True))
+            and stopped(overdrawn) and ordered[-1]["remaining"] == 0
+        ),
+        "sword_material_and_thickness_charge": (
+            isclose(thin_contact["thickness"], 2 * thin, abs_tol=1e-4)
+            and isclose(thick_contact["thickness"], 2 * inputs["thick_wood_half"], abs_tol=1e-4)
+            and isclose(metal_contact["thickness"], thin_contact["thickness"], abs_tol=1e-4)
+            and metal_contact["cost"] > thin_contact["cost"] > 0
+            and thick_contact["cost"] > thin_contact["cost"]
+        ),
+        "sword_budget_debits_and_never_negative": all(
+            0 <= receipt["remaining"] <= inputs["strength"]
+            and isclose(receipt["remaining"], max(0., inputs["strength"] - sum(
+                contact["cost"] for contact in receipt["contacts"])), abs_tol=1e-8)
+            and all(0 <= contact["remaining"] <= inputs["strength"] for contact in receipt["contacts"])
+            for receipt in receipts
+        ),
     }
 
 
@@ -681,6 +721,13 @@ SCENARIOS = {
 
 
 COMPLETE_RULE_CRITERIA = {
+    "R04-09": {"metal_penetration_budget": (
+        ("sword_wood_penetrated", "eq", True), ("sword_metal_stopped", "eq", True),
+        ("sword_insufficient_stopped", "eq", True), ("sword_second_panel_reduces_impulse", "eq", True),
+        ("sword_thickness_reduces_impulse", "eq", True), ("sword_beyond_target_unchanged", "eq", True),
+        ("sword_contacts_follow_distance", "eq", True), ("sword_material_and_thickness_charge", "eq", True),
+        ("sword_budget_debits_and_never_negative", "eq", True),
+    )},
     "R08-10": {"cast_windup_contact": (
         ("windup_delay", "eq", 2), ("windup_tracks_aim", "eq", True),
         ("windup_reaches_range_boundary", "eq", True), ("windup_no_early_effect", "eq", True),

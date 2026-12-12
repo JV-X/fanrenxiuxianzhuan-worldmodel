@@ -113,6 +113,8 @@ class PlayerSense:
             return result | {"reason": "realm_too_low"}
         if kind == "set_concealment" and self.concealing:
             return result | {"applied": True, "enabled": True}
+        if kind == "exert_spirit_pressure" and self.pressure_until == world.tick + _PRESSURE_TICKS:
+            return result | {"reason": "duplicate"}
 
         cost = {"probe_spirit": _PROBE_COST, "set_concealment": DT, "exert_spirit_pressure": _PRESSURE_COST}[kind]
         if practice.mana < cost:

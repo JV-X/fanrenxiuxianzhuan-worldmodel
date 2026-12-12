@@ -19,6 +19,7 @@ from worldmodel.schema.units import (
 if TYPE_CHECKING:
     from worldmodel.sim.m2_magic import MagicState
     from worldmodel.sim.m2_runtime import CultivationRuntime
+    from worldmodel.sim.m2_sea_weather import SeaWeather
 
 
 GENERATOR_VERSION = 2
@@ -232,6 +233,7 @@ class WorldState:
         self.cultivation_field: CultivationField | None = None
         self.cultivation_practice: CultivationPractice | None = None
         self.cultivation_runtime: CultivationRuntime | None = None
+        self.sea_weather: SeaWeather | None = None
         self.magic_state: MagicState | None = None
 
     def scheduled_chunks(self, *, near_radius: int = 1, outer_stride: int = 6) -> list[ChunkCoord]:
@@ -243,6 +245,8 @@ class WorldState:
             return sorted(self.chunks)
         pcx, pcz = chunk_at(player.pos[0], player.pos[2])
         urgent = set(self.local_weather)
+        if self.sea_weather is not None:
+            urgent.update(self.sea_weather.required_coords(self.tick, self.chunks))
         for entity in self.entities.values():
             if not entity.static or entity.burning:
                 urgent.add(chunk_at(entity.pos[0], entity.pos[2]))

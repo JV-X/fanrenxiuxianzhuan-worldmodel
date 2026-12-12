@@ -91,7 +91,11 @@ def _swim(entity: Entity, control: Action | None, force: Position,
     if usable_depth <= 1.4 or entity.pos[1] < sea["sea_surface_m"] - usable_depth:
         return False
 
-    direction = _unit(control.vector) if control is not None and control.kind in {"move", "run", "crouch"} else ZERO_VECTOR
+    if control is not None and control.kind == "dive":
+        x, y, z = control.vector
+        direction = _unit((x, min(-0.25, y), z))
+    else:
+        direction = _unit(control.vector) if control is not None and control.kind in {"move", "run", "crouch"} else ZERO_VECTOR
     flow_x, flow_z = sea["deep_current_mps"]
     target = (direction[0] * 2.8 + flow_x, direction[1] * 2.4, direction[2] * 2.8 + flow_z)
     entity.vel = add(_approach(entity.vel, target, 9. * DT), scale(force, DT / motion_mass))

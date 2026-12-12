@@ -6,12 +6,14 @@ from dataclasses import asdict, dataclass, field
 from heapq import heappop, heappush
 from math import dist, fsum, sqrt
 
+from worldmodel.schema.cultivation_ledger import identity_key
 from worldmodel.schema.materials import MATERIALS
 from worldmodel.schema.units import DT, SURFACE_CELLS, SURFACE_CELL_M, Position, chunk_at
 from worldmodel.schema.world_state import Entity, WorldState, finite_number, vector3
 from worldmodel.sim.geometry import (
     EPSILON, add, box_contact, line_blocked, scale, subtract, terrain_fraction,
 )
+from worldmodel.sim.m2_spell_field import TemporaryField
 from worldmodel.sim.stage_c_electric import touching
 from worldmodel.sim.stage_c_matter import EVAPORATION_HEAT, IGNITION_HYSTERESIS, MAX_TEMPERATURE
 from worldmodel.sim.stage_c_water import CONDUCTIVE_DEPTH, cell_key
@@ -23,6 +25,7 @@ class _Spell:
     cost: float
     damage: float = 0.
     impulse: float = 0.
+    allows_overdraw: bool = False
 
 
 _SPELLS = {
@@ -34,7 +37,7 @@ _SPELLS = {
     "ice": _Spell(2, 14., 10.),
     "lightning": _Spell(2, 18., 38.),
     "blue_ice_flame": _Spell(3, 48., 32.),
-    "bane_lightning": _Spell(3, 42., 38.),
+    "bane_lightning": _Spell(3, 42., 38., allows_overdraw=True),
     "golden_light": _Spell(2, 20.),
 }
 MAGIC_ACTIONS = frozenset(_SPELLS)
@@ -43,6 +46,7 @@ _MAX_RANGE = 32.
 _ALLOY_MELTING_POINT = 900.
 _ALLOY_LATENT_HEAT = 420.
 _FIRE_HEAT = 720.
+_MAX_MANA_BACKLASH = 1_200.
 
 
 def _fraction(value: float) -> float:
@@ -65,16 +69,23 @@ class MagicState:
     targets: dict[str, _TargetState] = field(default_factory=dict)
     recent_tick: int | None = None
     recent: set[tuple[str, str]] = field(default_factory=set)
+    temporary_fields: dict[str, TemporaryField] = field(default_factory=dict)
+    mana_backlash: float = 0.
 
     @classmethod
     def from_dict(cls, data: object) -> "MagicState":
-        if not isinstance(data, dict) or data.keys() - {"targets", "recent_tick", "recent"}:
+        if not isinstance(data, dict) or data.keys() - {
+            "targets", "recent_tick", "recent", "temporary_fields", "mana_backlash",
+        }:
             raise ValueError("无效的术法状态字段")
         table, tick, recent = data.get("targets", {}), data.get("recent_tick"), data.get("recent", [])
         if not isinstance(table, dict) or not isinstance(recent, list):
             raise ValueError("无效的术法状态")
         if (tick is None and recent) or (tick is not None and (type(tick) is not int or tick < 0)):
             raise ValueError("无效的最近施法步")
+        mana_backlash = data.get("mana_backlash", 0.)
+        if not finite_number(mana_backlash) or not 0. <= mana_backlash <= _MAX_MANA_BACKLASH:
+            raise ValueError("灵力反噬超出累计范围")
         targets = {}
         for target, values in table.items():
             if (not isinstance(target, str) or not target or not isinstance(values, dict)
@@ -89,11 +100,21 @@ class MagicState:
                     or row[0] not in MAGIC_ACTIONS or not row[1] or tuple(row) in seen):
                 raise ValueError("无效的最近施法记录")
             seen.add(tuple(row))
-        return cls(targets, tick, seen)
+        raw_fields = data.get("temporary_fields", {})
+        if not isinstance(raw_fields, dict):
+            raise ValueError("临时术法场须按来源编号登记")
+        temporary_fields = {identity_key(key): TemporaryField.from_dict(value) for key, value in raw_fields.items()}
+        return cls(targets=targets, recent_tick=tick, recent=seen, temporary_fields=temporary_fields,
+                   mana_backlash=float(mana_backlash))
 
     def to_dict(self) -> dict:
-        return {"targets": {key: asdict(value) for key, value in sorted(self.targets.items())},
-                "recent_tick": self.recent_tick, "recent": [list(key) for key in sorted(self.recent)]}
+        result = {"targets": {key: asdict(value) for key, value in sorted(self.targets.items())},
+                  "recent_tick": self.recent_tick, "recent": [list(key) for key in sorted(self.recent)]}
+        if self.temporary_fields:
+            result["temporary_fields"] = {key: value.to_dict() for key, value in sorted(self.temporary_fields.items())}
+        if self.mana_backlash > 0.:
+            result["mana_backlash"] = self.mana_backlash
+        return result
 
     def record_cast(self, tick: int, key: tuple[str, str]) -> None:
         if self.recent_tick != tick:
@@ -104,7 +125,7 @@ class MagicState:
 
 def validate_magic(action: object) -> None:
     required = {"kind", "spell", "target", "strength"}
-    if not isinstance(action, dict) or not required <= action.keys() <= required | {"aim"}:
+    if not isinstance(action, dict) or not required <= action.keys() <= required | {"aim", "allow_overdraw"}:
         raise ValueError("施法动作须包含 kind、spell、target 和 strength")
     if action["kind"] != "cast":
         raise ValueError("该动作须为 cast")
@@ -115,6 +136,8 @@ def validate_magic(action: object) -> None:
         raise ValueError("施法目标须为非空实体 ID")
     if not finite_number(strength) or not 0. <= strength <= 1.:
         raise ValueError("施法强度须在 0 至 1 之间")
+    if type(action.get("allow_overdraw", False)) is not bool:
+        raise ValueError("allow_overdraw 必须为布尔值")
     if "aim" in action:
         vector3(action["aim"])
 
@@ -140,7 +163,7 @@ def _geometry_view(world: WorldState, start: Position, end: Position) -> WorldSt
 
 
 def _penetration_budget(world: WorldState, start: Position, end: Position,
-                        ignore: set[str], strength: float) -> float:
+                        ignore: set[str], strength: float) -> dict:
     motion = subtract(end, start)
     length = dist(start, end)
     intersections = []
@@ -153,13 +176,16 @@ def _penetration_budget(world: WorldState, start: Position, end: Position,
         reverse = box_contact(end, scale(motion, -1.), obj.pos, obj.half)
         thickness = max(0., 1. - reverse.fraction - entry.fraction) * length
         intersections.append((entry.fraction, obj.id, thickness, obj.material))
-    budget = strength
-    for _, _, thickness, material in sorted(intersections):
+    budget, contacts = strength, []
+    for fraction, identity, thickness, material in sorted(intersections):
         resistance = {"dry_wood": 1., "live_wood": 1.5, "cloth": .3, "flesh": 2.}.get(material, 8.)
-        budget -= (.03 + thickness) * resistance
+        cost = (.03 + thickness) * resistance
+        budget = max(0., budget - cost)
+        contacts.append({"target": identity, "distance": fraction * length, "thickness": thickness,
+                         "material": material, "cost": cost, "remaining": budget})
         if budget <= 0.:
-            return 0.
-    return budget
+            break
+    return {"remaining": budget, "contacts": contacts}
 
 
 def _is_actor(target: Entity) -> bool:
@@ -375,10 +401,13 @@ def _lightning(world: WorldState, state: MagicState, target: Entity, status: _Ta
 
 
 def advance_magic(world: WorldState) -> None:
-    """正常物质结算后更新在场目标相态，每步调用一次。"""
+    """更新在场目标的相态和世界时钟上的术法来源。"""
     state = world.magic_state
     if state is None:
         return
+    if state.temporary_fields:
+        state.temporary_fields = {key: value for key, value in state.temporary_fields.items()
+                                  if value.active_at(world.tick)}
     for entity_id, status in state.targets.items():
         target = world.entities.get(entity_id)
         if target is None or chunk_at(target.pos[0], target.pos[2]) in world.offscreen_coords:
@@ -419,7 +448,8 @@ def cast_rejection(world: WorldState, action: dict, *, check_duplicate: bool = T
     if (check_duplicate and state is not None and world.tick == state.recent_tick
             and (spell, target_id) in state.recent):
         return "duplicate"
-    if practice.mana < strength * skill.cost:
+    overdraw_allowed = skill.allows_overdraw and action.get("allow_overdraw") is True
+    if practice.mana < strength * skill.cost and not overdraw_allowed:
         return "insufficient_mana"
     return None
 
@@ -457,9 +487,10 @@ def apply_magic(world: WorldState, action: dict) -> dict:
     if spell == "metal":
         if terrain_fraction(geometry, player.pos, end) is not None:
             return rejected("blocked")
-        power = _penetration_budget(geometry, player.pos, end, ignore, strength)
+        penetration = _penetration_budget(geometry, player.pos, end, ignore, strength)
+        power = penetration["remaining"]
         if power <= 0.:
-            return rejected("blocked")
+            return rejected("blocked") | {"effects": {"penetration": penetration}}
     else:
         if line_blocked(geometry, player.pos, end, ignore=ignore):
             return rejected("blocked")
@@ -469,7 +500,9 @@ def apply_magic(world: WorldState, action: dict) -> dict:
         state = world.magic_state = MagicState()
     state.record_cast(world.tick, key)
     status = state.targets.setdefault(target.id, _TargetState())
-    practice.mana -= cost
+    mana_spent = min(practice.mana, cost)
+    practice.mana -= mana_spent
+    mana_backlash = cost - mana_spent
     practice.meditating = False
     multiplier = 1. + .25 * practice.realm
     damage = 0.
@@ -498,6 +531,11 @@ def apply_magic(world: WorldState, action: dict) -> dict:
             target.vel = add(target.vel, scale(vector, impulse / (length * target.mass)))
         damage = _damage(state, target, power * skill.damage * multiplier)
         effects = {"impulse": impulse}
+        if spell == "metal":
+            effects["penetration"] = penetration
     if target.temp != before_temp and spell not in {"lightning", "bane_lightning"}:
         _sync_heat_reserve(world, target)
-    return result | {"applied": True, "mana_spent": cost, "damage": damage, "effects": effects}
+    if mana_backlash > 0.:
+        state.mana_backlash = min(_MAX_MANA_BACKLASH, state.mana_backlash + mana_backlash)
+        effects["mana_backlash"] = mana_backlash
+    return result | {"applied": True, "mana_spent": mana_spent, "damage": damage, "effects": effects}

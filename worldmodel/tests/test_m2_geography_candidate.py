@@ -13,6 +13,8 @@ from worldmodel.ml.m2_experts import ExpertConfig, M2Predictor
 from worldmodel.schema.units import SURFACE_CELLS
 from worldmodel.schema.world_state import WorldKey
 
+_G_INPUTS = 139
+
 
 class M2GeographyCandidateTests(unittest.TestCase):
     def setUp(self):
@@ -21,7 +23,7 @@ class M2GeographyCandidateTests(unittest.TestCase):
         self.directory = Path(workspace.name)
         self.key = WorldKey(982)
 
-    def weights(self, name, *, biome_index=0, spirit=(.22, .33, .44), inputs=9, outputs=11):
+    def weights(self, name, *, biome_index=0, spirit=(.22, .33, .44), inputs=_G_INPUTS, outputs=11):
         config = ExpertConfig("G", inputs, outputs, context=3, families=3, experts_per_family=3, width=4)
         tensors = {name: np.zeros(shape, np.float32) for name, shape in config.parameter_shapes.items()}
         if outputs == 11:
@@ -67,16 +69,18 @@ class M2GeographyCandidateTests(unittest.TestCase):
     def test_chunk_wrapper_preserves_m1_terrain_and_exact_shared_edges(self):
         from worldmodel.ml.m2_geography_candidate import GeographyCandidate
 
-        config = ExpertConfig("G", 9, 11, context=4, families=3, experts_per_family=3, width=5)
+        config = ExpertConfig("G", _G_INPUTS, 11, context=4, families=3, experts_per_family=3, width=5)
         rng = np.random.default_rng(31)
         tensors = {name: rng.normal(0., .1, shape).astype(np.float32) for name, shape in config.parameter_shapes.items()}
         tensors["specialist_output.bias"][:, :8] += .3
         path = self.directory / "position-sensitive.safetensors"
-        M2Predictor(config, tensors, feature_scale=np.array([256., 20., 256., 22., 10., 1., 1., 1., 1.])).save(path)
+        M2Predictor(config, tensors, feature_scale=np.full(_G_INPUTS, 1024.)).save(path)
         trace = CandidateTrace({"G": path})
         candidate = GeographyCandidate(trace)
         generate = candidate.decorate(generate_chunk, tick=lambda: 12)
-        west, east, north = [generate(self.key, coord) for coord in [(-1, -1), (0, -1), (-1, 0)]]
+        with (patch("worldmodel.chunks.m2_geography._world_biome_weights", side_effect=AssertionError),
+              patch("worldmodel.schema.cultivation_field.CultivationField.sample", side_effect=AssertionError)):
+            west, east, north = [generate(self.key, coord) for coord in [(-1, -1), (0, -1), (-1, 0)]]
         reference = generate_chunk(self.key, (-1, -1))
         self.assertEqual(west.biome_weights.shape, (33, 33, 8))
         self.assertFalse(west.biome_weights.flags.writeable)
@@ -109,8 +113,8 @@ class M2GeographyCandidateTests(unittest.TestCase):
     def test_requires_an_explicitly_loaded_compatible_g_candidate(self):
         from worldmodel.ml.m2_geography_candidate import GeographyCandidate
 
-        for checkpoints in ({}, {"G": self.weights("wrong-shape", inputs=8)}):
-            with self.subTest(checkpoints=checkpoints), self.assertRaisesRegex(ValueError, "G.*9.*11"):
+        for checkpoints in ({}, {"G": self.weights("old-preview-shape", inputs=9)}):
+            with self.subTest(checkpoints=checkpoints), self.assertRaisesRegex(ValueError, "G.*139.*11"):
                 GeographyCandidate(CandidateTrace(checkpoints))
 
 

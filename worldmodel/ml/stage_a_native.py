@@ -250,7 +250,8 @@ class NativeWindow:
         air_plane = (AIR_CELLS, AIR_CELLS)
         vector_field = (*FIELD_SHAPE, 3)
         output_shapes = (FIELD_SHAPE,) * 5 + (vector_field, FIELD_SHAPE, FIELD_SHAPE)
-        macro_wind = tuple(world.weather.wind) if not world.local_weather else None
+        has_sea_storm = world.sea_weather is not None and world.sea_weather.has_active_storm(world.tick)
+        macro_wind = tuple(world.weather.wind) if not (world.local_weather or has_sea_storm) else None
         # 零的符号会改变 atan2 所选风向，缓存须区分两个零。
         wind_key = pack("3d", *macro_wind) if macro_wind is not None else None
         macro_rain = _weather_limit(world.weather.rain)

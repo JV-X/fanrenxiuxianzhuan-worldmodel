@@ -13,6 +13,7 @@ from worldmodel.schema.world_state import (
 )
 
 if TYPE_CHECKING:
+    from worldmodel.schema.cultivation_ledger import CultivationStep
     from worldmodel.schema.ledger import WorldRecords
 
 
@@ -96,6 +97,8 @@ class StepContext:
     records: WorldRecords | None = None
     events: list[Event] = field(default_factory=list)
     replaying: bool = False
+    cultivation_step: CultivationStep | None = None
+    released_from: dict[str, ChunkCoord] = field(default_factory=dict)
 
 
 def action_from_dict(data: dict) -> Action:

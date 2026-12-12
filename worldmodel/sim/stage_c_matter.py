@@ -2,7 +2,7 @@
 
 from collections import defaultdict, deque
 from dataclasses import dataclass
-from math import ceil, exp, expm1, hypot, isfinite
+from math import ceil, dist, exp, expm1, hypot, isfinite
 
 from worldmodel.schema.materials import MATERIALS, Material
 from worldmodel.schema.protocol import Event, StepContext
@@ -17,6 +17,7 @@ MAX_HEAT_DOSE = 1200.
 MAX_TEMPERATURE = 1200.
 EVAPORATION_HEAT = 360.
 _MAX_FIRE_REACH = 17.6
+_VENT_REACH_M = 2.
 
 
 @dataclass(slots=True)
@@ -28,6 +29,7 @@ class Contact:
     splash: float
     water_temp: float
     steam: float = 0.
+    oxygen_available: bool = True
 
 
 def _bound(value, lower=0., upper=1.):
@@ -65,6 +67,33 @@ def _put_water(world, ctx, entities):
     return splashes
 
 
+def _vented(container):
+    return (
+        container is not None and container.kind == "vented_container"
+        and container.id.startswith("m2:") and container.integrity > 0.
+    )
+
+
+def _apply_ventilation(world, ctx):
+    actions = {action.target: action for action in ctx.actions if action.kind in {"open_door", "close_door"}}
+    for target, action in actions.items():
+        container = world.entities.get(target)
+        sealed = action.kind == "close_door"
+        if not _vented(container) or container.sealed == sealed:
+            continue
+        actor = world.entities.get(action.source or "player")
+        region = chunk_at(container.pos[0], container.pos[2])
+        if (actor is None or actor.kind not in {"player", "character"}
+                or actor.integrity <= 0. or actor.health <= 0. or dist(actor.pos, container.pos) > _VENT_REACH_M
+                or chunk_at(actor.pos[0], actor.pos[2]) != region
+                or (action.region is not None and action.region != region)
+                or (action.position is not None and chunk_at(action.position[0], action.position[2]) != region)):
+            continue
+        container.sealed = sealed
+        ctx.drafts.append(Event(world.tick, "ventilation_close" if sealed else "ventilation_open",
+                                container.id, actor.id, container.pos))
+
+
 def _contact(world, ctx, entity, splash):
     air, nearest_roof = world.ambient_with_roof(entity.pos)
     x, y, z = entity.pos
@@ -79,7 +108,8 @@ def _contact(world, ctx, entity, splash):
     if container is not None and container.sealed:
         rain, immersion = 0., 0.
     return Contact(air, MATERIALS[entity.material], rain, _bound(immersion), splash,
-                   float(chunk.water_temp[row, col]))
+                   float(chunk.water_temp[row, col]),
+                   oxygen_available=not (_vented(container) and container.sealed))
 
 
 def _apply_water(entity, contact):
@@ -413,6 +443,7 @@ def prepare_contacts(world: WorldState, ctx: StepContext, *, move=move_water):
     for chunk, row, col in broken_ice:
         chunk.ice[row, col] = 0.
     _impacts(world, entities, ctx)
+    _apply_ventilation(world, ctx)
     entities = tuple(entity for entity in entities if entity.integrity > 0.)
     if world.tiered_active and not (ctx.lightning or any(action.kind == "lightning" for action in ctx.actions)) and not any(entity.burning for entity in entities):
         scheduled = set(world.scheduled_chunks())
@@ -422,7 +453,14 @@ def prepare_contacts(world: WorldState, ctx: StepContext, *, move=move_water):
                 or entity.id in ctx.heat_sources or entity.id in ctx.immersed
                 or chunk_at(entity.pos[0], entity.pos[2]) in scheduled)
         )
-    contacts = {entity.id: _contact(world, ctx, entity, splashes.get(entity.id, 0.)) for entity in entities}
+    contacts = {}
+    for entity in entities:
+        contact = _contact(world, ctx, entity, splashes.get(entity.id, 0.))
+        if not contact.oxygen_available:
+            # 当步断氧应先于火焰传播，保留燃料和余热供之后开门。
+            entity.burning = False
+            entity.fire_intensity = 0.
+        contacts[entity.id] = contact
     return entities, contacts
 
 
@@ -446,7 +484,7 @@ def step(
         contact = contacts[entity.id]
         was_burning = entity.burning
         gain = spend(world, entity, contact, doses.get(entity.id, ()))
-        exhausted = burn(entity, contact)
+        exhausted = contact.oxygen_available and burn(entity, contact)
         entity.heat_energy = max(0., (entity.temp - contact.air.temp) / gain)
         _effects(world, entity, contact, was_burning, ctx)
         if exhausted:

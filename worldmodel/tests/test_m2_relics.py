@@ -198,7 +198,7 @@ class RelicsTests(unittest.TestCase):
         self.use("burst_wings", item="m2:wings", direction=[1, 0, 0], applied=False)
         self.world.entities["player"].stance = "airborne"
         self.use("burst_wings", item="m2:wings", direction=[1, 0, 0])
-        self.assertEqual(self.world.entities["player"].vel, (12., 0., 0.))
+        self.assertEqual(self.world.entities["player"].pos, (32.5, 1., 32.))
         self.use("burst_wings", item="m2:wings", direction=[1, 0, 0], applied=False)
         self.assertEqual(self.world.cultivation_practice.mana, 30.)
         self.use("detach_relic", item="m2:wings")

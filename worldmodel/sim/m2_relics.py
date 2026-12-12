@@ -4,16 +4,17 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from copy import deepcopy
 from dataclasses import dataclass, field
-from math import dist, hypot, prod
+from math import dist, fsum, hypot, prod, ulp
 
 from worldmodel.schema.cultivation_ledger import CultivationLedger, identity_key
 from worldmodel.schema.units import Position, chunk_at
 from worldmodel.schema.world_state import Entity, WorldState, ZERO_VECTOR, finite_number, vector3
 from worldmodel.sim.geometry import EPSILON, add, box_contact, line_blocked, scale, subtract
+from worldmodel.sim.m2_wings import BURST_COOLDOWN_TICKS, BURST_DISTANCE, burst_path
 
 _CHANNELS = ("physical", "visible", "spirit")
 _EQUIPMENT = {"relic", "sword_set", "wind_thunder_wings"}
-_DURABLE = _EQUIPMENT | {"sword"}
+_DURABLE = _EQUIPMENT | {"sword", "array_disc"}
 _TALISMAN_EFFECTS = {"attack", "shield", "escape", "concealment", "message"}
 _RUIN_ACTIONS = {"pass_ruin_gate", "claim_ruin", "reset_ruin"}
 _STONE_ENERGY = 20
@@ -76,6 +77,10 @@ def _definitions(data: object, read: Callable) -> dict:
     return {identity_key(key): read(value) for key, value in data.items()}
 
 
+def _optional_identity(value: object) -> str | None:
+    return None if value is None else identity_key(value)
+
+
 def _item(data: object) -> dict:
     kind = data.get("kind") if isinstance(data, dict) else None
     if not isinstance(kind, str):
@@ -99,7 +104,7 @@ def _item(data: object) -> dict:
         optional["strength"] = (_positive, 20.)
     elif kind == "cry_soul":
         optional["last_attack"] = (_integer, 0)
-    elif kind not in _EQUIPMENT | {"permit", "spirit_stone"}:
+    elif kind not in _DURABLE | {"permit", "spirit_stone"}:
         raise ValueError("未知法宝物品类型")
     if kind == "wind_thunder_wings":
         optional["ready_at"] = (_integer, 0)
@@ -118,11 +123,17 @@ def _formation(data: object) -> dict:
         "cost": (_positive_int, 1), "capacity": (_positive_int, 100), "energy": (_integer, 0),
         "feedback": (_fraction, 0.), "active": (_boolean, False), "broken": (_boolean, False),
         "revision": (_integer, 0), "illusion": (_boolean, False), "active_since": (_integer, 0),
+        "disc": (_optional_identity, None), "disc_operator": (_optional_identity, None),
+        "signal_energy": (_fraction, 0.),
     })
     if row["energy"] > row["capacity"] or (row["broken"] and row["energy"]):
         raise ValueError("阵法储能超出可用容量")
     if row["active"] and (row["broken"] or not row["energy"]):
         raise ValueError("阵法开启须有能量且阵眼完整")
+    if row["disc"] is None and row["disc_operator"] is not None:
+        raise ValueError("未配置阵盘时不能登记阵盘操作者")
+    if row["disc"] is not None and (not row["illusion"] or row["active"] and row["disc_operator"] is None):
+        raise ValueError("千音幻化阵须配置幻象，开启时须有阵盘操作者")
     return row
 
 
@@ -306,6 +317,16 @@ def _family(world: WorldState, root: Entity) -> dict[str, Entity]:
     return family
 
 
+def _creates_cycle(world: WorldState, child: Entity, parent: Entity) -> bool:
+    visited = {child.id}
+    while parent is not None:
+        if parent.id in visited:
+            return True
+        visited.add(parent.id)
+        parent = world.entities.get(parent.attached_to or parent.container_id or parent.support_parent)
+    return False
+
+
 def _place_cargo(world: WorldState, cargo: Entity, center: Position, box: Entity) -> None:
     offset = subtract(center, cargo.pos)
     for entity in _family(world, cargo).values():
@@ -325,6 +346,14 @@ def _touch(first: Entity, second: Entity) -> bool:
 
 def _volume(entity: Entity) -> float:
     return 8. * prod(entity.half)
+
+
+def _destroyed(artifact: str, entity: Entity | None) -> dict:
+    if entity is not None:
+        entity.integrity = 0.
+        entity.attached_to = entity.container_id = entity.support_parent = None
+        entity.solid = False
+    return {"item": artifact, "event_id": f"relic:destroyed:{artifact}"}
 
 
 def _landing_surface(world: WorldState, position: Position, half: Position) -> bool:
@@ -356,6 +385,7 @@ class Relics:
     swarms: dict[str, dict] = field(default_factory=dict)
     ruins: dict[str, dict] = field(default_factory=dict)
     last_tick: int = 0
+    last_wing_burst: int = 0
 
     @classmethod
     def from_dict(cls, data: object) -> "Relics":
@@ -369,6 +399,7 @@ class Relics:
             "swarms": (lambda body: _definitions(body, _swarm), {}),
             "ruins": (lambda body: _definitions(body, _ruin), {}),
             "last_tick": (_integer, 0),
+            "last_wing_burst": (_integer, 0),
         })
         sword_counts = Counter()
         for key, item in rows["items"].items():
@@ -379,6 +410,10 @@ class Relics:
                     sword_counts[item["set"]] += 1
         if any(count > 72 for count in sword_counts.values()):
             raise ValueError("同一套青竹蜂云剑最多有 72 柄实体剑")
+        discs = [row["disc"] for row in rows["formations"].values() if row["disc"] is not None]
+        if (len(discs) != len(set(discs))
+                or any(rows["items"].get(disc, {}).get("kind") != "array_disc" for disc in discs)):
+            raise ValueError("每道千音幻化阵须绑定独有且有效的阵盘")
         for portal in rows["portals"].values():
             if portal["formation"] is not None and portal["formation"] not in rows["formations"]:
                 raise ValueError("传送阵的供能阵眼未配置")
@@ -391,7 +426,7 @@ class Relics:
         return deepcopy({"items": self.items, "formations": self.formations, "portals": self.portals,
                          "effects": self.effects, "stored": self.stored, "puppets": self.puppets,
                          "swarms": {key: {"groups": groups} for key, groups in self.swarms.items()},
-                         "ruins": self.ruins, "last_tick": self.last_tick})
+                         "ruins": self.ruins, "last_tick": self.last_tick, "last_wing_burst": self.last_wing_burst})
 
     def apply(self, world: WorldState, ledger: CultivationLedger, action: dict, *,
               landing_entities: Callable[[WorldState, tuple[int, int]], Iterable[Entity]] | None = None) -> dict:
@@ -402,7 +437,7 @@ class Relics:
         if (world.tick < 1 or actor is None or actor.health <= 0 or actor.integrity <= 0
                 or state is None or state["kind"] != "creature" or not state["alive"]):
             return _reject("无可行动的修仙角色")
-        if kind == "teleport":
+        if kind in {"equip_relic", "teleport", "burst_wings"}:
             args["landing_entities"] = landing_entities
         inner_core = kind == "break_formation" and any(
             ruin["inner_formation"] == args["formation"] for ruin in self.ruins.values()
@@ -417,13 +452,14 @@ class Relics:
             return []
         elapsed = world.tick - self.last_tick
         self.last_tick = world.tick
-        events = []
+        events = self.close_inoperable_formations(world, ledger)
         for identity, formation in self.formations.items():
             if formation["active"]:
                 powered_steps = max(0, min(elapsed, world.tick - formation["active_since"]))
                 formation["energy"] = max(0, formation["energy"] - formation["cost"] * powered_steps)
                 if not formation["energy"]:
                     formation["active"] = False
+                    formation["disc_operator"] = None
                     events.append({"kind": "formation_depleted", "formation": identity})
         self.effects = {key: value for key, value in self.effects.items() if value["until"] > world.tick}
         for identity, item in self.items.items():
@@ -431,7 +467,7 @@ class Relics:
             if item["kind"] not in _DURABLE or entity is None:
                 continue
             if item["durability"] > 0 and entity.integrity <= 0:
-                events.append({"kind": "relic_destroyed", "item": identity})
+                events.append({"kind": "relic_destroyed", **_destroyed(identity, entity)})
             item["durability"] = min(item["durability"], entity.integrity)
             if entity.attached_to == "player" and not _held(ledger, world.tick, "m2:player", identity):
                 entity.attached_to = None
@@ -451,6 +487,31 @@ class Relics:
                 for key, row in sorted(self.formations.items())
                 if row["active"] and _contains(position, row["position"], row["half"])]
 
+    def _valid_disc(self, world, ledger, row, owner):
+        disc = row["disc"]
+        item = self._owned_item(world, ledger, disc, owner, "array_disc")
+        if item is None or item["durability"] <= 0:
+            return False
+        disc_entity = world.entities.get(disc)
+        operator = world.entities.get(_entity_id(owner))
+        return ((disc_entity is None or disc_entity.integrity > 0)
+                and (operator is None or operator.integrity > 0 and operator.health > 0)
+                and ledger.inspect(owner, world.tick)["alive"])
+
+    def inoperable_formations(self, world, ledger):
+        for identity, row in self.formations.items():
+            if row["active"] and row["disc"] is not None and not self._valid_disc(
+                world, ledger, row, row["disc_operator"]
+            ):
+                yield identity
+
+    def close_inoperable_formations(self, world, ledger):
+        results = []
+        for identity in self.inoperable_formations(world, ledger):
+            self.formations[identity].update(active=False, disc_operator=None)
+            results.append({"kind": "formation_disc_lost", "formation": identity})
+        return results
+
     def occlusion(self, world: WorldState, start: Position, end: Position) -> dict:
         endpoint_entities = (entity.id for entity in world.entities.values()
                              if _contains(start, entity.pos, entity.half) or _contains(end, entity.pos, entity.half))
@@ -460,11 +521,14 @@ class Relics:
             signals.update(physical=1., visible=1.)
         return signals
 
-    def formation_occlusion(self, start: Position, end: Position) -> dict:
+    def formation_occlusion(self, start: Position, end: Position, *, via: Position | None = None) -> dict:
         signals = {"physical": 0., "visible": 0., "spirit": 0.}
-        delta = subtract(end, start)
+        segments = ((start, subtract(end, start)),) if via is None else (
+            (start, subtract(via, start)), (via, subtract(end, via)),
+        )
         for formation in self.formations.values():
-            if formation["active"] and box_contact(start, delta, formation["position"], formation["half"]):
+            if formation["active"] and any(box_contact(origin, delta, formation["position"], formation["half"])
+                                           for origin, delta in segments):
                 for key, value in formation["channels"].items():
                     signals[key] = 1. - (1. - signals[key]) * (1. - value)
         return signals
@@ -476,7 +540,7 @@ class Relics:
             return item
         return None
 
-    def _equip_relic(self, world, ledger, owner, actor, *, item):
+    def _equip_relic(self, world, ledger, owner, actor, *, item, landing_entities):
         spec = self._owned_item(world, ledger, item, owner)
         practice = world.cultivation_practice
         if (spec is None or spec["kind"] not in _EQUIPMENT or not spec["durability"] or actor.id != "player"
@@ -484,9 +548,13 @@ class Relics:
             return _reject("祭宝要求持有完好法宝，且修为和灵力足够")
         entity = world.entities.get(item)
         if entity is not None and (entity.attached_to or entity.container_id or entity.integrity <= 0
-                                   or actor.id in _family(world, entity)):
+                                   or _creates_cycle(world, entity, actor)):
             return _reject("法宝不能重复挂载或形成循环")
         if entity is None:
+            if landing_entities is not None and any(
+                saved.id == item for region in world.offscreen_coords for saved in landing_entities(world, region)
+            ):
+                return _reject("法宝原件在其他区块")
             entity = Entity(item, "metal", actor.pos, half=(.2, .2, .2), kind=spec["kind"],
                             integrity=spec["durability"], solid=False)
             world.add(entity)
@@ -522,18 +590,20 @@ class Relics:
             return _reject("需要接触正常开启且归自己持有的容器与物品")
         config, bag, cargo = state
         if (cargo.container_id or cargo.attached_to not in {None, actor.id} or not _touch(bag, cargo)
-                or bag.id in _family(world, cargo)):
+                or _creates_cycle(world, cargo, bag)):
             return _reject("收纳距离、父体或循环关系不符")
-        occupied = sum(_volume(entity) for entity in world.entities.values() if entity.container_id == container)
-        occupied += _volume(cargo)
-        if occupied > config["capacity"] + EPSILON:
+        volumes = [_volume(entity) for entity in world.entities.values() if entity.container_id == container]
+        occupied = fsum((*volumes, _volume(cargo)))
+        capacity = config["capacity"]
+        # 允许正好装满时半长相乘的浮点舍入误差。
+        if occupied > capacity + 4 * ulp(capacity):
             return _reject("容器容量不足")
         self.stored[item] = cargo.solid
         _place_cargo(world, cargo, bag.pos, bag)
         cargo.container_id = container
         cargo.attached_to = cargo.support_parent = None
         cargo.solid = False
-        return {"applied": True, "occupied": occupied}
+        return {"applied": True, "occupied": min(occupied, capacity)}
 
     def _retrieve_item(self, world, ledger, owner, actor, *, container, item):
         state = self._open_container(world, ledger, owner, actor, container, item)
@@ -547,20 +617,50 @@ class Relics:
         cargo.solid = self.stored.pop(item, True)
         return {"applied": True}
 
-    def _burst_wings(self, world, ledger, owner, actor, *, item, direction):
+    def _burst_wings(self, world, ledger, owner, actor, *, item, direction, landing_entities=None):
         config = self._owned_item(world, ledger, item, owner, "wind_thunder_wings")
         wings = world.entities.get(item)
         practice = world.cultivation_practice
         magnitude = hypot(*direction)
         if (config is None or wings is None or not config["durability"] or wings.integrity <= 0
-                or wings.attached_to != actor.id or actor.stance not in {"airborne", "flying"}
+                or wings.attached_to != actor.id or wings.container_id is not None
+                or actor.stance not in {"airborne", "flying"} or actor.static
+                or actor.attached_to is not None or actor.container_id is not None or actor.support_parent is not None
                 or world.tick < config["ready_at"] or actor.id != "player" or practice is None
+                or world.tick == self.last_wing_burst
                 or practice.realm < config["realm"] or practice.mana < config["mana_cost"] or magnitude <= EPSILON):
             return _reject("风雷翅冲刺需要挂载、腾空、足够灵力和冷却结束")
-        actor.vel = scale(direction, 12. / magnitude)
+        start = actor.pos
+        family = _family(world, actor)
+        delta = scale(direction, BURST_DISTANCE / magnitude)
+        travel, blocker = burst_path(world, actor, wings, family, delta, self.formations, landing_entities)
+        shift = scale(delta, travel / BURST_DISTANCE)
+        end = add(start, shift)
+        distance = dist(start, end)
+        if not EPSILON < distance <= BURST_DISTANCE + EPSILON:
+            return {**_reject("风雷翅前方没有可用的冲刺距离"), "blocked_by": blocker}
+        region = chunk_at(end[0], end[2])
+        if region != ledger.inspect(owner, world.tick)["region"]:
+            event = {"event_id": f"relic:wing-travel:{owner}:{world.tick}", "kind": "move_creature",
+                     "identity": owner, "region": region}
+            try:
+                batch = ledger.prepare(world.tick, [event])
+            except ValueError:
+                return _reject("风雷翅跨区与已有因果记录冲突")
+            if not batch.events:
+                return _reject("风雷翅跨区已经结算")
+            ledger.commit(world.tick, batch)
+        if blocker is not None:
+            actor.vel, actor.acc = ZERO_VECTOR, ZERO_VECTOR
+        for entity in family.values():
+            entity.pos = add(entity.pos, shift)
+            entity.vel, entity.acc = actor.vel, actor.acc
         practice.mana -= config["mana_cost"]
-        config["ready_at"] = world.tick + 24
-        return {"applied": True, "ready_at": config["ready_at"]}
+        self.last_wing_burst = world.tick
+        config["ready_at"] = world.tick + BURST_COOLDOWN_TICKS
+        return {"applied": True, "item": item, "tick": world.tick, "ready_at": config["ready_at"],
+                "start": start, "end": end, "distance": distance, "blocked_by": blocker,
+                "wing_states": ["extended", "folded"]}
 
     def _change_durability(self, world, ledger, owner, item, amount):
         spec = self._owned_item(world, ledger, item, owner)
@@ -573,12 +673,9 @@ class Relics:
         durability = spec["durability"] = max(0., min(1., prior + amount))
         if entity is not None:
             entity.integrity = durability
-            if durability == 0:
-                entity.attached_to = entity.container_id = entity.support_parent = None
-                entity.solid = False
         result = {"applied": True, "item": item, "durability": durability}
         if durability == 0:
-            result["event_id"] = f"relic:destroyed:{item}"
+            result.update(_destroyed(item, entity))
         return result
 
     def _damage_relic(self, world, ledger, owner, actor, *, item, amount):
@@ -783,19 +880,38 @@ class Relics:
         row = self._near_formation(formation, actor)
         if row is None or (enabled and (row["broken"] or row["energy"] <= 0)):
             return _reject("阵眼损坏、供能不足或无法接触")
+        result = {"applied": True, "active": enabled}
+        if enabled and row["disc"] is not None:
+            if not self._valid_disc(world, ledger, row, owner):
+                return _reject("启阵须由持有有效核心阵盘的人操作")
+            row["disc_operator"] = owner
         if enabled and not row["active"]:
             row["active_since"] = world.tick
+            if row["signal_energy"]:
+                result["signal_energy"] = row["signal_energy"]
+        if not enabled:
+            row["disc_operator"] = None
         row["active"] = enabled
-        return {"applied": True, "active": enabled}
+        return result
 
     def _break_formation(self, world, ledger, owner, actor, *, formation):
         row = self._near_formation(formation, actor)
         if row is None or row["broken"]:
             return _reject("阵眼已破或无法接触")
+        event_id = f"relic:break:{formation}:{row['revision']}"
+        x, _, z = row["position"]
+        event = {"event_id": event_id, "kind": "milestone", "identity": f"m2:{event_id}", "region": chunk_at(x, z)}
+        try:
+            batch = ledger.prepare(world.tick, [event])
+        except ValueError:
+            return _reject("破阵因果记录冲突")
+        if not batch.events:
+            return _reject("该次破阵已经结算")
+        ledger.commit(world.tick, batch)
         feedback = row["energy"] * row["feedback"]
-        row.update(active=False, broken=True, energy=0)
+        row.update(active=False, broken=True, energy=0, disc_operator=None)
         actor.health = max(0., actor.health - feedback)
-        return {"applied": True, "feedback": feedback, "event_id": f"relic:break:{formation}:{row['revision']}"}
+        return {"applied": True, "feedback": feedback, "event_id": event_id}
 
     def _repair_formation(self, world, ledger, owner, actor, *, formation, stone):
         row = self._near_formation(formation, actor)

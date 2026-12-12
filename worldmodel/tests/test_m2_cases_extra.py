@@ -65,6 +65,8 @@ class ExtraM2CasesTests(unittest.TestCase):
         actual = self.run_scenario("metal_penetration_budget", {
             "position": [44, .875, 64], "strength": .5,
             "wood_half": .025, "thick_wood_half": .15, "exhausting_half": .235,
+            "probes": {"near": [48, .875, 64], "middle": [51, .875, 64], "far": [54, .875, 64],
+                       "target": [56, .875, 64], "behind_target": [59, .875, 64]},
         })
         self.assertTrue(actual["sword_wood_penetrated"])
         self.assertTrue(actual["sword_metal_stopped"])
@@ -72,6 +74,9 @@ class ExtraM2CasesTests(unittest.TestCase):
         self.assertTrue(actual["sword_second_panel_reduces_impulse"])
         self.assertTrue(actual["sword_thickness_reduces_impulse"])
         self.assertTrue(actual["sword_beyond_target_unchanged"])
+        self.assertTrue(actual["sword_contacts_follow_distance"])
+        self.assertTrue(actual["sword_material_and_thickness_charge"])
+        self.assertTrue(actual["sword_budget_debits_and_never_negative"])
 
     def test_breakthrough_failure_never_records_a_new_realm(self):
         actual = self.run_scenario("nascent_soul_breakthrough", {

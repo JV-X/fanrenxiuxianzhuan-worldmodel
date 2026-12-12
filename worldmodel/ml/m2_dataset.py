@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import gzip
 from hashlib import sha256
 import json
-from math import isfinite
+from math import cos, isfinite, pi, sin
 from pathlib import Path
 from random import Random
 import re
@@ -14,10 +14,15 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from worldmodel.chunks.m2_geography import M2_BIOMES, geography_at
+from worldmodel.chunks.m2_geography import (
+    BIOME_SPACING_M, LANDMARKS, M2_BIOMES, SPIRIT_SOURCE_GROUPS, geography_at,
+)
 from worldmodel.chunks.macro_map import macro_climate
 from worldmodel.exams import grader as m1_grader, m2_grader
-from worldmodel.schema.units import AIR_CELL_M, AIR_CELLS, AIR_LEVEL_HEIGHTS, chunk_at
+from worldmodel.ml.m2_geography_features import GEOGRAPHY_FEATURES, GEOGRAPHY_TARGETS, geography_features
+from worldmodel.schema.units import (
+    AIR_CELL_M, AIR_CELLS, AIR_LEVEL_HEIGHTS, CHUNK_SIZE_M, SURFACE_CELL_M, chunk_at,
+)
 from worldmodel.schema.world_state import GENERATOR_VERSION, WorldKey, WorldState, air_layer
 from worldmodel.sim.m2_atmosphere import Atmosphere
 
@@ -54,27 +59,57 @@ class _Recipe:
 
 def _geography_configuration(split, seed):
     random = Random(seed)
+    key = WorldKey(seed)
     if split == "training":
-        anchor = [1216., 45., 256.]
-        layout, axis = "m2-yellow-maple-west-passage", 0
+        layout = "m2-west-wild-grid-and-north-spirit-slopes"
+        tile_x, tile_z = random.randrange(-32, -10), random.randrange(12, 29)
+        angle_start = 0.
+        vertical_fractions = ((.74, .78), (1.08, 1.11))
+        landmark_ids = ("shenshou-valley", "yan-clan-fortress", "coastal-mountain-port", "ice-fire-trial")
     else:
-        anchor = [2304., 48., 1792.]
-        layout, axis = "m2-luoyun-south-passage", 2
+        layout = "m2-east-wild-grid-and-south-spirit-slopes"
+        tile_x, tile_z = random.randrange(13, 33), random.randrange(-33, -13)
+        angle_start = pi
+        vertical_fractions = ((.79, .83), (1.12, 1.15))
+        landmark_ids = ("tainan-market", "bloody-forbidden-ring", "spirit-abyss", "outer-sea-transport-hall")
+    edge_x, edge_z = tile_x * BIOME_SPACING_M, tile_z * BIOME_SPACING_M
+    inner_x = edge_x + random.uniform(.2, .8) * BIOME_SPACING_M
+    inner_z = edge_z + random.uniform(.2, .8) * BIOME_SPACING_M
     points = []
-    for distance in (-178., -65., -17., 22., 92.):
-        point = [coordinate + random.uniform(-5., 5.) for coordinate in anchor]
-        point[axis] += distance
-        points.append(point)
+
+    def ground(x, z):
+        points.append([x, macro_climate(key, x, z).elevation_m, z])
+
+    for step in (-SURFACE_CELL_M, 0., SURFACE_CELL_M):
+        ground(edge_x + step, inner_z)
+        ground(inner_x, edge_z + step)
+        ground(edge_x + 3 * CHUNK_SIZE_M + step, inner_z)
+    ground(edge_x, edge_z)
+    for name in random.sample(landmark_ids, 2):
+        landmark = LANDMARKS[name]
+        x, z = (center + half * random.uniform(-.85, .85)
+                for center, half in zip(landmark.center_xz, landmark.half_size_xz, strict=True))
+        ground(x, z)
+
+    for vein, eye in zip(SPIRIT_SOURCE_GROUPS["vein"], SPIRIT_SOURCE_GROUPS["eye"], strict=True):
+        angle = angle_start + random.uniform(.15, pi - .15)
+        for ((x, y, z), radius, _), fractions in ((eye, (.2, .9, 1.1)), (vein, (.9, 1.1))):
+            for fraction in fractions:
+                distance = radius * (fraction + random.uniform(-.025, .025))
+                points.append([x + cos(angle) * distance, y, z + sin(angle) * distance])
+        (x, y, z), radius, _ = eye
+        points.extend([x, y + radius * random.uniform(low, high), z]
+                      for low, high in vertical_fractions)
     return layout, {"positions": points}
 
 
 def _geography_frames(key, configuration):
+    positions = configuration["positions"]
+    x, y, z = np.asarray(positions, dtype=np.float64).T
+    rows = geography_features(key, x, z, y=y).tolist()
     frames = []
-    for position in configuration["positions"]:
-        x, _, z = position
-        climate = macro_climate(key, x, z)
+    for position, features in zip(positions, rows, strict=True):
         truth = geography_at(key, position)
-        features = [*position, climate.elevation_m, climate.temperature_c, climate.humidity, *climate.biome_weights]
         targets = [*(truth["biome_weights"][biome] for biome in M2_BIOMES),
                    truth["spirit_background"], truth["spirit_vein"], truth["spirit_eye"]]
         frames.append({"features": features, "targets": targets})
@@ -145,11 +180,11 @@ _AIR_TARGETS = ("source_miasma", "downwind_miasma", "source_ghost", "downwind_gh
 
 _RECIPES = {
     "G": _Recipe(
-        "macro-geography-probe-path-v1",
-        ("x_m", "y_m", "z_m", "elevation_m", "temperature_c", "humidity", "woodland", "meadow", "rockland"),
-        (*M2_BIOMES, "spirit_background", "spirit_vein", "spirit_eye"),
-        ("chunks/m2_geography.py", "chunks/macro_map.py", "schema/cultivation_field.py",
-         "schema/world_state.py", "schema/units.py"),
+        "macro-geography-raw-blueprint-v2",
+        GEOGRAPHY_FEATURES,
+        GEOGRAPHY_TARGETS,
+        ("chunks/m2_geography.py", "chunks/macro_map.py", "ml/m2_geography_features.py",
+         "schema/cultivation_field.py", "schema/world_state.py", "schema/units.py"),
         _geography_configuration,
         _geography_frames,
     ),

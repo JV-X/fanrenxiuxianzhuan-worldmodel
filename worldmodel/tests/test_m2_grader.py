@@ -18,7 +18,7 @@ class M2GraderTests(unittest.TestCase):
         self.assertFalse(report["coverage"]["complete"])
         self.assertEqual(report["coverage"]["required"], 132)
         self.assertIn("R11-08", report["coverage"]["missing"])
-        self.assertIn("R11-06", report["coverage"]["partial"])
+        self.assertIn("R11-08", report["coverage"]["partial"])
         self.assertEqual([paper["id"] for paper in report["papers"]], ["A", "B"])
         self.assertTrue(all(paper["checks_passed"] for paper in report["papers"]), report)
         checks = {check["metric"]: check["actual"] for paper in report["papers"]
@@ -55,7 +55,13 @@ class M2GraderTests(unittest.TestCase):
                         sample["spirit"] = 0
                 return response
 
-        report = grade_exam({"A"}, draft=True, service_factory=FlatSpiritService)
+        manifest = json.loads(m2_grader.MANIFEST_PATH.read_bytes())
+        for paper in manifest["papers"]:
+            paper["cases"] = paper["cases"][:1]
+        with TemporaryDirectory() as directory:
+            path = Path(directory, "manifest.json")
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            report = grade_exam({"A"}, draft=True, manifest_path=path, service_factory=FlatSpiritService)
         self.assertFalse(report["papers"][0]["checks_passed"])
         checks = [check for case in report["papers"][0]["cases"] for check in case["checks"]]
         peak = next(check for check in checks if check["metric"] == "spirit_peak")
@@ -140,7 +146,7 @@ class M2GraderTests(unittest.TestCase):
             spirit_eye = data["papers"][0]["cases"][0]
             spirit_eye["checks"] = [check for check in spirit_eye["checks"] if check["metric"] != "spirit_outside"]
             path.write_text(json.dumps(data), encoding="utf-8")
-            coverage = m2_grader.grade_exam({"B"}, draft=True, manifest_path=path)["coverage"]
+            _, coverage = m2_grader._read_manifest(path.read_bytes())
             self.assertIn("R01-10", coverage["missing"])
             self.assertIn("R01-10", coverage["partial"])
 
@@ -153,7 +159,7 @@ class M2GraderTests(unittest.TestCase):
             migration["inputs"]["ticks"] = [3, 5, 7, 9]
             migration["checks"] = [check for check in migration["checks"] if check["metric"] != "migration_clock"]
             path.write_text(json.dumps(data), encoding="utf-8")
-            coverage = m2_grader.grade_exam({"B"}, draft=True, manifest_path=path)["coverage"]
+            _, coverage = m2_grader._read_manifest(path.read_bytes())
             self.assertIn("R11-05", coverage["missing"])
 
     def test_a_check_cannot_claim_a_rule_belonging_to_the_other_paper(self):

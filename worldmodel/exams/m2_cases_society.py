@@ -1,5 +1,6 @@
 """通过公开协议测量坊市、阵营追捕、秘境和战报。"""
 
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -213,40 +214,100 @@ def _xutian_appearance(request, inputs):
 
 def _demonic_border(request, inputs):
     player, start_attacker, start_defender, outside = (inputs[key] for key in ("player", "attacker", "defender", "outside"))
+    away, region = inputs["away"], inputs["region"]
     attacker, defender = "m2:demonic-vanguard", "m2:seven-sects-guard"
     contact, finished = "m2:demonic-invasion-contact", "m2:demonic-invasion-resolved"
+    attacker_fallen, defender_fallen = "m2:demonic-vanguard-fallen", "m2:demonic-defender-fallen"
+    battlefield = "ancient-battlefield-ruins"
     participants = [_actor(attacker, start_attacker, health=12), _actor(defender, start_defender, health=12)]
 
     _start(request, player, entities=[_actor(attacker, outside), participants[1]], magic=True)
     early = _step(request, _hit(defender))
     early_result = _notices(early)
-    _start(request, player, entities=participants, magic=True, relations=[["demonic_path", "seven_sects", .75]])
-    treaty = _step(request, _hit(defender))
-    treaty_result = _notices(treaty)
+    treaties = []
+    for relation in (.75, 0):
+        _start(request, player, entities=participants, magic=True, relations=[["seven_sects", "demonic_path", relation]])
+        treaty = _step(request, _hit(defender))
+        treaties.append(_health(treaty, defender) == 0 and not _notices(treaty)
+                        and _history(request, contact) is None and _history(request, finished) is None)
     _start(request, player, entities=participants, magic=True)
     _step(request)
     repelled = _step(request, _hit(attacker))
     _start(request, player, entities=participants, magic=True)
     touch = _step(request)
-    before = _history(request, finished)
-    killed = _step(request, _hit(defender))
+    before = _history(request, finished) is None and battlefield not in _state(request)["battles"]
+    killed = _step(request, _hit(defender), natural=[_flash(player)])
+    flash = next((row for row in killed["transients"] if row["kind"] == "lightning"), None)
     held = _step(request, _hit(attacker))
     ledger = _history(request, finished)
     report = _result(killed, "demonic_invasion_resolved")
+    held_control = _state(request)["battles"].get(battlefield)
+    away_frame = request(op="teleport", position=away)["snapshot"]
+    expired = _step(request, ticks=8)
+    with TemporaryDirectory() as folder:
+        path = str(Path(folder) / "invasion.json")
+        request(op="save", path=path)
+        restored = request(op="load", path=path, active_radius=0)["snapshot"]
+        request(op="teleport", position=player)
+        revisit = _step(request, _hit(defender))
+    persisted = _history(request, finished)
+    revisited_control = _state(request)["battles"].get(battlefield)
+    ordered = [row["event_id"] for row in _notices(killed)]
+
+    _start(request, player, entities=participants, magic=True)
+    identities = [attacker, defender]
+    started = request(op="step", m2_events=[
+        {"event_id": f"border-arrival:{identity}", "kind": "spawn_creature", "identity": identity, "region": region}
+        for identity in identities
+    ])["snapshot"]
+    request(op="teleport", position=away)
+    deaths = [{"event_id": f"border-death:{identity}", "kind": "kill_creature", "identity": identity}
+              for identity in identities]
+    remote = request(op="step", m2_events=deaths)["snapshot"]
+    before_replay = request(op="step", m2_events=deaths)["snapshot"]
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "remote-invasion.json"
+        request(op="save", path=str(path))
+        entries = json.loads(path.read_text(encoding="utf-8"))["records"]["cultivation"]
+        request(op="load", path=str(path), active_radius=0)
+    remote_tick = remote["tick"]
+    remote_events = [row["event_id"] for row in _notices(remote)]
+    recorded_order = [event["event_id"] for tick, event in entries if tick == remote_tick]
+    remote_record = {"kind": "milestone", "region": region, "tick": remote_tick}
+    past = {"kind": "creature", "region": region, "alive": True}
+    deaths_preserved = all(_history(request, identity, at_tick=started["tick"]) == past
+                           and _history(request, identity) == {**past, "alive": False} for identity in identities)
     return {
         "demonic_fall_before_contact_cannot_start_invasion": _health(early, defender) == 0 and not early_result,
-        "demonic_accord_blocks_invasion_even_if_guard_falls": _health(treaty, defender) == 0 and not treaty_result,
-        "demonic_hostility_and_border_contact_precede_control_change": before is None
-        and [row["event_id"] for row in _notices(touch)] == [contact],
+        "demonic_accord_blocks_invasion_even_if_guard_falls": all(treaties),
+        "demonic_hostility_and_border_contact_precede_control_change": before
+        and [row["event_id"] for row in _notices(touch)] == [contact]
+        and _health(touch, attacker) > 0 and _health(touch, defender) > 0,
         "demonic_defender_death_precedes_report": _health(killed, defender) == 0 and _health(killed, attacker) > 0
-        and [row["event_id"] for row in _notices(killed)] == ["m2:demonic-defender-fallen", finished]
+        and ordered == [defender_fallen, finished]
         and report.get("controller") == "demonic_path",
         "demonic_control_stays_terminal_after_later_death": _health(held, attacker) == 0 and not _notices(held)
         and ledger is not None and ledger["tick"] == killed["tick"]
-        and _state(request)["battles"].get("ancient-battlefield-ruins") == report,
+        and held_control == report and revisited_control == report and ledger == persisted
+        and region not in away_frame["active_chunks"] and region not in restored["active_chunks"]
+        and revisit["active_chunks"] == [region] and not _notices(expired, restored, revisit),
         "demonic_repulse_preserves_defender_control": _health(repelled, attacker) == 0
         and _health(repelled, defender) > 0
+        and [row["event_id"] for row in _notices(repelled)] == [attacker_fallen, finished]
         and _result(repelled, "demonic_invasion_resolved").get("controller") == "seven_sects",
+        "demonic_prior_contact_resolves_remote_dual_death_in_order": [row["event_id"] for row in _notices(started)] == [contact]
+        and region not in remote["active_chunks"] and all(row["id"] not in identities for row in remote["entities"])
+        and remote_events == [defender_fallen, attacker_fallen, finished]
+        and _result(remote, "demonic_invasion_resolved").get("controller") == "seven_sects",
+        "history_important_deaths_written_before_one_story_report": recorded_order == [
+            *(death["event_id"] for death in deaths), defender_fallen, attacker_fallen, finished,
+        ] and not _notices(before_replay) and deaths_preserved and _history(request, finished) == remote_record
+        and _history(request, finished, at_tick=started["tick"]) is None
+        and sum(event["identity"] == finished for _, event in entries) == 1,
+        "history_battle_flash_expires_without_replaying_battle": flash is not None
+        and all(flash not in frame["transients"] for frame in (expired, restored, revisit))
+        and persisted == {"kind": "milestone", "region": region, "tick": killed["tick"]}
+        and not _notices(restored, revisit),
     }
 
 
@@ -348,6 +409,15 @@ COMPLETE_RULE_CRITERIA = {
         ("pursuit_hatred_in_range", "eq", True),
         ("pursuit_denial_preserves_last_reliable_position", "eq", True),
         ("pursuit_dead_witness_cannot_continue", "eq", True),
+    )},
+    "R16-07": {"demonic_border_invasion": (
+        ("demonic_fall_before_contact_cannot_start_invasion", "eq", True),
+        ("demonic_accord_blocks_invasion_even_if_guard_falls", "eq", True),
+        ("demonic_hostility_and_border_contact_precede_control_change", "eq", True),
+        ("demonic_defender_death_precedes_report", "eq", True),
+        ("demonic_control_stays_terminal_after_later_death", "eq", True),
+        ("demonic_repulse_preserves_defender_control", "eq", True),
+        ("demonic_prior_contact_resolves_remote_dual_death_in_order", "eq", True),
     )},
     "R16-09": {"huanglong_battle_report": (
         ("huanglong_damaged_eye_without_vanguard_does_not_trigger", "eq", True),

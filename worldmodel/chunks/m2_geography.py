@@ -3,14 +3,14 @@
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from math import cos, floor, sin
+from math import cos, floor, hypot, sin
 from types import MappingProxyType
 
 import numpy as np
 
 from worldmodel.chunks.collision import GroundCollider
 from worldmodel.chunks.macro_map import climate_grid, coordinate_value
-from worldmodel.schema.cultivation_field import CultivationField
+from worldmodel.schema.cultivation_field import CultivationField, blend_spirit
 from worldmodel.schema.units import CHUNK_SIZE_M, SURFACE_CELL_M, SURFACE_CELLS, ChunkCoord, Position, chunk_at
 from worldmodel.schema.world_state import PlanarPoint, SurfaceGrid, TerrainChunk, WorldKey, vector3
 
@@ -24,10 +24,12 @@ type ChunkGenerator = Callable[[WorldKey, ChunkCoord], TerrainChunk]
 
 _BIOME_INDEX = {biome: index for index, biome in enumerate(M2_BIOMES)}
 _BIOME_BASIS = np.eye(len(M2_BIOMES))
-_BIOME_SPACING_M = 8 * CHUNK_SIZE_M
+# 群系对同强度灵源的增益，按 M2_BIOMES 排列。灵山最强，凡俗城镇不额外增益。
+_SURFACE_SPIRIT_BONUSES = np.array([.04, 0., .015, .025, .035, .12, .065, .01])
+BIOME_SPACING_M = 8 * CHUNK_SIZE_M
 _SEA_VERTICES = np.arange(-1, SURFACE_CELLS + 2) * SURFACE_CELL_M
 _INTERIOR = np.s_[1:-1, 1:-1]
-_STAR_SEA_CENTER_XZ = (5504., 1152.)
+STAR_SEA_CENTER_XZ = (5504., 1152.)
 _SEA_SURFACE_M = 0.
 
 
@@ -90,6 +92,9 @@ LANDMARKS = MappingProxyType({landmark.id: landmark for landmark in (
 )})
 
 _PERMISSION_LANDMARKS = tuple(landmark for landmark in LANDMARKS.values() if landmark.permission_zone is not None)
+_ISLAND_LANDMARKS = tuple(LANDMARKS[key] for key in (
+    "coastal-mountain-port", "celestial-city-watergate", "celestial-sacred-mountain", "outer-sea-transport-hall",
+))
 
 
 def _spirit_field(*sources: tuple[Position, float, float]) -> CultivationField:
@@ -102,16 +107,20 @@ def _spirit_field(*sources: tuple[Position, float, float]) -> CultivationField:
     })
 
 
-_VEIN_FIELD = _spirit_field(
-    ((1216., 45., 256.), 410., .47),
-    ((2304., 48., 1792.), 360., .54),
-    ((6272., 70., 1152.), 480., .61),
-)
-_EYE_FIELD = _spirit_field(
-    ((1216., 45., 256.), 52., .88),
-    ((2304., 48., 1792.), 42., .84),
-    ((6272., 70., 1152.), 66., .91),
-)
+SPIRIT_SOURCE_GROUPS = MappingProxyType({
+    "vein": (
+        ((1216., 45., 256.), 410., .47),
+        ((2304., 48., 1792.), 360., .54),
+        ((6272., 70., 1152.), 480., .61),
+    ),
+    "eye": (
+        ((1216., 45., 256.), 52., .88),
+        ((2304., 48., 1792.), 42., .84),
+        ((6272., 70., 1152.), 66., .91),
+    ),
+})
+_VEIN_FIELD = _spirit_field(*SPIRIT_SOURCE_GROUPS["vein"])
+_EYE_FIELD = _spirit_field(*SPIRIT_SOURCE_GROUPS["eye"])
 
 
 def spirit_sources_config() -> list[dict]:
@@ -133,14 +142,26 @@ def _corner_weights(key: WorldKey, ix: SurfaceGrid, iz: SurfaceGrid) -> SurfaceG
     return _BIOME_BASIS[biomes[z_indices.reshape(iz.shape), x_indices.reshape(ix.shape)]]
 
 
+def biome_cell_anchors(key: WorldKey, x, z) -> tuple[SurfaceGrid, SurfaceGrid]:
+    """返回粗网格的线性格内坐标和西南、东南、西北、东北四个原始群系锚。"""
+    x, z = np.asarray(x), np.asarray(z)
+    grid_x, grid_z = x / BIOME_SPACING_M, z / BIOME_SPACING_M
+    ix, iz = np.floor(grid_x).astype(np.int64), np.floor(grid_z).astype(np.int64)
+    cell = np.stack(np.broadcast_arrays(grid_x - ix, grid_z - iz), axis=-1)
+    anchors = np.stack((
+        _corner_weights(key, ix, iz), _corner_weights(key, ix + 1, iz),
+        _corner_weights(key, ix, iz + 1), _corner_weights(key, ix + 1, iz + 1),
+    ), axis=-2)
+    return cell, anchors
+
+
 def _world_biome_weights(key: WorldKey, x, z, climate: SurfaceGrid) -> SurfaceGrid:
     x, z = np.asarray(x), np.asarray(z)
-    ix = np.floor(x / _BIOME_SPACING_M).astype(np.int64)
-    iz = np.floor(z / _BIOME_SPACING_M).astype(np.int64)
-    u = _smoothstep(x / _BIOME_SPACING_M - ix)[..., None]
-    v = _smoothstep(z / _BIOME_SPACING_M - iz)[..., None]
-    south = _corner_weights(key, ix, iz) * (1 - u) + _corner_weights(key, ix + 1, iz) * u
-    north = _corner_weights(key, ix, iz + 1) * (1 - u) + _corner_weights(key, ix + 1, iz + 1) * u
+    cell, anchors = biome_cell_anchors(key, x, z)
+    u, v = np.moveaxis(_smoothstep(cell)[..., None], -2, 0)
+    sw, se, nw, ne = np.moveaxis(anchors, -2, 0)
+    south = sw * (1 - u) + se * u
+    north = nw * (1 - u) + ne * u
     weights = .03 + south * (1 - v) + north * v
 
     # 让无名地区的群系与已有的林、草、岩、湿度和高程相符。
@@ -151,7 +172,7 @@ def _world_biome_weights(key: WorldKey, x, z, climate: SurfaceGrid) -> SurfaceGr
         rockland, .5 * (rockland + humidity),
     ), axis=-1)
 
-    sx, sz = _STAR_SEA_CENTER_XZ
+    sx, sz = STAR_SEA_CENTER_XZ
     coast = _smoothstep(np.clip(1 - np.hypot(x - sx, z - sz) / 2250., 0., 1.))
     weights[..., _BIOME_INDEX["star-sea"]] += 5. * coast
     for landmark in LANDMARKS.values():
@@ -161,6 +182,12 @@ def _world_biome_weights(key: WorldKey, x, z, climate: SurfaceGrid) -> SurfaceGr
         weights[..., _BIOME_INDEX[landmark.biome]] += 8. * blend
 
     return weights / weights.sum(axis=-1, keepdims=True)
+
+
+@lru_cache(maxsize=1024)
+def spirit_surface_bonus_at(key: WorldKey, x: float, z: float) -> float:
+    weights = _world_biome_weights(key, x, z, climate_grid(key, x, z))
+    return float(weights @ _SURFACE_SPIRIT_BONUSES)
 
 
 def _sea_bed_grid(x, z, elevation, weights) -> tuple[SurfaceGrid, SurfaceGrid]:
@@ -288,6 +315,7 @@ def _legacy_sea_at(x: float, y: float, z: float, elevation: float, sea_weight: f
         island_cut = min(island_cut, _smoothstep(min(1., max(0., (distance - radius) / (2 * radius)))))
     return _sea_record(x, y, z, elevation - 480. * slope * island_cut)
 
+
 def _sea_record(x: float, y: float, z: float, seabed: float) -> dict:
     column = max(0., _SEA_SURFACE_M - seabed)
     submerged = column > 0 and seabed <= y < _SEA_SURFACE_M
@@ -330,10 +358,8 @@ def geography_at(key: WorldKey, position: Position, *, seafloor: bool = True) ->
     """查询世界坐标对应的群系、灵气底场、地标、城池管辖与参考海深。"""
     x, y, z = vector3(position)
     climate = climate_grid(key, x, z)
-    weights = {
-        biome: float(weight)
-        for biome, weight in zip(M2_BIOMES, _world_biome_weights(key, x, z, climate), strict=True)
-    }
+    values = _world_biome_weights(key, x, z, climate)
+    weights = dict(zip(M2_BIOMES, map(float, values), strict=True))
     vein = _VEIN_FIELD.sample((x, y, z), moon_phase=0., rain=0., roof=0.)["spirit"]
     eye = _EYE_FIELD.sample((x, y, z), moon_phase=0., rain=0., roof=0.)["spirit"]
     return {
@@ -344,7 +370,7 @@ def geography_at(key: WorldKey, position: Position, *, seafloor: bool = True) ->
             for landmark in LANDMARKS.values() if landmark.contains(x, z)
         ),
         "permission_zone": _zone_at(x, z),
-        "spirit_background": min(1., .1 + vein + eye),
+        "spirit_background": blend_spirit(.1, (vein, eye), float(values @ _SURFACE_SPIRIT_BONUSES)),
         "spirit_vein": vein,
         "spirit_eye": eye,
         **(sea_at(key, (x, y, z)) if seafloor else

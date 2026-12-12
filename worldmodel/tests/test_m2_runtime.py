@@ -233,6 +233,44 @@ class M2ReferenceRuntimeTests(unittest.TestCase):
         self.assertTrue(result["applied"])
         self.assertGreater(result["damage"], 0)
 
+    def test_destroyed_array_disc_removes_occlusion_before_the_next_action(self):
+        player, disc, eye, target = "m2:player", "m2:disc", "m2:array", "m2:target"
+        start, end = [4, 1, 6], [10, 1, 6]
+        self.send(op="start", ruleset="m2", flat_ground=0, active_radius=0, position=start,
+                  m2_practice={"realm": 2, "mana": 60}, m2_world={
+                      "magic": {}, "player_sense": {},
+                      "relics": {"items": {disc: {"kind": "array_disc"}}, "formations": {eye: {
+                          "position": [6.5, 1, 6], "half": [.5, 1, 1], "energy": 20,
+                          "illusion": True, "disc": disc,
+                          "channels": {"physical": 1, "visible": 1, "spirit": 1},
+                      }}},
+                  }, m2_entities=[{"id": target, "material": "flesh", "pos": end, "static": True}])
+        opened = self.send(op="step", m2_events=[
+            {"kind": "spawn_creature", "identity": player, "event_id": "operator", "region": [0, 0]},
+            {"kind": "spawn_item", "identity": disc, "event_id": "disc", "region": [0, 0]},
+            {"kind": "transfer_item", "identity": disc, "event_id": "install", "holder": player},
+        ], m2_actions=[{"kind": "set_formation", "actor": player, "formation": eye, "enabled": True}])
+        self.assertTrue(opened["snapshot"]["m2_results"][0]["applied"])
+        cast = {"kind": "cast", "spell": "fire", "target": target, "strength": .25}
+        probe = {"kind": "probe_spirit"}
+        damage = {"kind": "damage_relic", "actor": player, "item": disc, "amount": 1}
+        frame = self.send(op="step", m2_actions=[cast, probe, damage, cast, probe])["snapshot"]
+        results = frame["m2_results"]
+        before, after = [result for result in results if result.get("spell") == "fire"]
+        self.assertEqual(before["reason"], "blocked")
+        self.assertTrue(after["applied"], after)
+        obscured, clear = [result["clues"] for result in results if result.get("kind") == "probe_spirit"]
+        self.assertEqual(obscured, [])
+        self.assertEqual([clue["identity"] for clue in clear], [target])
+        self.assertEqual(results[2]["durability"], 0)
+        self.assertEqual(results[3], {"kind": "formation_disc_lost", "formation": eye})
+        self.assertEqual(sum(result.get("kind") == "formation_disc_lost" for result in results), 1)
+        signals = self.send(op="m2_state", domain="signals", formation_paths=[[start, end]])["scene"]
+        self.assertEqual(signals["formation_fronts"], {})
+        self.assertEqual(signals["formation_illusions"], {})
+        path, = signals["formation_paths"]
+        self.assertEqual([path[key] for key in ("physical", "visible", "spirit")], [0, 0, 0])
+
     def test_ice_status_and_temperature_agree_for_present_and_offscreen_targets(self):
         def route(leave):
             self.send(op="start", ruleset="m2", flat_ground=0, active_radius=0, position=[4, 1, 6],
@@ -302,6 +340,9 @@ class M2ReferenceRuntimeTests(unittest.TestCase):
             actual = self.send(op="chunk_data", coord=coord)["chunk"]
             expected = generate_chunk(WorldKey(start["seed"]), tuple(coord))
             self.assertEqual(actual["height"], expected.height.tolist())
+            legacy_sea = self.send(op="m2_geography", position=[5500, -20, 1151])["geography"]
+            self.assertGreater(legacy_sea["sea_depth_m"], 20)
+            self.assertTrue(legacy_sea["submerged"])
             self.send(op="save", path=str(path))
             saved = json.loads(path.read_text())
             self.assertIs(saved["world"]["cultivation_runtime"]["geography_seafloor"], False)

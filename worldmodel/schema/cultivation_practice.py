@@ -9,6 +9,17 @@ _MANA_CAPS = (0, 100, 250, 600, 1200)
 _MANA_PER_SECOND = (0, 4, 7, 10, 14)
 
 
+def mana_capacity(realm: int) -> int:
+    return _MANA_CAPS[realm]
+
+
+def breath_gain(realm: int, mana: float, progress: float, spirit: float) -> tuple[float, float]:
+    if realm == 0:
+        return mana, progress
+    return (min(mana_capacity(realm), mana + _MANA_PER_SECOND[realm] * spirit * DT),
+            min(1., progress + spirit * DT / 300.))
+
+
 @dataclass(slots=True)
 class CultivationPractice:
     realm: int = 0
@@ -18,7 +29,7 @@ class CultivationPractice:
 
     @property
     def mana_cap(self) -> int:
-        return _MANA_CAPS[self.realm]
+        return mana_capacity(self.realm)
 
     @classmethod
     def from_dict(cls, data: object) -> "CultivationPractice":
@@ -42,7 +53,4 @@ class CultivationPractice:
         return asdict(self)
 
     def breathe(self, local_spirit: float) -> None:
-        if self.realm == 0:
-            return
-        self.mana = min(self.mana_cap, self.mana + _MANA_PER_SECOND[self.realm] * local_spirit * DT)
-        self.progress = min(1., self.progress + local_spirit * DT / 300.)
+        self.mana, self.progress = breath_gain(self.realm, self.mana, self.progress, local_spirit)

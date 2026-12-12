@@ -15,12 +15,14 @@ from math import acos, ceil, copysign, cos, exp, hypot, radians, sin, sqrt
 
 from worldmodel.schema.materials import MATERIALS
 from worldmodel.schema.protocol import Action, Event, StepContext
-from worldmodel.schema.units import DT, SURFACE_CELL_M, SURFACE_CELLS, Position
+from worldmodel.schema.units import DT, SURFACE_CELL_M, SURFACE_CELLS, Position, chunk_at
 from worldmodel.schema.world_state import ZERO_VECTOR, Entity, Surface, WorldState
 from worldmodel.sim.geometry import (
     EPSILON, BoxContact, add, box_contact, dot, loaded_segment_intervals, scale, segment_hit,
     subtract, terrain_fraction,
 )
+from worldmodel.sim.m2_caves import is_structure as _cave_structure
+from worldmodel.sim.m2_item_custody import cross_free_item, pickup as register_pickup, release as register_release
 
 GRAVITY = 9.8
 CONTACT_GAP = 1e-5
@@ -29,6 +31,7 @@ FLIGHT_SPEED = 55.0
 SOFT_CEILING = 600.0
 HARD_CEILING = 800.0
 MAX_CONTACTS = 64
+_M2_PLAYER_CONTROLS = {"stand", "dive", "climb", "roll"}
 
 
 def _unit(vector: Position) -> Position:
@@ -63,7 +66,8 @@ def _mass_in_motion(entity: Entity, payload: dict[str, float]) -> float:
 
 
 def _impact(ctx: StepContext, entity: Entity, energy: float) -> None:
-    ctx.impacts[entity.id] = ctx.impacts.get(entity.id, 0.0) + energy
+    if not _cave_structure(entity):
+        ctx.impacts[entity.id] = ctx.impacts.get(entity.id, 0.0) + energy
 
 
 def _collision_impulse(ctx: StepContext, entity: Entity, impulse: float) -> None:
@@ -97,17 +101,22 @@ def _clear_carrier(entity: Entity, carrier: Entity) -> None:
 
 
 def _commands(
-    world: WorldState, actions: tuple[Action, ...], entities: list[Entity],
+    world: WorldState, ctx: StepContext, entities: list[Entity], ledger,
 ) -> tuple[dict[str, Action], dict[str, Position], set[str]]:
     controls = {}
     forces = {}
     released = set()
     players = [entity for entity in entities if _actor(entity)]
-    for action in actions:
+    applied_custody = {}
+    for ordinal, action in enumerate(ctx.actions):
         target = world.entities.get(action.target)
         if target is None or target.integrity <= 0:
             continue
-        if action.kind in {"move", "run", "crouch", "jump", "fly", "land", "waypoint"}:
+        if _cave_structure(target):
+            continue
+        if action.kind in {"move", "run", "crouch", "jump", "fly", "land", "waypoint"} or (
+            target.id == "player" and world.cultivation_practice is not None and action.kind in _M2_PLAYER_CONTROLS
+        ):
             controls[target.id] = action
         elif action.kind == "push":
             force = scale(_unit(action.vector), action.amount) if action.amount > 0 else action.vector
@@ -125,7 +134,9 @@ def _commands(
                 ancestor = carrier
                 while ancestor is not None and ancestor is not target:
                     ancestor = world.entities.get(_parent_id(ancestor))
-                if ancestor is None:
+                if ancestor is None and register_pickup(world, ledger, target, carrier, ordinal):
+                    if ledger is not None:
+                        applied_custody[ordinal] = replace(action, target=target.id, source=carrier.id)
                     target.attached_to = carrier.id
                     target.support_parent = None
                     target.static = False
@@ -135,7 +146,11 @@ def _commands(
             if target is None:
                 continue
             carrier = world.entities.get(_parent_id(target))
-            if carrier is not None and (not action.source or action.source == carrier.id):
+            if (carrier is not None and (not action.source or action.source == carrier.id)
+                    and register_release(world, ledger, target, carrier, ordinal)):
+                if ledger is not None:
+                    applied_custody[ordinal] = replace(action, target=target.id, source=carrier.id)
+                    ctx.released_from[target.id] = chunk_at(carrier.pos[0], carrier.pos[2])
                 target.attached_to = target.container_id = target.support_parent = None
                 toss = action.vector if action.kind == "throw" else ZERO_VECTOR
                 if action.kind == "throw" and action.amount > 0:
@@ -157,6 +172,10 @@ def _commands(
             entity.stance = "airborne"
             entity.static = False
             released.add(entity.id)
+    if ledger is not None and ctx.actions:
+        # 离屏影子带着旧坐标，只能复现当时真实发生的拾放。
+        ctx.actions = tuple(applied_custody.get(ordinal, action) for ordinal, action in enumerate(ctx.actions)
+                            if action.kind not in {"pickup", "drop", "throw"} or ordinal in applied_custody)
     return controls, forces, released
 
 
@@ -221,7 +240,7 @@ def _supported(
             parents.pop(entity.id)
             parent = None
         compressive_load = (mass - _mass_in_motion(entity, payload)) * GRAVITY
-        if compressive_load > MATERIALS[entity.material].compression_limit:
+        if compressive_load > MATERIALS[entity.material].compression_limit and not _cave_structure(entity):
             _impact(ctx, entity, 3 * MATERIALS[entity.material].impact_limit)
             broken.add(entity.id)
         if parent is not None:
@@ -309,11 +328,11 @@ def _floor_velocity(
     downhill = _unit((surface.normal[0], 0.0, surface.normal[2]))
     slope = acos(min(1.0, surface.normal[1]))
     current = (entity.vel[0], 0.0, entity.vel[2])
-    drive = control is not None and control.kind in {"move", "run", "crouch"}
+    drive = control is not None and control.kind in {"move", "run", "crouch", "roll"}
     controlled = drive or _actor(entity)
     if controlled:
         direction = _unit((control.vector[0], 0.0, control.vector[2])) if drive else ZERO_VECTOR
-        speed = {"move": 4.0, "run": 8.0, "crouch": 2.0}.get(control.kind, 0.0) if drive else 0.0
+        speed = {"move": 4.0, "run": 8.0, "crouch": 2.0, "roll": 5.5}[control.kind] if drive else 0.0
         speed *= entity.mass / (entity.mass + payload * 0.8)
         water = surface.water_depth if surface.ice <= 0.01 else 0.0
         if water > 0:
@@ -328,7 +347,8 @@ def _floor_velocity(
         target = scale(direction, speed)
         if direction == ZERO_VECTOR and slope > radians(35):
             target = scale(downhill, max(0.0, dot(downhill, current)))
-        current = _approach(current, target, 20 * traction * DT)
+        acceleration_limit = 100.0 if drive and control.kind == "roll" else 20.0
+        current = _approach(current, target, acceleration_limit * traction * DT)
         # A driven actor balances minor drag and a current through its gait.
         if dot(current, direction) >= speed - EPSILON and speed > 0:
             acceleration = subtract(acceleration, scale(direction, dot(acceleration, direction)))
@@ -397,6 +417,12 @@ def _integrate(
     leaving_floor = entity.vel[1] if floor > surface.height else dot(entity.vel, surface.normal)
     on_terrain = entity.pos[1] - entity.half[1] <= floor + CONTACT_GAP and leaving_floor <= REST_SPEED
     supported = on_terrain or entity.support_parent is not None
+    m2_player = entity.id == "player" and world.cultivation_practice is not None
+    compact = False
+    if m2_player:
+        from worldmodel.sim.m2_ground_motion import prepare_posture
+
+        control, compact = prepare_posture(world, entity, control, supported=supported and entity.stance != "flying")
     runtime = world.cultivation_runtime
     if runtime is not None and runtime.geography:
         from worldmodel.sim.m2_motion import (
@@ -441,6 +467,11 @@ def _integrate(
             _actor(entity) and surface.water_depth > 1.4 and old_immersion > 0.0
             and floor == surface.height and not jumps
         )
+        climbing = None
+        if m2_player and mode == "climb" and not swimming:
+            from worldmodel.sim.m2_ground_motion import climb_velocity
+
+            climbing = climb_velocity(world, entity, control, floor=floor)
         contact_surface = surface
         if entity.support_parent is not None:
             parent = world.entities[entity.support_parent]
@@ -467,15 +498,20 @@ def _integrate(
             target = scale(direction, 2.8)
             horizontal = add(target, scale(flow, 0.65))
             planar = _approach((entity.vel[0], 0.0, entity.vel[2]), horizontal, 9 * DT)
-            desired_y = surface.height + surface.water_depth - entity.half[1] * 0.25
+            desired_y = (surface.height + entity.half[1] if m2_player and mode == "dive"
+                         else surface.height + surface.water_depth - entity.half[1] * 0.25)
             lift = max(-25.0, min(25.0, (desired_y - entity.pos[1]) * 12 - entity.vel[1] * 6))
             entity.vel = (planar[0], entity.vel[1] + lift * DT, planar[2])
+        elif climbing is not None:
+            entity.support_parent = None
+            entity.stance = "climbing"
+            entity.vel = climbing
         elif supported and acceleration[1] <= GRAVITY:
             entity.vel = _floor_velocity(
                 entity, contact_surface, control, acceleration, payload.get(entity.id, 0.0), grip=grip,
             )
             if _actor(entity):
-                entity.stance = "crouching" if mode == "crouch" else "ground"
+                entity.stance = "rolling" if mode == "roll" else "crouching" if compact or mode == "crouch" else "ground"
         else:
             if _actor(entity):
                 entity.stance = "airborne"
@@ -678,7 +714,11 @@ def _advance_swept(
     world: WorldState, ctx: StepContext, entities: list[Entity],
     payload: dict[str, float], destroyed: set[str],
 ) -> None:
+    runtime = world.cultivation_runtime
+    caves = runtime.components.get("caves") if runtime is not None else None
     solids = [entity for entity in entities if _alive(entity) and _parent_id(entity) is None]
+    if caves is not None:
+        solids.extend(entity for entity in caves.edge_obstacles if _alive(entity))
     supports = defaultdict(list)
     for entity in entities:
         if entity.support_parent is not None:
@@ -715,6 +755,8 @@ def _advance_swept(
                 destroyed.add(contact.body.id)
         else:
             at_start = remaining == DT and fraction <= EPSILON
+            if caves is not None and contact.peer.kind == "cave_door":
+                caves.collision_cue(world, ctx, contact.peer, contact.body)
             _resolve_pair(ctx, contact, payload, destroyed, at_start)
         remaining *= 1 - fraction
         _release_stack(supports, destroyed - before, remaining)
@@ -768,7 +810,13 @@ def _finalize(
             if _actor(entity) and surface.water_depth > 1.4 and speed > 8:
                 entity.health = max(0.0, entity.health - (speed - 8) * 0.8)
         if (_actor(entity) or _sword(entity)) and entity.stance == "airborne" and foot <= floor + CONTACT_GAP and abs(entity.vel[1]) <= REST_SPEED:
-            entity.stance = "ground"
+            stance = "ground"
+            if entity.id == "player" and world.cultivation_practice is not None:
+                from worldmodel.sim.m2_ground_motion import COMPACT_HALF_HEIGHT
+
+                if entity.half[1] == COMPACT_HALF_HEIGHT:
+                    stance = "crouching"
+            entity.stance = stance
 
 
 def _fire(world: WorldState, ctx: StepContext, action: Action, destroyed: set[str]) -> None:
@@ -794,10 +842,15 @@ def _fire(world: WorldState, ctx: StepContext, action: Action, destroyed: set[st
 
 
 def step(world: WorldState, ctx: StepContext, *, response=None) -> None:
+    runtime = world.cultivation_runtime
+    caves = runtime.components.get("caves") if runtime is not None else None
+    if caves is not None:
+        caves.apply_doors(world, ctx)
     entities = sorted(world.entities.values(), key=lambda entity: entity.id)
     previous = {entity.id: entity.pos for entity in entities}
+    ledger = ctx.cultivation_step
     _release_orphans(world, entities)
-    controls, forces, released = _commands(world, ctx.actions, entities)
+    controls, forces, released = _commands(world, ctx, entities, ledger)
     payload = _carried_mass(world, entities)
     destroyed = _supported(world, entities, payload, ctx)
     prior_immersion = {
@@ -812,7 +865,6 @@ def step(world: WorldState, ctx: StepContext, *, response=None) -> None:
             payload, entity.id in released, prior_immersion[entity.id], response=response,
         )
     _advance_swept(world, ctx, entities, payload, destroyed)
-    runtime = world.cultivation_runtime
     if runtime is not None and runtime.geography:
         from worldmodel.sim.m2_motion import motion_controls_player, settle_flight
 
@@ -822,6 +874,13 @@ def step(world: WorldState, ctx: StepContext, *, response=None) -> None:
                 settle_flight(world, entity, floor=_floor(world, entity.pos, surface), ground=surface.height)
     _sync_associations(world, entities, previous)
     _finalize(world, ctx, entities, prior_immersion)
+    if ledger is not None:
+        for entity in entities:
+            old_x, _, old_z = previous[entity.id]
+            x, _, z = entity.pos
+            old_region, region = chunk_at(old_x, old_z), chunk_at(x, z)
+            if old_region != region or entity.id in released:
+                cross_free_item(world, ledger, entity, region)
     for action in ctx.actions:
         if action.kind == "fire":
             _fire(world, ctx, action, destroyed)

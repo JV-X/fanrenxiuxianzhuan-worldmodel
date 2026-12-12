@@ -1,5 +1,6 @@
 from io import StringIO
 import json
+from pathlib import Path
 import unittest
 
 from worldmodel.exams.m2_cases_environment import SCENARIOS
@@ -21,6 +22,14 @@ class EnvironmentPaperTests(unittest.TestCase):
             return result
 
         return SCENARIOS[scenario](request, inputs)
+
+    def test_smoke_passes_spirit_wards_but_stops_at_a_solid_wall(self):
+        manifest = Path(__file__).resolve().parents[1] / "exams/fixtures/m2/manifest.json"
+        cases = json.loads(manifest.read_text(encoding="utf-8"))["papers"][1]["cases"]
+        case = next(case for case in cases if case["id"] == "B-98")
+        metrics = self.run_scenario("environment_haze", 98, case["inputs"])
+        self.assertGreater(metrics.get("haze_smoke_crosses_spirit_wards", 0), .001)
+        self.assertLess(metrics["haze_smoke_behind_wall"], .0001)
 
     def test_wind_reversal_conserves_two_independent_inventories(self):
         metrics = self.run_scenario("environment_wind", 91, {

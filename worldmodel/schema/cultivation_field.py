@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import chain
 from math import dist, fsum, prod
 from sys import float_info
 
@@ -46,15 +48,21 @@ def _vector(value: object, label: str) -> Position:
     return _number(x, label), _number(y, label), _number(z, label)
 
 
+def blend_spirit(base: float, sources: Iterable[float], surface_bonus: float) -> float:
+    """用地表修正灵源贡献，远离灵源时保持凡俗底值。"""
+    amplified = (source * (1. + surface_bonus) for source in sources)
+    return min(1., fsum(chain((base,), amplified)))
+
+
 @dataclass(frozen=True, slots=True)
-class _Source:
+class FieldSource:
     kind: str
     position: Position
     radius: float
     strength: float
 
     @classmethod
-    def from_dict(cls, value: object) -> _Source:
+    def from_dict(cls, value: object) -> FieldSource:
         data = _object(value, "source", required={"kind", "position", "radius", "strength"})
         kind = data["kind"]
         if not isinstance(kind, str) or kind not in _CHANNELS:
@@ -116,14 +124,14 @@ class CultivationField:
     """Fixed sources and barriers sampled directly in world coordinates."""
 
     base_spirit: float
-    sources: tuple[_Source, ...]
+    sources: tuple[FieldSource, ...]
     barriers: tuple[_Barrier, ...]
 
     @classmethod
     def from_dict(cls, data: object) -> CultivationField:
         config = _object(data, "cultivation field", optional={"base_spirit", "sources", "barriers"})
         base_spirit = _fraction(config.get("base_spirit", .1), "base spirit")
-        sources = tuple(_Source.from_dict(source) for source in _array(config.get("sources", []), "sources"))
+        sources = tuple(FieldSource.from_dict(source) for source in _array(config.get("sources", []), "sources"))
         barriers = tuple(_Barrier.from_dict(barrier) for barrier in _array(config.get("barriers", []), "barriers"))
         return cls(base_spirit, sources, barriers)
 
@@ -134,15 +142,20 @@ class CultivationField:
             "barriers": [barrier.to_dict() for barrier in self.barriers],
         }
 
-    def sample(self, position: Position, *, moon_phase: float, rain: float, roof: float) -> dict:
+    def sample(self, position: Position, *, moon_phase: float, rain: float, roof: float,
+               spirit_surface_bonus: float = 0., temporary_sources: Iterable[FieldSource] = ()) -> dict:
         position = _vector(position, "sample position")
         moon_phase = _fraction(moon_phase, "moon_phase")
         rain = _fraction(rain, "rain")
         roof = _fraction(roof, "roof")
 
         contributions: dict[str, list[float]] = {kind: [] for kind in _CHANNELS}
-        contributions["spirit"].append(self.base_spirit)
         for source in self.sources:
+            contributions[source.kind].append(source.contribution(position))
+
+        natural_spirit = blend_spirit(self.base_spirit, contributions["spirit"], spirit_surface_bonus)
+        contributions["spirit"] = [natural_spirit]
+        for source in temporary_sources:
             contributions[source.kind].append(source.contribution(position))
 
         transmission = prod(sorted(barrier.transmission(position) for barrier in self.barriers), start=1.)

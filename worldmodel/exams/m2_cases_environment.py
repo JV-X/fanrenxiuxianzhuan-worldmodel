@@ -481,6 +481,15 @@ def _independent_haze(request, inputs):
         request(op="step", ticks=first_tick, actions=[_set_wind(0, 24, duration=last_tick + 1)])
         ward_readings[blocked] = _environment(request, receiver)[0]
 
+    wall = {
+        "id": "m2:haze-wall", "kind": "wall", "material": "rock", "static": True,
+        "pos": ward["center"], "half": [1, 10, 16],
+    }
+    behind_wall = dict(start, m2_entities=[*start["m2_entities"], wall])
+    _start_atmosphere(request, behind_wall, {})
+    request(op="step", ticks=first_tick, actions=[_set_wind(0, 24, duration=last_tick + 1)])
+    wall_upwind, wall_downwind = _environment(request, origin, receiver)
+
     fire_id = inputs["fire_id"]
     final = []
     for clear in (False, True):
@@ -502,6 +511,9 @@ def _independent_haze(request, inputs):
         "haze_yao_passes_yin_ward": ward_readings["yin_soul"]["yao"],
         "haze_yao_stopped_by_own_ward": ward_readings["yao"]["yao"],
         "haze_yin_passes_yao_ward": ward_readings["yao"]["yin_soul"],
+        "haze_smoke_crosses_spirit_wards": min(sample["smoke"] for sample in ward_readings.values()),
+        "haze_smoke_wall_source_still_active": wall_upwind["smoke"],
+        "haze_smoke_behind_wall": wall_downwind["smoke"],
         "haze_fire_extinguished": still_burning and not burning_after_cleanup,
         "haze_smoke_after_extinguishing": clean["smoke"],
         "haze_smoke_reduction": control["smoke"] - clean["smoke"],
@@ -583,5 +595,15 @@ COMPLETE_RULE_CRITERIA = {
         ("rain_measured_difference", "gt", .1), ("rain_miasma_added_loss", "gt", .005),
         ("rain_ghost_added_loss", "gt", .001), ("rain_settling_in_bounds", "eq", True),
         ("rain_clean_channel", "eq", 0),
+    )},
+    "R13-09": {"environment_haze": (
+        ("haze_smoke_present", "gt", .1), ("haze_yin_present", "gt", .1), ("haze_yao_present", "gt", .1),
+        ("haze_yin_stopped_by_own_ward", "eq", 0), ("haze_yao_passes_yin_ward", "gt", .001),
+        ("haze_yao_stopped_by_own_ward", "eq", 0), ("haze_yin_passes_yao_ward", "gt", .001),
+        ("haze_smoke_crosses_spirit_wards", "gt", .001), ("haze_smoke_wall_source_still_active", "gt", .1),
+        ("haze_smoke_behind_wall", "lt", .0001), ("haze_fire_extinguished", "eq", True),
+        ("haze_smoke_after_extinguishing", "lt", .5), ("haze_smoke_reduction", "gt", .3),
+        ("haze_yin_after_cleanup", "gt", .1), ("haze_yao_after_cleanup", "gt", .1),
+        ("haze_gas_inventory_error_after_cleanup", "lt", 1e-12),
     )},
 }

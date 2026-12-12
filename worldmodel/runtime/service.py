@@ -44,7 +44,10 @@ ACTIVE_RADIUS = 2
 RETAINED_TERRAIN_CHUNKS = 96
 MAX_STEP_BATCH = 240
 MAX_AMBIENT_PROBES = 16
-QUERY_OPS = {"chunk_data", "chunk_surface", "local_ambient", "m2_identity", "m2_environment", "m2_geography", "m2_state"}
+QUERY_OPS = {
+    "chunk_data", "chunk_surface", "local_ambient", "m2_identity", "m2_environment", "m2_geography", "m2_state",
+    "m2_water_optics",
+}
 PLAYTEST_LAYOUT = "s3-v1"
 ENTITY_FIELDS = tuple(field.name for field in fields(Entity))
 RENDER_FIELDS = tuple(field.name for field in fields(EntityRender))
@@ -96,6 +99,10 @@ def _sync_window(simulator, chunks, radius, *, newly_loaded=()):
         if coord not in simulator.records.offscreen:
             fresh.add(coord)
         simulator.restore(coord, terrain=chunks.get_loaded(coord))
+    scene = world.cultivation_runtime
+    caves = scene.components.get("caves") if scene is not None else None
+    if caves is not None:
+        caves.bind(world, active)
     if fresh and (world.tick or world.cultivation_field is not None):
         refresh = getattr(simulator.stages[0], "refresh", None)
         surface = getattr(simulator.stages[2], "surface", None)
@@ -180,6 +187,29 @@ def _m2_entity(raw: object) -> Entity:
     if any(type(getattr(entity, name)) is not bool for name in ("static", "solid", "burning", "sealed")):
         raise ValueError("附加实体的静态、实体、燃烧和密封标记必须为布尔值")
     return entity
+
+
+def _validate_m2_associations(entities: tuple[Entity, ...]) -> None:
+    parents = {}
+    for entity in entities:
+        links = [parent for parent in (entity.attached_to, entity.container_id, entity.support_parent)
+                 if parent is not None]
+        if len(links) > 1:
+            raise ValueError(f"实体 {entity.id} 只能有一个父节点")
+        if links:
+            parents[entity.id] = links[0]
+
+    validated = set()
+    for identity in parents:
+        current = identity
+        path = set()
+        while current in parents and current not in validated:
+            if current in path:
+                raise ValueError(f"实体 {current} 的父节点成环")
+            path.add(current)
+            current = parents[current]
+        validated.update(path)
+
 
 def _flat_chunk(_key, coord, *, height):
     return TerrainChunk(
@@ -280,6 +310,7 @@ class SimulationService:
         if not isinstance(scene_config, dict) or not isinstance(raw_entities, list):
             raise ValueError("m2_world 必须为对象，m2_entities 必须为对象数组")
         entities = tuple(_m2_entity(source) for source in raw_entities)
+        _validate_m2_associations(entities)
         geography = scene_config.get("geography", False)
         field_config = request.get("m2_field", {})
         if geography and "m2_field" not in request:
@@ -308,6 +339,12 @@ class SimulationService:
             world.cultivation_practice = CultivationPractice.from_dict(request.get("m2_practice", {}))
             if "m2_world" in request or entities:
                 world.cultivation_runtime = CultivationRuntime.from_dict(world, scene_config)
+                caves = world.cultivation_runtime.components.get("caves")
+                if caves is not None:
+                    from worldmodel.sim.m2_caves import owns_structure
+
+                    if any(owns_structure(entity.id) for entity in entities):
+                        raise ValueError("洞府构件编号由洞府配置生成")
                 ecology = world.cultivation_runtime.components.get("ecology")
                 if ecology is not None and any(entity.id in ecology.creatures for entity in entities):
                     raise ValueError("自然场景实体与生态生物不能重复配置同一身份")
@@ -516,6 +553,14 @@ class SimulationService:
         if self._simulator is None:
             raise ValueError("请先用 start 开局或用 load 读取存档")
         world = self._simulator.world
+        if request["op"] == "m2_water_optics":
+            from worldmodel.sim.m2_water_optics import water_optics
+
+            if self._simulator.records.cultivation is None:
+                raise ValueError("水面光学查询仅用于 M2 世界")
+            observer = _position(request["observer"]) if "observer" in request else world.entities[PLAYER].pos
+            target = _position(request.get("target"))
+            return {"tick": world.tick, "optics": water_optics(world, observer, target)}
         if request["op"] == "m2_geography":
             from worldmodel.chunks.m2_geography import geography_at
 
@@ -535,9 +580,32 @@ class SimulationService:
                 records = self._simulator.records
                 if records.cultivation is None:
                     raise ValueError("修仙信号仅用于 M2 世界")
-                return {"tick": world.tick, "scene": entity_signals(world, records)}
+                projected = entity_signals(world, records)
+                if "formation_paths" in request:
+                    from worldmodel.sim.m2_relics import Relics
+
+                    raw_paths = request["formation_paths"]
+                    if not isinstance(raw_paths, list) or not 1 <= len(raw_paths) <= MAX_AMBIENT_PROBES:
+                        raise ValueError(f"formation_paths 必须包含 1 至 {MAX_AMBIENT_PROBES} 条路径")
+                    relics = (scene.components.get("relics") if scene is not None else None) or Relics()
+                    paths = []
+                    for pair in raw_paths:
+                        if not isinstance(pair, list) or len(pair) != 2:
+                            raise ValueError("每条阵面查询路径须包含两个坐标")
+                        start, end = map(_position, pair)
+                        if any(chunk_at(x, z) not in world.chunks for x, _, z in (start, end)):
+                            raise ValueError("阵面查询端点须在活动区块")
+                        paths.append({"from": start, "to": end, **relics.occlusion(world, start, end)})
+                    projected["formation_paths"] = paths
+                return {"tick": world.tick, "scene": projected}
             if scene is None:
                 raise ValueError("当前世界未配置 M2 场景")
+            if domain == "caves":
+                caves = scene.components.get("caves")
+                positions = request.get("positions", [list(world.entities[PLAYER].pos)])
+                if caves is None or not isinstance(positions, list) or not 1 <= len(positions) <= MAX_AMBIENT_PROBES:
+                    raise ValueError("查询洞府需要已配置的洞府场景和有效的坐标数组")
+                return {"tick": world.tick, "scene": caves.describe([_position(point) for point in positions])}
             creature_id = request.get("creature_id")
             if domain == "ecology" and creature_id is not None:
                 ecology = scene.components.get("ecology")
@@ -609,6 +677,9 @@ class SimulationService:
             if type(signals) is not bool:
                 raise ValueError("signals 必须为布尔值")
             samples = [sample_field(field, world, pos) for pos in positions]
+            if world.sea_weather is not None:
+                for sample, position in zip(samples, positions, strict=True):
+                    sample.update(world.sea_weather.sample(position, world.tick, world.day_ticks, world.ambient(position)))
             if signals:
                 from worldmodel.sim.m2_signals import field_signals, sample_scent
 
