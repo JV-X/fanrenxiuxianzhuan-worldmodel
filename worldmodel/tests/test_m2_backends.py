@@ -20,10 +20,12 @@ class M2BackendTests(unittest.TestCase):
                 M2Predictor(config, weights).save(root / f'{cluster}.safetensors')
             service, trace = candidate_service(root)
             self.addCleanup(service.close)
-            result = service.handle({'op': 'start', 'ruleset': 'm2', 'active_radius': 0, 'flat_ground': 0.,
-                                     'position': [64., .875, 64.], 'm2_world': {'geography': True}})
+            # 在普通远野生成真实地形。神手谷的地标固定边界可以完全由地理底图给出。
+            position = [8256., 140., 8256.]
+            result = service.handle({'op': 'start', 'ruleset': 'm2', 'active_radius': 0,
+                                     'position': position, 'm2_world': {'geography': True}})
             self.assertEqual(result['modules'], {cluster: f'm2-{cluster.lower()}' for cluster in CLUSTERS})
-            service.query({'op': 'm2_geography', 'position': [64., 0., 64.]})
+            service.query({'op': 'm2_geography', 'position': position})
             step = service.handle({'op': 'step'})
             self.assertEqual(step['tick'], 1)
             summary = trace.summary()
