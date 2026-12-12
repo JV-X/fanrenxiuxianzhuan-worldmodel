@@ -102,6 +102,8 @@ def _sync_window(simulator, chunks, radius, *, newly_loaded=()):
         if coord not in simulator.records.offscreen:
             fresh.add(coord)
         simulator.restore(coord, terrain=chunks.get_loaded(coord))
+    for coord in sorted(active & simulator.campaign_placements.keys()):
+        simulator.restore(coord, terrain=chunks.get_loaded(coord))
     scene = world.cultivation_runtime
     caves = scene.components.get("caves") if scene is not None else None
     if caves is not None:
@@ -388,18 +390,19 @@ class SimulationService:
             self._candidate_trace.begin_world()
         if geography is True:
             world.generator = _m2_generator(self._backend('G', generator_name), generator, lambda: world.tick)
+        story_entities = ()
         if campaign:
             from worldmodel.runtime.s5_campaign import layout as populate_campaign
 
             scene_config, story_entities = populate_campaign(world, position, scene_config)
-            raw_entities = [*raw_entities, *story_entities]
         entities = tuple(_m2_entity(source) for source in raw_entities)
-        _validate_m2_associations(entities)
+        placements = tuple(_m2_entity(source) for source in story_entities)
+        _validate_m2_associations((*entities, *placements))
         world.tiered_active = radius >= 2
         world.cultivation_field = field
         if ruleset == "m2":
             world.cultivation_practice = CultivationPractice.from_dict(request.get("m2_practice", {}))
-            if "m2_world" in request or entities:
+            if "m2_world" in request or entities or campaign:
                 world.cultivation_runtime = CultivationRuntime.from_dict(world, scene_config)
                 caves = world.cultivation_runtime.components.get("caves")
                 if caves is not None:
@@ -413,6 +416,9 @@ class SimulationService:
         simulator = Simulator(
             world, stages=self._stages(self._selected), time_skip=self._backend("T", self._selected["T"]),
         )
+        for entity in placements:
+            region = chunk_at(entity.pos[0], entity.pos[2])
+            simulator.campaign_placements.setdefault(region, {})[entity.id] = entity
         if ruleset == "m2":
             simulator.records.cultivation = CultivationLedger()
             _bind_m2_candidates(simulator)
@@ -538,7 +544,7 @@ class SimulationService:
         if scene is not None and world.tick == 0 and 'relics' in scene.components and 'resources' in scene.components:
             from worldmodel.runtime.s5_campaign import opening_events
 
-            if opening := opening_events(world, simulator.records):
+            if opening := opening_events(world, simulator.records, simulator.campaign_placements):
                 raw_events = opening + (raw_events or [])
         meditate = request.get("meditate")
         if "meditate" in request and (world.cultivation_practice is None or type(meditate) is not bool):

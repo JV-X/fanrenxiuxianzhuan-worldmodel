@@ -219,7 +219,7 @@ class ReleaseBindingTests(TestCase):
         extras = [actor for actor in actors if actor['id'].startswith('m2:crowd:')]
         self.assertEqual(len({actor['id'] for actor in extras}), 10)
         self.assertEqual({actor['faction'] for actor in extras}, {'yellow-maple', 'luoyun', 'ghost-spirit', 'mulan', 'star-palace'})
-        constructs = {key for group in (service._simulator.world.entities, *(
+        constructs = {key for group in (service._simulator.world.entities, *service._simulator.campaign_placements.values(), *(
             row.entities for row in service._simulator.records.offscreen.values())) for key in group}
         self.assertIn('m2:story:hundred-herb-shed', constructs)
         self.assertIn('m2:story:huanglong-pillar', constructs)
@@ -236,6 +236,32 @@ class ReleaseBindingTests(TestCase):
             service.handle({'op': 'step'})
             ledger = service._simulator.records.cultivation
             self.assertEqual(sum(event['identity'] == identity for _, event in ledger.to_data()), 1)
+
+    def test_unvisited_story_items_load_once_without_replaying_from_world_start(self):
+        from worldmodel.runtime.s5_campaign import SWORD_SET
+
+        service = SimulationService()
+        self.addCleanup(service.close)
+        service.handle({'op': 'start', 'ruleset': 'm2', 's5_campaign': True, 'flat_ground': 0, 'active_radius': 0})
+        simulator = service._simulator
+        coord, placement = next((coord, rows[SWORD_SET]) for coord, rows in simulator.campaign_placements.items()
+                                if SWORD_SET in rows)
+        self.assertNotIn(coord, simulator.records.offscreen)
+        service.handle({'op': 'step', 'ticks': 4})
+        origin = service.query({'op': 'm2_identity', 'identity': SWORD_SET, 'at_tick': 1})['state']
+        self.assertEqual(origin['region'], coord)
+        with TemporaryDirectory() as temporary:
+            path = str(Path(temporary) / '远方原件.json')
+            service.handle({'op': 'save', 'path': path})
+            service.handle({'op': 'load', 'path': path})
+            simulator = service._simulator
+            simulator.time_skip = lambda *_: self.fail('从未进入的开局陈设触发了逐步回放')
+            x, _, z = placement.pos
+            arrival = service.handle({'op': 'teleport', 'position': [x, .875, z]})
+        self.assertEqual(arrival['tick'], 4)
+        self.assertEqual(sum(entity['id'] == SWORD_SET for entity in arrival['entities']), 1)
+        self.assertNotIn(coord, simulator.campaign_placements)
+        self.assertEqual(service.query({'op': 'm2_identity', 'identity': SWORD_SET})['state'], origin)
 
     def test_campaign_dais_reuses_held_permit_and_ruin_claims_once(self):
         from worldmodel.chunks.m2_geography import LANDMARKS

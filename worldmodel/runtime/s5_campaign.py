@@ -221,7 +221,7 @@ def layout(world, position, scene):
     return {**scene, 'ecology': ecology, 'relics': relics, 'resources': resources, 'society': society}, entities
 
 
-def opening_events(world, records):
+def opening_events(world, records, placements):
     if world.tick or world.cultivation_runtime is None:
         return ()
     components = world.cultivation_runtime.components
@@ -235,13 +235,36 @@ def opening_events(world, records):
                 'identity': identity, 'region': chunk_at(x, z)}
 
     items = components['relics'].items.keys()
-    groups = (world.entities, *(entry.entities for entry in records.offscreen.values()))
+    groups = (world.entities, *(entry.entities for entry in records.offscreen.values()), *placements.values())
     return [register('m2:player', 'creature', world.entities['player']), *(
         register(key, 'item', entity) for group in groups for key, entity in group.items()
         if key in items and key.startswith(PREFIX)
     ), *(
         register(key, 'creature', entity) for group in groups for key, entity in group.items() if key in _BATTLE_ACTORS
     )]
+
+
+def unvisited_legacy_placements(world, records):
+    """旧版把未见过的陈设存为第零步离场，只有无实际历史时可迁移。"""
+    from worldmodel.sim.timeskip_ref import _action_applies
+
+    authored = {*_BATTLE_ACTORS, TRAVEL_PERMIT, PRACTICE_POST, PREFIX + 'hundred-herb-shed',
+                PREFIX + 'huanglong-pillar', *(PREFIX + name for name, *_ in _PROPS)}
+    placements = {}
+    changed = records.influenced_regions | records.terrain_deltas.keys()
+    for coord, saved in records.offscreen.items():
+        if (saved.tick != 0 or saved.chunk is not None or saved.local_weather is not None or not saved.streamed
+                or saved.removed_generated or coord in changed or saved.entities.keys() & records.entity_deltas.keys()
+                or (world.sea_weather is not None and world.sea_weather.intersects(coord))):
+            continue
+        original = saved.entities.keys() - saved.unmodified_generated
+        if (not original or not original <= authored
+                or any(not obj.static or obj.burning or obj.container_id or obj.attached_to for obj in saved.entities.values())
+                or any(_action_applies(action, {coord}, saved.entities)
+                       for actions in records.actions_by_tick.values() for action in actions)):
+            continue
+        placements[coord] = {key: saved.entities[key] for key in original}
+    return placements
 
 
 def enabled(scene):

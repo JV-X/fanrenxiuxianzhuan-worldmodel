@@ -1,6 +1,6 @@
 import json
 from collections.abc import Callable, Iterable
-from dataclasses import replace
+from dataclasses import asdict, replace
 from math import hypot
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -11,10 +11,10 @@ from worldmodel.schema.cultivation_field import CultivationField
 from worldmodel.schema.cultivation_ledger import CultivationStep
 from worldmodel.schema.cultivation_practice import CultivationPractice
 from worldmodel.schema.protocol import (
-    Action, Event, PriorEntity, StepContext, world_from_dict, world_to_dict,
+    Action, Event, PriorEntity, StepContext, entity_from_dict, world_from_dict, world_to_dict,
 )
-from worldmodel.schema.units import ChunkCoord
-from worldmodel.schema.world_state import ChunkState, TerrainChunk, WorldState
+from worldmodel.schema.units import ChunkCoord, chunk_at
+from worldmodel.schema.world_state import ChunkState, Entity, TerrainChunk, WorldState
 from worldmodel.sim.cultivation_environment import sample_spirit
 from worldmodel.sim.m2_replay_checkpoint import ReplayCheckpoints
 from worldmodel.sim.m2_streaming import StreamedWater
@@ -65,6 +65,7 @@ class Simulator:
 
         self.world = world
         self.records = WorldRecords()
+        self.campaign_placements: dict[ChunkCoord, dict[str, Entity]] = {}
         if self.world.cultivation_runtime is not None:
             from worldmodel.schema.cultivation_ledger import CultivationLedger
 
@@ -197,7 +198,15 @@ class Simulator:
                     self._restore_magic(coord, states)
                 elif not self.replay_checkpoints.restore(self, coord):
                     self.time_skip(self.world, self.records, coord, self.run_tick)
-        return self.world.chunk(coord, terrain=terrain)
+        chunk = self.world.chunk(coord, terrain=terrain)
+        if placements := self.campaign_placements.pop(coord, None):
+            from worldmodel.sim.m2_item_custody import admit_arrival
+
+            for entity in placements.values():
+                if (entity.id not in self.world.entities
+                        and admit_arrival(self.world, self.records.cultivation, entity, coord, self.world.tick)):
+                    self.world.add(entity)
+        return chunk
 
     def _restore_magic(self, coord: ChunkCoord, states: dict) -> None:
         from worldmodel.sim.m2_magic import MagicState, advance_magic
@@ -238,6 +247,9 @@ class Simulator:
             data["runtime"] = runtime
         if self.records.cultivation is not None and self.replay_checkpoints.jobs:
             data["m2_replay_checkpoints"] = self.replay_checkpoints.to_dict(self)
+        if self.campaign_placements:
+            data["m2_campaign_placements"] = [asdict(entity) for coord in sorted(self.campaign_placements)
+                                               for entity in self.campaign_placements[coord].values()]
         temporary = None
         try:
             with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as file:
@@ -291,6 +303,33 @@ class Simulator:
                 world.cultivation_runtime.validate_loaded(world, simulator.records.cultivation)
             if simulator.records.cultivation is not None:
                 simulator.replay_checkpoints.load(simulator, data.get("m2_replay_checkpoints", []))
+            if version == _M2_WORLD_VERSION:
+                from worldmodel.runtime.s5_campaign import enabled, unvisited_legacy_placements
+
+                if "m2_campaign_placements" not in data and enabled(world.cultivation_runtime):
+                    migrated = unvisited_legacy_placements(world, simulator.records)
+                    for coord in migrated:
+                        simulator.replay_checkpoints.discard(coord)
+                        del simulator.records.offscreen[coord]
+                    if migrated:
+                        simulator.records.prune_actions()
+                        simulator.records.prune_neighbors()
+                        simulator.campaign_placements.update(migrated)
+            if "m2_campaign_placements" in data:
+                rows = data["m2_campaign_placements"]
+                if version != _M2_WORLD_VERSION or not isinstance(rows, list) or not enabled(world.cultivation_runtime):
+                    raise ValueError("初次载入陈设仅用于修仙正篇存档")
+                identities = set(world.entities)
+                for saved in simulator.records.offscreen.values():
+                    identities.update(saved.entities)
+                for row in rows:
+                    entity = entity_from_dict(row)
+                    coord = chunk_at(entity.pos[0], entity.pos[2])
+                    if (entity.id in identities or not entity.id.startswith("m2:") or not entity.static
+                            or entity.attached_to is not None or entity.container_id is not None or entity.burning):
+                        raise ValueError("初次载入陈设与当前世界状态不符")
+                    identities.add(entity.id)
+                    simulator.campaign_placements.setdefault(coord, {})[entity.id] = entity
         except (KeyError, TypeError) as error:
             raise ValueError("invalid simulator save") from error
         return simulator
