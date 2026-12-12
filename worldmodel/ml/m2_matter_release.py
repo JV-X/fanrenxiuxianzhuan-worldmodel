@@ -18,6 +18,9 @@ class ReleaseMatter(MatterCandidate):
             learned = []
             for entity in entities:
                 contact = contacts[entity.id]
+                if entity.kind in {'debris', 'projectile'} or entity.kind.endswith('_fragment'):
+                    matter.settle_contacts((entity,), contacts)
+                    continue
                 combustible = contact.material.ignition is not None
                 if (contact.splash > 0. or contact.immersion > 0. or not contact.oxygen_available
                         or entity.temp > 100. or combustible and heat_active):

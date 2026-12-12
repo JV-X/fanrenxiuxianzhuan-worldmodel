@@ -198,6 +198,27 @@ class M2MatterCandidateTests(unittest.TestCase):
         self.assertEqual(cast_at("rock", .45).temp, 220.)
         self.assertEqual(trace.summary()["routes"]["C"]["rows"], 1)
 
+    def test_release_keeps_authoritative_contact_for_fragments_and_predicts_ordinary_objects(self):
+        from worldmodel.ml.m2_matter_release import ReleaseMatter
+        from worldmodel.sim import stage_c_matter
+
+        _, trace = self.operator(wetness_delta=-.37, temperature_delta=12.)
+
+        def temperatures(operator):
+            world = WorldState(WorldKey(75), flat_ground=0.)
+            for name, kind, x in (("fragment", "debris", 16.), ("crate", "object", 20.)):
+                world.add(Entity(name, "rock", (x, .5, 16.), kind=kind, static=True, temp=10., wetness=.5))
+            operator(world, StepContext())
+            return [(world.entities[name].temp, world.entities[name].wetness)
+                    for name in ("fragment", "crate")]
+
+        expected, _ = temperatures(stage_c_matter.step)
+        fragment, crate = temperatures(ReleaseMatter(trace))
+        self.assertEqual(fragment, expected)
+        self.assertGreater(crate[0], fragment[0])
+        self.assertAlmostEqual(crate[1], .13)
+        self.assertEqual(trace.summary()["routes"]["C"]["rows"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
