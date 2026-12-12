@@ -18,6 +18,39 @@ from worldmodel.sim.m2_atmosphere import Atmosphere
 
 
 class M2EnvironmentCandidateTests(unittest.TestCase):
+    def test_release_nearly_calm_wind_cannot_empty_a_gas_cell(self):
+        from worldmodel.ml.m2_environment_release import ReleaseEnvironment
+        from worldmodel.schema.units import DT
+
+        class Air:
+            world = WorldState(WorldKey(1), flat_ground=0.)
+
+            def weather(self, cell):
+                return ((.008, .007, 0.), 0., 0.)
+
+        source = (0, 1, 0)
+        predictor = ReleaseEnvironment(self.weights(east=5., rise=5.))
+        outgoing = dict(predictor._outgoing(Air(), {(source, 'yin_soul'): .8})[(source, 'yin_soul')])
+        self.assertLessEqual(outgoing[(1, 1, 0)], .008 * DT / AIR_CELL_M * 1.000001)
+        self.assertLess(sum(outgoing.values()), .001)
+
+    def test_release_keeps_fixed_day_temperature_but_reads_learned_humidity(self):
+        from worldmodel.ml.m2_environment_release import ReleaseEnvironment
+
+        trace = self.weights(temperature=99., wetting=.25)
+        learned = ReleaseEnvironment(trace)
+        actual = WorldState(WorldKey(49), flat_ground=0.)
+        expected = WorldState(actual.key, flat_ground=0.)
+        for world in (actual, expected):
+            world.chunk((0, 0)).humidity.fill(.2)
+            world.tick = world.day_ticks // 2
+            world.weather.rain = .9
+        learned(actual, StepContext())
+        stage_a_environment.step(expected, StepContext())
+        np.testing.assert_array_equal(actual.chunk((0, 0)).temp, expected.chunk((0, 0)).temp)
+        self.assertGreater(actual.chunk((0, 0)).humidity.mean(), expected.chunk((0, 0)).humidity.mean())
+        self.assertEqual(trace.summary()['executed_clusters'], ['A'])
+
     def weights(self, *, temperature=0., wind=0., east=0., rise=0., wetting=0.):
         from worldmodel.ml.m2_environment_candidate import A_FEATURES, A_TARGETS
 
