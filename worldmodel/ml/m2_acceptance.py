@@ -199,6 +199,7 @@ def main():
     parser.add_argument('--weights', type=Path, help='六簇权重及对应训练报告所在目录')
     parser.add_argument('--dataset', type=Path, help='候选使用的正式数据清单')
     parser.add_argument('--replace-through', choices=('G', 'A', 'B', 'C', 'D', 'T'), help='只开启到指定专家簇，逐簇复验')
+    parser.add_argument('--realtime', action='store_true', help='六簇总验的热区路线按真实 24 Hz 时钟运行')
     parser.add_argument("--output", type=Path, help="另存报告，路径须在项目的 assets/ 内")
     args = parser.parse_args()
     output = args.output.resolve() if args.output is not None else None
@@ -213,6 +214,12 @@ def main():
         parser.error('--replace-through 需要 --weights，逐簇全卷复验不读取数据目录')
     if args.replace_through is None and (args.weights is None) != (args.dataset is None):
         parser.error('--weights 和 --dataset 需要一起指定')
+    if args.realtime and (args.weights is None or args.replace_through is not None):
+        parser.error('--realtime 仅用于提供 --weights 和 --dataset 的六簇总验')
+
+    def progress(message):
+        print(message, file=sys.stderr, flush=True)
+
     try:
         if args.replace_through is not None:
             from worldmodel.ml.m2_candidate_acceptance import grade_cluster_replacement
@@ -220,14 +227,14 @@ def main():
 
             chosen = CLUSTERS[:CLUSTERS.index(args.replace_through) + 1]
             weights = {cluster: args.weights / f'{cluster}.safetensors' for cluster in chosen}
-            report = grade_cluster_replacement(weights, args.manifest,
-                                               progress=lambda message: print(message, file=sys.stderr, flush=True))
+            report = grade_cluster_replacement(weights, args.manifest, progress=progress)
         elif args.weights is None:
             report = args.run(args.manifest)
         else:
             from worldmodel.ml.m2_candidate_acceptance import evaluate_candidate
 
-            report = evaluate_candidate(args.weights, args.dataset, args.manifest)
+            report = evaluate_candidate(args.weights, args.dataset, args.manifest, realtime=args.realtime,
+                                        progress=progress)
     except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f'M2 验收未完成：{error}\n')
     encoded = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)

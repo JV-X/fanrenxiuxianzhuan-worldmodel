@@ -50,7 +50,7 @@ class ReleaseEnvironment(EnvironmentCandidate):
                 ranks = np.argpartition(density.ravel()[indices], -_SMOKE_MODEL_CELLS_PER_CHUNK)
                 indices = np.sort(indices[ranks[-_SMOKE_MODEL_CELLS_PER_CHUNK:]])
             cells = np.unravel_index(indices, density.shape)
-            plumes.append((density, cells))
+            plumes.append((chunk, density, cells))
             observations.append(_flow_rows(density[cells], cells[0], chunk.wind[cells], chunk.roof[cells],
                                            np.full(len(indices), diffuse)))
         if not plumes:
@@ -60,23 +60,26 @@ class ReleaseEnvironment(EnvironmentCandidate):
         learned = self._fractions(np.concatenate(observations), world.tick)
         changed = {}
         offset = 0
-        for density, cells in plumes:
+        for chunk, density, cells in plumes:
             end = offset + len(cells[0])
-            changed[id(density)] = cells, learned[offset:end] * density[cells][:, None]
+            west, east, south, north = physics._horizontal_flux(density, chunk.wind, diffuse)
+            up, down = physics._vertical_flux(density, chunk.wind, chunk.roof)
+            amounts = (west, east, down, up, south, north)
+            physical = np.column_stack([amount[cells] for amount in amounts])
+            mass = density[cells][:, None]
+            # 风吹与扩散决定输运的底线，模型给浓烟提供有限修正。
+            proposal = np.clip(learned[offset:end] * mass, .75 * physical, 1.25 * physical)
+            proposal *= mass / np.maximum(mass, proposal.sum(axis=1, keepdims=True))
+            for amount, values in zip(amounts, proposal.T, strict=True):
+                amount[cells] = values
+            changed[id(density)] = (west, east, south, north), (up, down)
             offset = end
 
         def horizontal(density, wind, diffuse):
-            cells, flux = changed[id(density)]
-            amounts = physics._horizontal_flux(density, wind, diffuse)
-            for amount, direction in zip(amounts, (0, 1, 4, 5), strict=True):
-                amount[cells] = flux[:, direction]
-            return amounts
+            return changed[id(density)][0]
 
         def vertical(density, wind, roof):
-            cells, flux = changed[id(density)]
-            up, down = physics._vertical_flux(density, wind, roof)
-            up[cells], down[cells] = flux[:, 3], flux[:, 2]
-            return up, down
+            return changed[id(density)][1]
 
         physics._transport(world, field, diffuse=diffuse, buoyancy=True, horizontal=horizontal, vertical=vertical)
 

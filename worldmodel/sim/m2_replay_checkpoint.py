@@ -18,7 +18,6 @@ from worldmodel.sim.timeskip_ref import (
 _MAX_HOTSPOTS = 4
 _STEP_BUDGET_NS = 1_850_000
 _ACTIVE_AND_REPLAY_BUDGET_NS = 5_400_000
-_MAX_RECALL_TICKS = 120
 
 
 def _signature(targets, reads):
@@ -167,11 +166,14 @@ class ReplayCheckpoints:
 
     def pump(self, simulator, started):
         deadline = min(perf_counter_ns() + _STEP_BUDGET_NS, started + _ACTIVE_AND_REPLAY_BUDGET_NS)
+        self.advance_until(simulator, deadline)
+
+    def advance_until(self, simulator, deadline, *, interrupted=None):
         clock = simulator.world.tick
         while self.order:
             progressed = False
             for _ in range(len(self.order)):
-                if perf_counter_ns() >= deadline:
+                if perf_counter_ns() >= deadline or (interrupted is not None and interrupted()):
                     return
                 coord = self.order.popleft()
                 job = self.jobs.get(coord)
@@ -191,7 +193,8 @@ class ReplayCheckpoints:
         if job is None:
             return False
         world, records = simulator.world, simulator.records
-        if world.tick - job.world.tick > _MAX_RECALL_TICKS or not job.valid(simulator, coord):
+        # 通过流水与接缝校验的旧检查点也能承接余下步骤，避免重算已经确认的历史。
+        if not job.valid(simulator, coord):
             return False
         while job.world.tick < world.tick:
             if not job.advance(simulator, coord):

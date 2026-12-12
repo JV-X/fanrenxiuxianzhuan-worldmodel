@@ -1,6 +1,8 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter_ns
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -125,3 +127,57 @@ class StreamedWaterTests(unittest.TestCase):
         self.assertNotIn((0, 0), checkpoints.jobs)
         service.handle({"op": "teleport", "position": [64., .875, 64.]})
         self.assertGreater(simulator.world.chunks[0, 0].water_depth[22, 0], .20)
+
+    def test_delayed_valid_checkpoint_resumes_from_its_last_computed_step(self):
+        replays = []
+
+        def counted_matter(world, context):
+            if context.replaying:
+                replays.append(world.tick)
+            DEFAULT_STAGES[2](world, context)
+
+        service = SimulationService(backends={'C': {'counted': counted_matter}}, default_backends={'C': 'counted'})
+        self.addCleanup(service.close)
+        origin = [64., .875, 64.]
+        service.handle({'op': 'start', 'ruleset': 'm2', 'flat_ground': 0., 'active_radius': 0, 'position': origin,
+                        'm2_entities': [{'id': 'm2:log', 'material': 'dry_wood', 'pos': [42., .5, 64.],
+                                         'static': True, 'burning': True, 'temp': 475.,
+                                         'fire_intensity': .9, 'fuel': .013}]})
+        service.handle({'op': 'teleport', 'position': [448., .875, 64.]})
+        simulator = service._simulator
+        checkpoints = simulator.replay_checkpoints
+        job = checkpoints.jobs[(0, 0)]
+        service.handle({'op': 'step', 'ticks': 36})
+        completed = job.world.tick
+        self.assertGreaterEqual(completed, 18)
+        # 模拟其他热点占满活动步的检查点预算。
+        with patch.object(checkpoints, 'pump'):
+            service.handle({'op': 'step', 'ticks': 150})
+        self.assertTrue(job.valid(simulator, (0, 0)))
+        replays.clear()
+        service.handle({'op': 'teleport', 'position': origin})
+        self.assertEqual(replays, list(range(completed + 1, 187)))
+        self.assertEqual([event.tick for event in simulator.records.events.values() if event.kind == 'burnout'], [18])
+
+    def test_idle_replay_yields_to_new_requests_and_catches_up_without_advancing_live_clock(self):
+        service = SimulationService()
+        self.addCleanup(service.close)
+        service.handle({'op': 'start', 'ruleset': 'm2', 'flat_ground': 0., 'active_radius': 0,
+                        'position': [64., .875, 64.], 'm2_entities': [
+                            {'id': 'm2:log', 'material': 'dry_wood', 'pos': [42., .5, 64.],
+                             'static': True, 'burning': True, 'temp': 475., 'fire_intensity': .9, 'fuel': .013},
+                        ]})
+        service.handle({'op': 'teleport', 'position': [448., .875, 64.]})
+        simulator = service._simulator
+        checkpoints = simulator.replay_checkpoints
+        job = checkpoints.jobs[(0, 0)]
+        with patch.object(checkpoints, 'pump'):
+            service.handle({'op': 'step', 'ticks': 4})
+        service.advance_offscreen_idle(perf_counter_ns() + 50_000_000, interrupted=lambda: True)
+        self.assertEqual(job.world.tick, 0)
+        self.assertEqual(len(simulator.records.events), 0)
+        for _ in range(4):
+            service.advance_offscreen_idle(perf_counter_ns() + 50_000_000)
+        self.assertEqual(simulator.world.tick, 4)
+        self.assertEqual(job.world.tick, 4)
+        self.assertIn((0, 0), simulator.records.offscreen)

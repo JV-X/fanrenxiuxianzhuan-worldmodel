@@ -248,8 +248,9 @@ class _PacedClock:
         self.origin = perf_counter_ns() + phase
         self.lag = []
 
-    def next(self, tick):
+    def next(self, tick, service):
         due = self.origin + tick * 1_000_000_000 // TICK_RATE
+        service.advance_offscreen_idle(due - 1_000_000)
         remaining = due - perf_counter_ns()
         if remaining > 0:
             sleep(remaining / 1e9)
@@ -268,7 +269,7 @@ def _sample_steps(service, stop, actions, mid, hotspots, clock=None):
         while cursor < boundary - 1:
             advance = min(1 if clock is not None else MAX_STEP_BATCH, boundary - 1 - cursor)
             if clock is not None:
-                clock.next(cursor + 1)
+                clock.next(cursor + 1, service)
             service.handle({"op": "step", "ticks": advance}, step_timings=tick_samples)
             cursor += advance
             sample_count += 1
@@ -276,16 +277,18 @@ def _sample_steps(service, stop, actions, mid, hotspots, clock=None):
         if boundary <= stop:
             requests = actions.get(boundary, [])
             is_water = any(request["kind"] == "water" for request in requests)
-            before = _offscreen_hotspots(service, hotspots) if is_water else None
             if clock is not None:
-                clock.next(boundary)
+                clock.next(boundary, service)
+            if is_water:
+                before = [_checkpoint_status(service, spot) for spot in hotspots]
             service.handle({"op": "step", "actions": requests}, step_timings=tick_samples)
             cursor = boundary
             sample_count += 1
             offscreen.update(spot.name for spot in hotspots if spot.coord in service._simulator.records.offscreen)
             if is_water:
                 water_steps.append({"tick": boundary + 1, "step_ms": tick_samples[-1] / 1e6,
-                                    "offscreen_before": before, "offscreen_after": _offscreen_hotspots(service, hotspots)})
+                                    "offscreen_before": [spot["hotspot"] for spot in before if spot["offscreen"]],
+                                    "checkpoints_before": before, "offscreen_after": _offscreen_hotspots(service, hotspots)})
             if mid == boundary:
                 yield "mid", (cursor + 1, tick_samples)
     if len(tick_samples) != stop or service._simulator.world.tick != stop + 1:

@@ -44,6 +44,7 @@ ACTIVE_RADIUS = 2
 RETAINED_TERRAIN_CHUNKS = 96
 MAX_STEP_BATCH = 240
 MAX_AMBIENT_PROBES = 16
+_IDLE_REPLAY_BUDGET_NS = 16_000_000
 QUERY_OPS = {
     "chunk_data", "chunk_surface", "local_ambient", "m2_identity", "m2_environment", "m2_geography", "m2_state",
     "m2_water_optics",
@@ -569,6 +570,17 @@ class SimulationService:
         self._last_m2_results = tuple(m2_results)
         return events
 
+    def advance_offscreen_idle(self, deadline=None, *, interrupted=None):
+        """用等下一条请求的空隙补离屏历史，输入到达时交还同一条执行线程。"""
+        simulator = self._simulator
+        if simulator is None or not simulator.replay_checkpoints.order:
+            return
+        limit = perf_counter_ns() + _IDLE_REPLAY_BUDGET_NS
+        deadline = limit if deadline is None else min(deadline, limit)
+        trace = self._candidate_trace
+        with (nullcontext() if trace is None else trace.in_world_step(simulator.world.tick)):
+            simulator.replay_checkpoints.advance_until(simulator, deadline, interrupted=interrupted)
+
     def switch_module(self, request):
         if self._locked_backends is not None:
             raise ValueError('发行包使用随包验收的世界模型')
@@ -865,7 +877,13 @@ def _json_float(value):
     return number
 
 
-def serve(service, source, target, *, measure_steps=False):
+def serve(service, source, target, *, measure_steps=False, idle_replay=False):
+    if idle_replay:
+        from select import select
+
+        def input_ready():
+            return bool(select((source,), (), (), 0)[0])
+
     for line in source:
         reply = {"ok": False}
         try:
@@ -891,6 +909,8 @@ def serve(service, source, target, *, measure_steps=False):
             encoded = json.dumps(reply, ensure_ascii=True, separators=(",", ":"))
         target.write(encoded + "\n")
         target.flush()
+        if idle_replay:
+            service.advance_offscreen_idle(interrupted=input_ready)
 
 
 def _load_backends(specifications):

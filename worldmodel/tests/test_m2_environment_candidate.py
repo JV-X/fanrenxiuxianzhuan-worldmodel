@@ -83,6 +83,21 @@ class M2EnvironmentCandidateTests(unittest.TestCase):
         self.assertNotEqual(smoke[2, 5, 5], reference[2, 5, 5])
         self.assertAlmostEqual(smoke.sum(), reference.sum(), places=12)
 
+    def test_release_does_not_let_smoke_weights_erase_transport_in_the_wind_direction(self):
+        from worldmodel.ml.m2_environment_release import ReleaseEnvironment
+
+        actual = WorldState(WorldKey(726), flat_ground=0.)
+        expected = WorldState(actual.key, flat_ground=0.)
+        for world in (actual, expected):
+            chunk = world.chunk((0, 0))
+            chunk.smoke[1, 5, 5] = .5
+            chunk.wind[..., 2] = 8.
+        ReleaseEnvironment(self.weights(rise=.2))._transport(actual, 'smoke', diffuse=.009, buoyancy=True)
+        stage_a_environment._transport(expected, 'smoke', diffuse=.009, buoyancy=True)
+        reference = expected.chunk((0, 0)).smoke[1, 6, 5]
+        self.assertGreater(reference, 0.)
+        self.assertGreaterEqual(actual.chunk((0, 0)).smoke[1, 6, 5], .75 * reference)
+
     def weights(self, *, temperature=0., wind=0., east=0., rise=0., wetting=0.):
         from worldmodel.ml.m2_environment_candidate import A_FEATURES, A_TARGETS
 

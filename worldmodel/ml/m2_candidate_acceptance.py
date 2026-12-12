@@ -178,7 +178,7 @@ def _cold_pond(case, factory):
     return _check(passed, metrics=metrics, returns=returns)
 
 
-def evaluate_candidate(directory, dataset, manifest):
+def evaluate_candidate(directory, dataset, manifest, *, realtime=False, progress=None):
     directory = Path(directory)
     exam_sources = m2_grader.load_manifest(manifest)
     cases = {case['id']: case for paper in exam_sources['papers'] for case in paper['cases']}
@@ -195,15 +195,27 @@ def evaluate_candidate(directory, dataset, manifest):
     try:
         checksums = traces[-1].summary(sample_limit=0)['checkpoints']
         data = _data_evidence(directory, dataset, checksums)
+        if progress is not None:
+            progress('六簇权重与正式制样核对完成，开始 M1 七组复验。')
         service.handle({'op': 'start', 'ruleset': 'm2', 'seed': SEED, 'active_radius': 1,
                         'm2_world': {'geography': True}})
         service.handle({'op': 'step', 'ticks': TICK_RATE})
         m1 = _grade_m1_candidate(service, traces[-1])
     finally:
         service.close()
+    if progress is not None:
+        progress(f'M1 七组完成，{m1["passed_cases"]}/{m1["offline_cases"]} 题通过。开始复验两套 M2 冻卷。')
     m2 = m2_grader.grade_exam(manifest_path=manifest, service_factory=create)
+    if progress is not None:
+        progress('两套 M2 冻卷复验结束，开始冷潭和多热点离屏测量。')
     cold = _cold_pond(cases['B-580'], create)
-    burn = wet_fire(service_factory=create, legacy_fallback=True)
+
+    def hot_progress(index, mode, route):
+        p99 = route['step_latency']['p99_ms']
+        progress(f'热区种子 {index} 的 {mode} 路线完成，世界步 P99 为 {p99:.3f} 毫秒。')
+
+    burn = wet_fire(service_factory=create, legacy_fallback=True, paced=realtime,
+                    progress=hot_progress if progress is not None else None)
     activation = max((trace.summary(sample_limit=0)['step_activation']['max_online_active_parameters'] or 0
                       for trace in traces), default=0)
     routing = _routing(traces)
@@ -212,6 +224,8 @@ def evaluate_candidate(directory, dataset, manifest):
     size = sum(weight['bytes'] for weight in checksums.values())
     lifecycle = next(row for paper in m2['papers'] for row in paper['cases'] if row['id'] == 'A-159')
     custody = next(row for paper in m2['papers'] for row in paper['cases'] if row['id'] == 'A-04')
+    if progress is not None:
+        progress('热区测量完成，开始十分钟三路线身份与生死对照。')
     precise_lifecycle = _conservation(create)
     results = {
         'candidate_binding': _check(executed == set(CLUSTERS), checksums=checksums, executed=sorted(executed)),
@@ -224,7 +238,9 @@ def evaluate_candidate(directory, dataset, manifest):
         'routing': _check(executed == set(CLUSTERS) and all(
             min(families) > 0 and min(count for group in experts for count in group) > 0
             for families, experts in routing.values()), routed_counts=routing),
-        'main_loop_p99': _check(burn['gates']['main_loop_p99_under_8_ms'], timings=burn['latency']),
+        'main_loop_p99': _check(burn['gates']['main_loop_p99_under_8_ms']
+                                and burn['gates'].get('paced_p99_start_lag_under_one_tick', not realtime),
+                                realtime=realtime, timings=burn['latency']),
         'conservation': _check(lifecycle['passed'] and custody['passed'] and precise_lifecycle['status'] == 'passed',
                                migration=lifecycle, unique_item=custody, ten_minute=precise_lifecycle),
         'burn_return': _check(burn['passed'], evidence=burn),

@@ -189,6 +189,23 @@ class M2AcceptanceTests(unittest.TestCase):
         self.assertEqual(json.loads(stdout.getvalue()), {"status": "passed"})
         self.assertIn("开始 M2 替换复验", stderr.getvalue())
 
+    def test_six_cluster_acceptance_can_run_on_the_real_world_clock(self):
+        from worldmodel.ml import m2_acceptance, m2_candidate_acceptance
+
+        def verify(weights, dataset, _manifest, *, realtime, progress):
+            self.assertEqual((weights, dataset), (Path('weights'), Path('dataset')))
+            self.assertTrue(realtime)
+            progress('开始真实时钟热区测量')
+            return {'status': 'passed'}
+
+        stdout, stderr = StringIO(), StringIO()
+        args = ['m2_acceptance', '--weights', 'weights', '--dataset', 'dataset', '--realtime']
+        with patch.object(m2_candidate_acceptance, 'evaluate_candidate', side_effect=verify), \
+                patch.object(sys, 'argv', args), redirect_stdout(stdout), redirect_stderr(stderr):
+            self.assertEqual(m2_acceptance.main(), 0)
+        self.assertEqual(json.loads(stdout.getvalue()), {'status': 'passed'})
+        self.assertIn('开始真实时钟热区测量', stderr.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

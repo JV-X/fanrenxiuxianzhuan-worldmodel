@@ -2,6 +2,7 @@
 
 from argparse import ArgumentParser
 from contextlib import redirect_stdout
+import os
 from pathlib import Path
 import sys
 
@@ -44,7 +45,7 @@ def main(argv=None):
         except (OSError, ValueError) as error:
             parser.error(str(error))
         try:
-            serve(service, sys.stdin, output, measure_steps=args.step_timings)
+            serve(service, sys.stdin, output, measure_steps=args.step_timings, idle_replay=os.name == 'posix')
         finally:
             service.close()
 
