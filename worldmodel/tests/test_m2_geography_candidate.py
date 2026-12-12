@@ -242,6 +242,29 @@ class M2GeographyCandidateTests(unittest.TestCase):
         self.assertEqual(quadrants, {(True, True), (True, False), (False, True), (False, False)})
         self.assertTrue(set(map(tuple, training['positions'])).isdisjoint(map(tuple, development['positions'])))
 
+    def test_map_and_active_air_share_native_field_with_candidate_biome_bonus(self):
+        from worldmodel.ml.m2_geography_candidate import GeographyCandidate
+        from worldmodel.runtime.service import SimulationService
+
+        trace = CandidateTrace({'G': self.weights('native-sources', outputs=12, spirit=(.8, .0, .0))})
+        candidate = GeographyCandidate(trace)
+        service = SimulationService(backends={'G': {'candidate': candidate}}, default_backends={'G': 'candidate'})
+        self.addCleanup(service.close)
+        for point in ([1244., 45., 256.], [16000., 45., 9000.]):
+            with self.subTest(point=point):
+                service.handle({'op': 'start', 'ruleset': 'm2', 'active_radius': 0, 'position': point,
+                                'm2_world': {'geography': True}})
+                air = service.query({'op': 'm2_environment', 'positions': [point]})['field'][0]['spirit']
+                map_value = service.query({'op': 'm2_geography', 'position': point})['geography']
+                self.assertAlmostEqual(map_value['spirit_background'], air, places=12)
+                if point[0] == 1244.:
+                    self.assertGreater(map_value['spirit_vein'], 0.)
+                    self.assertGreater(map_value['spirit_eye'], 0.)
+                    self.assertGreater(air, .1 + map_value['spirit_vein'] + map_value['spirit_eye'])
+                else:
+                    self.assertEqual(map_value['spirit_background'], .1)
+                    self.assertEqual((map_value['spirit_vein'], map_value['spirit_eye']), (0., 0.))
+
 
 if __name__ == "__main__":
     unittest.main()

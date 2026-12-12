@@ -9,13 +9,14 @@ import numpy as np
 from worldmodel.chunks.collision import GroundCollider
 from worldmodel.chunks.generator_ref import generate_chunk
 from worldmodel.chunks.m2_geography import (
-    LANDMARKS, M2_BIOMES, SPIRIT_SOURCE_GROUPS, ChunkGenerator, _landmark_record, _legacy_sea_at,
-    _sea_bed_grid, _sea_protection_grid, _sea_record, _smoothstep, _SURFACE_SPIRIT_BONUSES,
+    LANDMARKS, M2_BIOMES, ChunkGenerator, _EYE_FIELD, _landmark_record, _legacy_sea_at,
+    _sea_bed_grid, _sea_protection_grid, _sea_record, _smoothstep, _SURFACE_SPIRIT_BONUSES, _VEIN_FIELD,
     _world_biome_weights, decorate_m2_generator, permission_zone_at, sea_at,
 )
 from worldmodel.chunks.macro_map import climate_grid
 from worldmodel.ml.m2_candidate_trace import CandidateTrace
 from worldmodel.ml.m2_geography_features import GEOGRAPHY_FEATURES, GEOGRAPHY_TARGETS, G_MAP_TARGETS, geography_features
+from worldmodel.schema.cultivation_field import blend_spirit
 from worldmodel.schema.units import CHUNK_SIZE_M, SURFACE_CELL_M, SURFACE_CELLS, ChunkCoord, Position, chunk_at
 from worldmodel.schema.world_state import WorldKey, vector3
 
@@ -182,12 +183,14 @@ class _BoundGeography:
         x, y, z = vector3(position)
         terrain = self(key, chunk_at(x, z))
         weights = self._biomes_at(terrain, x, z)
-        point = geography_features(key, x, z, y=y)
-        values = self._candidate._predict(point[None, :], self._tick())[0]
         if self._candidate._has_seafloor:
-            # 蓝图给出灵脉和灵眼的有效范围，范围内的强度由模型预测。
-            active = [any((x - sx) ** 2 + (y - sy) ** 2 + (z - sz) ** 2 < radius ** 2
-                          for (sx, sy, sz), radius, _ in sources) for sources in SPIRIT_SOURCE_GROUPS.values()]
-            values[_BIOMES + 1:_OUTPUTS] *= active
-            values[_BIOMES] = max(.1, values[_BIOMES]) if any(active) else .1
+            # 地图和吐纳共用固定灵源契约。候选群系决定同一块地的灵气增益。
+            conditions = {'moon_phase': 0., 'rain': 0., 'roof': 0.}
+            vein = _VEIN_FIELD.sample((x, y, z), **conditions)['spirit']
+            eye = _EYE_FIELD.sample((x, y, z), **conditions)['spirit']
+            background = blend_spirit(.1, (vein, eye), float(weights @ _SURFACE_SPIRIT_BONUSES))
+            values = np.r_[weights, background, vein, eye]
+        else:
+            point = geography_features(key, x, z, y=y)
+            values = self._candidate._predict(point[None, :], self._tick())[0]
         return _geography_record((x, y, z), weights, values, self.sea_at(key, (x, y, z)))

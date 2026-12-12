@@ -553,6 +553,7 @@ def main():
     parser.add_argument("--backend", action="append", default=[], metavar="STAGE:NAME=MODULE:CALLABLE",
                         help="参测路线使用与运行服务相同的后端注册方式，始终在场保留独立参考")
     parser.add_argument("--checkpoint", action="append", default=[], metavar="STAGE:NAME=FILE")
+    parser.add_argument('--weights', type=Path, help='参测路线加载目录中的六份 M2 候选权重')
     parser.add_argument("--checkpoint-device", choices=("cpu", "gpu"), default="cpu")
     parser.add_argument("--environment-device", choices=("cpu", "gpu"))
     parser.add_argument("--output", type=Path)
@@ -562,19 +563,35 @@ def main():
     parser.add_argument('--parallel-routes', type=int, default=1, help='参考模式下并行运行的实时时钟路线数')
     args = parser.parse_args()
     try:
+        if args.weights is not None and (args.checkpoint or args.backend):
+            raise ValueError('--weights 与逐阶段指定的后端不能同时使用')
         path = args.output.resolve() if args.output is not None else None
         if path is not None and (not path.is_relative_to(_ASSETS) or path == _ASSETS):
             raise ValueError("热区复验报告须写到 assets/ 下")
         if path is not None and any(path == Path(spec.partition("=")[2]).resolve() for spec in args.checkpoint):
             raise ValueError("热区复验报告必须使用独立路径")
 
-        def service():
+        def legacy_service():
             backends = register_checkpoints(args.checkpoint, _load_backends(args.backend),
                                            device=args.checkpoint_device, environment_device=args.environment_device)
             if any(len(names) != 1 for names in backends.values()):
                 raise ValueError("每个阶段只能指定一个参测后端")
             defaults = {stage: next(iter(names)) for stage, names in backends.items()}
             return SimulationService(backends=backends, default_backends=defaults)
+
+        factory = legacy_service if args.checkpoint or args.backend else SimulationService
+        if args.weights is not None:
+            from worldmodel.ml.m2_backends import candidate_service
+            from worldmodel.ml.m2_candidate_trace import CandidateTrace
+            from worldmodel.ml.m2_experts import CLUSTERS
+
+            weights = {name: args.weights / f'{name}.safetensors' for name in CLUSTERS}
+            if path is not None and path in (file.resolve() for file in weights.values()):
+                raise ValueError('热区复验报告必须使用独立路径')
+            source = CandidateTrace(weights)
+
+            def factory():
+                return candidate_service(source)[0]
 
         def progress(index, mode, route):
             steps = route["step_latency"]
@@ -586,7 +603,7 @@ def main():
         result = evaluate(ticks=args.seconds * TICK_RATE, seed_indices=tuple(args.seed_index or (100_071, 100_072)),
                           modes=("present", *args.route) if args.route else _ROUTES,
                           legacy_fallback=args.legacy_fallback, progress=progress,
-                          service_factory=SimulationService if not (args.checkpoint or args.backend) else service,
+                          service_factory=factory,
                           paced=args.realtime, parallel_routes=args.parallel_routes)
         report = json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2)
         if path is not None:
