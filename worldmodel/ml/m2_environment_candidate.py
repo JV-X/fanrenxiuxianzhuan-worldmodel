@@ -15,7 +15,7 @@ from worldmodel.sim.m2_atmosphere import Atmosphere, _CHANNELS, _MAX_CELL, _MIN_
 from worldmodel.sim.m2_sea_weather import SeaWeather
 
 
-A_RECIPE_ID = "layered-weather-and-air-transport-v4"
+A_RECIPE_ID = "layered-weather-and-air-transport-v5"
 _WEATHER_COLUMNS = (
     "base_temp_c", "base_humidity", "warmth", "sun", "air_layer", "regional_rain", "regional_storm",
     "mean_height_m", "mean_roof_cover", "mean_water_heat_contact", "mean_prior_humidity", "mean_prior_fog",
@@ -280,6 +280,7 @@ class EnvironmentCandidate:
         reference._transport(world, field, diffuse=diffuse, buoyancy=True, horizontal=horizontal, vertical=vertical)
 
     def __call__(self, world, context):
+        self._trace.begin_implicit_world(world)
         reference.step(world, context, publish=self._publish, transport=self._transport)
 
     def refresh(self, world, coords):
@@ -396,15 +397,22 @@ def environment_frames(key, configuration):
     ]})
     frames = []
     reference.add_smoke(world, vent, configuration["pulses"]["miasma"])
+
     def publish(world, geometry, sun, warmth):
         fog = False
+        conditions, targets = [], []
         for coord, chunk in sorted(world.chunks.items()):
             projection = _WeatherProjection(world, geometry, coord, sun, warmth)
             humidity, fog_before = chunk.humidity.copy(), chunk.fog.copy()
             fog |= reference._publish_weather(world, geometry, chunk, coord, sun, warmth)
-            coefficients = projection.teacher_coefficients(humidity, fog_before)
-            rows = _weather_rows(projection.features)
-            frames.extend(_format_frames(rows, np.arange(len(rows)), coefficients, _WEATHER_TASK, world.tick))
+            conditions.append(projection.features)
+            targets.append(projection.teacher_coefficients(humidity, fog_before))
+        observations = np.concatenate(conditions)
+        _, mapping = _unique_rows(observations)
+        # 保留参考观测的重复行及标签，首行与运行端去重后的首行一致。
+        order = np.argsort(mapping, kind="stable")
+        frames.extend(_format_frames(_weather_rows(observations), order, np.concatenate(targets),
+                                     _WEATHER_TASK, world.tick))
         return fog
 
     def transport(world, field, diffuse=0., buoyancy=False):

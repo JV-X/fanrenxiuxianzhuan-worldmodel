@@ -58,6 +58,29 @@ class M2TimeskipCandidateTests(unittest.TestCase):
         self.assertEqual(model.statistics["scheduler_ticks"], 48)
         self.assertEqual(trace.summary()["executed_clusters"], [])
 
+    def test_fixed_river_current_next_to_cold_pond_keeps_learning_enabled(self):
+        initial, end, model, trace = self.run_pond(ice_rate=.002, river_neighbor=True)
+        self.assertGreater(model.statistics["learned_ice_ticks"], 0)
+        self.assertGreater(end, initial)
+        self.assertGreater(trace.summary()["routes"]["T"]["rows"], 0)
+
+    def test_fixed_fast_water_cannot_accumulate_ice_below_freezing(self):
+        model, _ = self.candidate(still_ice_m_per_s_per_c=.003)
+        world = WorldState(WorldKey(8070450532247929400), flat_ground=0.)
+        river = world.chunk((0, 0))
+        river.base_temp = -8.
+        river.water_depth[12, 12:14] = river.base_water_depth[12, 12:14] = .5
+        river.water_flow[12, 12, 0] = .9
+        simulator = Simulator(world)
+        for _ in range(72):
+            simulator.step()
+        fast_ice, slow_ice = river.ice[12, 12:14].copy()
+
+        self.assertTrue(model.advance_gap(world, simulator.records, world.tick + 48))
+        self.assertEqual(river.ice[12, 12], fast_ice)
+        self.assertGreater(river.ice[12, 13], slow_ice)
+        np.testing.assert_array_equal(river.water_flow[12, 12], (.9, 0.))
+
     def test_m1_and_mobile_water_stay_on_causal_replay(self):
         for ruleset, mobile in (("m1", False), ("m2", True)):
             with self.subTest(ruleset=ruleset, mobile=mobile):
@@ -156,13 +179,17 @@ class M2TimeskipCandidateTests(unittest.TestCase):
             trace = CandidateTrace({"T": path})
         return TimeskipCandidate(trace), trace
 
-    def run_pond(self, ice_rate, *, peer_x=192., ruleset="m2", mobile=False, load_ice=None):
+    def run_pond(self, ice_rate, *, peer_x=192., ruleset="m2", mobile=False, load_ice=None, river_neighbor=False):
         model, trace = self.candidate(still_ice_m_per_s_per_c=ice_rate)
         world = WorldState(WorldKey(8070450532247929400), flat_ground=0.)
         pond = world.chunk((0, 0))
         pond.base_temp = -8.
         pond.water_depth[10:14, 10:14] = pond.base_water_depth[10:14, 10:14] = .5
         pond.ice[10:14, 10:14] = .05
+        if river_neighbor:
+            river = world.chunk((1, 0))
+            river.water_depth[5, 5] = river.base_water_depth[5, 5] = .7
+            river.water_flow[5, 5, 0] = .9
         if load_ice is not None:
             pond.water_depth[10:14, 10:14] = pond.base_water_depth[10:14, 10:14] = 1.6
         world.add(Entity("player", "flesh", (peer_x, .875, 64.), kind="player"))

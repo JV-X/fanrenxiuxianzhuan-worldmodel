@@ -1,6 +1,7 @@
 """在短时预算内结算热点的离屏历史，并随存档保存已完成的进度。"""
 
 from collections import deque
+from copy import deepcopy
 from dataclasses import asdict
 from hashlib import sha256
 import json
@@ -15,7 +16,8 @@ from worldmodel.sim.timeskip_ref import (
 
 
 _MAX_HOTSPOTS = 4
-_STEP_BUDGET_NS = 2_500_000
+_STEP_BUDGET_NS = 1_850_000
+_ACTIVE_AND_REPLAY_BUDGET_NS = 5_400_000
 _MAX_RECALL_TICKS = 120
 
 
@@ -80,7 +82,7 @@ class _ReplayJob:
                 raise ValueError('无效的热点检查点记录')
             self.world.offscreen_coords = _ReplayBoundary(self.regions)
         self.world.sea_weather = world.sea_weather
-        self.records.offscreen = boundary
+        self.records.offscreen = deepcopy(boundary)
         self.origins = {identity: _region(entity.pos) for identity, entity in self.saved.entities.items()}
         for peer in self.saved.neighbors:
             self.origins.update({identity: _region(entity.pos)
@@ -163,8 +165,8 @@ class ReplayCheckpoints:
             self.jobs[coord] = _ReplayJob(simulator, coord)
             self.order.append(coord)
 
-    def pump(self, simulator):
-        deadline = perf_counter_ns() + _STEP_BUDGET_NS
+    def pump(self, simulator, started):
+        deadline = min(perf_counter_ns() + _STEP_BUDGET_NS, started + _ACTIVE_AND_REPLAY_BUDGET_NS)
         clock = simulator.world.tick
         while self.order:
             progressed = False

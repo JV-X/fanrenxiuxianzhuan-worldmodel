@@ -209,6 +209,16 @@ class M2DatasetTests(unittest.TestCase):
                 self.dataset.export_m2_dataset(path, scope="production")
         self.assertFalse(path.exists())
 
+    def test_expanded_previews_have_six_real_supervision_contracts(self):
+        path = self.export(expanded=True, clusters=self.dataset.CLUSTERS, start=180_128, count=2)
+        report = self.dataset.audit_m2_dataset(path)
+        self.assertFalse(report['production_ready'])
+        self.assertEqual(tuple(report['schemas']), self.dataset.CLUSTERS)
+        for clusters in report['frames_by_split_and_cluster'].values():
+            self.assertTrue(all(count > 0 for count in clusters.values()))
+        self.assertTrue(all(recipe.production_ready for recipe in self.dataset._recipes(
+            self.dataset.CLUSTERS, expanded=True).values()))
+
     def test_having_a_lock_file_is_insufficient_to_export_production(self):
         exam = self.copy_draft_exam()
         exam.with_suffix(".lock.json").write_text("{}", encoding="utf-8")
@@ -229,6 +239,21 @@ class M2DatasetTests(unittest.TestCase):
         with patch.object(self.dataset, "M2_EXAM_PATH", exam):
             with self.assertRaisesRegex(ValueError, "配置"):
                 self.dataset.export_m2_dataset(self.root / "overlap")
+
+    def test_training_preserves_contiguous_world_steps_without_merging_independent_trajectories(self):
+        rows = ([{"tick": 7}, {"tick": 7}, {"tick": 8}],
+                [{"tick": 8}, {"tick": 8}, {}, {}, {"tick": 8}])
+
+        def replay(path, require_production, collect):
+            for frames in rows:
+                collect({"split": "training", "cluster": "A",
+                         "frames": [{"features": [1.], "targets": [2.], **frame} for frame in frames]})
+            return {"schemas": {"A": {"features": ["before"], "targets": ["after"]}}}
+
+        with patch.object(self.dataset, "_scan", side_effect=replay):
+            train = self.dataset.load_m2_split(self.root / "m2", "training", "A")
+        np.testing.assert_array_equal(train.route_groups, [0, 0, 1, 2, 2, 3, 4, 5])
+        self.assertFalse(train.route_groups.flags.writeable)
 
 
 if __name__ == "__main__":

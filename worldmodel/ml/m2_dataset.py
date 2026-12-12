@@ -43,6 +43,7 @@ class M2Split:
     targets: np.ndarray
     feature_names: tuple[str, ...]
     target_names: tuple[str, ...]
+    route_groups: np.ndarray | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,27 +220,30 @@ def _recipes(clusters, *, expanded=False, declared=None):
             from worldmodel.ml import m2_environment_candidate as source
 
             recipe = _Recipe(source.A_RECIPE_ID, source.A_FEATURES, source.A_TARGETS, source.A_SOURCES,
-                             source.environment_configuration, source.environment_frames, source.environment_probe_key)
+                             source.environment_configuration, source.environment_frames, source.environment_probe_key,
+                             production_ready=True)
         elif cluster == 'B':
             from worldmodel.ml import m2_physics_candidate as source
 
             recipe = _Recipe('media-and-controlled-motion-v2', source.PHYSICS_FEATURES, source.PHYSICS_TARGETS,
-                             source.PHYSICS_SOURCES, source.physics_configuration, source.physics_frames)
+                             source.PHYSICS_SOURCES, source.physics_configuration, source.physics_frames,
+                             production_ready=True)
         elif cluster == 'C':
             from worldmodel.ml import m2_matter_candidate as source
 
             recipe = _Recipe(source.C_RECIPE_ID, source.C_FEATURES, source.C_TARGETS, source.C_SOURCES,
-                             source.configure_matter, source.matter_frames)
+                             source.configure_matter, source.matter_frames, production_ready=True)
         elif cluster == 'D':
             from worldmodel.ml import m2_ecology_candidate as source
 
             recipe = _Recipe(source.D_RECIPE_ID, source.D_FEATURES, source.D_TARGETS, source.D_SOURCES,
-                             source.ecology_configuration, source.ecology_frames, source.ecology_probe_key)
+                             source.ecology_configuration, source.ecology_frames, source.ecology_probe_key,
+                             production_ready=True)
         else:
             from worldmodel.ml import m2_timeskip_candidate as source
 
             recipe = _Recipe(source.T_RECIPE_ID, source.T_FEATURES, source.T_TARGETS, source.T_SOURCES,
-                             source.timeskip_configuration, source.timeskip_frames)
+                             source.timeskip_configuration, source.timeskip_frames, production_ready=True)
         recipes[cluster] = recipe
     return recipes
 
@@ -482,23 +486,32 @@ def read_m2_dataset(path: Path, *, require_production: bool = False) -> Iterator
 def _load_cluster_splits(path, splits, cluster, require_production):
     if any(split not in SPLITS for split in splits) or cluster not in CLUSTERS:
         raise ValueError("M2 样本用途或专家簇无效")
-    columns = {split: ([], []) for split in splits}
+    columns = {split: ([], [], []) for split in splits}
 
     def collect(row):
         if row["split"] in columns and row["cluster"] == cluster:
-            features, targets = columns[row["split"]]
+            features, targets, groups = columns[row["split"]]
+            group = groups[-1] if groups else -1
+            previous_tick = None
             for frame in row["frames"]:
+                tick = frame.get("tick")
+                if tick is None or tick != previous_tick:
+                    group += 1
+                previous_tick = tick
                 features.append(frame["features"])
                 targets.append(frame["targets"])
+                groups.append(group)
 
     audit = _scan(path, require_production, collect)
     samples = {}
-    for split, (features, targets) in columns.items():
+    for split, (features, targets, groups) in columns.items():
         if not features:
             raise ValueError(f"M2 数据清单没有 {cluster} 簇的 {split} 样本")
         schema = audit['schemas'][cluster]
+        route_groups = np.asarray(groups, dtype=np.int64)
+        route_groups.flags.writeable = False
         samples[split] = M2Split(np.asarray(features, dtype=np.float32), np.asarray(targets, dtype=np.float32),
-                                 tuple(schema['features']), tuple(schema['targets']))
+                                 tuple(schema['features']), tuple(schema['targets']), route_groups)
     return samples, audit
 
 

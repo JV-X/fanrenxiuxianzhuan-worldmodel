@@ -16484,7 +16484,6 @@
               "op": "eq",
               "value": true,
               "critical": true,
-              "partial": true,
               "criterion": "一次离开 600 秒，分两次各离开 300 秒，回访均重新加载目标区"
             },
             {
@@ -16493,7 +16492,6 @@
               "op": "eq",
               "value": true,
               "critical": true,
-              "partial": true,
               "criterion": "在场冰面先增厚再回融，终点仍有冰层"
             },
             {
@@ -16502,7 +16500,6 @@
               "op": "le",
               "value": 0.01,
               "critical": true,
-              "partial": true,
               "criterion": "一次离开后所有池面格与在场对照的最大冰厚差不超过 0.01 米"
             },
             {
@@ -16511,7 +16508,6 @@
               "op": "le",
               "value": 0.01,
               "critical": true,
-              "partial": true,
               "criterion": "分次回访后所有池面格与在场对照的最大冰厚差不超过 0.01 米"
             }
           ]
@@ -16632,7 +16628,6 @@
               "op": "eq",
               "value": true,
               "critical": true,
-              "partial": true,
               "criterion": "一次离开 600 秒，分两次各离开 300 秒，回访均重新加载燃烧区"
             },
             {
@@ -16641,7 +16636,6 @@
               "op": "eq",
               "value": true,
               "critical": true,
-              "partial": true,
               "criterion": "在场参考先发生带火矿石破碎，300 秒后指定木料才点火并燃尽，三种事件均只发生一次"
             },
             {
@@ -16650,7 +16644,6 @@
               "op": "eq",
               "value": true,
               "critical": true,
-              "partial": true,
               "criterion": "一次离开与在场的火势和破碎永久事件按时刻、类型、来源与目标完全一致"
             },
             {
@@ -16659,7 +16652,6 @@
               "op": "eq",
               "value": true,
               "critical": true,
-              "partial": true,
               "criterion": "分次回访与在场的火势和破碎永久事件按时刻、类型、来源与目标完全一致"
             },
             {
@@ -16668,7 +16660,6 @@
               "op": "eq",
               "value": true,
               "critical": true,
-              "partial": true,
               "criterion": "指定矿石的三个碎片确实生成，三条路线的加载区实体身份一致"
             }
           ]
@@ -16764,7 +16755,6 @@
               "op": "eq",
               "value": true,
               "critical": true,
-              "partial": true,
               "criterion": "在附近角色关门的当步，密封容器内的火熄灭，关闭期间不再耗燃料"
             },
             {
@@ -16773,7 +16763,6 @@
               "op": "eq",
               "value": true,
               "critical": true,
-              "partial": true,
               "criterion": "原角色开门后木料凭余热重新点燃，恢复消耗原来的燃料"
             },
             {
@@ -16782,7 +16771,6 @@
               "op": "eq",
               "value": true,
               "critical": true,
-              "partial": true,
               "criterion": "没有靠近通风装置的玩家开门失败，火始终熄灭且凭余热不能再燃"
             },
             {
@@ -16791,7 +16779,6 @@
               "op": "eq",
               "value": true,
               "critical": true,
-              "partial": true,
               "criterion": "同样的关门开门操作对普通旧式容器不改供氧或改写事件，里面的火持续耗燃料"
             },
             {
@@ -16800,7 +16787,6 @@
               "op": "eq",
               "value": true,
               "critical": true,
-              "partial": true,
               "criterion": "在场、一次回访、分次回访并读档获得相同的关门、熄火、开门和点火身份及步号"
             }
           ]
@@ -16825,8 +16811,7 @@
               "op": "eq",
               "value": true,
               "criterion": "六条路线走同一世界时钟，离场路线确实让两个热点离开活动窗口",
-              "critical": true,
-              "partial": true
+              "critical": true
             },
             {
               "rule": "R11-08",
@@ -16834,8 +16819,7 @@
               "op": "eq",
               "value": true,
               "criterion": "参考路线在两个水口都实际出现双向过水",
-              "critical": true,
-              "partial": true
+              "critical": true
             },
             {
               "rule": "R11-08",
@@ -16843,8 +16827,7 @@
               "op": "eq",
               "value": true,
               "criterion": "两处热点各出现断氧、复燃、燃尽和破碎，碎片编号可查询",
-              "critical": true,
-              "partial": true
+              "critical": true
             },
             {
               "rule": "R11-08",
@@ -16852,8 +16835,7 @@
               "op": "eq",
               "value": true,
               "criterion": "六条路线逐笔水账的世界步、接缝坐标、方向与体积一致",
-              "critical": true,
-              "partial": true
+              "critical": true
             },
             {
               "rule": "R11-08",
@@ -16861,8 +16843,7 @@
               "op": "eq",
               "value": true,
               "criterion": "六条路线的通风、点火、熄火、燃尽、破碎事件身份和世界步完全一致",
-              "critical": true,
-              "partial": true
+              "critical": true
             },
             {
               "rule": "R11-08",
@@ -16870,8 +16851,7 @@
               "op": "le",
               "value": 1e-10,
               "criterion": "两处热点及供水区逐格最深偏差不超过 10⁻¹⁰ 米",
-              "critical": true,
-              "partial": true
+              "critical": true
             },
             {
               "rule": "R11-08",
@@ -16879,8 +16859,7 @@
               "op": "eq",
               "value": true,
               "criterion": "破碎后的原件编号、碎片编号与碎片坐标在六条路线一致",
-              "critical": true,
-              "partial": true
+              "critical": true
             },
             {
               "rule": "R11-08",
@@ -16888,8 +16867,7 @@
               "op": "eq",
               "value": true,
               "criterion": "冷读档时两个热点确实离屏，分别作为档后首个回访目标复验",
-              "critical": true,
-              "partial": true
+              "critical": true
             }
           ]
         }

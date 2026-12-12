@@ -14,6 +14,7 @@ from safetensors.numpy import save_file
 
 CLUSTERS = ("G", "A", "B", "C", "D", "T")
 ONLINE_CLUSTERS = ("A", "B", "C", "D")
+ONLINE_PARAMETER_LIMIT = 4_100_000
 WEIGHT_FORMAT = "m2-structured-top2-v1"
 
 
@@ -26,6 +27,7 @@ class ExpertConfig:
     families: int
     experts_per_family: int
     width: int
+    step_shared_routes: bool = False
 
     def __post_init__(self):
         if self.cluster not in CLUSTERS:
@@ -35,6 +37,8 @@ class ExpertConfig:
             raise ValueError("专家簇的各项维度须为正整数")
         if min(self.families, self.experts_per_family) < 2:
             raise ValueError("两层 Top-2 各需要至少两个候选")
+        if type(self.step_shared_routes) is not bool or self.step_shared_routes and self.cluster not in ONLINE_CLUSTERS:
+            raise ValueError("只有在线专家簇可以共享同一步的路由")
 
     @property
     def parameter_shapes(self):
@@ -75,6 +79,10 @@ class ExpertConfig:
     def active_parameters_per_row(self):
         return self.parameters_for_routes(2, 4)
 
+    @property
+    def maximum_step_parameters(self):
+        return self.active_parameters_per_row if self.step_shared_routes else self.parameters
+
 
 # 输入与输出宽度可由接线方覆盖，表内默认值用于估算容量。
 _PRODUCTION = {
@@ -92,7 +100,8 @@ def production_config(cluster, inputs=None, outputs=None):
         raise ValueError(f"未知 M2 专家簇：{cluster}")
     default_inputs, default_outputs, context, families, specialists, width = _PRODUCTION[cluster]
     return ExpertConfig(cluster, default_inputs if inputs is None else inputs,
-                        default_outputs if outputs is None else outputs, context, families, specialists, width)
+                        default_outputs if outputs is None else outputs, context, families, specialists, width,
+                        step_shared_routes=cluster in ONLINE_CLUSTERS)
 
 
 @dataclass(frozen=True)
@@ -220,14 +229,19 @@ class M2Predictor:
     def predict(self, features):
         return self.predict_with_routes(features)[0]
 
-    def predict_with_routes(self, features):
+    def predict_with_routes(self, features, *, route_anchors=None, fixed_route=None):
+        """同组从锚行选专家。固定路由用于同一步后续批次，门控权重仍逐行求值。"""
         config = self.config
         data = np.asarray(features, dtype=np.float32)
         if data.ndim != 2 or data.shape[1] != config.inputs or not np.isfinite(data).all():
             raise ValueError(f"{config.cluster} 簇特征需要有限的 [N,{config.inputs}] 数组")
+        anchors = None if route_anchors is None else np.broadcast_to(route_anchors, len(data))
         context = _silu(self._affine("shared", (data - self.feature_mean) / self.feature_scale))
         logits = self._affine("family_router", context)
-        families = top_two(logits, np)
+        if fixed_route is None:
+            families = top_two(logits if anchors is None else logits[anchors], np)
+        else:
+            families = np.broadcast_to(fixed_route.families, (len(data), 2))
         family_gates = _softmax(np.take_along_axis(logits, families, axis=-1))
         experts = np.empty((len(data), 2, 2), dtype=np.intp)
         result = np.zeros((len(data), config.outputs), dtype=np.float32)
@@ -235,7 +249,11 @@ class M2Predictor:
             rows, family_positions = np.nonzero(families == family)
             encoded = _silu(self._affine("family_encode", context[rows], family))
             logits = self._affine("specialist_router", encoded, family)
-            specialists = top_two(logits, np)
+            if fixed_route is None:
+                routed = logits if anchors is None else logits[np.searchsorted(rows, anchors[rows])]
+                specialists = top_two(routed, np)
+            else:
+                specialists = fixed_route.experts[0, family_positions]
             experts[rows, family_positions] = specialists
             specialist_gates = _softmax(np.take_along_axis(logits, specialists, axis=-1))
             for specialist in np.unique(specialists):

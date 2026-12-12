@@ -7,12 +7,14 @@ import numpy as np
 
 class M2ExpertTests(unittest.TestCase):
     def test_production_capacity_accounts_for_all_weights_and_live_routes(self):
-        from worldmodel.ml.m2_experts import production_capacity, production_config
+        from worldmodel.ml.m2_experts import ONLINE_CLUSTERS, ONLINE_PARAMETER_LIMIT, production_capacity, production_config
 
         capacity = production_capacity()
         self.assertEqual(tuple(capacity.by_cluster), ("G", "A", "B", "C", "D", "T"))
         self.assertTrue(22_000_000 <= capacity.parameters <= 25_000_000)
-        self.assertLessEqual(capacity.online_active_per_row, 4_100_000)
+        step_total = sum(capacity.by_cluster[cluster].maximum_step_parameters for cluster in ONLINE_CLUSTERS)
+        self.assertEqual(step_total, capacity.online_active_per_row)
+        self.assertLessEqual(step_total, ONLINE_PARAMETER_LIMIT)
         for cluster, config in capacity.by_cluster.items():
             self.assertEqual(config.parameters, sum(np.prod(shape) for shape in config.parameter_shapes.values()))
             self.assertEqual(config.cluster, cluster)
@@ -115,6 +117,39 @@ class M2ExpertTests(unittest.TestCase):
         self.assertGreater(np.count_nonzero(usage.family_counts), 2)
         self.assertEqual(usage.expert_counts.sum(), 4 * len(predicted))
 
+    def test_grouped_mlx_and_numpy_use_the_same_routes_and_row_weights(self):
+        try:
+            import mlx.core as mx
+        except ImportError:
+            self.skipTest("需要安装 MLX")
+        from worldmodel.ml.m2_experts import ExpertConfig, M2Predictor
+        from worldmodel.ml.m2_train import M2Network, _route_anchors, _training_batches
+
+        config = ExpertConfig("C", 3, 2, context=4, families=4, experts_per_family=4, width=5,
+                              step_shared_routes=True)
+        rng = np.random.default_rng(14)
+        x = rng.normal(size=(13, config.inputs)).astype(np.float32)
+        weights = {name: rng.normal(0, .3, shape).astype(np.float32) for name, shape in config.parameter_shapes.items()}
+        predictor = M2Predictor(config, weights)
+        groups = np.repeat([2, 5, 9], [4, 6, 3])
+        batches = list(_training_batches(rng, len(x), 5, groups))
+        self.assertEqual(sorted(row for rows, _ in batches for row in rows), list(range(len(x))))
+        self.assertEqual(sorted(len(rows) for rows, _ in batches), [3, 4, 6])
+        for rows, anchors in batches:
+            np.testing.assert_array_equal(groups[rows], groups[rows[anchors]])
+        anchors = _route_anchors(groups)
+        values, trace = predictor.predict_with_routes(x, route_anchors=anchors)
+        np.testing.assert_array_equal(trace.families, trace.families[anchors])
+        np.testing.assert_array_equal(trace.experts, trace.experts[anchors])
+        with mx.stream(mx.cpu):
+            model = M2Network(config)
+            model.load_weights([(name, mx.array(value)) for name, value in predictor.weights.items()])
+            ml_values, families, experts, _, _ = model.route(mx.array(x), mx.array(anchors))
+            mx.eval(ml_values, families, experts)
+        np.testing.assert_array_equal(np.asarray(families), trace.families)
+        np.testing.assert_array_equal(np.asarray(experts), trace.experts)
+        np.testing.assert_allclose(np.asarray(ml_values), values, rtol=1e-6, atol=1e-6)
+
     def test_resume_from_disk_matches_uninterrupted_training(self):
         try:
             import mlx.core as mx
@@ -128,9 +163,12 @@ class M2ExpertTests(unittest.TestCase):
         mask = np.ones_like(y, dtype=bool)
         mask[::2, 1] = False
         y[~mask] = np.nan
-        config = ExpertConfig("A", 1, 2, context=3, families=3, experts_per_family=3, width=5)
-        first = train_cluster(config, x, y, output_mask=mask, epochs=2, batch_size=7, seed=12, device=mx.cpu)
-        complete = train_cluster(config, x, y, output_mask=mask, epochs=4, batch_size=7, seed=12, device=mx.cpu)
+        config = ExpertConfig("A", 1, 2, context=3, families=3, experts_per_family=3, width=5, step_shared_routes=True)
+        groups = np.arange(len(x)) // 3
+        first = train_cluster(config, x, y, output_mask=mask, epochs=2, batch_size=7, seed=12, device=mx.cpu,
+                              route_groups=groups)
+        complete = train_cluster(config, x, y, output_mask=mask, epochs=4, batch_size=7, seed=12, device=mx.cpu,
+                                 route_groups=groups)
         with tempfile.TemporaryDirectory() as directory:
             train_path = Path(directory) / "resume.safetensors"
             weight_path = Path(directory) / "inference.safetensors"
@@ -140,7 +178,8 @@ class M2ExpertTests(unittest.TestCase):
             exported = M2Predictor.load(weight_path)
         np.testing.assert_array_equal(exported.predict(x), first.predictor.predict(x))
         np.testing.assert_array_equal(restored.predictor.predict(x), first.predictor.predict(x))
-        resumed = train_cluster(config, x, y, output_mask=mask, epochs=2, resume=restored, device=mx.cpu)
+        resumed = train_cluster(config, x, y, output_mask=mask, epochs=2, resume=restored, device=mx.cpu,
+                                route_groups=groups)
         np.testing.assert_array_equal(resumed.predictor.predict(x), complete.predictor.predict(x))
         np.testing.assert_array_equal(resumed.losses, complete.losses)
 

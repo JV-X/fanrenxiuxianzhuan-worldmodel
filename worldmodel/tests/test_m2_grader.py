@@ -10,15 +10,16 @@ from worldmodel.runtime.service import SimulationService
 
 
 class M2GraderTests(unittest.TestCase):
-    def test_draft_executes_both_papers_and_exposes_rule_gaps(self):
+    def test_draft_executes_both_papers_and_covers_every_rule(self):
         from worldmodel.exams.m2_grader import grade_exam
 
         report = grade_exam(draft=True)
         self.assertEqual(report["status"], "draft")
-        self.assertFalse(report["coverage"]["complete"])
+        self.assertTrue(report["coverage"]["complete"])
         self.assertEqual(report["coverage"]["required"], 132)
-        self.assertIn("R11-08", report["coverage"]["missing"])
-        self.assertIn("R11-08", report["coverage"]["partial"])
+        self.assertEqual(report["coverage"]["covered"], 132)
+        self.assertEqual(report["coverage"]["missing"], [])
+        self.assertEqual(report["coverage"]["partial"], [])
         self.assertEqual([paper["id"] for paper in report["papers"]], ["A", "B"])
         self.assertTrue(all(paper["checks_passed"] for paper in report["papers"]), report)
         checks = {check["metric"]: check["actual"] for paper in report["papers"]
@@ -84,7 +85,10 @@ class M2GraderTests(unittest.TestCase):
 
         with TemporaryDirectory() as directory:
             manifest = Path(directory, "manifest.json")
-            manifest.write_bytes(MANIFEST_PATH.read_bytes())
+            data = json.loads(MANIFEST_PATH.read_bytes())
+            paper_b = next(paper for paper in data['papers'] if paper['id'] == 'B')
+            paper_b['cases'] = [case for case in paper_b['cases'] if case['id'] != 'B-583']
+            manifest.write_text(json.dumps(data), encoding='utf-8')
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 grade_exam(manifest_path=manifest)
             with self.assertRaisesRegex(ValueError, "覆盖"):

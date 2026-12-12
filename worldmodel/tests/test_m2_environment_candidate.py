@@ -1,3 +1,4 @@
+from itertools import groupby
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -122,6 +123,18 @@ class M2EnvironmentCandidateTests(unittest.TestCase):
             self.assertTrue(np.isfinite(outputs).all())
             self.assertGreaterEqual(np.unique(inputs[:, :3], axis=0).shape[0], 3)
             self.assertTrue((outputs[:, 6:] > 0).any())
+
+    def test_reference_group_starts_with_the_same_weather_row_as_runtime_deduplication(self):
+        from worldmodel.ml.m2_environment_candidate import _unique_rows, environment_configuration, environment_frames
+
+        key = WorldKey(m2_seed_for("development", 902))
+        _, config = environment_configuration("development", key.seed)
+        observations = environment_frames(key, config)
+        for tick, group in groupby(observations, key=lambda frame: frame["tick"]):
+            weather = np.asarray([frame["features"] for frame in group if frame["features"][0]], dtype=np.float32)
+            with self.subTest(tick=tick):
+                ordered, _ = _unique_rows(weather)
+                np.testing.assert_array_equal(weather[0], ordered[0])
 
     def test_learned_moisture_rate_controls_local_dampness_under_rain(self):
         from worldmodel.ml.m2_environment_candidate import EnvironmentCandidate

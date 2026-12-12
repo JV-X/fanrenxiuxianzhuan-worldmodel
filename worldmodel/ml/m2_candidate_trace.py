@@ -1,6 +1,6 @@
 """由实际候选推理收集权重身份、两级路由和逐步参数并集。"""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from hashlib import sha256
@@ -8,10 +8,11 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
+from weakref import WeakKeyDictionary
 
 import numpy as np
 
-from worldmodel.ml.m2_experts import CLUSTERS, ONLINE_CLUSTERS, M2Predictor
+from worldmodel.ml.m2_experts import CLUSTERS, ONLINE_CLUSTERS, ONLINE_PARAMETER_LIMIT, M2Predictor, RouteTrace
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ class _Load:
 class _Usage:
     families: np.ndarray
     experts: np.ndarray
+    fixed_route: RouteTrace | None = None
 
     def include(self, usage):
         self.families |= usage.families
@@ -79,12 +81,22 @@ class CandidateTrace:
                              for cluster in CLUSTERS if cluster in checkpoints}
         self._initialize_counts()
 
+    def check_online_budget(self):
+        total = sum(source.predictor.config.maximum_step_parameters
+                    for cluster, source in self._checkpoints.items() if cluster in ONLINE_CLUSTERS)
+        if total > ONLINE_PARAMETER_LIMIT:
+            raise ValueError(f"M2 在线权重无法保证每步激活上限：{total:,} > {ONLINE_PARAMETER_LIMIT:,}")
+
     def _initialize_counts(self):
         self._loads = {cluster: _Load.empty(source.predictor.config) for cluster, source in self._checkpoints.items()}
         self._ticks: dict[tuple[int, int], dict[str, _Usage]] = {}
         self._world = 0
+        self._world_count = 0
+        self._direct_worlds = WeakKeyDictionary()
+        self._direct_timeline = ContextVar('m2_candidate_direct_timeline', default=None)
         self._execution_tick = ContextVar('m2_candidate_execution_tick', default=None)
         self._lock = Lock()
+        self._routing_lock = Lock()
 
     def fork(self):
         """保留同一份已加载权重，独立记录另一条路线的世界步。"""
@@ -95,7 +107,20 @@ class CandidateTrace:
 
     def begin_world(self):
         with self._lock:
-            self._world += 1
+            self._world_count += 1
+            self._world = self._world_count
+        self._direct_timeline.set(None)
+
+    def begin_implicit_world(self, world):
+        """直跑考题复用阶段对象时，按各自世界实例登记独立时间线。"""
+        if self._execution_tick.get() is not None:
+            return
+        with self._lock:
+            timeline = self._direct_worlds.get(world)
+            if timeline is None:
+                self._world_count += 1
+                timeline = self._direct_worlds[world] = self._world_count
+        self._direct_timeline.set(timeline)
 
     @contextmanager
     def in_world_step(self, tick):
@@ -111,20 +136,32 @@ class CandidateTrace:
             raise ValueError("M2 候选调用步号须为非负整数")
         if cluster not in self._checkpoints:
             raise ValueError(f"没有已加载的 {cluster} 簇候选权重")
-        world = self._world
         executing = self._execution_tick.get()
+        direct = self._direct_timeline.get() if cluster in ONLINE_CLUSTERS and executing is None else None
+        key = (self._world if direct is None else direct, tick if executing is None else executing)
         predictor = self._checkpoints[cluster].predictor
-        values, routes = predictor.predict_with_routes(features)
-        stats = routes.statistics(predictor.config)
-        if stats.rows:
-            usage = _Usage(stats.family_counts > 0, stats.expert_counts > 0)
-            with self._lock:
-                self._loads[cluster].add(stats)
-                uses = self._ticks.setdefault((world, tick if executing is None else executing), {})
-                if cluster in uses:
-                    uses[cluster].include(usage)
-                else:
-                    uses[cluster] = usage
+        shared = predictor.config.step_shared_routes
+        with self._routing_lock if shared else nullcontext():
+            selection = None
+            if shared:
+                with self._lock:
+                    previous = self._ticks.get(key, {}).get(cluster)
+                if previous is not None:
+                    selection = previous.fixed_route
+            values, routes = predictor.predict_with_routes(features, route_anchors=0 if shared else None,
+                                                           fixed_route=selection)
+            stats = routes.statistics(predictor.config)
+            if stats.rows:
+                if shared and selection is None:
+                    selection = RouteTrace(routes.families[:1].copy(), routes.experts[:1].copy())
+                usage = _Usage(stats.family_counts > 0, stats.expert_counts > 0, selection)
+                with self._lock:
+                    self._loads[cluster].add(stats)
+                    uses = self._ticks.setdefault(key, {})
+                    if cluster in uses:
+                        uses[cluster].include(usage)
+                    else:
+                        uses[cluster] = usage
         return values
 
     def summary(self, *, sample_limit=20):

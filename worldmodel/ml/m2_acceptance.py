@@ -197,6 +197,7 @@ def main():
                         help="M2 A、B 卷共用的考卷清单")
     parser.add_argument('--weights', type=Path, help='六簇权重及对应训练报告所在目录')
     parser.add_argument('--dataset', type=Path, help='候选使用的正式数据清单')
+    parser.add_argument('--replace-through', choices=('G', 'A', 'B', 'C', 'D', 'T'), help='只开启到指定专家簇，逐簇复验')
     parser.add_argument("--output", type=Path, help="另存报告，路径须在项目的 assets/ 内")
     args = parser.parse_args()
     output = args.output.resolve() if args.output is not None else None
@@ -207,10 +208,19 @@ def main():
         if output in tuple(path.resolve() for path in inputs):
             parser.error("--output 不能覆盖 M2 考卷清单或冻结锁")
 
-    if (args.weights is None) != (args.dataset is None):
+    if args.replace_through is not None and (args.weights is None or args.dataset is not None):
+        parser.error('--replace-through 需要 --weights，逐簇全卷复验不读取数据目录')
+    if args.replace_through is None and (args.weights is None) != (args.dataset is None):
         parser.error('--weights 和 --dataset 需要一起指定')
     try:
-        if args.weights is None:
+        if args.replace_through is not None:
+            from worldmodel.ml.m2_candidate_acceptance import grade_cluster_replacement
+            from worldmodel.ml.m2_experts import CLUSTERS
+
+            chosen = CLUSTERS[:CLUSTERS.index(args.replace_through) + 1]
+            weights = {cluster: args.weights / f'{cluster}.safetensors' for cluster in chosen}
+            report = grade_cluster_replacement(weights, args.manifest)
+        elif args.weights is None:
             report = args.run(args.manifest)
         else:
             from worldmodel.ml.m2_candidate_acceptance import evaluate_candidate

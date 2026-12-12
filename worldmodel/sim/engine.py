@@ -4,6 +4,7 @@ from dataclasses import replace
 from math import hypot
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from time import perf_counter_ns
 from typing import TYPE_CHECKING
 
 from worldmodel.schema.cultivation_field import CultivationField
@@ -100,6 +101,7 @@ class Simulator:
              m2_events: list | None = None, m2_actions: "tuple[SceneAction, ...]" = ()) -> tuple[Event, ...]:
         from worldmodel.sim.timeskip_ref import deliver_pending
 
+        replay_started = perf_counter_ns() if self.replay_checkpoints.order else None
         scene = self.world.cultivation_runtime
         if m2_actions and scene is None:
             raise ValueError("修仙动作需要已配置的 M2 场景")
@@ -165,8 +167,8 @@ class Simulator:
             from worldmodel.sim.cold_pond_isolation import record_player_isolation
 
             record_player_isolation(self.world, self.records, context, m2_actions=m2_actions, m2_events=m2_events)
-        if self.replay_checkpoints.order:
-            self.replay_checkpoints.pump(self)
+        if replay_started is not None and self.replay_checkpoints.order:
+            self.replay_checkpoints.pump(self, replay_started)
         return tuple(context.events)
 
     def unload(self, coord: ChunkCoord, *, discard_clean: bool = False) -> None:

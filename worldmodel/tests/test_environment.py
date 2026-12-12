@@ -343,6 +343,29 @@ class EnvironmentTests(unittest.TestCase):
             add_light(world, torch, .5)
             self.assertGreater(rays.call_count, before_geometry_sync)
 
+    def test_flat_ground_point_light_skips_underground_rays_and_keeps_every_visible_cell(self):
+        from unittest.mock import patch
+        from worldmodel.sim import stage_a_environment
+        from worldmodel.sim.environment_geometry import geometry_for
+        from worldmodel.sim.geometry import line_blocked
+
+        world = _world()
+        _rock(world, '岩墙', (68, 7, 68), (2, 7, 12))
+        _advance(world, 1)
+        torch = (60., 2., 68.)
+        chunk = world.chunks[0, 0]
+        points = geometry_for(world).grids[0, 0].points
+        distances = np.sqrt(np.sum((points - torch) ** 2, axis=-1))
+        expected = chunk.light.copy()
+        for index in zip(*np.nonzero(distances < 24.)):
+            if not line_blocked(world, torch, tuple(points[index])):
+                expected[index] = min(1., expected[index] + (1. - distances[index] / 24.) ** 2)
+
+        with patch.object(stage_a_environment, 'line_blocked', wraps=line_blocked) as terrain_rays:
+            add_light(world, torch, 1.)
+        np.testing.assert_array_equal(chunk.light, expected)
+        self.assertEqual(terrain_rays.call_count, 0)
+
     def test_r10_04_timed_weather_and_summed_wind_ease_back_to_climate(self):
         world = _world()
         point = (60, 2, 68)

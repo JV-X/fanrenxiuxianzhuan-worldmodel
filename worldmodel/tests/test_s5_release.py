@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from worldmodel.runtime.s5_release import ACCEPTANCE_CHECKS, accepted_weights, verify_loaded_weights
+from worldmodel.runtime.service import SimulationService
 
 
 class ReleaseBindingTests(TestCase):
@@ -35,3 +36,21 @@ class ReleaseBindingTests(TestCase):
             path.write_text(json.dumps(receipt))
             with self.assertRaisesRegex(ValueError, "11 项"):
                 accepted_weights(path)
+
+    def test_ecology_projection_only_reports_the_current_window(self):
+        service = SimulationService()
+        self.addCleanup(service.close)
+        opened = service.handle({"op": "start", "ruleset": "m2", "flat_ground": 0., "active_radius": 0,
+                                 "m2_world": {"ecology": {"creatures": [
+                                     {"id": "m2:local", "position": [60., .875, 64.]},
+                                     {"id": "m2:distant", "position": [320., .875, 64.]},
+                                 ]}}})
+        self.assertIn('ecology', opened['m2_observation_domains'])
+        query = {'op': 'm2_state', 'domain': 'ecology'}
+        whole = service.query(query)['scene']['creatures']
+        near = service.query(query | {'visible_only': True})['scene']['creatures']
+        self.assertEqual(len(whole), 2)
+        self.assertEqual([row['id'] for row in near], ['m2:local'])
+        service.handle({'op': 'teleport', 'position': [320., .875, 64.]})
+        near = service.query(query | {'visible_only': True})['scene']['creatures']
+        self.assertEqual([row['id'] for row in near], ['m2:distant'])

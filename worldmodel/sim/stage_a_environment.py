@@ -206,20 +206,29 @@ def _publish_weather(world, geometry, chunk, coord, sun, warmth):
     gust = 1.0 + 0.018 * np.sin(grid.gust_phase + world.tick * DT * 0.09)
     magnitude = (1.0 - 0.90 * cover) * flow * gust
     chunk.wind[:] = regional_wind * LAYER_WIND * np.asarray(magnitude)[..., None]
-    if isinstance(drift, np.ndarray) and drift.any():
+    has_drift = isinstance(drift, np.ndarray) and drift.any()
+    if has_drift:
         scaled_drift = drift * np.hypot(chunk.wind[..., 0], chunk.wind[..., 2])
         chunk.wind[..., 0] -= 0.33 * scaled_drift * sin(bearing)
         chunk.wind[..., 1] += 0.13 * abs(scaled_drift)
         chunk.wind[..., 2] += 0.33 * scaled_drift * cos(bearing)
-    speed = np.sqrt(np.sum(np.square(chunk.wind), axis=-1))
-    if speed.max() > WIND_LIMIT:
-        chunk.wind *= (WIND_LIMIT / np.maximum(WIND_LIMIT, speed))[..., None]
-        np.minimum(speed, WIND_LIMIT, out=speed)
-
     water = _near_water(chunk)
     temp = chunk.base_temp + 4.0 * warmth - 0.006 * y
     temp += (16.0 - temp) * 0.28 * water
     chunk.temp[:] = temp + (16.0 - temp) * 0.8 * cover
+    dry_steady = (np.isscalar(water) and water == 0. and not np.any(rain) and 0. <= chunk.base_humidity <= .75
+                  and not chunk.fog.any() and np.all(chunk.humidity == chunk.base_humidity))
+    # 无水、无雾且湿度已到目标浓度时，只需守住原风速上限。
+    if (dry_steady and not has_drift and regional_wind.ndim == 1
+            and hypot(*regional_wind) * (1.18 * 1.018) * float(np.max(flow)) < WIND_LIMIT - 1e-9):
+        return False
+    speed = np.sqrt(np.sum(np.square(chunk.wind), axis=-1))
+    if speed.max() > WIND_LIMIT:
+        chunk.wind *= (WIND_LIMIT / np.maximum(WIND_LIMIT, speed))[..., None]
+        np.minimum(speed, WIND_LIMIT, out=speed)
+    if dry_steady:
+        return False
+
     humid_target = np.clip(chunk.base_humidity + 0.61 * chunk.rain + 0.32 * water + 0.075 * chunk.fog, 0.0, 1.0)
     dry_rate = 0.055 + 0.106 * chunk.light + 0.004 * np.maximum(0, chunk.temp - 12.0) + 0.014 * speed
     humid_gain = humid_target - chunk.humidity
@@ -378,7 +387,9 @@ def _light_factors(world, geometry, position, radius, source, coords, ground, bl
         points = grid.points
         delta = points - position
         distance = np.sqrt(np.sum(delta**2, axis=-1))
-        visible = [index for index in zip(*np.nonzero(distance < radius))
+        # 格心在自身地表以下时，射线到达前必定已经穿过该处地表。
+        above_ground = points[..., 1] >= ground[coord][1::2, 1::2] - 4 * EPSILON
+        visible = [index for index in zip(*np.nonzero((distance < radius) & above_ground))
                    if not (any(box_contact(position, delta[index], center, half) is not None
                                for _, center, half in blockers)
                            if min(position[1], points[index][1]) > high

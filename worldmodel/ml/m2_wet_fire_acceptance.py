@@ -415,7 +415,7 @@ def _reference_evidence(scene, observations):
 
 def evaluate(*, ticks=_FULL_TICKS, seed_indices=(100_071, 100_072), modes=_ROUTES,
              service_factory=SimulationService, reference_factory=SimulationService, legacy_fallback=False,
-             progress=None, paced=False):
+             progress=None, paced=False, parallel_routes=1):
     """对照真正运行的服务，缩短的路线只用于调试。"""
     if type(ticks) is not int or ticks < 192 or ticks % 2:
         raise ValueError("热区总步数须为至少 192 的偶数")
@@ -426,8 +426,11 @@ def evaluate(*, ticks=_FULL_TICKS, seed_indices=(100_071, 100_072), modes=_ROUTE
     m1 = grader.load_manifest()["groups"]
     m2 = m2_grader.load_manifest(draft=True)["papers"]
     exam_cases = [case for paper in (*m1, *m2) for case in paper["cases"]]
-    if paced and (service_factory is not SimulationService or reference_factory is not SimulationService):
-        raise ValueError('并行实时时钟模式要求各路线独立启动参考服务')
+    if type(parallel_routes) is not int or not 1 <= parallel_routes <= 8:
+        raise ValueError('热区并行路线数须为 1 至 8')
+    if parallel_routes > 1 and (not paced or service_factory is not SimulationService
+                               or reference_factory is not SimulationService):
+        raise ValueError('并行路线要求各自启动有真实时钟的参考服务')
     scenarios = []
     samples = {mode: defaultdict(list) for mode in modes}
     scenes = {}
@@ -439,11 +442,11 @@ def evaluate(*, ticks=_FULL_TICKS, seed_indices=(100_071, 100_072), modes=_ROUTE
 
     def prepare_result(scene, mode):
         return _once(scene, ticks, mode, reference_factory if mode == 'present' else service_factory,
-                     legacy_fallback=legacy_fallback)
+                     legacy_fallback=legacy_fallback, pace_phase=0 if paced else None)
 
-    if paced:
+    if parallel_routes > 1:
         tasks = tuple((index, mode) for index in seed_indices for mode in modes)
-        with ProcessPoolExecutor(max_workers=min(8, len(tasks))) as pool:
+        with ProcessPoolExecutor(max_workers=min(parallel_routes, len(tasks))) as pool:
             futures = {key: pool.submit(_once, scenes[key[0]], ticks, key[1], SimulationService,
                                         legacy_fallback=legacy_fallback, pace_phase=order * 4_000_000)
                        for order, key in enumerate(tasks)}
@@ -453,7 +456,7 @@ def evaluate(*, ticks=_FULL_TICKS, seed_indices=(100_071, 100_072), modes=_ROUTE
     for index, scene in scenes.items():
         routes = {}
         for mode in modes:
-            result, observations, times, legacy = (scheduled[index, mode] if paced else prepare_result(scene, mode))
+            result, observations, times, legacy = (scheduled[index, mode] if scheduled else prepare_result(scene, mode))
             for name, values in times.items():
                 samples[mode][name].extend(values)
             if mode == "present":
@@ -481,6 +484,11 @@ def evaluate(*, ticks=_FULL_TICKS, seed_indices=(100_071, 100_072), modes=_ROUTE
                         "latency": {name: latency_ms(values) for name, values in old_samples.items()},
                         "same_water_and_fire": all(_water_difference(reference[0], row[0]) is None
                                                    and reference[1] == row[1] for row in old_observations),
+                        "same_water_depth_and_entity_state": all(
+                            _compare_state(reference[3], row[3])
+                            and _surface_errors(reference[2], row[2])["water_depth"] <= 1e-10
+                            for row in old_observations
+                        ),
                     }
             routes[mode] = result
             if progress is not None:
@@ -515,9 +523,21 @@ def evaluate(*, ticks=_FULL_TICKS, seed_indices=(100_071, 100_072), modes=_ROUTE
         "cold_first_return_p99_at_most_1_second": meets("cold_first_return_latency", 1_000., inclusive=True),
         "cold_load_and_return_p99_at_most_1_second": meets("cold_load_and_return_latency", 1_000., inclusive=True),
     }
+    if legacy_fallback:
+        old = [scenario["routes"]["cold"]["legacy_fallback"] for scenario in scenarios if "cold" in modes]
+        gates["legacy_fallback_water_fire_and_state"] = bool(old) and all(
+            row["removed_checkpoints"] == len(row["first_returns"]) > 0
+            and all(spot["offscreen"] and spot["checkpoint_lag_ticks"] is None for spot in row["first_returns"])
+            and row["same_water_and_fire"] and row["same_water_depth_and_entity_state"] for row in old
+        )
+        gates["legacy_fallback_p99_at_most_1_second"] = bool(old) and all(
+            row["latency"][field]["count"] > 0 and row["latency"][field]["p99_ms"] <= 1_000.
+            for row in old for field in ("return", "load_and_return")
+        )
     return {"layout_family": _LAYOUT, "world_ticks": ticks, "tick_rate": TICK_RATE,
+            "parallel_routes": parallel_routes,
             "timing_scope": {"step": "24 Hz 世界步，含区域同步，排除协议响应组装。",
-                             "clock": "真实 24 Hz 起步，同时保留迟到量，路线在独立进程运行。" if paced else "连续无等待执行。",
+                             "clock": "真实 24 Hz 起步，保留迟到量。" if paced else "连续无等待执行。",
                              "return": "正式服务 teleport 进入至快照返回。",
                              "cold": "由一台新服务载入存档后第一次 teleport 至快照返回。",
                              "load_and_return": "新服务初始化、读档至第一次回访快照返回的分段计时之和。",
@@ -538,7 +558,8 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--legacy-fallback", action="store_true", help="使用同一份去掉可选检查点的档案另测旧档回退")
     parser.add_argument("--require-pass", action="store_true", help="任何验收未通过时返回非零退出码")
-    parser.add_argument('--realtime', action='store_true', help='另用真实 24 Hz 时钟，独立进程并行跑各参考路线')
+    parser.add_argument('--realtime', action='store_true', help='按真实 24 Hz 时钟执行测量')
+    parser.add_argument('--parallel-routes', type=int, default=1, help='参考模式下并行运行的实时时钟路线数')
     args = parser.parse_args()
     try:
         path = args.output.resolve() if args.output is not None else None
@@ -562,13 +583,11 @@ def main():
                   f"{returns['count']} 次回访",
                   file=sys.stderr, flush=True)
 
-        if args.realtime and (args.checkpoint or args.backend):
-            raise ValueError('--realtime 当前需要独立的参考服务')
         result = evaluate(ticks=args.seconds * TICK_RATE, seed_indices=tuple(args.seed_index or (100_071, 100_072)),
                           modes=("present", *args.route) if args.route else _ROUTES,
                           legacy_fallback=args.legacy_fallback, progress=progress,
                           service_factory=SimulationService if not (args.checkpoint or args.backend) else service,
-                          paced=args.realtime)
+                          paced=args.realtime, parallel_routes=args.parallel_routes)
         report = json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2)
         if path is not None:
             path.write_text(report + "\n", encoding="utf-8")

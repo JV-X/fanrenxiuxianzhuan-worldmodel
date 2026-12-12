@@ -605,6 +605,8 @@ class SimulationService:
                 if world.magic_state is not None:
                     domains.append('magic')
                 domains.extend(name for name in ('player_sense', 'society') if name in scene.components)
+                if 'ecology' in scene.components:
+                    snapshot['m2_observation_domains'] = ['ecology']
             snapshot['m2_action_domains'] = domains
             practice = world.cultivation_practice
             if practice is not None:
@@ -620,6 +622,8 @@ class SimulationService:
         if self._simulator is None:
             raise ValueError("请先用 start 开局或用 load 读取存档")
         world = self._simulator.world
+        visible = self._simulator.streamed_water.visible
+        visible = world.chunks if visible is None else visible
         if request["op"] == "m2_water_optics":
             from worldmodel.sim.m2_water_optics import water_optics
 
@@ -648,7 +652,7 @@ class SimulationService:
                 records = self._simulator.records
                 if records.cultivation is None:
                     raise ValueError("修仙信号仅用于 M2 世界")
-                projected = entity_signals(world, records)
+                projected = entity_signals(world, records, visible=visible)
                 if "formation_paths" in request:
                     from worldmodel.sim.m2_relics import Relics
 
@@ -661,7 +665,7 @@ class SimulationService:
                         if not isinstance(pair, list) or len(pair) != 2:
                             raise ValueError("每条阵面查询路径须包含两个坐标")
                         start, end = map(_position, pair)
-                        if any(chunk_at(x, z) not in world.chunks for x, _, z in (start, end)):
+                        if any(chunk_at(x, z) not in visible for x, _, z in (start, end)):
                             raise ValueError("阵面查询端点须在活动区块")
                         paths.append({"from": start, "to": end, **relics.occlusion(world, start, end)})
                     projected["formation_paths"] = paths
@@ -675,6 +679,17 @@ class SimulationService:
                     raise ValueError("查询洞府需要已配置的洞府场景和有效的坐标数组")
                 return {"tick": world.tick, "scene": caves.describe([_position(point) for point in positions])}
             creature_id = request.get("creature_id")
+            if domain == 'ecology' and 'visible_only' in request:
+                visible_only = request['visible_only']
+                if type(visible_only) is not bool or creature_id is not None:
+                    raise ValueError('visible_only 须为布尔值，且不能与单个生物的感知查询同用')
+                if visible_only:
+                    ecology = scene.components.get('ecology')
+                    if ecology is None:
+                        raise ValueError('当前场景未配置生物生态')
+                    creatures = [asdict(actor) for _, actor in sorted(ecology.creatures.items())
+                                 if chunk_at(actor.position[0], actor.position[2]) in visible]
+                    return {'tick': world.tick, 'scene': {'creatures': creatures}}
             if domain == "ecology" and creature_id is not None:
                 ecology = scene.components.get("ecology")
                 if ecology is None:
@@ -701,7 +716,7 @@ class SimulationService:
         if request["op"] in {"chunk_data", "chunk_surface"}:
             coord = coordinate(request.get("coord"))
             active = world.chunks.get(coord)
-            if active is None:
+            if active is None or coord not in visible:
                 raise ValueError("区块不在活动范围")
             if request["op"] == "chunk_surface":
                 return {"tick": world.tick, "chunk": {
@@ -735,7 +750,7 @@ class SimulationService:
         if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_AMBIENT_PROBES:
             raise ValueError(f"positions 必须包含 1 至 {MAX_AMBIENT_PROBES} 个坐标")
         positions = [_position(item) for item in raw]
-        if any(chunk_at(x, z) not in world.chunks for x, _, z in positions):
+        if any(chunk_at(x, z) not in visible for x, _, z in positions):
             raise ValueError("局地采样点不在活动范围")
         if request["op"] == "m2_environment":
             field = world.cultivation_field

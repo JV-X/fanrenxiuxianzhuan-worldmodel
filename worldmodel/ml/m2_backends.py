@@ -31,6 +31,7 @@ def candidate_service(weights, *, allow_partial=False, m1_layout=False):
         clusters = set(weights)
     if not clusters or clusters - set(CLUSTERS) or (not allow_partial and clusters != set(CLUSTERS)):
         raise ValueError('M2 终版加载需要 G/A/B/C/D/T 六份权重')
+    trace.check_online_budget()
 
     from worldmodel.ml.m2_ecology_candidate import EcologyCandidate
     from worldmodel.ml.m2_environment_candidate import EnvironmentCandidate

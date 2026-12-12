@@ -3,6 +3,7 @@
 from hashlib import sha256
 import json
 from pathlib import Path
+from time import perf_counter_ns
 
 from worldmodel.exams import grader, m2_grader
 from worldmodel.exams.m2_cases import run_case
@@ -48,6 +49,18 @@ def _routing(traces):
     return combined
 
 
+def _grade_m1_candidate(service, trace):
+    simulator = service._simulator
+    # 旧卷保留原地形与水深，同时用实际 G 权重生成候选群系。
+    generator = service._backend('G', 'm2-g').for_m2(seafloor=False, tick=lambda: 0)
+    before = trace.summary(sample_limit=0)['routes'].get('G', {}).get('calls', 0)
+    report = grader.grade_exam(set(range(1, 8)), stages=simulator.stages, time_skip=simulator.time_skip,
+                               generator=generator)
+    after = trace.summary(sample_limit=0)['routes'].get('G', {}).get('calls', 0)
+    report['geography_candidate_calls'] = after - before
+    return report
+
+
 def grade_cluster_replacement(weights, manifest):
     """测一次依次替换后的组合，读取同一冻结卷并记录每个权重的实际调用。"""
     order = tuple(cluster for cluster in CLUSTERS if cluster in weights)
@@ -67,16 +80,14 @@ def grade_cluster_replacement(weights, manifest):
         service.handle({'op': 'start', 'ruleset': 'm2', 'seed': SEED, 'active_radius': 0,
                         'm2_world': {'geography': True}})
         service.handle({'op': 'step', 'ticks': TICK_RATE})
-        simulator = service._simulator
-        m1 = grader.grade_exam(set(range(1, 8)), stages=simulator.stages, time_skip=simulator.time_skip,
-                               generator=service._backend('G', 'm2-g'))
+        m1 = _grade_m1_candidate(service, traces[-1])
     finally:
         service.close()
     m2 = m2_grader.grade_exam(manifest_path=manifest, service_factory=create)
     routes = _routing(traces)
     alive = set(routes) == set(order) and all(min(families) > 0 and min(count for group in members for count in group) > 0
                                               for families, members in routes.values())
-    passed = (alive and m1['offline_status'] == m2['status'] == 'passed'
+    passed = (alive and m1['geography_candidate_calls'] > 0 and m1['offline_status'] == m2['status'] == 'passed'
               and m1['critical_errors'] == m2['critical_errors'] == 0)
     return {'stage': 'S5-3', 'mode': 'cluster-replacement', 'status': 'passed' if passed else 'failed',
             'clusters': order, 'weights': source.summary(sample_limit=0)['checkpoints'],
@@ -129,6 +140,34 @@ def _conservation(factory):
                   and all(route == reference for route in routes.values()), seed=seed, routes=routes)
 
 
+def _cold_pond(case, factory):
+    x, _, z = case['inputs']['start']['position']
+    pond = chunk_at(x, z)
+    returns = []
+
+    def observe():
+        service = factory()
+        backends = service._backends['T']
+        model = backends['m2-t']
+
+        def timed(world, records, coord, run_tick):
+            before = model.statistics['learned_ice_ticks']
+            start = perf_counter_ns()
+            result = model(world, records, coord, run_tick)
+            if coord == pond and (learned := model.statistics['learned_ice_ticks'] - before) > 0:
+                returns.append({'tick': world.tick, 'milliseconds': (perf_counter_ns() - start) / 1e6,
+                                'learned_ice_ticks': learned})
+            return result
+
+        backends['m2-t'] = timed
+        return service
+
+    metrics = run_case(case, service_factory=observe)
+    passed = (len(returns) == 3 and metrics['pond_streamed_full_600_seconds'] and metrics['pond_freezes_then_melts']
+              and metrics['pond_away_ice_absolute_error_m'] <= .01 and metrics['pond_split_ice_absolute_error_m'] <= .01)
+    return _check(passed, metrics=metrics, returns=returns)
+
+
 def evaluate_candidate(directory, dataset, manifest):
     directory = Path(directory)
     exam_sources = m2_grader.load_manifest(manifest)
@@ -149,21 +188,11 @@ def evaluate_candidate(directory, dataset, manifest):
         service.handle({'op': 'start', 'ruleset': 'm2', 'seed': SEED, 'active_radius': 1,
                         'm2_world': {'geography': True}})
         service.handle({'op': 'step', 'ticks': TICK_RATE})
-        sim = service._simulator
-        m1 = grader.grade_exam(set(range(1, 8)), stages=sim.stages, generator=service._backend('G', 'm2-g'),
-                               time_skip=sim.time_skip)
+        m1 = _grade_m1_candidate(service, traces[-1])
     finally:
         service.close()
     m2 = m2_grader.grade_exam(manifest_path=manifest, service_factory=create)
-    # 明确另读原冷潭题，直接验实际学习调用与冰厚误差。
-    cold_stats = []
-
-    before_cold = len(traces)
-    cold = run_case(cases['B-580'], service_factory=create)
-    for trace in traces[before_cold:]:
-        calls = trace.summary(sample_limit=0)['routes'].get('T')
-        if calls:
-            cold_stats.append(calls['calls'])
+    cold = _cold_pond(cases['B-580'], create)
     burn = wet_fire(service_factory=create, legacy_fallback=True)
     activation = max((trace.summary(sample_limit=0)['step_activation']['max_online_active_parameters'] or 0
                       for trace in traces), default=0)
@@ -172,10 +201,11 @@ def evaluate_candidate(directory, dataset, manifest):
     parameters = sum(weight['parameters'] for weight in checksums.values())
     size = sum(weight['bytes'] for weight in checksums.values())
     lifecycle = next(row for paper in m2['papers'] for row in paper['cases'] if row['id'] == 'A-159')
+    custody = next(row for paper in m2['papers'] for row in paper['cases'] if row['id'] == 'A-04')
     precise_lifecycle = _conservation(create)
     results = {
         'candidate_binding': _check(executed == set(CLUSTERS), checksums=checksums, executed=sorted(executed)),
-        'frozen_exams': _check(m1['offline_status'] == m2['status'] == 'passed'
+        'frozen_exams': _check(m1['geography_candidate_calls'] > 0 and m1['offline_status'] == m2['status'] == 'passed'
                                and m1['critical_errors'] == m2['critical_errors'] == 0, m1=m1, m2=m2),
         'data_isolation': data,
         'total_parameters': _check(22_000_000 <= parameters <= 25_000_000, actual=parameters),
@@ -185,12 +215,10 @@ def evaluate_candidate(directory, dataset, manifest):
             min(families) > 0 and min(count for group in experts for count in group) > 0
             for families, experts in routing.values()), routed_counts=routing),
         'main_loop_p99': _check(burn['gates']['main_loop_p99_under_8_ms'], timings=burn['latency']),
-        'conservation': _check(lifecycle['passed'] and precise_lifecycle['status'] == 'passed',
-                               migration=lifecycle, ten_minute=precise_lifecycle),
+        'conservation': _check(lifecycle['passed'] and custody['passed'] and precise_lifecycle['status'] == 'passed',
+                               migration=lifecycle, unique_item=custody, ten_minute=precise_lifecycle),
         'burn_return': _check(burn['passed'], evidence=burn),
-        'cold_pond': _check(bool(cold_stats) and cold['pond_streamed_full_600_seconds']
-                            and cold['pond_away_ice_absolute_error_m'] <= .01
-                            and cold['pond_split_ice_absolute_error_m'] <= .01, metrics=cold, calls=cold_stats),
+        'cold_pond': cold,
     }
     if results.keys() != ACCEPTANCE_CHECKS:
         raise RuntimeError('候选报告与离线包的十一项验收口径不同')

@@ -11,7 +11,7 @@ carrier. Fire takes a world start, displacement, and input energy in amount.
 
 from collections import defaultdict, deque
 from dataclasses import dataclass, replace
-from math import acos, ceil, copysign, cos, exp, hypot, radians, sin, sqrt
+from math import acos, ceil, copysign, cos, exp, floor, hypot, radians, sin, sqrt
 
 from worldmodel.schema.materials import MATERIALS
 from worldmodel.schema.protocol import Action, Event, StepContext
@@ -228,6 +228,9 @@ def _supported(
             entity.support_parent = None
             entity.static = False
 
+    if not parents:
+        return set()
+
     total_mass = {entity.id: _mass_in_motion(entity, payload) for entity in candidates}
     moments = {entity.id: scale(entity.pos, total_mass[entity.id]) for entity in candidates}
     broken = set()
@@ -407,11 +410,11 @@ def _flight(entity: Entity, surface: Surface, wind: Position, control: Action | 
 
 def _integrate(
     world: WorldState, entity: Entity, control: Action | None, force: Position,
-    payload: dict[str, float], released: bool, old_immersion: float, *, response=None, controlled_response=None,
+    payload: dict[str, float], released: bool, surface: Surface, old_immersion: float, *,
+    response=None, controlled_response=None,
     pending_responses=None,
 ) -> None:
     mass = _mass_in_motion(entity, payload)
-    surface = world.surface(entity.pos[0], entity.pos[2])
     wind = world.wind_at(entity.pos)
     original_velocity = entity.vel
     floor = _floor(world, entity.pos, surface)
@@ -545,6 +548,23 @@ class Contact:
     ice: bool = False
 
 
+def _clear_flat_cell(world: WorldState, start: Position, end: Position) -> bool:
+    """整段留在活动平格且脚底始终在格面以上时，不会撞到地面。"""
+    col, row = floor(start[0] / SURFACE_CELL_M), floor(start[2] / SURFACE_CELL_M)
+    if col != floor(end[0] / SURFACE_CELL_M) or row != floor(end[2] / SURFACE_CELL_M):
+        return False
+    cx, col = divmod(col, SURFACE_CELLS)
+    cz, row = divmod(row, SURFACE_CELLS)
+    chunk = world.chunks.get((cx, cz))
+    if chunk is None:
+        return False
+    height = chunk.height
+    level = height[row, col]
+    final_y = start[1] + (end[1] - start[1])
+    return (min(start[1], final_y) >= level
+            and level == height[row, col + 1] == height[row + 1, col] == height[row + 1, col + 1])
+
+
 def _ground_contact(
     world: WorldState, entity: Entity, delta: Position,
 ) -> Contact | None:
@@ -554,12 +574,17 @@ def _ground_contact(
     floor_end = (end[0], end[1] - height, end[2])
     if delta == ZERO_VECTOR:
         return None
+    can_hit_ice = delta[1] < -EPSILON
+    if not can_hit_ice and _clear_flat_cell(world, floor_start, floor_end):
+        return None
     terrain = terrain_fraction(world, floor_start, floor_end, load=True)
+    if terrain is None and not can_hit_ice and chunk_at(end[0], end[2]) in world.chunks:
+        return None
     surface = world.surface(end[0], end[2])
-    ice = _ice_surface(world, end, surface)
+    ice = _ice_surface(world, end, surface) if can_hit_ice else None
     ice_y = ice.height + ice.water_depth if ice is not None else 0.0
     if (
-        ice is not None and delta[1] < -EPSILON and ice.water_depth > 0
+        ice is not None and ice.water_depth > 0
         and floor_start[1] >= ice_y - CONTACT_GAP and floor_end[1] < ice_y - EPSILON
     ):
         ice_fraction = max(0.0, min(1.0, (ice_y - floor_start[1]) / delta[1]))
@@ -807,11 +832,15 @@ def _sync_associations(world: WorldState, entities: list[Entity], previous: dict
 
 def _finalize(
     world: WorldState, ctx: StepContext, entities: list[Entity], prior_immersion: dict[str, float],
+    reusable_surfaces: dict[tuple[float, float], Surface], sampled_chunks: int,
 ) -> None:
     for entity in entities:
         if entity.static or entity.integrity <= 0:
             continue
-        surface = world.surface(entity.pos[0], entity.pos[2])
+        x, _, z = entity.pos
+        surface = reusable_surfaces.get((x, z))
+        if surface is None or len(world.chunks) != sampled_chunks or world.passive_chunks:
+            surface = world.surface(x, z)
         floor = _floor(world, entity.pos, surface)
         foot = entity.pos[1] - entity.half[1]
         if _parent_id(entity) is None and foot < surface.height:
@@ -869,17 +898,29 @@ def step(world: WorldState, ctx: StepContext, *, response=None, batch_response=N
     controls, forces, released = _commands(world, ctx, entities, ledger)
     payload = _carried_mass(world, entities)
     destroyed = _supported(world, entities, payload, ctx)
-    prior_immersion = {
-        entity.id: _immersion(entity, world.surface(entity.pos[0], entity.pos[2]))
-        for entity in entities if not entity.static and entity.integrity > 0
-    }
+    before_motion = {}
+    prior_immersion = {}
+    reuse_surface = response is None and batch_response is None and controlled_response is None
+    sampled_chunks = len(world.chunks)
+    sampled_only_active = not world.passive_chunks
+    for entity in entities:
+        if entity.static or entity.integrity <= 0:
+            continue
+        x, _, z = entity.pos
+        # 第一轮采样可能因贴边放物而加载邻区或替换被动地块。此时受力阶段重新读取接缝。
+        reuse_surface = reuse_surface and chunk_at(x, z) in world.chunks
+        surface = world.surface(x, z)
+        before_motion[x, z] = surface
+        prior_immersion[entity.id] = _immersion(entity, surface)
     pending_responses = [] if batch_response is not None else None
     for entity in entities:
         if entity.static or entity.integrity <= 0 or _parent_id(entity) is not None or entity.id in destroyed:
             continue
+        x, _, z = entity.pos
+        surface = before_motion[x, z] if reuse_surface else world.surface(x, z)
         _integrate(
             world, entity, controls.get(entity.id), forces.get(entity.id, ZERO_VECTOR),
-            payload, entity.id in released, prior_immersion[entity.id], response=response,
+            payload, entity.id in released, surface, prior_immersion[entity.id], response=response,
             controlled_response=controlled_response, pending_responses=pending_responses,
         )
     if pending_responses:
@@ -896,7 +937,9 @@ def step(world: WorldState, ctx: StepContext, *, response=None, batch_response=N
                 surface = world.surface(entity.pos[0], entity.pos[2])
                 settle_flight(world, entity, floor=_floor(world, entity.pos, surface), ground=surface.height)
     _sync_associations(world, entities, previous)
-    _finalize(world, ctx, entities, prior_immersion)
+    # 扫掠可能撞出坑或新加载邻区。仅复用同坐标且出处仍相同的地表。
+    reusable = before_motion if reuse_surface and sampled_only_active and not ctx.terrain_changes else {}
+    _finalize(world, ctx, entities, prior_immersion, reusable, sampled_chunks)
     if ledger is not None:
         for entity in entities:
             old_x, _, old_z = previous[entity.id]

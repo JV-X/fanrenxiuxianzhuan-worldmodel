@@ -17,7 +17,7 @@ from worldmodel.sim.stage_c_water import MIN_DEPTH, _reference_evolve
 from worldmodel.sim.timeskip_ref import restore
 
 
-T_RECIPE_ID = "event-gated-still-water-and-contact-v2"
+T_RECIPE_ID = "event-gated-still-water-and-contact-v3"
 _MODES = ("quiet_entity", "still_surface", "still_ice_rate")
 _ENTITY_FEATURES = (
     "object_temperature_c", "object_moisture", "object_ice_m", "object_air_c", "object_humidity", "object_light",
@@ -108,7 +108,8 @@ class TimeskipCandidate:
         if (world.local_weather or world.weather.wind_sources
                 or any(entity.burning or not entity.static or entity.temp > 100.
                        or chunk_at(entity.pos[0], entity.pos[2]) not in world.chunks for entity in living)
-                or any(chunk.water_flow.any() or chunk.smoke.any() or chunk.fog.any() or chunk.rain.any()
+                or any(chunk.smoke.any() or chunk.fog.any() or chunk.rain.any()
+                       or chunk.water_flow[chunk.water_depth <= MIN_DEPTH].any()
                        for chunk in world.chunks.values())):
             return False
         elapsed = TimeSkipModel._eligible_duration(world, records, requested_end)
@@ -146,7 +147,11 @@ class TimeskipCandidate:
                     return False
                 response = self._predict(_ice_features(path), world.tick)[:, -1].reshape(path.shape)
                 rates = response * abs(path)
-                rates = np.where(path < 0., np.maximum(rates, 0.), np.where(path > 0., np.minimum(rates, 0.), 0.))
+                # 天然水道无漫流水时流速保持不变，高速水只融冰，不积新冰。
+                water_velocity = chunk.water_flow[tuple(axis[wet] for axis in indices)]
+                can_freeze = np.hypot(water_velocity[:, 0], water_velocity[:, 1])[:, None] < .6
+                freeze = np.where(can_freeze, np.maximum(rates, 0.), 0.)
+                rates = np.where(path < 0., freeze, np.where(path > 0., np.minimum(rates, 0.), 0.))
                 for change in (rates * durations).T:
                     ice = np.clip(ice + change, 0., depth[wet])
                 ice_cells += len(ice)
@@ -243,6 +248,9 @@ def timeskip_frames(key, configuration):
     surface.ice[:] = depth * rng.uniform(0., .9, size=amount)
     surface.soil_wetness[:] = rng.uniform(0., 1., size=amount)
     surface.water_temp[:] = rng.uniform(-9., 28., size=amount)
+    flowing = (depth > 0.) & (np.arange(amount) % 4 == 1)
+    surface.water_flow[flowing, 0] = rng.uniform(.25, 1.6, size=np.count_nonzero(flowing))
+    speed = np.abs(surface.water_flow[:, 0])
     bank = rng.uniform(-19., 22., size=amount) - .006 * position[1]
     slope = rng.uniform(.8, 4., size=amount)
     if configuration["restricted_roof"]:
@@ -268,7 +276,7 @@ def timeskip_frames(key, configuration):
         _apply_water(subject, contact)
         if tick not in checkpoints:
             continue
-        values = np.column_stack((air[0], rain, depth, np.zeros_like(depth), air[tick] - air[0]))
+        values = np.column_stack((air[0], rain, depth, speed, air[tick] - air[0]))
         raw = TimeInput(initial_surface, values, np.full(amount, tick))
         delta = np.column_stack((surface.soil_wetness, surface.water_temp)) - initial_surface[:, (0, 2)]
         result.extend(_frames(_surface_features(raw), delta, 3))

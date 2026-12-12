@@ -66,8 +66,14 @@ class StreamedWater:
         for action in actions:
             if action.kind != "water" or action.amount <= 0.:
                 continue
-            target = world.entities.get(action.target)
-            position = action.position if action.position is not None else (target.pos if target is not None else None)
+            position = action.position
+            if position is None:
+                target = world.entities.get(action.target)
+                if target is None and action.target:
+                    target = next((saved.entities[action.target] for saved in offline.values()
+                                   if action.target in saved.entities), None)
+                if target is not None:
+                    position = target.pos
             if position is not None:
                 water.add(chunk_at(position[0], position[2]))
         # 向窗口外水槽倒水时，共用活动供水区的水口需要在第一笔转移前一起接回。

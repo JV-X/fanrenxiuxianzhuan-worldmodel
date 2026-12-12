@@ -210,12 +210,12 @@ def _equipment_signals(world: WorldState, records: WorldRecords, relics) -> dict
     return {"mounts": mounts, "sword_arrays": arrays, "swarms": swarms}
 
 
-def entity_signals(world: WorldState, records: WorldRecords) -> dict:
+def entity_signals(world: WorldState, records: WorldRecords, *, visible=None) -> dict:
     """投影活动区块中的人物动作、持久遗迹和短时通知。"""
     components = _components(world)
     ecology, materials = components.get("ecology"), components.get("materials")
     resources, relics = components.get("resources"), components.get("relics")
-    active = world.chunks
+    active = world.chunks if visible is None else visible
     magic = world.magic_state.targets if world.magic_state is not None else {}
     toxins = materials.targets if materials is not None else {}
     signals, corpses, items, scorch, formations = {}, {}, {}, {}, {}

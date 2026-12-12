@@ -3,14 +3,16 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 from worldmodel.ml.m2_experts import ExpertConfig, M2Predictor
 
 
-def _checkpoint(path, cluster):
-    config = ExpertConfig(cluster, 1, 1, context=1, families=3, experts_per_family=3, width=2)
+def _checkpoint(path, cluster, *, step_shared_routes=False):
+    config = ExpertConfig(cluster, 1, 1, context=1, families=3, experts_per_family=3, width=2,
+                          step_shared_routes=step_shared_routes)
     weights = {name: np.zeros(shape, np.float32) for name, shape in config.parameter_shapes.items()}
     weights["shared.weight"][0, 0] = 1
     weights["family_router.weight"][:, 0] = [20, 0, -20]
@@ -113,6 +115,65 @@ class M2CandidateTraceTests(unittest.TestCase):
         self.assertEqual(observed['samples'][0]['online_active_parameters'], config.parameters_for_routes(3, 7))
         self.assertEqual(observed['samples'][1]['online_active_parameters'], config.active_parameters_per_row)
 
+    def test_production_step_reuses_first_route_for_later_calls_and_shadow_ticks(self):
+        from worldmodel.ml.m2_candidate_trace import CandidateTrace
+
+        path = self.root / 'c.safetensors'
+        config = _checkpoint(path, 'C', step_shared_routes=True)
+        trace = CandidateTrace({'C': path})
+        predictor = M2Predictor.load(path)
+        free = predictor.predict([[1.], [-1.]])
+        with trace.in_world_step(800):
+            grouped = trace.predict('C', [[1.], [-1.]], tick=50)
+            repeated = trace.predict('C', [[-1.]], tick=51)
+        with trace.in_world_step(801):
+            next_step = trace.predict('C', [[-1.]], tick=51)
+        self.assertEqual(grouped[0, 0], free[0, 0])
+        self.assertNotEqual(grouped[1, 0], free[1, 0])
+        np.testing.assert_array_equal(repeated, grouped[1:])
+        np.testing.assert_array_equal(next_step, free[1:])
+        observed = trace.summary()
+        self.assertEqual(observed['step_activation']['max_online_active_parameters'], config.active_parameters_per_row)
+        self.assertEqual(observed['routes']['C']['family_counts'], [3, 4, 1])
+
+    def test_same_anchor_matches_when_later_rows_move_or_split(self):
+        from worldmodel.ml.m2_candidate_trace import CandidateTrace
+
+        path = self.root / 'a.safetensors'
+        _checkpoint(path, 'A', step_shared_routes=True)
+        trace = CandidateTrace({'A': path})
+        unchanged = trace.predict('A', [[1.], [-1.], [.25]], tick=8)
+        trace.predict('A', np.empty((0, 1)), tick=9)
+        trace.predict('A', [[1.]], tick=9)
+        reordered = trace.predict('A', [[.25], [-1.]], tick=9)
+        changed = trace.predict('A', [[-1.], [.25]], tick=10)
+        np.testing.assert_array_equal(unchanged[[2, 1]], reordered)
+        self.assertNotEqual(unchanged[1, 0], changed[0, 0])
+
+    def test_direct_worlds_and_explicit_service_steps_do_not_share_routes(self):
+        from worldmodel.ml.m2_candidate_trace import CandidateTrace
+        from worldmodel.schema.world_state import WorldKey, WorldState
+
+        path = self.root / 'c.safetensors'
+        _checkpoint(path, 'C', step_shared_routes=True)
+        trace = CandidateTrace({'C': path})
+        left, right = (WorldState(WorldKey(seed), flat_ground=0.) for seed in (1, 2))
+        trace.begin_world()
+        trace.begin_implicit_world(left)
+        trace.predict('C', [[1.]], tick=7)
+        with trace.in_world_step(7):
+            trace.begin_implicit_world(left)
+            service = trace.predict('C', [[-1.]], tick=7)
+        trace.begin_implicit_world(right)
+        independent = trace.predict('C', [[-1.]], tick=7)
+        trace.begin_implicit_world(left)
+        reused = trace.predict('C', [[-1.]], tick=7)
+        np.testing.assert_array_equal(service, independent)
+        self.assertNotEqual(independent[0, 0], reused[0, 0])
+        observed = trace.summary()['step_activation']
+        self.assertEqual(observed['ticks_observed'], 3)
+        self.assertEqual({row['timeline'] for row in observed['samples']}, {1, 2, 3})
+
     def test_checkpoint_cluster_must_match_the_supplied_cluster(self):
         from worldmodel.ml.m2_candidate_trace import CandidateTrace
 
@@ -120,6 +181,18 @@ class M2CandidateTraceTests(unittest.TestCase):
         _checkpoint(path, "A")
         with self.assertRaisesRegex(ValueError, "A.*B"):
             CandidateTrace({"B": path})
+
+    def test_service_rejects_an_older_online_checkpoint_that_cannot_guarantee_its_budget(self):
+        from worldmodel.ml.m2_backends import candidate_service
+        from worldmodel.ml.m2_candidate_trace import CandidateTrace
+
+        path = self.root / 'c.safetensors'
+        config = _checkpoint(path, 'C')
+        with patch("worldmodel.ml.m2_candidate_trace.ONLINE_PARAMETER_LIMIT", config.active_parameters_per_row):
+            with self.assertRaisesRegex(ValueError, "在线权重无法保证每步激活上限"):
+                candidate_service({'C': path}, allow_partial=True)
+            _checkpoint(path, 'C', step_shared_routes=True)
+            CandidateTrace({'C': path}).check_online_budget()
 
 
 if __name__ == "__main__":

@@ -41,15 +41,17 @@ class M2Network(nn.Module):
         self.specialist_hidden = ExpertLinear(width, width, experts)
         self.specialist_output = ExpertLinear(width, config.outputs, experts)
 
-    def route(self, features):
+    def route(self, features, route_anchors=None):
         context = nn.silu(self.shared(features))
         family_logits = self.family_router(context)
-        families = mx.stop_gradient(top_two(family_logits, mx))
+        family_selection = family_logits if route_anchors is None else family_logits[route_anchors]
+        families = mx.stop_gradient(top_two(family_selection, mx))
         family_gates = mx.softmax(mx.take_along_axis(family_logits, families, axis=-1), axis=-1)
         family_input = mx.broadcast_to(context[:, None, None, :], (len(context), 2, 1, self.config.context))
         encoded = nn.silu(self.family_encode(family_input, families))
         specialist_logits = self.specialist_router(encoded[..., None, :], families)
-        specialists = mx.stop_gradient(top_two(specialist_logits, mx))
+        specialist_selection = specialist_logits if route_anchors is None else specialist_logits[route_anchors]
+        specialists = mx.stop_gradient(top_two(specialist_selection, mx))
         specialist_gates = mx.softmax(mx.take_along_axis(specialist_logits, specialists, axis=-1), axis=-1)
         expert_ids = families[..., None] * self.config.experts_per_family + specialists
         specialist_input = mx.broadcast_to(encoded[:, :, None, None, :], (len(context), 2, 2, 1, self.config.context))
@@ -79,8 +81,8 @@ def _balance(families, specialists, family_logits, specialist_logits):
     return family_error + (specialist_error * counts).sum() / counts.sum()
 
 
-def _objective(model, features, targets, mask, balance):
-    predicted, families, specialists, family_logits, specialist_logits = model.route(features)
+def _objective(model, features, targets, mask, balance, route_anchors):
+    predicted, families, specialists, family_logits, specialist_logits = model.route(features, route_anchors)
     loss = mx.where(mask, (predicted - targets).square(), 0.).sum() / mask.sum()
     if balance:
         loss += balance * _balance(families, specialists, family_logits, specialist_logits)
@@ -171,8 +173,45 @@ def _validate_training_options(epochs, batch_size, learning_rate, seed, balance)
         raise ValueError("M2 训练轮次、批大小、种子、学习率或均衡权重无效")
 
 
+def _group_edges(groups):
+    return np.r_[0, np.flatnonzero(groups[1:] != groups[:-1]) + 1, len(groups)]
+
+
+def _route_anchors(groups):
+    edges = _group_edges(groups)
+    return np.repeat(edges[:-1], np.diff(edges)).astype(np.int32)
+
+
+def _training_batches(rng, row_count, batch_size, groups):
+    if groups is None:
+        rows = rng.permutation(row_count)
+        for start in range(0, row_count, batch_size):
+            yield rows[start:start + batch_size], None
+        return
+
+    edges = _group_edges(groups)
+    if len(edges) == row_count + 1:
+        yield from _training_batches(rng, row_count, batch_size, None)
+        return
+
+    parts = []
+    size = 0
+    for index in rng.permutation(len(edges) - 1):
+        group = np.arange(edges[index], edges[index + 1])
+        if size and size + len(group) > batch_size:
+            batch = np.concatenate(parts)
+            yield batch, _route_anchors(groups[batch])
+            parts.clear()
+            size = 0
+        parts.append(group)
+        size += len(group)
+    if parts:
+        batch = np.concatenate(parts)
+        yield batch, _route_anchors(groups[batch])
+
+
 def train_cluster(config, features, targets, *, epochs, output_mask=None, batch_size=None, learning_rate=None,
-                  seed=None, balance=None, device=mx.cpu, resume=None):
+                  seed=None, balance=None, device=mx.cpu, resume=None, route_groups=None):
     """用单独传入的训练数组训练一簇。恢复运行时 epochs 指追加轮次。"""
     if resume is not None and resume.predictor.config != config:
         raise ValueError("续训检查点与目标专家簇的配置不同")
@@ -182,6 +221,12 @@ def train_cluster(config, features, targets, *, epochs, output_mask=None, batch_
     balance = (resume.balance if resume else .015) if balance is None else balance
     _validate_training_options(epochs, batch_size, learning_rate, seed, balance)
     data, target, mask = _prepare_data(config, features, targets, output_mask)
+    if route_groups is not None:
+        groups = np.asarray(route_groups)
+        if (not config.step_shared_routes or groups.shape != (len(features),)
+                or groups.dtype.kind not in "iu" or (groups[1:] < groups[:-1]).any()):
+            raise ValueError("M2 同一步路由分组须为按轨迹顺序排列的整数编号")
+        route_groups = groups if output_mask is None else groups[np.asarray(output_mask).any(axis=1)]
     feature_mean, feature_scale, target_mean, target_scale = _normalizers(data, target, mask, resume)
     data = (data - feature_mean) / feature_scale
     target = (np.where(mask, target, target_mean) - target_mean) / target_scale
@@ -198,19 +243,18 @@ def train_cluster(config, features, targets, *, epochs, output_mask=None, batch_
         value_and_grad = nn.value_and_grad(model, _objective)
         for epoch in range(len(losses), len(losses) + epochs):
             rng = np.random.default_rng(np.random.SeedSequence([seed, epoch]))
-            rows = rng.permutation(len(data))
             total = 0.
-            for start in range(0, len(rows), batch_size):
-                batch = rows[start:start + batch_size]
+            for batch, anchors in _training_batches(rng, len(data), batch_size, route_groups):
                 x, y, valid = (mx.array(array[batch]) for array in (data, target, mask))
-                loss, gradients = value_and_grad(model, x, y, valid, balance)
+                route_anchors = None if anchors is None else mx.array(anchors)
+                loss, gradients = value_and_grad(model, x, y, valid, balance, route_anchors)
                 optimizer.update(model, gradients)
                 mx.eval(loss, model.parameters(), optimizer.state)
                 value = loss.item()
                 if not isfinite(value):
                     raise FloatingPointError(f"M2 {config.cluster} 簇第 {epoch + 1} 轮出现无效训练误差")
                 total += value * len(batch)
-            losses.append(total / len(rows))
+            losses.append(total / len(data))
         weights = {name: np.asarray(value) for name, value in tree_flatten(model.parameters())}
         optimizer_state = {name: np.array(value) for name, value in tree_flatten(optimizer.state)}
     predictor = M2Predictor(config, weights, feature_mean=feature_mean, feature_scale=feature_scale,
@@ -291,7 +335,9 @@ def _development_score(predicted, routes, development, config):
 
 def _write_candidate(output, result, development, report):
     predictor = result.predictor
-    source, source_routes = predictor.predict_with_routes(development.features)
+    groups = development.route_groups
+    anchors = _route_anchors(groups) if predictor.config.step_shared_routes and groups is not None else None
+    source, source_routes = predictor.predict_with_routes(development.features, route_anchors=anchors)
     source_score = _development_score(source, source_routes, development, predictor.config)
     tensors = predictor.tensors()
     for name in predictor.weights:
@@ -307,7 +353,7 @@ def _write_candidate(output, result, development, report):
         result.save_checkpoint(checkpoint_path)
         exported.save(weight_path)
         reopened = M2Predictor.load(weight_path)
-        quantized, quantized_routes = reopened.predict_with_routes(development.features)
+        quantized, quantized_routes = reopened.predict_with_routes(development.features, route_anchors=anchors)
         report["development"] = {
             "training_mean_baseline": _error_metrics(predictor.target_mean, development.targets,
                                                      development.target_names,
@@ -361,7 +407,8 @@ def main(argv=None):
     try:
         result = train_cluster(config, training.features, training.targets, epochs=args.epochs, batch_size=args.batch_size,
                                learning_rate=args.learning_rate, seed=args.seed, balance=args.balance,
-                               device=getattr(mx, args.device), output_mask=_task_mask(config.cluster, training))
+                               device=getattr(mx, args.device), output_mask=_task_mask(config.cluster, training),
+                               route_groups=training.route_groups if config.step_shared_routes else None)
         report = {
             "status": "candidate_trained",
             "cluster": config.cluster,

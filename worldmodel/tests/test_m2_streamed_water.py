@@ -23,6 +23,10 @@ class StreamedWaterTests(unittest.TestCase):
         if leave:
             self.assertEqual(snapshot["active_chunks"], [(1, 0)])
         service.handle({"op": "step", "actions": [{"kind": "water", "position": [130., .5, 86.], "amount": 32.}]})
+        if leave:
+            self.assertIn((0, 0), service._simulator.world.chunks)
+            with self.assertRaisesRegex(ValueError, '活动范围'):
+                service.query({'op': 'chunk_surface', 'coord': [0, 0]})
         if reload:
             with TemporaryDirectory() as directory:
                 path = str(Path(directory, "wet-seam.json"))
@@ -44,6 +48,20 @@ class StreamedWaterTests(unittest.TestCase):
                 crossings, observed = self.water_route(True, reload=reload)
                 self.assertEqual(crossings, expected)
                 np.testing.assert_array_equal(observed, depth)
+
+    def test_targeted_water_into_an_offscreen_seam_uses_its_registered_position(self):
+        service = SimulationService()
+        self.addCleanup(service.close)
+        service.handle({'op': 'start', 'ruleset': 'm2', 'flat_ground': 0., 'active_radius': 0,
+                        'position': [64., .875, 64.], 'm2_entities': [
+                            {'id': 'm2:spill-marker', 'material': 'rock', 'pos': [126., .875, 86.], 'static': True},
+                        ]})
+        service._simulator.world.chunks[0, 0].height.fill(.5)
+        service.handle({'op': 'teleport', 'position': [192., .875, 64.]})
+        service.handle({'op': 'step', 'actions': [{'kind': 'water', 'target': 'm2:spill-marker', 'amount': 32.}]})
+        events = service._simulator.records.crossings
+        self.assertTrue(any(event.kind == 'water' and event.tick == 1
+                            and event.from_region == (0, 0) and event.to_region == (1, 0) for event in events))
 
     def test_cold_read_reuses_work_done_while_a_fire_was_out_of_view(self):
         calls = []
