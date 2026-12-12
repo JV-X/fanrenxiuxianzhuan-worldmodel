@@ -120,6 +120,13 @@ namespace S3
                 stepsSinceChunk = 0;
                 return;
             }
+            if (Ready && Clock.Tick >= nextCampaignTick && SupportsCampaign)
+            {
+                // 机关提示参与玩法，持续迟到的步进也要给它留出查询机会。
+                nextCampaignTick = Clock.Tick + 6;
+                pending = process.Send(new JObject { ["op"] = "m2_state", ["domain"] = "campaign" });
+                return;
+            }
             if (Ready && now + .001 >= nextTick)
             {
                 // 迟到时最多补一拍，防止进程暂停后堆积旧输入。
@@ -159,11 +166,6 @@ namespace S3
             {
                 nextNatureTick = Clock.Tick + 6;
                 pending = process.Send(new JObject { ["op"] = "m2_state", ["domain"] = "ecology", ["visible_only"] = true });
-            }
-            else if (Ready && Clock.Tick >= nextCampaignTick && SupportsCampaign)
-            {
-                nextCampaignTick = Clock.Tick + 6;
-                pending = process.Send(new JObject { ["op"] = "m2_state", ["domain"] = "campaign" });
             }
         }
 

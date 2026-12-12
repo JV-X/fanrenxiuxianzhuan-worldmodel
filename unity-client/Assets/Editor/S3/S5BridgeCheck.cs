@@ -710,6 +710,38 @@ namespace S3
             Debug.Log("S5_CAMPAIGN_INTERACTIONS_PASS portals=2 gates=3 tripod=1 harvest=1");
         }
 
+        public static void VerifyCampaignQueryUnderLoad()
+        {
+            var mode = S5WorldLaunch.Read(new[] { "-s5M2", "-s5Reference" });
+            var host = new GameObject("M2 剧情查询");
+            var material = new Material(Shader.Find("Hidden/InternalErrorShader"));
+            try
+            {
+                using var chunks = new S3ChunkStream(host.transform, material, material);
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                using var loop = (S3WorldLoop)Activator.CreateInstance(typeof(S3WorldLoop), flags, null,
+                    new object[] { chunks, 4611686020453509204L, true, mode }, null);
+                long queriedAt = -1;
+                loop.CampaignReceived += reply => queriedAt = reply.Value<long>("tick");
+                var deadline = System.Diagnostics.Stopwatch.StartNew();
+                double clock = 0.0;
+                while (queriedAt < 6 && loop.Clock.Tick < 36 && deadline.Elapsed.TotalSeconds < 30 && loop.Error == null)
+                {
+                    // 每次都有待推进的世界步，检验机关查询仍能出队。
+                    loop.Pump(clock += .05, () => new JArray());
+                    System.Threading.Thread.Sleep(2);
+                }
+                S3BridgeCheck.Require(loop.Error == null && loop.SupportsCampaign, loop.Error ?? "普通开局应提供机关查询");
+                S3BridgeCheck.Require(queriedAt >= 6, "持续步进挤占了机关查询");
+                Debug.Log($"S5_CAMPAIGN_QUERY_PASS tick={queriedAt}");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(material);
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
         static JToken Step(S3WorldProcess bridge, JObject action = null, int ticks = 1)
         {
             var data = new JObject { ["op"] = "step", ["ticks"] = ticks };
