@@ -131,7 +131,19 @@ def release(world, ledger, item, carrier, ordinal):
         events.append(_event("move_creature", identity, world.tick, ordinal, region=region))
     events.append(_event("transfer_item", item.id, world.tick, ordinal, region=region))
     ledger.commit(world.tick, ledger.prepare(world.tick, events))
+    _reset_equipment(world, item)
     return True
+
+
+def _reset_equipment(world, item):
+    if not item.id.startswith('m2:story:'):
+        return
+    scene = world.cultivation_runtime
+    relics = scene.components.get('relics') if scene is not None else None
+    if relics is not None:
+        from worldmodel.runtime.s5_campaign import reset_equipment
+
+        reset_equipment(item, relics)
 
 
 def cross_free_item(world, ledger, entity, region):
@@ -176,4 +188,5 @@ def release_dead_carriers(world, ledger):
         item.attached_to = item.support_parent = None
         item.static = False
         item.solid = item.integrity > 0
+        _reset_equipment(world, item)
         cross_free_item(world, ledger, item, _region(item))

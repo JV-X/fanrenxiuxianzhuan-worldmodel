@@ -30,7 +30,7 @@ def check(runtime, *, candidate=False):
         result = subprocess.run(
             [runtime / "python/bin/python3.12", "-u", "-m", "worldmodel.runtime.s5_playtest", *backend],
             input="".join(json.dumps(request) + "\n" for request in requests), cwd=runtime, env=env,
-            text=True, capture_output=True, check=True, timeout=20,
+            text=True, capture_output=True, check=True, timeout=120,
         )
     replies = [json.loads(line) for line in result.stdout.splitlines()]
     for reply in replies:

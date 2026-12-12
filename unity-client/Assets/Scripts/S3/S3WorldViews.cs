@@ -9,6 +9,7 @@ namespace S3
 {
     public sealed class S3WorldViews : IDisposable
     {
+        const string BambooSwords = "bamboo-cloud-swords-ep087";
         readonly Transform root;
         readonly GameObject player;
         readonly GameObject sword;
@@ -25,7 +26,11 @@ namespace S3
         readonly Dictionary<string, JToken> entityIndex = new();
         readonly Dictionary<string, (GameObject model, bool actor)> cultivationArt = new(StringComparer.Ordinal);
         readonly HashSet<string> libraryProps = new(StringComparer.Ordinal);
+        readonly HashSet<string> libraryActors = new(StringComparer.Ordinal);
         readonly S5WorldArt.Library library;
+        readonly GameObject swordArray;
+        readonly Vector3 swordArrayFocus;
+        readonly Dictionary<string, GameObject> arrayBlades = new(StringComparer.Ordinal);
         readonly Dictionary<Collider, string> targets = new();
         readonly HashSet<string> present = new();
         readonly List<string> removed = new();
@@ -47,7 +52,15 @@ namespace S3
                 foreach (var entry in art.props ?? Array.Empty<S5WorldArt.Entry>())
                     if (art.HasCompleteLibrary) libraryProps.Add(entry.id);
                     else cultivationArt.Add(entry.id, (entry.model, false));
-                if (art.HasCompleteLibrary) library = new S5WorldArt.Library();
+                if (art.HasCompleteLibrary)
+                {
+                    libraryActors.UnionWith(art.crowdVariants);
+                    library = new S5WorldArt.Library();
+                    swordArray = new GameObject("大庚剑阵");
+                    swordArray.transform.SetParent(root, false);
+                    swordArray.SetActive(false);
+                    swordArrayFocus = art.arrayFocus;
+                }
             }
             this.rockSurface = new Material(rockSurface);
             this.rockSurface.SetFloat("_RockSurface", 1);
@@ -114,6 +127,7 @@ namespace S3
             Carried = null;
             var tick = snapshot.Value<long>("tick");
             var anchor = S3Wire.ToUnity(snapshot["player"]["pos"]);
+            SyncSwordArray(snapshot["s5_sword_array"]);
             foreach (var entity in snapshot["entities"])
             {
                 var id = entity.Value<string>("id");
@@ -125,9 +139,10 @@ namespace S3
                 var position = S3Wire.ToUnity(entity["pos"]);
                 var difference = position - anchor;
                 if (difference.x * difference.x + difference.z * difference.z > 300 * 300) continue;
-                present.Add(id);
                 var part = entity.Value<string>("attached_to");
                 if (part == "player") Carried = id;
+                if (swordArray && swordArray.activeSelf && id == "m2:story:" + BambooSwords) continue;
+                present.Add(id);
                 if (!objects.TryGetValue(id, out var view))
                 {
                     view = Create(id, kind, entity);
@@ -152,6 +167,47 @@ namespace S3
             }
         }
 
+        void SyncSwordArray(JToken state)
+        {
+            if (!swordArray) return;
+            if (state?["swords"] is not JArray { Count: > 0 } blades)
+            {
+                if (swordArray.activeSelf)
+                {
+                    swordArray.SetActive(false);
+                    foreach (var old in arrayBlades.Values) S3ChunkStream.Release(old);
+                    arrayBlades.Clear();
+                }
+                return;
+            }
+            var prefab = library.Load(S5WorldArt.LibraryLevel("props", BambooSwords, "", 2));
+            if (!prefab) return;
+            swordArray.transform.position = S3Wire.ToUnity(state["position"]) + swordArrayFocus;
+            swordArray.SetActive(true);
+            var identities = blades.Values<string>().ToHashSet(StringComparer.Ordinal);
+            foreach (var retired in arrayBlades.Keys.Where(key => !identities.Contains(key)).ToArray())
+            {
+                arrayBlades[retired].SetActive(false);
+                S3ChunkStream.Release(arrayBlades[retired]);
+                arrayBlades.Remove(retired);
+            }
+            for (int index = 0; index < blades.Count; index++)
+            {
+                var id = blades[index].Value<string>();
+                if (arrayBlades.ContainsKey(id)) continue;
+                if (!int.TryParse(id[(id.LastIndexOf(':') + 1)..], out var number)) number = index + 1;
+                int slot = number - 1;
+                float angle = (slot % 24 + (slot / 24) * .4f) * 15f * Mathf.Deg2Rad;
+                float radius = 3.5f + slot / 24 * 1.05f;
+                var blade = Object.Instantiate(prefab, swordArray.transform);
+                blade.name = id;
+                var outwards = new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle));
+                blade.transform.localPosition = radius * outwards + Vector3.up * (slot / 24 * .48f);
+                blade.transform.localRotation = Quaternion.LookRotation(outwards) * Quaternion.Euler(20f, 0, 0);
+                arrayBlades.Add(id, blade);
+            }
+        }
+
         View Create(string id, string kind, JToken entity)
         {
             var value = new GameObject(id);
@@ -163,6 +219,8 @@ namespace S3
             var asset = cultivationArt.ContainsKey(kind) ? kind : storyAsset;
             if (library != null)
             {
+                if (storyAsset != null && libraryActors.Contains(storyAsset))
+                    return new View(value, collider, new GameObject[4], storyAsset, library: library, group: "crowd");
                 var prop = libraryProps.Contains(kind) ? kind : storyAsset;
                 if (prop != null && libraryProps.Contains(prop))
                     return new View(value, collider, new GameObject[4], prop, library: library, group: "props");
@@ -521,7 +579,7 @@ namespace S3
             readonly GameObject[] states;
             readonly MeshRenderer[] basic;
             readonly string asset;
-            readonly S5ActorMotion motion;
+            S5ActorMotion motion;
             readonly S5WorldArt.Library library;
             readonly string group;
             readonly int piece;
@@ -561,6 +619,7 @@ namespace S3
                 {
                     current = state;
                     RenderLibrary(entity, (pos - anchor).sqrMagnitude, broken);
+                    if (motion != null && !broken) AnimateActor(entity, tick);
                     return;
                 }
                 if (state != current)
@@ -596,9 +655,10 @@ namespace S3
                     return;
                 }
                 level = S5WorldArt.Library.Level(distanceSquared, level);
-                var state = group == "props" ? "" : piece < 0 ? (current == 0 ? "intact-" : "burning-")
+                var state = group != "breakage" ? "" : piece < 0 ? (current == 0 ? "intact-" : "burning-")
                     : (current == 0 ? "fractured-" : "burning_fractured-");
                 var path = S5WorldArt.LibraryLevel(group, asset, state, level);
+                if (group == "crowd") path += "-actor";
                 if (path == modelPath)
                 {
                     if (libraryBody && !libraryBody.activeSelf) libraryBody.SetActive(true);
@@ -616,7 +676,13 @@ namespace S3
                 else
                 {
                     libraryBody = Object.Instantiate(prefab, Root.transform);
-                    Fit(libraryBody, 2 * Extents(entity["half"]), preserveProportions: group == "props");
+                    var half = Extents(entity["half"]);
+                    if (group == "crowd")
+                    {
+                        libraryBody.transform.localPosition = Vector3.down * half.y;
+                        motion = new S5ActorMotion(libraryBody.GetComponentInChildren<Animator>());
+                    }
+                    else Fit(libraryBody, 2 * half, preserveProportions: group == "props");
                 }
                 modelPath = path;
             }
@@ -626,7 +692,7 @@ namespace S3
                 var velocity = S3Wire.ToUnity(entity["vel"]);
                 var direction = Vector3.ProjectOnPlane(velocity, Vector3.up);
                 var speed = direction.magnitude;
-                if (speed > .22f) states[0].transform.rotation = Quaternion.LookRotation(direction);
+                if (speed > .22f) (libraryBody ? libraryBody : states[0]).transform.rotation = Quaternion.LookRotation(direction);
                 motion.Apply(speed, entity.Value<string>("stance"), entity.Value<float>("health"), tick);
             }
 

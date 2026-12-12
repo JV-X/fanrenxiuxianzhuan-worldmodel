@@ -334,6 +334,15 @@ class SimulationService:
         )
 
     def _adopt(self, simulator, chunks, radius, generator_name, layout):
+        scene = simulator.world.cultivation_runtime
+        if scene is not None and 'relics' in scene.components:
+            from worldmodel.runtime.s5_campaign import CampaignRelics, enabled as campaign_enabled
+
+            if campaign_enabled(scene):
+                relics = scene.components['relics']
+                scene.components['relics'] = CampaignRelics(**{
+                    field.name: getattr(relics, field.name) for field in fields(relics)
+                })
         self.close()
         self._simulator = simulator
         self._chunks = chunks
@@ -633,10 +642,13 @@ class SimulationService:
                 domains.extend(name for name in ('player_sense', 'society', 'relics', 'resources') if name in scene.components)
                 observations = ['ecology'] if 'ecology' in scene.components else []
                 if 'relics' in scene.components:
-                    from worldmodel.runtime.s5_campaign import enabled as campaign_enabled
+                    from worldmodel.runtime.s5_campaign import SWORD_SET, enabled as campaign_enabled
 
                     if campaign_enabled(scene):
                         observations.append('campaign')
+                        relics = scene.components['relics']
+                        if array := relics.array_status(world, records.cultivation, SWORD_SET):
+                            snapshot['s5_sword_array'] = {'position': player.pos, 'swords': array['swords']}
                 if observations:
                     snapshot['m2_observation_domains'] = observations
             snapshot['m2_action_domains'] = domains

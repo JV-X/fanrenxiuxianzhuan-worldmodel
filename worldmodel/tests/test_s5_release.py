@@ -8,6 +8,83 @@ from worldmodel.runtime.service import SimulationService
 
 
 class ReleaseBindingTests(TestCase):
+    def test_campaign_player_can_equip_relic_after_picking_up_the_original(self):
+        service = SimulationService()
+        self.addCleanup(service.close)
+        item = 'm2:story:golden-mother-child-blades-ep011'
+        snapshot = service.handle({'op': 'start', 'ruleset': 'm2', 's5_campaign': True, 'flat_ground': 0,
+                                   'position': [1228., .875, 260.], 'active_radius': 0,
+                                   'm2_practice': {'realm': 3, 'mana': 300}})
+        prop = next(row for row in snapshot['entities'] if row['id'] == item)
+        x, _, z = prop['pos']
+        service.handle({'op': 'teleport', 'position': [x, .875, z]})
+        snapshot = service.handle({'op': 'step', 'actions': [{'kind': 'pickup', 'target': item, 'source': 'player'}]})
+        owner = service.query({'op': 'm2_identity', 'identity': item})['state']
+        self.assertEqual(owner['holder'], 'm2:player')
+        options = service.query({'op': 'm2_state', 'domain': 'campaign'})['scene']['interactions']
+        equip = next(row['action'] for row in options if row['action']['kind'] == 'equip_relic')
+        self.assertEqual(equip['item'], item)
+        before = snapshot['cultivation']['mana']
+        equipped = service.handle({'op': 'step', 'm2_actions': [equip]})
+        self.assertTrue(equipped['m2_results'][0]['applied'])
+        self.assertEqual(before - equipped['cultivation']['mana'], 5.)
+        retry = service.handle({'op': 'step', 'm2_actions': [equip]})
+        self.assertFalse(retry['m2_results'][0]['applied'])
+        self.assertEqual(equipped['cultivation']['mana'], retry['cultivation']['mana'])
+
+    def test_yellow_dragon_front_contacts_and_resolves_from_ordinary_world(self):
+        from worldmodel.chunks.m2_geography import LANDMARKS
+
+        service = SimulationService()
+        self.addCleanup(service.close)
+        x, z = LANDMARKS['huanglong-defense'].center_xz
+        service.handle({'op': 'start', 'ruleset': 'm2', 's5_campaign': True, 'flat_ground': 0,
+                        'position': [x - 8., .875, z + 2.], 'active_radius': 1,
+                        'm2_practice': {'realm': 4, 'mana': 1200}})
+        identity = 'm2:mulan-vanguard'
+        service.handle({'op': 'step'})
+        contact = service.query({'op': 'm2_identity', 'identity': 'm2:huanglong-vanguard-entered'})['state']
+        self.assertIsNotNone(contact)
+        for _ in range(3):
+            service.handle({'op': 'step', 'm2_actions': [{'kind': 'cast', 'spell': 'blue_ice_flame',
+                                                         'target': identity, 'strength': 1}]})
+        battle = service.query({'op': 'm2_state', 'domain': 'society'})['scene']['state']['battles']['huanglong-defense']
+        self.assertTrue(battle['attacker_fallen'])
+        self.assertFalse(battle['array_breached'])
+        self.assertEqual(battle['controller'], 'tiannan')
+
+    def test_campaign_sword_case_registers_72_unique_blades_on_first_equip(self):
+        service = SimulationService()
+        self.addCleanup(service.close)
+        item = 'm2:story:bamboo-cloud-swords-ep087'
+        snapshot = service.handle({'op': 'start', 'ruleset': 'm2', 's5_campaign': True, 'flat_ground': 0,
+                                   'position': [4750., .875, 1164.], 'active_radius': 0,
+                                   'm2_practice': {'realm': 3, 'mana': 300}})
+        prop = next(row for row in snapshot['entities'] if row['id'] == item)
+        x, _, z = prop['pos']
+        service.handle({'op': 'teleport', 'position': [x, .875, z]})
+        service.handle({'op': 'step', 'actions': [{'kind': 'pickup', 'target': item, 'source': 'player'}]})
+        equip = {'kind': 'equip_relic', 'actor': 'm2:player', 'item': item}
+        form = {**equip, 'kind': 'form_sword_array'}
+        snapshot = service.handle({'op': 'step', 'm2_actions': [equip, form]})
+        equipped, formed = snapshot['m2_results']
+        self.assertTrue(equipped['applied'])
+        self.assertTrue(formed['complete'])
+        blades = formed['swords']
+        self.assertEqual(len(set(blades)), 72)
+        self.assertEqual(snapshot['s5_sword_array']['swords'], blades)
+        with TemporaryDirectory() as directory:
+            path = str(Path(directory) / '剑阵.json')
+            service.handle({'op': 'save', 'path': path})
+            restored = service.handle({'op': 'load', 'path': path})
+            self.assertEqual(restored['s5_sword_array']['swords'], blades)
+            replay = service.handle({'op': 'step', 'm2_actions': [equip, form]})['m2_results']
+            self.assertFalse(replay[0]['applied'])
+            self.assertEqual(replay[1]['swords'], blades)
+            for blade in blades:
+                state = service.query({'op': 'm2_identity', 'identity': blade})['state']
+                self.assertEqual(state['holder'], 'm2:player')
+
     def test_accepted_runtime_keeps_the_selected_backends_when_loading_or_switching(self):
         from worldmodel.runtime.service import REFERENCE_BACKENDS
 

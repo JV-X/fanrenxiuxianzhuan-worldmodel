@@ -16,12 +16,14 @@ namespace S3
         const string Ruin = "m2:story:xutian";
         const string Core = "m2:story:xutian-core";
         const string Tripod = "m2:story:xutian-tripod-ep116";
+        const string NascentSoul = "m2:player-breakthrough:4";
         static readonly Vector3 SpiritEye = new(1216, 0, -257);
+        static readonly Vector3 LuoyunCave = new(2304, 0, -1792);
         static readonly Vector3 XutianEntrance = new(6144, 0, -2248);
 
         enum Part
         {
-            Road, Initiate, Cultivate, FillMana, Rise, Distance, FindRelics,
+            Road, Initiate, Cultivate, CaveApproach, VerifyNascentSoul, FillMana, Rise, Distance, FindRelics,
             PortApproach, PermitPickup, PortSend, PortReturn, PortAgain,
             XutianApproach, XutianEnter, GateApproach, Gate,
             CoreApproach, BreakCore, Claim, Save, Load, Inspect, Finished,
@@ -37,6 +39,7 @@ namespace S3
         JObject current, saved;
         JToken relics;
         Vector3 position, flightOrigin;
+        Vector2Int breakthroughRegion;
         Part part;
         long seenTick = -1, lastActionTick = -1, phaseTick;
         long nextPositionTick = 600;
@@ -117,9 +120,22 @@ namespace S3
                         Fail("抵达灵眼后十秒内未能站稳引气");
                     break;
                 case Part.Cultivate:
+                    if (Realm == 3 && PlanarDistance(position, LuoyunCave) > 2f)
+                    {
+                        if (Practice.Value<float>("mana") >= Practice.Value<int>("mana_cap") - .2f)
+                        {
+                            world.QueueMeditationBatch(1, false);
+                            Change(Part.CaveApproach, "结丹后前往落云宗结婴洞府");
+                        }
+                        else StayAndMeditate();
+                        break;
+                    }
                     if (Practice.Value<float>("progress") >= 1f)
                         Send("practice", "breakthrough");
                     else StayAndMeditate();
+                    break;
+                case Part.CaveApproach when PlanarDistance(position, LuoyunCave) <= 2f && Settled:
+                    Change(Part.Cultivate, "落云宗灵眼落地闭关");
                     break;
                 case Part.FillMana:
                     if (Practice.Value<float>("mana") >= Practice.Value<int>("mana_cap") - .2f)
@@ -187,7 +203,18 @@ namespace S3
                     break;
                 case Part.Cultivate when kind == "breakthrough":
                     if (!applied) Fail("正常突破未成功（" + reason + "）");
-                    else if (Realm == 4) Change(Part.FillMana, "正常突破至元婴");
+                    else if (Realm == 4)
+                    {
+                        bool omen = current["transients"].Any(row => row.Value<string>("kind") == "nascent_soul_omen");
+                        if (!omen) Fail("落云宗实际结婴未产生天兆");
+                        else
+                        {
+                            breakthroughRegion = new Vector2Int(Mathf.FloorToInt(position.x / 128),
+                                Mathf.FloorToInt(-position.z / 128));
+                            Change(Part.VerifyNascentSoul, "落云宗实际结婴并产生天兆");
+                            world.Enqueue(new JObject { ["op"] = "m2_identity", ["identity"] = NascentSoul });
+                        }
+                    }
                     else Mark($"正常突破至境界 {Realm}");
                     break;
                 case Part.PortSend when kind == "teleport":
@@ -253,6 +280,7 @@ namespace S3
             var action = part switch
             {
                 Part.Road => Walk(SpiritEye),
+                Part.CaveApproach => Flight(AtCurrentGround(LuoyunCave), true),
                 Part.Rise => Flight(new Vector3(flightOrigin.x, flightOrigin.y + 120, flightOrigin.z), false),
                 Part.Distance => Flight(flightOrigin + new Vector3(5050, 120, 0), false),
                 Part.PortApproach => Flight(Portal(Port), true),
@@ -328,7 +356,16 @@ namespace S3
 
         void Read(JObject reply)
         {
-            if (part == Part.FindRelics && reply.Value<string>("op") == "m2_state" && reply["scene"]?["portals"] != null)
+            if (part == Part.VerifyNascentSoul && reply.Value<string>("op") == "m2_identity" &&
+                reply.Value<string>("identity") == NascentSoul)
+            {
+                var region = reply["state"]?["region"];
+                if (region == null || region[0].Value<int>() != breakthroughRegion.x ||
+                    region[1].Value<int>() != breakthroughRegion.y)
+                    Fail("结婴里程碑未记在落云宗洞府区块");
+                else Change(Part.FillMana, "结婴里程碑已写入落云宗世界账本");
+            }
+            else if (part == Part.FindRelics && reply.Value<string>("op") == "m2_state" && reply["scene"]?["portals"] != null)
             {
                 relics = reply["scene"];
                 Change(Part.PortApproach, "载入真实阵台与三处机关位置");
@@ -425,7 +462,7 @@ namespace S3
             Fail(text);
         }
 
-        static bool Measure(Part value) => value is Part.Road or Part.Rise or Part.Distance or Part.PortApproach
+        static bool Measure(Part value) => value is Part.Road or Part.CaveApproach or Part.Rise or Part.Distance or Part.PortApproach
             or Part.XutianApproach or Part.GateApproach or Part.CoreApproach;
 
         public void Frame(S3WorldLoop value)
@@ -466,7 +503,7 @@ namespace S3
             bool functions = part == Part.Finished && error == null && errors == 0 && invalidCollisions == 0
                 && furthest >= 5000 && gate == 3;
             bool performance = Screen.width == 1920 && Screen.height == 1080 && focusLossFrames == 0 &&
-                timings.Count == 7 && timings.Properties().All(row => row.Value.Value<double>("fps") >= 60);
+                timings.Count == 8 && timings.Properties().All(row => row.Value.Value<double>("fps") >= 60);
             var pass = functions && performance;
             var summary = new JObject
             {

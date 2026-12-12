@@ -4,6 +4,7 @@ from math import dist, floor
 
 from worldmodel.chunks.m2_geography import LANDMARKS
 from worldmodel.schema.units import CHUNK_SIZE_M, DAY_TICKS, SURFACE_CELL_M, TICK_RATE, chunk_at
+from worldmodel.sim.m2_relics import Relics
 
 
 PREFIX = 'm2:story:'
@@ -12,6 +13,7 @@ RUIN = PREFIX + 'xutian'
 RUIN_CORE = PREFIX + 'xutian-core'
 TRIPOD = PREFIX + 'xutian-tripod-ep116'
 TRAVEL_PERMIT = PREFIX + 'outer-sea-permit'
+SWORD_SET = PREFIX + 'bamboo-cloud-swords-ep087'
 SEA_PORTALS = (PREFIX + 'kuixing-port', PREFIX + 'outer-sea-transport-hall')
 _CAST = (
     ('core-li-feiyu', 'shenshou-valley', 0, 'seven-mysteries'),
@@ -39,6 +41,15 @@ _CROWD_SITES = (
     ('mulan', 'huanglong-defense', 2, 'mulan'),
     ('xinggong', 'celestial-city-watergate', 2, 'star-palace'),
 )
+_BATTLE_SITES = (
+    ('ancient-battlefield-ruins', 'm2:demonic-vanguard', 'm2:seven-sects-guard'),
+    ('huanglong-defense', 'm2:mulan-vanguard', 'm2:qianyin-array-eye'),
+)
+_EQUIPMENT = {
+    PREFIX + 'golden-mother-child-blades-ep011': '祭起金蚨子母刃',
+    SWORD_SET: '祭起青竹蜂云剑',
+    PREFIX + 'wind-thunder-wings-ep132': '祭起风雷翅',
+}
 _PROPS = (
     ('ep003-green-vial', 'shenshou-valley', 'metal', 'relic'),
     ('spirit-pouch', 'tainan-market', 'cloth', 'bag'),
@@ -149,6 +160,15 @@ def layout(world, position, scene):
         entities.append({'id': PREFIX + name, 'kind': kind, 'material': material,
                          'pos': _dry_position(world, cache, x - 9., z - 8., half[1]), 'half': half,
                          'mass': mass, 'static': True})
+    for site, attacker, defender in _BATTLE_SITES:
+        for identity, dx in ((attacker, -6.), (defender, 7.)):
+            array_eye = identity == 'm2:qianyin-array-eye'
+            half = (.42, .875, .42) if not array_eye else (.7, .52, .7)
+            x, z = LANDMARKS[site].center_xz
+            entities.append({'id': identity, 'kind': 'object' if array_eye else 'character',
+                             'material': 'rock' if array_eye else 'flesh', 'half': half,
+                             'pos': _dry_position(world, cache, x + dx, z + 2., half[1]),
+                             'mass': 225. if array_eye else 67., 'static': True})
 
     resources = dict(scene.get('resources', {}))
     resources['bottle'] = {'identity': GREEN_VIAL}
@@ -169,6 +189,8 @@ def layout(world, position, scene):
     entities.append({'id': TRAVEL_PERMIT, 'pos': permit, 'kind': 'object', 'material': 'metal',
                      'half': (.17, .12, .17), 'mass': .3, 'static': True})
     relics['items'] = {**relics.get('items', {}), **items, TRAVEL_PERMIT: {'kind': 'permit'}}
+    relics['items'].update({f'{SWORD_SET}:blade:{index:02d}': {'kind': 'sword', 'set': SWORD_SET}
+                            for index in range(1, 73)})
     relics['formations'] = {**relics.get('formations', {}), RUIN_CORE: {
         'position': core, 'half': [2., 2., 2.], 'channels': {'physical': .65, 'spirit': .8},
         'capacity': 86_400, 'energy': 86_400, 'active': True, 'feedback': 0.000035,
@@ -199,15 +221,77 @@ def opening_events(world, records):
 
     items = components['relics'].items.keys()
     groups = (world.entities, *(entry.entities for entry in records.offscreen.values()))
+    actors = {key for _, attacker, defender in _BATTLE_SITES for key in (attacker, defender)}
     return [register('m2:player', 'creature', world.entities['player']), *(
         register(key, 'item', entity) for group in groups for key, entity in group.items()
         if key in items and key.startswith(PREFIX)
+    ), *(
+        register(key, 'creature', entity) for group in groups for key, entity in group.items() if key in actors
     )]
 
 
 def enabled(scene):
     relics = scene.components.get('relics') if scene is not None else None
     return relics is not None and RUIN in relics.ruins and all(key in relics.portals for key in SEA_PORTALS)
+
+
+class CampaignRelics(Relics):
+    """普通剧情拾取法宝后可祭起。考卷与旧档仍用原有结算和实体字段。"""
+
+    __slots__ = ()
+
+    def _equip_relic(self, world, ledger, owner, actor, *, item, landing_entities):
+        if item not in _EQUIPMENT:
+            return super()._equip_relic(world, ledger, owner, actor, item=item, landing_entities=landing_entities)
+        entity = world.entities.get(item)
+        carrying = entity is not None and entity.kind == 'object' and entity.attached_to == actor.id
+        batch = self._blade_batch(world, ledger, owner, actor) if item == SWORD_SET and carrying else None
+        if carrying:
+            entity.attached_to = None
+        try:
+            result = super()._equip_relic(world, ledger, owner, actor, item=item, landing_entities=landing_entities)
+        finally:
+            if carrying and entity.attached_to is None:
+                entity.attached_to = actor.id
+        if result['applied']:
+            world.entities[item].kind = self.items[item]['kind']
+            if batch is not None:
+                ledger.commit(world.tick, batch)
+        return result
+
+    def _blade_batch(self, world, ledger, owner, actor):
+        if self._owned_item(world, ledger, SWORD_SET, owner) is None:
+            return None
+        region = chunk_at(actor.pos[0], actor.pos[2])
+        events = []
+        for identity, blade in self.items.items():
+            if (not identity.startswith(SWORD_SET + ':blade:') or blade.get('set') != SWORD_SET
+                    or blade['projection'] or ledger.inspect(identity, world.tick) is not None):
+                continue
+            events.extend((
+                {'kind': 'spawn_item', 'event_id': f'relic:unbox:{identity}', 'identity': identity, 'region': region},
+                {'kind': 'transfer_item', 'event_id': f'relic:collect:{identity}', 'identity': identity, 'holder': owner},
+            ))
+        return ledger.prepare(world.tick, events) if events else None
+
+    def _form_sword_array(self, world, ledger, owner, actor, *, item):
+        entity = world.entities.get(item)
+        if item == SWORD_SET and entity is not None and entity.kind != 'sword_set':
+            return {'applied': False, 'reason': '剑阵要求祭起整套法宝'}
+        return super()._form_sword_array(world, ledger, owner, actor, item=item)
+
+    def _detach_relic(self, world, ledger, owner, actor, *, item):
+        result = super()._detach_relic(world, ledger, owner, actor, item=item)
+        if result['applied']:
+            reset_equipment(world.entities[item], self)
+        return result
+
+
+def reset_equipment(entity, relics):
+    if entity.id in _EQUIPMENT and isinstance(relics, CampaignRelics):
+        entity.kind = 'object'
+        if entity.id == SWORD_SET:
+            relics.items[SWORD_SET]['array_active'] = False
 
 
 def interactions(world, ledger):
@@ -229,6 +313,14 @@ def interactions(world, ledger):
     for portal, label in zip(SEA_PORTALS, ('传送至外海', '传送至魁星岛'), strict=True):
         offer(relics.portals[portal]['position'], 1.5, label, kind='teleport', portal=portal,
               event_id=f'story:portal:{world.tick + 1}')
+    for identity, label in _EQUIPMENT.items():
+        entity, spec = world.entities.get(identity), relics.items.get(identity)
+        if entity is None or entity.attached_to != 'player' or spec is None:
+            continue
+        if entity.kind == 'object':
+            offer(player.pos, 0., label, kind='equip_relic', item=identity)
+        elif identity == SWORD_SET and entity.kind == 'sword_set' and not spec['array_active']:
+            offer(player.pos, 0., '展开大庚剑阵', kind='form_sword_array', item=identity)
     ruin = relics.ruins[RUIN]
     completed = ruin['progress'].get('m2:player', 0)
     if completed < len(ruin['gates']):

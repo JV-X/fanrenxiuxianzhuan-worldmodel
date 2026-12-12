@@ -89,13 +89,19 @@ namespace S3
             foreach (var ev in snapshot["transients"])
             {
                 var kind = ev.Value<string>("kind");
-                if (kind is not ("lightning" or "steam" or "water_entry" or "ice_break" or "dust")) continue;
+                if (kind is not ("lightning" or "steam" or "water_entry" or "ice_break" or "dust" or "nascent_soul_omen")) continue;
                 var key = (ev.Value<long>("tick"), kind, ev.Value<string>("source"), ev.Value<string>("target"));
                 live.Add(key);
                 if (transients.ContainsKey(key)) continue;
                 var pos = S3Wire.ToUnity(ev["position"]);
                 if ((pos - player).sqrMagnitude > 22500) continue;
-                transients.Add(key, kind == "lightning" ? Lightning(pos, key.Item1) : Burst(kind, pos, ev.Value<float>("strength")));
+                var effect = kind switch
+                {
+                    "lightning" => Lightning(pos, key.Item1),
+                    "nascent_soul_omen" => CultivationOmen(pos),
+                    _ => Burst(kind, pos, ev.Value<float>("strength")),
+                };
+                transients.Add(key, effect);
             }
             foreach (var key in new List<(long, string, string, string)>(transients.Keys))
             {
@@ -256,6 +262,27 @@ namespace S3
                 line.SetPosition(i, pos + Vector3.up * (35 * (1 - t)) + offset * (2.5f * (1 - t)));
             }
             return line.gameObject;
+        }
+
+        GameObject CultivationOmen(Vector3 pos)
+        {
+            var particles = Particles("结婴天兆", new Color(.62f, .90f, .85f, .68f), 2.8f, .75f, 96);
+            particles.transform.position = pos + Vector3.up;
+            var shape = particles.shape;
+            shape.shapeType = ParticleSystemShapeType.Donut;
+            shape.radius = 2.8f;
+            shape.donutRadius = .32f;
+            shape.rotation = new Vector3(90, 0, 0);
+            var main = particles.main;
+            main.loop = false;
+            main.startSpeed = .75f;
+            var emission = particles.emission;
+            emission.rateOverTime = 0;
+            var travel = particles.velocityOverLifetime;
+            travel.enabled = true;
+            travel.y = 3.2f;
+            particles.Emit(72);
+            return particles.gameObject;
         }
 
         public void Dispose()

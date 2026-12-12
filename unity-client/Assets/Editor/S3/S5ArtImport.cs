@@ -46,6 +46,7 @@ namespace S3
             var breakage = Array.Empty<(string id, JToken row)>();
             var libraryFiles = new Dictionary<string, string>(StringComparer.Ordinal);
             byte[] library = null;
+            string swordAnchorSource = null;
             if (libraryIndex >= 0)
             {
                 library = File.ReadAllBytes(Argument(args, "-s5LibraryHandoff"));
@@ -58,6 +59,7 @@ namespace S3
                 breakage = Items((JObject)data["breakage"], 4);
                 if (!breakage.Select(item => item.id).ToHashSet().SetEquals(new[] { "pine", "rock", "shed", "pillar" }))
                     throw new InvalidDataException("S4 四态件类别不完整");
+                swordAnchorSource = VerifyFile(source, data["formation_anchors"]["dageng-sword-array-ep159"], pathField: "file");
 
                 void Source(string asset, JToken row) => libraryFiles.Add(asset, VerifyFile(source, row, pathField: "file"));
 
@@ -92,24 +94,34 @@ namespace S3
             Directory.CreateDirectory(Generated + "/Imports");
             Directory.CreateDirectory(Generated + "/Resources");
             Directory.CreateDirectory(Generated + "/Actors");
+            var sharedTextures = new S5LibraryTextures(Generated + "/Imports/LibraryTextures");
             foreach (var (id, source) in placements)
-                File.Copy(source, ModelPath(id), overwrite: true);
+                sharedTextures.Convert(source, ModelPath(id));
             foreach (var pair in motionFiles)
                 File.Copy(pair.Value, MotionPath(pair.Key), overwrite: true);
             foreach (var pair in libraryFiles)
             {
                 var destination = $"{Generated}/Resources/{pair.Key}.glb";
-                Directory.CreateDirectory(Path.GetDirectoryName(destination));
-                if (!File.Exists(destination) || Fingerprint(File.ReadAllBytes(destination)) !=
-                    Fingerprint(File.ReadAllBytes(pair.Value)))
-                    File.Copy(pair.Value, destination, overwrite: true);
+                sharedTextures.Convert(pair.Value, destination);
             }
+            // 先导入共享贴图，glTFast 才能在解析模型时直接引用。
+            sharedTextures.ImportTextures();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            foreach (var id in placements.Keys)
+            {
+                string path = ModelPath(id);
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (!model || !model.GetComponentInChildren<Renderer>(true))
+                    throw new InvalidDataException($"Unity 未读入 S4 地标和造型网格（{id}）");
+                sharedTextures.VerifyBinding(path, model);
+            }
             foreach (var asset in libraryFiles.Keys)
             {
-                var model = AssetDatabase.LoadAssetAtPath<GameObject>($"{Generated}/Resources/{asset}.glb");
+                string path = $"{Generated}/Resources/{asset}.glb";
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 if (!model || !model.GetComponentInChildren<Renderer>(true))
                     throw new InvalidDataException($"Unity 未读入 S4 全库网格（{asset}）");
+                sharedTextures.VerifyBinding(path, model);
             }
 
             var catalog = AssetDatabase.LoadAssetAtPath<S5WorldArt>(Catalog);
@@ -137,13 +149,26 @@ namespace S3
                 { id = item.id, sha256 = item.row.Value<string>("sha256") }).ToArray();
             catalog.crowdVariants = crowd.Select(item => item.id).ToArray();
             catalog.breakageFamilies = breakage.Select(item => item.id).ToArray();
+            if (swordAnchorSource != null)
+            {
+                using var stream = new BinaryReader(File.OpenRead(swordAnchorSource));
+                var nodes = (JArray)S5LibraryTextures.ReadModel(stream, swordAnchorSource)["nodes"];
+                var center = nodes.Single(node => node.Value<string>("name") == "DagengFormationCenter");
+                var focus = center["children"].Values<int>().Select(index => nodes[index])
+                    .Single(node => node.Value<string>("name") == "SwordLightFocus");
+                var offset = focus["translation"].Values<float>().ToArray();
+                if (offset.Length != 3 || offset[0] != 0 || offset[1] <= 0 || offset[2] != 0)
+                    throw new InvalidDataException("大庚剑阵缺少已验收的中心挂点");
+                catalog.arrayFocus = Vector3.up * offset[1];
+            }
             if (!exists) AssetDatabase.CreateAsset(catalog, Catalog);
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();
             Debug.Log($"S5_ART_IMPORT_PASS biomes={catalog.biomes.Length} landmarks={catalog.landmarks.Length} " +
                 $"characters={catalog.coreCharacters.Length} secondary={catalog.secondaryCharacters.Length} " +
                 $"dais={catalog.outerSeaDais.Length} props={catalog.props.Length} crowd={crowd.Length} " +
-                $"breakage={breakage.Length} libraryModels={libraryFiles.Count} sha256={catalog.handoffSha256}");
+                $"breakage={breakage.Length} libraryModels={libraryFiles.Count} libraryTextures={sharedTextures.Count} " +
+                $"sha256={catalog.handoffSha256}");
         }
 
         static RuntimeAnimatorController HumanMotions(IEnumerable<(string id, JToken row)> rows)

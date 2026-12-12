@@ -25,9 +25,10 @@ namespace S3
         public Entry[] props;
         public string[] crowdVariants;
         public string[] breakageFamilies;
+        public Vector3 arrayFocus;
 
         public bool HasCompleteLibrary => !string.IsNullOrEmpty(librarySha256) && props?.Length == 17 &&
-            crowdVariants?.Length == 120 && breakageFamilies?.Length == 4;
+            crowdVariants?.Length == 120 && breakageFamilies?.Length == 4 && arrayFocus.sqrMagnitude > 0;
 
         public const string LibraryRoot = "S5Library";
         public static string LibraryLevel(string group, string id, string state, int lod) =>
@@ -69,7 +70,15 @@ namespace S3
         public static string StoryAsset(string identity)
         {
             const string prefix = "m2:story:";
-            return identity.StartsWith(prefix, StringComparison.Ordinal) ? identity.Substring(prefix.Length) : null;
+            if (identity.StartsWith(prefix, StringComparison.Ordinal)) return identity.Substring(prefix.Length);
+            return identity switch
+            {
+                "m2:demonic-vanguard" => "man-broad-modao-square-2",
+                "m2:seven-sects-guard" => "man-lean-huangfeng-long-2",
+                "m2:mulan-vanguard" => "man-broad-mulan-oval-1",
+                "m2:qianyin-array-eye" => "huanglong-beam-tower-ep193",
+                _ => null,
+            };
         }
     }
 }

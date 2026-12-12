@@ -15,6 +15,7 @@ namespace S3
             VerifyPlay();
             VerifyLegacy();
             VerifyLandmark();
+            VerifyCaveOmen();
         }
 
         public static void VerifyWorldArt()
@@ -22,6 +23,32 @@ namespace S3
             VerifyEntityArt();
             VerifyEcologyArt();
             VerifyCampaignArt();
+        }
+
+        public static void VerifyCaveOmen()
+        {
+            using var bridge = S3WorldProcess.OpenM2(S3WorldLoop.RuntimeRoot, true);
+            var request = S5WorldLaunch.Start(4611686020453509204L, campaign: true);
+            request["flat_ground"] = 48;
+            request["active_radius"] = 0;
+            request["position"] = new JArray(2304, 48.875f, 1792);
+            request["m2_practice"] = new JObject { ["realm"] = 3, ["mana"] = 600, ["progress"] = 1 };
+            Read(bridge, request);
+            var initial = (JObject)Step(bridge, new JObject { ["kind"] = "breakthrough" });
+            var host = new GameObject("M2 结婴天兆检查");
+            try
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                using var effects = new S3Effects(host.transform, shader, shader);
+                effects.Sync(initial);
+                effects.Sync(initial);
+                S3BridgeCheck.Require(initial["cultivation"].Value<int>("realm") == 4 &&
+                    ViewCount(host, "结婴天兆") == 1, "落云宗结婴未播放唯一的天兆外观");
+                effects.Sync((JObject)Step(bridge, ticks: 240));
+                S3BridgeCheck.Require(ViewCount(host, "结婴天兆") == 0, "天兆寿命届满后仍留在场景");
+                Debug.Log("S5_CAVE_OMEN_PASS");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
         }
 
         public static void VerifyLibraryArt()
@@ -76,7 +103,50 @@ namespace S3
                 fragment["burning"] = false;
                 world.Sync(garden);
                 Verify(chip, "fractured-");
-                Debug.Log("S5_LIBRARY_ART_PASS crowd_lods=2 shed_states=4");
+
+                const string vanguard = "m2:mulan-vanguard", eye = "m2:qianyin-array-eye";
+                Arrive(new JArray(3328, 45, 2560));
+                world.Sync((JObject)Step(bridge));
+                var contact = Read(bridge, new JObject { ["op"] = "m2_identity", ["identity"] = "m2:huanglong-vanguard-entered" });
+                S3BridgeCheck.Require(contact["state"]?.Type == JTokenType.Object &&
+                    world.Evidence(vanguard)?.Value<string>("visual_asset") == "man-broad-mulan-oval-1" &&
+                    world.Evidence(vanguard).Value<bool>("visible") &&
+                    world.Evidence(eye)?.Value<string>("visual_asset") == "huanglong-beam-tower-ep193" &&
+                    world.Evidence(eye).Value<bool>("visible"), "黄龙山首次接敌未生成正式战场造型和世界流水");
+
+                const string swordSet = "m2:story:bamboo-cloud-swords-ep087";
+                var start = S5WorldLaunch.Start(4611686020453509204L, campaign: true);
+                start["position"] = new JArray(4750, .875f, 1164);
+                start["flat_ground"] = 0;
+                start["active_radius"] = 0;
+                start["m2_practice"] = new JObject { ["realm"] = 3, ["mana"] = 300 };
+                var port = Read(bridge, start)["snapshot"];
+                var box = port["entities"].Single(entity => entity.Value<string>("id") == swordSet);
+                var boxPosition = (JArray)box["pos"].DeepClone();
+                boxPosition[1] = .875f;
+                Arrive(boxPosition);
+                Read(bridge, new JObject
+                {
+                    ["op"] = "step", ["actions"] = new JArray(new JObject
+                    {
+                        ["kind"] = "pickup", ["source"] = "player", ["target"] = swordSet,
+                    }),
+                });
+                var equipped = Step(bridge, new JObject
+                    { ["kind"] = "equip_relic", ["actor"] = "m2:player", ["item"] = swordSet });
+                S3BridgeCheck.Require(equipped["m2_results"][0].Value<bool>("applied"), "青竹蜂云剑原件未能祭起");
+                var formed = (JObject)Step(bridge, new JObject
+                    { ["kind"] = "form_sword_array", ["actor"] = "m2:player", ["item"] = swordSet });
+                world.Sync(formed);
+                var blades = (JArray)formed["s5_sword_array"]["swords"];
+                var bladeIds = host.GetComponentsInChildren<Transform>().Select(node => node.name).ToHashSet();
+                S3BridgeCheck.Require(blades.Count == 72 && blades.Values<string>().All(bladeIds.Contains) &&
+                    ViewCount(host, swordSet) == 0, "剑阵未呈现世界账本的 72 柄实剑");
+                world.Sync((JObject)Step(bridge, new JObject
+                    { ["kind"] = "detach_relic", ["actor"] = "m2:player", ["item"] = swordSet }));
+                S3BridgeCheck.Require(ViewCount(host, "大庚剑阵") == 0 && ViewCount(host, swordSet) == 1,
+                    "收回剑阵后仍保留投影视图或丢失法宝原件");
+                Debug.Log("S5_LIBRARY_ART_PASS crowd_lods=2 shed_states=4 battlefield=huanglong-defense swords=72");
 
                 JObject Arrive(JArray destination)
                 {
