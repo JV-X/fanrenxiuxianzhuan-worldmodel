@@ -235,9 +235,12 @@ class M2Predictor:
         data = np.asarray(features, dtype=np.float32)
         if data.ndim != 2 or data.shape[1] != config.inputs or not np.isfinite(data).all():
             raise ValueError(f"{config.cluster} 簇特征需要有限的 [N,{config.inputs}] 数组")
-        anchors = None if route_anchors is None else np.broadcast_to(route_anchors, len(data))
         context = _silu(self._affine("shared", (data - self.feature_mean) / self.feature_scale))
         logits = self._affine("family_router", context)
+        if len(data) and (type(route_anchors) is int and route_anchors == 0
+                          or fixed_route is not None and fixed_route.families.shape == (1, 2)):
+            return self._predict_shared_route(context, logits, fixed_route)
+        anchors = None if route_anchors is None else np.broadcast_to(route_anchors, len(data))
         if fixed_route is None:
             families = top_two(logits if anchors is None else logits[anchors], np)
         else:
@@ -265,6 +268,32 @@ class M2Predictor:
                 gate = family_gates[rows[selected], family_positions[selected]] * specialist_gates[selected, positions]
                 result[rows[selected]] += values * gate[:, None]
         return result * self.target_scale + self.target_mean, RouteTrace(families, experts)
+
+    def _predict_shared_route(self, context, logits, fixed_route):
+        """整批走同四名专家。每行仍有自己的门控权重。"""
+        config = self.config
+        families = top_two(logits[:1], np)[0] if fixed_route is None else fixed_route.families[0]
+        family_gates = _softmax(logits[:, families])
+        experts = np.empty((2, 2), dtype=np.intp)
+        result = np.zeros((len(context), config.outputs), dtype=np.float32)
+        # 沿用一般批次中按专家编号累加的顺序。
+        for position in np.argsort(families):
+            family = families[position]
+            encoded = _silu(self._affine("family_encode", context, family))
+            branch = self._affine("specialist_router", encoded, family)
+            members = top_two(branch[:1], np)[0] if fixed_route is None else fixed_route.experts[0, position]
+            experts[position] = members
+            specialist_gates = _softmax(branch[:, members])
+            for member in np.argsort(members):
+                expert = family * config.experts_per_family + members[member]
+                values = _silu(self._affine("specialist_encode", encoded, expert))
+                values = _silu(self._affine("specialist_hidden", values, expert))
+                values = self._affine("specialist_output", values, expert)
+                gate = family_gates[:, position] * specialist_gates[:, member]
+                result += values * gate[:, None]
+        routes = RouteTrace(np.broadcast_to(families, (len(context), 2)),
+                            np.broadcast_to(experts, (len(context), 2, 2)))
+        return result * self.target_scale + self.target_mean, routes
 
     def tensors(self):
         return {**self.weights, "feature_mean": self.feature_mean, "feature_scale": self.feature_scale,

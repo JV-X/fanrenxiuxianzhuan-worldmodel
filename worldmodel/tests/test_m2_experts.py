@@ -67,6 +67,24 @@ class M2ExpertTests(unittest.TestCase):
         self.assertEqual(usage.batch_unique_parameters, config.parameters)
         self.assertLess(usage.active_parameters_per_row, usage.batch_unique_parameters)
 
+    def test_single_anchor_and_fixed_route_preserve_each_rows_mixture(self):
+        from worldmodel.ml.m2_experts import ExpertConfig, M2Predictor, RouteTrace
+
+        config = ExpertConfig("A", 5, 3, context=8, families=4, experts_per_family=4, width=12,
+                              step_shared_routes=True)
+        rng = np.random.default_rng(15)
+        inputs = rng.normal(size=(18, config.inputs)).astype(np.float32)
+        weights = {name: rng.normal(0, .3, shape).astype(np.float32)
+                   for name, shape in config.parameter_shapes.items()}
+        predictor = M2Predictor(config, weights)
+        expected, routes = predictor.predict_with_routes(inputs, route_anchors=np.zeros(len(inputs), dtype=int))
+        anchor = RouteTrace(routes.families[:1], routes.experts[:1])
+        for options in ({"route_anchors": 0}, {"fixed_route": anchor}):
+            values, actual = predictor.predict_with_routes(inputs, **options)
+            np.testing.assert_array_equal(values, expected)
+            np.testing.assert_array_equal(actual.families, routes.families)
+            np.testing.assert_array_equal(actual.experts, routes.experts)
+
     def test_mlx_and_numpy_use_the_same_saved_network_and_route_order(self):
         try:
             import mlx.core as mx
