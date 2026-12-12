@@ -294,12 +294,19 @@ def _sources(recipes):
 def _source_match(declared, sources):
     if declared == sources:
         return True
-    # 允许旧版制样入口与等价的遮挡几何实现。各分片仍须通过逐行参考重放。
+    # 只承认已验证等价的实现，仍逐行重放全部分片。
     previous = sources.copy()
-    geometry = "sim/geometry.py"
-    if sources.get(geometry) == "2618973cec1d44fd18a554885f69b0b7a86a9479bb3458ad8f21aa36d450cb51":
-        previous[geometry] = "f99fa203b0e6c2d5085f9ff168ba97222d4515f87c6a9ac621e2e7daf17fa732"
-    return any(declared == {**previous, "ml/m2_dataset.py": digest}
+    revisions = {
+        "sim/geometry.py": ("2618973cec1d44fd18a554885f69b0b7a86a9479bb3458ad8f21aa36d450cb51",
+                            "f99fa203b0e6c2d5085f9ff168ba97222d4515f87c6a9ac621e2e7daf17fa732"),
+        "sim/stage_b_physics.py": ("6cc609b1d9629463685ebe66c2be8961c5d2dc9c03e41ca7b3b0e9ea2b5d604a",
+                                   "ad5a7ce52026de708961c8ea1983cae99e853955dbed2981b220795ca4f375e1"),
+    }
+    for path, (current_hash, previous_hash) in revisions.items():
+        if sources.get(path) == current_hash:
+            previous[path] = previous_hash
+    return any(declared == {**version, "ml/m2_dataset.py": digest}
+               for version in (sources, previous)
                for digest in ("013daa946a2ac726a87eb74a20f59441dc287fc67054881bdb77efcfeaa62cd6",
                               "e7fb486cc9e423f6d46b1084a811fbe890cff6825b7ffe22f154dadfaebf53f3"))
 

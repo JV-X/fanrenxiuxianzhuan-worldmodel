@@ -114,6 +114,24 @@ class M2EnvironmentCandidateTests(unittest.TestCase):
         self.assertGreater(reference, 0.)
         self.assertGreaterEqual(actual.chunk((0, 0)).smoke[1, 6, 5], .75 * reference)
 
+    def test_release_carries_trace_smoke_without_expert_prediction(self):
+        from worldmodel.ml.m2_environment_release import ReleaseEnvironment
+
+        actual = WorldState(WorldKey(49), flat_ground=0.)
+        expected = WorldState(actual.key, flat_ground=0.)
+        for world in (actual, expected):
+            chunk = world.chunk((0, 0))
+            world.chunk((1, 0))
+            chunk.smoke[1, 5, -1] = 8e-6
+            chunk.wind[..., 0] = 5.
+        trace = self.weights(rise=.2)
+        ReleaseEnvironment(trace)._transport(actual, "smoke", diffuse=.009, buoyancy=True)
+        stage_a_environment._transport(expected, "smoke", diffuse=.009, buoyancy=True)
+        self.assertEqual(trace.summary()["executed_clusters"], [])
+        self.assertGreater(actual.chunks[1, 0].smoke.sum(), 0.)
+        for coord in expected.chunks:
+            np.testing.assert_array_equal(actual.chunks[coord].smoke, expected.chunks[coord].smoke)
+
     def weights(self, *, temperature=0., wind=0., east=0., rise=0., wetting=0.):
         from worldmodel.ml.m2_environment_candidate import A_FEATURES, A_TARGETS
 

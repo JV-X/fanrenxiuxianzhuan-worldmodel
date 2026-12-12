@@ -886,7 +886,8 @@ def _fire(world: WorldState, ctx: StepContext, action: Action, destroyed: set[st
     ctx.heat_sources.setdefault(target.id, []).append(dose)
 
 
-def step(world: WorldState, ctx: StepContext, *, response=None, batch_response=None, controlled_response=None) -> None:
+def step(world: WorldState, ctx: StepContext, *, response=None, batch_response=None, controlled_response=None,
+         read_only_response=False) -> None:
     runtime = world.cultivation_runtime
     caves = runtime.components.get("caves") if runtime is not None else None
     if caves is not None:
@@ -900,7 +901,8 @@ def step(world: WorldState, ctx: StepContext, *, response=None, batch_response=N
     destroyed = _supported(world, entities, payload, ctx)
     before_motion = {}
     prior_immersion = {}
-    reuse_surface = response is None and batch_response is None and controlled_response is None
+    # 任意外部回调可能改动地表，只有正式只读预测或无回调的结算可复用。
+    reuse_surface = read_only_response or (response is None and batch_response is None and controlled_response is None)
     sampled_chunks = len(world.chunks)
     sampled_only_active = not world.passive_chunks
     for entity in entities:
@@ -917,7 +919,7 @@ def step(world: WorldState, ctx: StepContext, *, response=None, batch_response=N
         if entity.static or entity.integrity <= 0 or _parent_id(entity) is not None or entity.id in destroyed:
             continue
         x, _, z = entity.pos
-        surface = before_motion[x, z] if reuse_surface else world.surface(x, z)
+        surface = before_motion[x, z] if reuse_surface and len(world.chunks) == sampled_chunks else world.surface(x, z)
         _integrate(
             world, entity, controls.get(entity.id), forces.get(entity.id, ZERO_VECTOR),
             payload, entity.id in released, surface, prior_immersion[entity.id], response=response,

@@ -48,4 +48,5 @@ class ReleasePhysics(PhysicsCandidate):
             distance = min(requested, budget, max(0., learned))
             return add(current, scale(delta, distance / requested))
 
-        physics.step(world, context, batch_response=batch_response, controlled_response=controlled_response)
+        physics.step(world, context, batch_response=batch_response, controlled_response=controlled_response,
+                     read_only_response=True)

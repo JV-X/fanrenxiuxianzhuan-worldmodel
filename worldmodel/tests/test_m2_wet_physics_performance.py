@@ -10,6 +10,24 @@ from worldmodel.sim.stage_b_physics import _ground_contact, step
 
 
 class WetPhysicsPerformanceTests(unittest.TestCase):
+    def test_release_batch_uses_the_same_surface_for_stationary_body(self):
+        from worldmodel.ml.m2_physics_release import ReleasePhysics
+
+        class FixedResponse(ReleasePhysics):
+            def __init__(self):
+                pass
+
+            def _predict(self, rows, tick):
+                return np.zeros((len(rows), 6))
+
+        world = WorldState(WorldKey(16), flat_ground=0.)
+        body = Entity('m2:resting', 'rock', (64., .5, 68.))
+        world.add(body)
+        with patch.object(world, 'surface', wraps=world.surface) as surface:
+            FixedResponse()(world, StepContext())
+        self.assertEqual(body.pos, (64., .5, 68.))
+        self.assertEqual([call.args for call in surface.call_args_list], [(64., 68.)])
+
     def test_physics_reads_only_wind_at_a_chunk_seam(self):
         world = WorldState(WorldKey(16), flat_ground=0.)
         world.chunk((0, 0)).wind[:] = (3., .1, -2.)

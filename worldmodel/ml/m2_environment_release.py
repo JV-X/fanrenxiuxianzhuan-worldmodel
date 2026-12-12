@@ -12,6 +12,7 @@ from worldmodel.sim.m2_atmosphere import _MAX_CELL
 
 
 _SMOKE_MODEL_CELLS_PER_CHUNK = 8
+_SMOKE_MODEL_MIN_DENSITY = 1e-5
 
 
 class ReleaseEnvironment(EnvironmentCandidate):
@@ -57,7 +58,7 @@ class ReleaseEnvironment(EnvironmentCandidate):
         observations = []
         for chunk in world.chunks.values():
             density = getattr(chunk, field)
-            indices = np.flatnonzero(density)
+            indices = np.flatnonzero(density >= _SMOKE_MODEL_MIN_DENSITY)
             if not indices.size:
                 continue
             if indices.size > _SMOKE_MODEL_CELLS_PER_CHUNK:
@@ -68,6 +69,7 @@ class ReleaseEnvironment(EnvironmentCandidate):
             observations.append(_flow_rows(density[cells], cells[0], chunk.wind[cells], chunk.roof[cells],
                                            np.full(len(indices), diffuse)))
         if not plumes:
+            physics._transport(world, field, diffuse=diffuse, buoyancy=True)
             return
 
         # 浓烟用同一步的一个预测批次，扩散到周边的大量低浓度格沿用定量输运。
@@ -90,10 +92,14 @@ class ReleaseEnvironment(EnvironmentCandidate):
             offset = end
 
         def horizontal(density, wind, diffuse):
-            return changed[id(density)][0]
+            adjustment = changed.get(id(density))
+            return (adjustment[0] if adjustment is not None
+                    else physics._horizontal_flux(density, wind, diffuse))
 
         def vertical(density, wind, roof):
-            return changed[id(density)][1]
+            adjustment = changed.get(id(density))
+            return (adjustment[1] if adjustment is not None
+                    else physics._vertical_flux(density, wind, roof))
 
         physics._transport(world, field, diffuse=diffuse, buoyancy=True, horizontal=horizontal, vertical=vertical)
 
