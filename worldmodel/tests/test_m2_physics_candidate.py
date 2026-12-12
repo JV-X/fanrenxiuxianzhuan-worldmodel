@@ -128,6 +128,36 @@ class M2PhysicsCandidateTests(unittest.TestCase):
         self.assertGreater(sim.world.entities["air-1"].vel[0], -8.)
         self.assertAlmostEqual(sim.world.entities["air-2"].vel[0], 0., delta=.1)
 
+    def test_release_keeps_fragment_trajectories_exact_while_controlling_other_bodies(self):
+        from worldmodel.ml.m2_backends import candidate_service
+        from worldmodel.ml.m2_physics_candidate import PHYSICS_FEATURES, PHYSICS_TARGETS
+        from worldmodel.runtime.service import SimulationService
+
+        config = ExpertConfig('B', len(PHYSICS_FEATURES), len(PHYSICS_TARGETS), 8, 3, 3, 8)
+        weights = {name: np.zeros(shape, np.float32) for name, shape in config.parameter_shapes.items()}
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'B.safetensors'
+            M2Predictor(config, weights, target_mean=(.15, 4., 0., 0., 0., 0.)).save(path)
+            candidate, trace = candidate_service({'B': path}, allow_partial=True)
+        reference = SimulationService()
+        start = {'op': 'start', 'ruleset': 'm2', 'seed': 86, 'flat_ground': 0., 'active_radius': 0,
+                 'position': [64., .875, 64.], 'm2_entities': [
+                     {'id': f'm2:{name}', 'kind': kind, 'material': 'rock', 'pos': [24., 3., z],
+                      'mass': 12., 'vel': [15., 0., 0.]}
+                     for name, kind, z in [('stone', 'projectile', 14.), ('chip', 'rock_fragment', 22.),
+                                           ('shard', 'debris', 28.), ('loose', 'object', 36.)]
+                 ]}
+        for service in (candidate, reference):
+            self.addCleanup(service.close)
+            service.handle(start)
+            service.handle({'op': 'step', 'ticks': 4})
+        actual, expected = (service._simulator.world.entities for service in (candidate, reference))
+        for name in ('m2:stone', 'm2:chip', 'm2:shard'):
+            with self.subTest(name=name):
+                np.testing.assert_allclose(actual[name].pos, expected[name].pos, atol=1e-12, rtol=0.)
+        self.assertNotEqual(actual['m2:loose'].pos, expected['m2:loose'].pos)
+        self.assertGreater(trace.summary()['routes']['B']['calls'], 0)
+
     def enable_candidate(self, sim, outputs):
         from worldmodel.ml.m2_physics_candidate import PHYSICS_FEATURES, PhysicsCandidate
 
