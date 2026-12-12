@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -7,6 +8,8 @@ import numpy as np
 from worldmodel.ml.m2_backends import candidate_service
 from worldmodel.ml.m2_dataset import _recipes
 from worldmodel.ml.m2_experts import CLUSTERS, ExpertConfig, M2Predictor
+from worldmodel.chunks.generator_ref import generate_chunk
+from worldmodel.schema.world_state import WorldKey
 
 
 class M2BackendTests(unittest.TestCase):
@@ -36,3 +39,23 @@ class M2BackendTests(unittest.TestCase):
     def test_missing_weights_are_rejected_before_world_start(self):
         with TemporaryDirectory() as directory, self.assertRaisesRegex(ValueError, '缺少权重'):
             candidate_service(Path(directory))
+
+    def test_m1_layout_preserves_legacy_colliders_and_runs_candidate_geography(self):
+        recipe = _recipes(('G',), expanded=True)['G']
+        config = ExpertConfig('G', len(recipe.features), len(recipe.targets), 3, 2, 2, 4)
+        parameters = {key: np.zeros(size, dtype=np.float16) for key, size in config.parameter_shapes.items()}
+
+        def legacy(key, coord):
+            terrain = generate_chunk(key, coord)
+            return replace(terrain, height=terrain.height + 7.)
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'G.safetensors'
+            M2Predictor(config, parameters).save(path)
+            service, trace = candidate_service({'G': path}, allow_partial=True, m1_layout=True, m1_terrain=legacy)
+            self.addCleanup(service.close)
+            key = WorldKey(4611686020453509204)
+            frame = service.handle({'op': 'start', 'seed': key.seed, 'active_radius': 0})
+            self.assertEqual(frame['modules']['G'], 'm2-g')
+            self.assertAlmostEqual(frame['base_collision_height'], legacy(key, (0, 0)).height[16, 16])
+            self.assertGreater(trace.summary(sample_limit=0)['routes']['G']['calls'], 0)

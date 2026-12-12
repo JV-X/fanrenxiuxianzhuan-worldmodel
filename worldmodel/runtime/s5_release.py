@@ -1,6 +1,7 @@
 """检查 Unity 离线包中的 S5-4 验收回执和实际权重。"""
 
 import json
+from hashlib import file_digest
 
 
 ACCEPTANCE_CHECKS = frozenset({
@@ -8,6 +9,15 @@ ACCEPTANCE_CHECKS = frozenset({
     "step_activation", "routing", "main_loop_p99", "conservation", "burn_return", "cold_pond",
 })
 _CLUSTERS = tuple("GABCDT")
+M1_TERRAIN_FILE = "m1-layout-g.safetensors"
+M1_TERRAIN_SHA256 = "433a64861812ba944cf633d731f201c09385a3c666d309f0a3cb4d3d94c74d02"
+
+
+def verify_m1_terrain(path):
+    with path.open("rb") as source:
+        digest = file_digest(source, "sha256").hexdigest()
+    if digest != M1_TERRAIN_SHA256:
+        raise ValueError("M1 第八组的原始碰撞地图权重指纹不符")
 
 
 def parse_acceptance(raw):

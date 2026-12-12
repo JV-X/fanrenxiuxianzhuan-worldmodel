@@ -16,7 +16,7 @@ def _ecology_stage(candidate):
     return stage
 
 
-def candidate_service(weights, *, allow_partial=False, m1_layout=False, lock_backends=False):
+def candidate_service(weights, *, allow_partial=False, m1_layout=False, m1_terrain=None, lock_backends=False):
     if isinstance(weights, CandidateTrace):
         trace = weights.fork()
         clusters = set(trace.summary(sample_limit=0)['checkpoints'])
@@ -47,6 +47,12 @@ def candidate_service(weights, *, allow_partial=False, m1_layout=False, lock_bac
     defaults = {cluster: next(iter(choices)) for cluster, choices in operators.items()}
     from worldmodel.runtime.s3_layout import decorate
 
+    def decorate_m1(generator):
+        if m1_terrain is not None and isinstance(generator, GeographyCandidate):
+            # 第八组的碰撞地形沿用当时的地图。新 G 负责同一区块的群系。
+            return generator.for_m2(seafloor=False, tick=lambda: 0, generate=decorate(m1_terrain))
+        return decorate(generator)
+
     return SimulationService(backends=operators, default_backends=defaults,
-                             decorate_generators=decorate if m1_layout else None, candidate_trace=trace,
+                             decorate_generators=decorate_m1 if m1_layout else None, candidate_trace=trace,
                              lock_backends=lock_backends), trace

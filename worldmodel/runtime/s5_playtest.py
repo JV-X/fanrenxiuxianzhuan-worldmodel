@@ -31,10 +31,22 @@ def main(argv=None):
                 service = SimulationService(decorate_generators=decorate if args.m1_layout else None)
             else:
                 from worldmodel.ml.m2_backends import candidate_service
-                from worldmodel.runtime.s5_release import accepted_weights, verify_loaded_weights
+                from worldmodel.runtime.s5_release import (
+                    M1_TERRAIN_FILE, accepted_weights, verify_loaded_weights, verify_m1_terrain,
+                )
 
                 expected = accepted_weights(args.acceptance) if args.acceptance is not None else None
+                m1_terrain = None
+                if args.m1_layout:
+                    from worldmodel.ml.model_chunk_g import ChunkGenerator
+                    from worldmodel.runtime.s3_playtest import CHECKPOINTS
+
+                    path = (args.weights / M1_TERRAIN_FILE if expected is not None
+                            else Path("assets/training/s2") / CHECKPOINTS["G"][1])
+                    verify_m1_terrain(path)
+                    m1_terrain = ChunkGenerator.load(path)
                 service, trace = candidate_service(args.weights, m1_layout=args.m1_layout,
+                                                   m1_terrain=m1_terrain,
                                                    lock_backends=expected is not None)
                 if expected is not None:
                     try:

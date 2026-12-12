@@ -11,7 +11,8 @@ import sys
 from tempfile import TemporaryDirectory
 
 from tools.s3.stage_runtime import copy_runtime
-from worldmodel.runtime.s5_release import parse_acceptance, verify_loaded_weights
+from worldmodel.runtime.s3_playtest import CHECKPOINTS
+from worldmodel.runtime.s5_release import M1_TERRAIN_FILE, parse_acceptance, verify_loaded_weights, verify_m1_terrain
 
 
 def check(runtime, *, candidate=False):
@@ -32,6 +33,15 @@ def check(runtime, *, candidate=False):
             input="".join(json.dumps(request) + "\n" for request in requests), cwd=runtime, env=env,
             text=True, capture_output=True, check=True, timeout=120,
         )
+        m1_opened = None
+        if candidate:
+            result_m1 = subprocess.run(
+                [runtime / "python/bin/python3.12", "-u", "-m", "worldmodel.runtime.s5_playtest",
+                 *backend, "--m1-layout"],
+                input=json.dumps({"op": "start", "seed": 4611686020453509204, "active_radius": 0}) + "\n",
+                cwd=runtime, env=env, text=True, capture_output=True, check=True, timeout=60,
+            )
+            m1_opened = json.loads(result_m1.stdout)
     replies = [json.loads(line) for line in result.stdout.splitlines()]
     for reply in replies:
         if not reply["ok"]:
@@ -40,6 +50,11 @@ def check(runtime, *, candidate=False):
     initial_action, = initiated["m2_results"]
     action, = advanced["m2_results"]
     modules = {key: f"m2-{key.lower()}" if candidate else "reference" for key in ("G", "A", "B", "C", "D", "T")}
+    if m1_opened is not None:
+        snapshot = m1_opened.get("snapshot", {})
+        if (not m1_opened["ok"] or snapshot.get("modules") != modules or not snapshot.get("collision_ready")
+                or abs(snapshot.get("base_collision_height", 0.) - 54.960235357284546) > 1e-5):
+            raise ValueError("离线包未能加载 M1 第八组的原始碰撞地图")
     generator = "m2-g" if candidate else "reference"
     if (opened["ruleset"] != "m2" or opened["seed"] != requests[0]["seed"] or opened["cultivation"]["realm"] != 0
             or opened["modules"] != modules or opened["next_generator"] != generator or advanced["tick"] != 62
@@ -62,6 +77,9 @@ def copy_candidate(root, receipt, target):
             digest = file_digest(handle, "sha256").hexdigest()
         copied[cluster] = {"sha256": digest, "bytes": output.stat().st_size}
     verify_loaded_weights(weights, copied)
+    terrain = target / M1_TERRAIN_FILE
+    copy2(Path("assets/training/s2") / CHECKPOINTS["G"][1], terrain)
+    verify_m1_terrain(terrain)
     (target / "S5-4验收.json").write_bytes(raw)
 
 
