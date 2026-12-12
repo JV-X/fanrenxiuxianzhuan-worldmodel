@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 from worldmodel.ml.m2_matter_candidate import MatterCandidate, _CONTACT_END, _contact_inputs
+from worldmodel.schema.materials import MATERIALS
 from worldmodel.sim import stage_c_matter as matter
 from worldmodel.sim.m2_magic import reference_thermal
 from worldmodel.sim.m2_relics import reference_blend_channels
@@ -43,7 +44,8 @@ class ReleaseMatter(MatterCandidate):
         matter.step(world, context, settle=settle)
 
     def thermal(self, channel, target, power, medium_temp, tick):
-        if target.material == 'metal' or target.burning:
+        can_ignite = channel == 'fire' and target.fuel > 0. and MATERIALS[target.material].ignition is not None
+        if target.material == 'metal' or target.burning or can_ignite:
             return reference_thermal(channel, target, power, medium_temp, tick)
         return super().thermal(channel, target, power, medium_temp, tick)
 

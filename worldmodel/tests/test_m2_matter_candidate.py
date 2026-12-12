@@ -174,6 +174,30 @@ class M2MatterCandidateTests(unittest.TestCase):
         self.assertGreater(temperature(fire=True, barrier=False), temperature(fire=False, barrier=False) + 1.)
         self.assertGreater(trace.summary()["routes"]["C"]["rows"], 0)
 
+    def test_release_keeps_the_fire_energy_needed_for_ignition(self):
+        from worldmodel.ml.m2_matter_release import ReleaseMatter
+
+        _, trace = self.operator(spell_temperature_change=200.)
+        operator = ReleaseMatter(trace)
+
+        def cast_at(material, power, wetness=0.):
+            world = WorldState(WorldKey(74), flat_ground=0.)
+            world.cultivation_practice = CultivationPractice(realm=2, mana=100.)
+            world.add(Entity("player", "flesh", (20., 1., 16.)))
+            target = Entity("target", material, (24., 1., 16.), wetness=wetness)
+            world.add(target)
+            result = apply_magic(world, dict(kind="cast", spell="fire", target=target.id, strength=power),
+                                 thermal=operator.thermal)
+            self.assertTrue(result["applied"])
+            return target
+
+        self.assertFalse(cast_at("dry_wood", .2).burning)
+        self.assertTrue(cast_at("dry_wood", .45).burning)
+        self.assertFalse(cast_at("dry_wood", .45, .35).burning)
+        self.assertTrue(cast_at("dry_wood", .81, .35).burning)
+        self.assertEqual(cast_at("rock", .45).temp, 220.)
+        self.assertEqual(trace.summary()["routes"]["C"]["rows"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
