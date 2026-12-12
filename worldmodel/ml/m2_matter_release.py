@@ -1,0 +1,41 @@
+"""在材质模型的连续变化之外保持相变、灭火和阵界规则。"""
+
+from worldmodel.ml.m2_matter_candidate import MatterCandidate, _CONTACT_END, _contact_inputs
+from worldmodel.sim import stage_c_matter as matter
+from worldmodel.sim.m2_magic import reference_thermal
+from worldmodel.sim.m2_relics import reference_blend_channels
+
+
+class ReleaseMatter(MatterCandidate):
+    def __call__(self, world, context):
+        heat_active = (any(entity.burning for entity in world.entities.values()) or bool(context.heat)
+                       or any(action.kind in {'fire', 'lightning'} for action in context.actions))
+
+        def settle(entities, contacts):
+            learned = []
+            for entity in entities:
+                contact = contacts[entity.id]
+                combustible = contact.material.ignition is not None
+                if (contact.splash > 0. or contact.immersion > 0. or not contact.oxygen_available
+                        or entity.temp > 100. or combustible and heat_active):
+                    matter.settle_contacts((entity,), contacts)
+                else:
+                    learned.append(entity)
+            if not learned:
+                return
+            rows = [_contact_inputs(entity, contacts[entity.id]) for entity in learned]
+            estimates = self._predict('contact', rows, world.tick)[:, :_CONTACT_END]
+            for entity, values in zip(learned, estimates, strict=True):
+                self._apply_contact(entity, contacts[entity.id], values)
+
+        matter.step(world, context, settle=settle)
+
+    def thermal(self, channel, target, power, medium_temp, tick):
+        if target.material == 'metal' or target.burning:
+            return reference_thermal(channel, target, power, medium_temp, tick)
+        return super().thermal(channel, target, power, medium_temp, tick)
+
+    @staticmethod
+    def blend_channels(prior, active, tick):
+        # 每道阵界只消耗其命中通道的剩余透过量。
+        return reference_blend_channels(prior, active)

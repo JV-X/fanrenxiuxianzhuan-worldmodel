@@ -170,6 +170,14 @@ namespace S3
                 case Part.TrackBeast when tick - phaseTick > 600:
                     Fail("未在黄龙山观测到驮亭角兽越过区块");
                     break;
+                case Part.TrackBeast:
+                    // 观测属于通关动作，帧预算吃紧时也要排到服务请求队列。
+                    if (lastActionTick < 0 || tick - lastActionTick >= 8)
+                    {
+                        world.Enqueue(new JObject { ["op"] = "m2_state", ["domain"] = "ecology", ["visible_only"] = true });
+                        lastActionTick = tick;
+                    }
+                    break;
                 case Part.FrontBattle:
                     ObserveFrontBattle(tick);
                     break;

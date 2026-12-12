@@ -36,11 +36,11 @@ def candidate_service(weights, *, allow_partial=False, m1_layout=False, lock_bac
     from worldmodel.ml.m2_ecology_candidate import EcologyCandidate
     from worldmodel.ml.m2_environment_release import ReleaseEnvironment
     from worldmodel.ml.m2_geography_candidate import GeographyCandidate
-    from worldmodel.ml.m2_matter_candidate import MatterCandidate
+    from worldmodel.ml.m2_matter_release import ReleaseMatter
     from worldmodel.ml.m2_physics_release import ReleasePhysics
     from worldmodel.ml.m2_timeskip_candidate import TimeskipCandidate
 
-    adapters = dict(G=GeographyCandidate, A=ReleaseEnvironment, B=ReleasePhysics, C=MatterCandidate,
+    adapters = dict(G=GeographyCandidate, A=ReleaseEnvironment, B=ReleasePhysics, C=ReleaseMatter,
                     D=lambda reader: _ecology_stage(EcologyCandidate(reader)), T=TimeskipCandidate)
     operators = {cluster: {f'm2-{cluster.lower()}': adapters[cluster](trace)}
                  for cluster in CLUSTERS if cluster in clusters}

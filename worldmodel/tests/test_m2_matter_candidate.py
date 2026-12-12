@@ -135,6 +135,20 @@ class M2MatterCandidateTests(unittest.TestCase):
         self.assertAlmostEqual(target["temp"], 43., delta=8.)
         self.assertEqual(trace.summary()["routes"]["C"]["rows"], 1)
 
+    def test_release_keeps_metal_below_melting_when_the_spell_has_insufficient_heat(self):
+        from worldmodel.ml.m2_backends import candidate_service
+        from worldmodel.sim.m2_magic import reference_thermal
+
+        _, trace = self.operator(spell_temperature_change=950.)
+        service, used = candidate_service(trace, allow_partial=True)
+        self.addCleanup(service.close)
+        thermal = service._backend('C', 'm2-c').thermal
+        metal = Entity('m2:alloy', 'metal', (16., 1., 12.), temp=400.)
+        self.assertEqual(thermal('fire', metal, .4, 0., 1), reference_thermal('fire', metal, .4, 0., 1))
+        stone = Entity('m2:stone', 'rock', (20., 1., 12.), temp=400.)
+        self.assertNotEqual(thermal('fire', stone, .4, 0., 2), reference_thermal('fire', stone, .4, 0., 2))
+        self.assertGreater(used.summary()['routes']['C']['calls'], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
