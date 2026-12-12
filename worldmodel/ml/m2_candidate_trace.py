@@ -12,7 +12,9 @@ from weakref import WeakKeyDictionary
 
 import numpy as np
 
-from worldmodel.ml.m2_experts import CLUSTERS, ONLINE_CLUSTERS, ONLINE_PARAMETER_LIMIT, M2Predictor, RouteTrace
+from worldmodel.ml.m2_experts import (
+    CLUSTERS, ONLINE_CLUSTERS, ONLINE_PARAMETER_LIMIT, M2Predictor, RouteStatistics, RouteTrace,
+)
 
 
 @dataclass(frozen=True)
@@ -46,11 +48,11 @@ class _Load:
         return cls(0, 0, np.zeros(config.families, dtype=np.int64),
                    np.zeros((config.families, config.experts_per_family), dtype=np.int64))
 
-    def add(self, stats):
+    def add(self, stats, repeats=1):
         self.calls += 1
-        self.rows += stats.rows
-        self.family_counts += stats.family_counts
-        self.expert_counts += stats.expert_counts
+        self.rows += stats.rows * repeats
+        self.family_counts += stats.family_counts * repeats
+        self.expert_counts += stats.expert_counts * repeats
 
     def summary(self):
         return {"calls": self.calls, "rows": self.rows, "family_counts": self.family_counts.tolist(),
@@ -62,12 +64,15 @@ class _Usage:
     families: np.ndarray
     experts: np.ndarray
     fixed_route: RouteTrace | None = None
+    anchor_statistics: RouteStatistics | None = None
 
     def include(self, usage):
         self.families |= usage.families
         self.experts |= usage.experts
 
     def parameters(self, config):
+        if self.anchor_statistics is not None:
+            return int(self.anchor_statistics.batch_unique_parameters)
         return int(config.parameters_for_routes(np.count_nonzero(self.families), np.count_nonzero(self.experts)))
 
 
@@ -90,6 +95,9 @@ class CandidateTrace:
     def _initialize_counts(self):
         self._loads = {cluster: _Load.empty(source.predictor.config) for cluster, source in self._checkpoints.items()}
         self._ticks: dict[tuple[int, int], dict[str, _Usage]] = {}
+        self._shared_uses: dict[str, dict[tuple[bytes, bytes], _Usage]] = {
+            cluster: {} for cluster, source in self._checkpoints.items() if source.predictor.config.step_shared_routes
+        }
         self._world = 0
         self._world_count = 0
         self._direct_worlds = WeakKeyDictionary()
@@ -142,19 +150,32 @@ class CandidateTrace:
         predictor = self._checkpoints[cluster].predictor
         shared = predictor.config.step_shared_routes
         with self._routing_lock if shared else nullcontext():
-            selection = None
+            previous = None
             if shared:
                 with self._lock:
                     previous = self._ticks.get(key, {}).get(cluster)
-                if previous is not None:
-                    selection = previous.fixed_route
             values, routes = predictor.predict_with_routes(features, route_anchors=0 if shared else None,
-                                                           fixed_route=selection)
-            stats = routes.statistics(predictor.config)
-            if stats.rows:
-                if shared and selection is None:
-                    selection = RouteTrace(routes.families[:1].copy(), routes.experts[:1].copy())
-                usage = _Usage(stats.family_counts > 0, stats.expert_counts > 0, selection)
+                                                           fixed_route=previous.fixed_route if previous else None)
+            if not len(values):
+                return values
+            if shared:
+                # 整批由同四名专家执行。每个世界步保存对同一份路由记录的引用。
+                usage = previous
+                if usage is None:
+                    anchor = RouteTrace(routes.families[:1], routes.experts[:1])
+                    signature = anchor.families.tobytes(), anchor.experts.tobytes()
+                    cache = self._shared_uses[cluster]
+                    usage = cache.get(signature)
+                    if usage is None:
+                        stats = anchor.statistics(predictor.config)
+                        usage = cache[signature] = _Usage(stats.family_counts > 0, stats.expert_counts > 0,
+                                                          anchor, stats)
+                with self._lock:
+                    self._loads[cluster].add(usage.anchor_statistics, repeats=len(values))
+                    self._ticks.setdefault(key, {})[cluster] = usage
+            else:
+                stats = routes.statistics(predictor.config)
+                usage = _Usage(stats.family_counts > 0, stats.expert_counts > 0)
                 with self._lock:
                     self._loads[cluster].add(stats)
                     uses = self._ticks.setdefault(key, {})
@@ -177,14 +198,21 @@ class CandidateTrace:
                 for cluster, source in self._checkpoints.items()
             }
             routes = {cluster: load.summary() for cluster, load in self._loads.items() if load.calls}
+            observed = len(self._ticks)
             steps = []
+            max_active = max_online = None
             for (world, tick), uses in self._ticks.items():
                 counts = {cluster: uses[cluster].parameters(self._checkpoints[cluster].predictor.config)
                           for cluster in self._checkpoints if cluster in uses}
+                active = sum(counts.values())
+                online = sum(counts.get(cluster, 0) for cluster in ONLINE_CLUSTERS)
+                max_active = active if max_active is None else max(max_active, active)
+                max_online = online if max_online is None else max(max_online, online)
+                if sample_limit == 0:
+                    continue
                 step = {
                     "tick": tick, "by_cluster": counts,
-                    "active_parameters": sum(counts.values()),
-                    "online_active_parameters": sum(counts.get(cluster, 0) for cluster in ONLINE_CLUSTERS),
+                    "active_parameters": active, "online_active_parameters": online,
                 }
                 if world:
                     step['timeline'] = world
@@ -196,9 +224,9 @@ class CandidateTrace:
             "executed_clusters": list(routes),
             "routes": routes,
             "step_activation": {
-                "ticks_observed": len(steps),
-                "max_active_parameters": steps[0]["active_parameters"] if steps else None,
-                "max_online_active_parameters": max((step["online_active_parameters"] for step in steps), default=None),
+                "ticks_observed": observed,
+                "max_active_parameters": max_active,
+                "max_online_active_parameters": max_online,
                 "samples": steps[:sample_limit],
             },
         }

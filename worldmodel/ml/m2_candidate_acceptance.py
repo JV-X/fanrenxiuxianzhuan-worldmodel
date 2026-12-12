@@ -66,18 +66,25 @@ def _data_evidence(directory, dataset, checksums, *, prior_dataset=None):
                   reused_from_prior=reused, prior_manifest_sha256=prior_checksum)
 
 
-def _routing(traces):
-    combined = {}
-    for trace in traces:
-        for cluster, load in trace.summary(sample_limit=0)['routes'].items():
-            family_counts, expert_counts = combined.setdefault(cluster, (
-                [0] * len(load['family_counts']), [[0] * len(group) for group in load['expert_counts']],
-            ))
-            for index, family in enumerate(load['family_counts']):
-                family_counts[index] += family
-                for expert, count in enumerate(load['expert_counts'][index]):
-                    expert_counts[index][expert] += count
-    return combined
+class _CandidateEvidence:
+    def __init__(self):
+        self.routing = {}
+        self.maximum_online = 0
+
+    def collect(self, traces):
+        for trace in traces:
+            report = trace.summary(sample_limit=0)
+            activation = report['step_activation']['max_online_active_parameters']
+            self.maximum_online = max(self.maximum_online, activation or 0)
+            for cluster, load in report['routes'].items():
+                family_counts, expert_counts = self.routing.setdefault(cluster, (
+                    [0] * len(load['family_counts']), [[0] * len(group) for group in load['expert_counts']],
+                ))
+                for index, family in enumerate(load['family_counts']):
+                    family_counts[index] += family
+                    for expert, count in enumerate(load['expert_counts'][index]):
+                        expert_counts[index][expert] += count
+        traces.clear()
 
 
 def _grade_m1_candidate(service, trace):
@@ -100,6 +107,7 @@ def grade_cluster_replacement(weights, manifest, *, progress=None):
     exam = m2_grader.load_manifest(manifest)
     source = CandidateTrace(weights)
     traces = []
+    evidence = _CandidateEvidence()
 
     def create():
         service, trace = candidate_service(source, allow_partial=True)
@@ -114,18 +122,23 @@ def grade_cluster_replacement(weights, manifest, *, progress=None):
         m1 = _grade_m1_candidate(service, traces[-1])
     finally:
         service.close()
+    del service
     if progress is not None:
         progress(f'M1 七组完成，{m1["passed_cases"]}/{m1["offline_cases"]} 题通过。开始 M2 参考与替换复验。')
     cases = [case['id'] for paper in exam['papers'] for case in paper['cases']]
+    index = 0
 
     def create_m2():
-        index = len(traces) - 1
+        nonlocal index
+        evidence.collect(traces)
         if progress is not None and (index == 0 or index % 20 == 0 or index == len(cases) - 1):
             progress(f'M2 替换复验 · 第 {index + 1}/{len(cases)} 题 {cases[index]}')
+        index += 1
         return create()
 
     m2 = m2_grader.grade_exam(manifest_path=manifest, service_factory=create_m2)
-    routes = _routing(traces)
+    evidence.collect(traces)
+    routes = evidence.routing
     alive = set(routes) == set(order) and all(min(families) > 0 and min(count for group in members for count in group) > 0
                                               for families, members in routes.values())
     passed = (alive and m1['geography_candidate_calls'] > 0 and m1['offline_status'] == m2['status'] == 'passed'
@@ -216,6 +229,7 @@ def evaluate_candidate(directory, dataset, manifest, *, realtime=False, progress
     checkpoint_paths = {cluster: directory / f'{cluster}.safetensors' for cluster in CLUSTERS}
     source = CandidateTrace(checkpoint_paths)
     traces = []
+    evidence = _CandidateEvidence()
 
     def create():
         service, trace = candidate_service(source)
@@ -234,23 +248,28 @@ def evaluate_candidate(directory, dataset, manifest, *, realtime=False, progress
         m1 = _grade_m1_candidate(service, traces[-1])
     finally:
         service.close()
+    del service
     if progress is not None:
         progress(f'M1 七组完成，{m1["passed_cases"]}/{m1["offline_cases"]} 题通过。开始复验两套 M2 冻卷。')
-    m2 = m2_grader.grade_exam(manifest_path=manifest, service_factory=create)
+
+    def create_exam_service():
+        evidence.collect(traces)
+        return create()
+
+    m2 = m2_grader.grade_exam(manifest_path=manifest, service_factory=create_exam_service)
+    evidence.collect(traces)
     if progress is not None:
         progress('两套 M2 冻卷复验结束，开始冷潭和多热点离屏测量。')
     cold = _cold_pond(cases['B-580'], create)
+    evidence.collect(traces)
 
     def hot_progress(index, mode, route):
-        p99 = route['step_latency']['p99_ms']
-        progress(f'热区种子 {index} 的 {mode} 路线完成，世界步 P99 为 {p99:.3f} 毫秒。')
+        evidence.collect(traces)
+        if progress is not None:
+            p99 = route['step_latency']['p99_ms']
+            progress(f'热区种子 {index} 的 {mode} 路线完成，世界步 P99 为 {p99:.3f} 毫秒。')
 
-    burn = wet_fire(service_factory=create, legacy_fallback=True, paced=realtime,
-                    progress=hot_progress if progress is not None else None)
-    activation = max((trace.summary(sample_limit=0)['step_activation']['max_online_active_parameters'] or 0
-                      for trace in traces), default=0)
-    routing = _routing(traces)
-    executed = set(routing)
+    burn = wet_fire(service_factory=create, legacy_fallback=True, paced=realtime, progress=hot_progress)
     parameters = sum(weight['parameters'] for weight in checksums.values())
     size = sum(weight['bytes'] for weight in checksums.values())
     lifecycle = next(row for paper in m2['papers'] for row in paper['cases'] if row['id'] == 'A-159')
@@ -258,6 +277,10 @@ def evaluate_candidate(directory, dataset, manifest, *, realtime=False, progress
     if progress is not None:
         progress('热区测量完成，开始十分钟三路线身份与生死对照。')
     precise_lifecycle = _conservation(create)
+    evidence.collect(traces)
+    activation = evidence.maximum_online
+    routing = evidence.routing
+    executed = set(routing)
     results = {
         'candidate_binding': _check(executed == set(CLUSTERS), checksums=checksums, executed=sorted(executed)),
         'frozen_exams': _check(m1['geography_candidate_calls'] > 0 and m1['offline_status'] == m2['status'] == 'passed'

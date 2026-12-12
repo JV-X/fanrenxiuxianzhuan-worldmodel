@@ -150,6 +150,27 @@ class M2CandidateTraceTests(unittest.TestCase):
         np.testing.assert_array_equal(unchanged[[2, 1]], reordered)
         self.assertNotEqual(unchanged[1, 0], changed[0, 0])
 
+    def test_shared_route_reuses_immutable_evidence_across_ticks(self):
+        from worldmodel.ml.m2_candidate_trace import CandidateTrace
+
+        path = self.root / "c.safetensors"
+        config = _checkpoint(path, "C", step_shared_routes=True)
+        trace = CandidateTrace({"C": path})
+        trace.predict("C", [[1.], [-1.]], tick=1)
+        trace.predict("C", [[1.]], tick=2)
+        trace.predict("C", [[-1.]], tick=1)
+        trace.predict("C", [[-1.]], tick=3)
+
+        first, second, third = (trace._ticks[0, tick]["C"] for tick in (1, 2, 3))
+        self.assertIs(first, second)
+        self.assertIsNot(first, third)
+        report = json.loads(trace.to_json(sample_limit=0))
+        self.assertEqual(report["routes"]["C"]["calls"], 4)
+        self.assertEqual(report["routes"]["C"]["rows"], 5)
+        self.assertEqual(report["routes"]["C"]["family_counts"], [4, 5, 1])
+        self.assertEqual(report["step_activation"]["ticks_observed"], 3)
+        self.assertEqual(report["step_activation"]["max_online_active_parameters"], config.active_parameters_per_row)
+
     def test_direct_worlds_and_explicit_service_steps_do_not_share_routes(self):
         from worldmodel.ml.m2_candidate_trace import CandidateTrace
         from worldmodel.schema.world_state import WorldKey, WorldState
