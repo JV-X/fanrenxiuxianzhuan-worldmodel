@@ -301,6 +301,8 @@ def _source_match(declared, sources):
                             "f99fa203b0e6c2d5085f9ff168ba97222d4515f87c6a9ac621e2e7daf17fa732"),
         "sim/stage_b_physics.py": ("6cc609b1d9629463685ebe66c2be8961c5d2dc9c03e41ca7b3b0e9ea2b5d604a",
                                    "ad5a7ce52026de708961c8ea1983cae99e853955dbed2981b220795ca4f375e1"),
+        "sim/stage_c_water.py": ("654a2150952122ddb30fa259208b45a14c4998500b1981e5dcb62f8c2c040e99",
+                                 "3fc6c778c9f179da36cc3867a29567f3a0d969ccf4fe57d4cfce1a50cf043879"),
     }
     for path, (current_hash, previous_hash) in revisions.items():
         if sources.get(path) == current_hash:

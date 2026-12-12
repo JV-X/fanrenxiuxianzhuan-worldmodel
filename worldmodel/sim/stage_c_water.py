@@ -118,7 +118,53 @@ def _reference_evolve(chunk, temperature, rain):
     _evolve_soil(chunk, temperature, rain, water)
 
 
-def move_water(world, ctx, *, outflow=_reference_outflow, evolve=_reference_evolve, evolve_raw=None):
+def _water_edges(world, ctx, coord, chunk, mobile_water, ground, heights, neighbors, offline):
+    for (dr, dc), (edges, _) in zip(_DIRECTIONS, _NEIGHBOR_SLICES, strict=True):
+        source_edge, target_edge = edges
+        peer = coord[0] + dc, coord[1] + dr
+        neighbor = world.chunks.get(peer)
+        if neighbor is None and np.any((mobile_water[source_edge] > MIN_DEPTH) & (chunk.ice[source_edge] <= .012)):
+            if ctx.replay_boundary_reads is not None:
+                ctx.replay_boundary_reads.add(("water", peer))
+            if peer in offline:
+                neighbor = offline[peer].chunk or world.chunk(peer)
+            elif peer in world.offscreen_coords:
+                neighbor = world.chunk(peer)
+            else:
+                neighbor = neighbors.get(peer)
+                if neighbor is None:
+                    neighbor = neighbors[peer] = world.make_chunk(peer)
+        if neighbor is None:
+            yield ground[source_edge], chunk.water_depth[source_edge]
+        else:
+            if peer not in heights:
+                heights[peer] = _heights(neighbor)
+            yield heights[peer][target_edge], neighbor.water_depth[target_edge]
+
+
+def _water_offers(chunk, mobile_water, ground, edges, outflow):
+    water = chunk.water_depth
+    level = ground + water
+    ground_limit = ground + 1e-6
+    best_drop = np.zeros_like(water)
+    direction = np.full(water.shape, -1, dtype=np.int8)
+    neighbor_ground = np.empty_like(ground)
+    neighbor_level = np.empty_like(level)
+    drop = np.empty_like(level)
+    for index, (edge_height, edge_water) in enumerate(edges):
+        (source_edge, _), (source_inner, target_inner) = _NEIGHBOR_SLICES[index]
+        neighbor_ground[source_inner] = ground[target_inner]
+        neighbor_level[source_inner] = level[target_inner]
+        neighbor_ground[source_edge] = edge_height
+        neighbor_level[source_edge] = edge_height + edge_water
+        np.subtract(level, neighbor_level, out=drop)
+        downstream = (drop > best_drop) & (neighbor_ground <= ground_limit)
+        np.copyto(best_drop, drop, where=downstream)
+        np.copyto(direction, index, where=downstream)
+    return outflow(chunk, mobile_water, best_drop, direction), direction
+
+
+def move_water(world, ctx, *, outflow=_reference_outflow, evolve=_reference_evolve, evolve_raw=None, route=None):
     # 先确定所有出水，最后合并入水，避免同一步穿过多格或受区块遍历顺序影响。
     incoming = {}
     heights = {}
@@ -143,45 +189,9 @@ def move_water(world, ctx, *, outflow=_reference_outflow, evolve=_reference_evol
             if coord not in heights:
                 heights[coord] = _heights(chunk)
             ground = heights[coord]
-            level = ground + water
-            ground_limit = ground + 1e-6
-            best_drop = np.zeros_like(water)
-            direction = np.full(water.shape, -1, dtype=np.int8)
-            neighbor_ground = np.empty_like(ground)
-            neighbor_level = np.empty_like(level)
-            drop = np.empty_like(level)
-            for index, (dr, dc) in enumerate(_DIRECTIONS):
-                (source_edge, target_edge), (source_inner, target_inner) = _NEIGHBOR_SLICES[index]
-                neighbor_coord = (coord[0] + dc, coord[1] + dr)
-                neighbor_ground[source_inner] = ground[target_inner]
-                neighbor_level[source_inner] = level[target_inner]
-                neighbor = world.chunks.get(neighbor_coord)
-                if neighbor is None and np.any((mobile_water[source_edge] > MIN_DEPTH) & (chunk.ice[source_edge] <= .012)):
-                    if ctx.replay_boundary_reads is not None:
-                        ctx.replay_boundary_reads.add(('water', neighbor_coord))
-                    if neighbor_coord in offline:
-                        neighbor = offline[neighbor_coord].chunk or world.chunk(neighbor_coord)
-                    elif neighbor_coord in world.offscreen_coords:
-                        neighbor = world.chunk(neighbor_coord)
-                    else:
-                        neighbor = neighbors.get(neighbor_coord)
-                        if neighbor is None:
-                            neighbor = neighbors[neighbor_coord] = world.make_chunk(neighbor_coord)
-                if neighbor is None:
-                    neighbor_ground[source_edge] = ground[source_edge]
-                    neighbor_level[source_edge] = level[source_edge]
-                else:
-                    if neighbor_coord not in heights:
-                        heights[neighbor_coord] = _heights(neighbor)
-                    edge_height = heights[neighbor_coord][target_edge]
-                    neighbor_ground[source_edge] = edge_height
-                    neighbor_level[source_edge] = edge_height + neighbor.water_depth[target_edge]
-                np.subtract(level, neighbor_level, out=drop)
-                downstream = (drop > best_drop) & (neighbor_ground <= ground_limit)
-                np.copyto(best_drop, drop, where=downstream)
-                np.copyto(direction, index, where=downstream)
-
-            amount = outflow(chunk, mobile_water, best_drop, direction)
+            edges = _water_edges(world, ctx, coord, chunk, mobile_water, ground, heights, neighbors, offline)
+            amount, direction = (_water_offers(chunk, mobile_water, ground, edges, outflow) if route is None
+                                 else route(chunk, mobile_water, ground, edges))
             if coord not in incoming:
                 incoming[coord] = np.zeros_like(water)
             target = incoming[coord]

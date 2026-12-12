@@ -1,9 +1,38 @@
 import unittest
+from pathlib import Path
+import shutil
+import sys
+from tempfile import TemporaryDirectory
 
 from worldmodel.ml.m2_wet_fire_acceptance import evaluate
 
 
 class WetFireAcceptanceTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "darwin" and shutil.which("clang++"), "需要 macOS 原生构建工具")
+    def test_native_water_preserves_two_hotspots_and_legacy_cold_readback(self):
+        from worldmodel.ml.m2_water_native import NativeWater, build
+        from worldmodel.runtime.service import SimulationService
+        from worldmodel.sim import stage_c_matter
+
+        with TemporaryDirectory() as directory:
+            solver = NativeWater(build(Path(directory) / "m2-water.dylib"))
+
+            def matter(world, context):
+                stage_c_matter.step(world, context, move=solver)
+
+            def factory():
+                return SimulationService(backends={"C": {"native-water-test": matter}},
+                                         default_backends={"C": "native-water-test"})
+
+            result = evaluate(ticks=720, seed_indices=(100_071,), legacy_fallback=True, service_factory=factory)
+        for mode in ("away", "split", "cold"):
+            route = result["scenarios"][0]["routes"][mode]
+            self.assertTrue(route["same_water_crossings"])
+            self.assertTrue(route["same_fire_events"])
+            self.assertTrue(route["same_important_entity_states"])
+            self.assertTrue(all(error == 0. for error in route["maximum_surface_errors"].values()))
+        self.assertTrue(route["legacy_fallback"]["same_water_depth_and_entity_state"])
+
     def test_two_hotspots_keep_water_and_fire_history_after_cold_load(self):
         result = evaluate(ticks=240, seed_indices=(100_071,), modes=("present", "cold"), legacy_fallback=True)
 

@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 from worldmodel.ml.m2_matter_candidate import MatterCandidate, _CONTACT_END, _contact_inputs
+from worldmodel.ml.m2_water_native import release_water
 from worldmodel.schema.materials import MATERIALS
 from worldmodel.sim import stage_c_matter as matter
 from worldmodel.sim.m2_magic import reference_thermal
@@ -10,6 +11,10 @@ from worldmodel.sim.m2_relics import reference_blend_channels
 
 
 class ReleaseMatter(MatterCandidate):
+    def __init__(self, trace):
+        super().__init__(trace)
+        self._move_water = release_water()
+
     def __call__(self, world, context):
         heat_active = (any(entity.burning for entity in world.entities.values()) or bool(context.heat)
                        or any(action.kind in {'fire', 'lightning'} for action in context.actions))
@@ -51,7 +56,7 @@ class ReleaseMatter(MatterCandidate):
                     entity.temp = passive.temp
                     contact.steam = passive_contact.steam
 
-        matter.step(world, context, settle=settle)
+        matter.step(world, context, settle=settle, move=self._move_water)
 
     def thermal(self, channel, target, power, medium_temp, tick):
         can_ignite = channel == 'fire' and target.fuel > 0. and MATERIALS[target.material].ignition is not None

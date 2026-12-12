@@ -87,6 +87,7 @@ class M2DatasetTests(unittest.TestCase):
         self.rewrite_manifest(path, lambda data: data["sources"].update({
             "ml/m2_dataset.py": "e7fb486cc9e423f6d46b1084a811fbe890cff6825b7ffe22f154dadfaebf53f3",
             "sim/geometry.py": "f99fa203b0e6c2d5085f9ff168ba97222d4515f87c6a9ac621e2e7daf17fa732",
+            "sim/stage_c_water.py": "3fc6c778c9f179da36cc3867a29567f3a0d969ccf4fe57d4cfce1a50cf043879",
         }))
         self.assertEqual(self.dataset.audit_m2_dataset(path)["samples"], 2)
         self.rewrite_manifest(path, lambda data: data["sources"].update({"sim/geometry.py": "1" * 64}))
