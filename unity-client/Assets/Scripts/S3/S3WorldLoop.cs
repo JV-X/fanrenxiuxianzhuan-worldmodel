@@ -16,10 +16,12 @@ namespace S3
         readonly Queue<JObject> controls = new();
         readonly Queue<JObject> cultivationActions = new();
         readonly bool cultivation;
+        readonly bool observeNature;
         Task<JObject> pending;
         bool? meditating, sentMeditation;
         double nextTick;
         long nextSurfaceTick;
+        long nextNatureTick;
         int stepsSinceChunk;
 
         public readonly S3SnapshotClock Clock = new();
@@ -44,16 +46,20 @@ namespace S3
         {
             this.chunks = chunks;
             cultivation = m2.Enabled && !m2.M1Layout;
+            observeNature = cultivation && m2.ArtEnabled;
             process = m2.Enabled ? S3WorldProcess.OpenM2(S5WorldLaunch.RuntimeRoot, m2.ReferenceOnly, m2.Weights, m2.M1Layout)
                 : S3WorldProcess.Open(RuntimeRoot, reference);
-            Enqueue(cultivation ? S5WorldLaunch.Start(seed) : new JObject { ["op"] = "start", ["seed"] = seed });
+            Enqueue(cultivation ? S5WorldLaunch.Start(seed, campaign: true) : new JObject { ["op"] = "start", ["seed"] = seed });
         }
 
         public void Enqueue(JObject request) => controls.Enqueue(request);
 
         public static bool CanCultivateIn(JObject snapshot, string domain)
+            => HasDomain(snapshot, "m2_action_domains", domain);
+
+        internal static bool HasDomain(JObject snapshot, string field, string domain)
         {
-            if (snapshot?["m2_action_domains"] is not JArray domains) return false;
+            if (snapshot?[field] is not JArray domains) return false;
             foreach (var item in domains)
                 if (item.Value<string>() == domain) return true;
             return false;
@@ -135,6 +141,12 @@ namespace S3
                 nextSurfaceTick = Clock.Tick + 12;
                 pending = Query("chunk_surface", chunks.Center);
             }
+            else if (observeNature && Ready && Clock.Tick >= nextNatureTick &&
+                HasDomain(Clock.Latest, "m2_observation_domains", "ecology"))
+            {
+                nextNatureTick = Clock.Tick + 6;
+                pending = process.Send(new JObject { ["op"] = "m2_state", ["domain"] = "ecology", ["visible_only"] = true });
+            }
         }
 
         Task<JObject> Query(string op, Vector2Int coord) =>
@@ -181,6 +193,7 @@ namespace S3
             {
                 nextTick = now;
                 nextSurfaceTick = 0;
+                nextNatureTick = 0;
                 cultivationActions.Clear();
                 meditating = sentMeditation = null;
             }

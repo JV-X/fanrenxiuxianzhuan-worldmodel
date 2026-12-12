@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace S3
+{
+    public sealed class S5EcologyViews : IDisposable
+    {
+        const float ChunkMetres = 128f;
+        readonly Transform root;
+        readonly Dictionary<string, GameObject> models;
+        readonly Dictionary<string, View> views = new(StringComparer.Ordinal);
+        readonly HashSet<Vector2Int> active = new();
+        readonly HashSet<string> reported = new(StringComparer.Ordinal);
+        readonly List<string> retiring = new();
+        long lastReply = -1;
+
+        public S5EcologyViews(Transform parent, S5WorldArt art)
+        {
+            root = new GameObject("M2 生态角色").transform;
+            root.SetParent(parent, false);
+            models = art.Actors().ToDictionary(item => item.id, item => item.model, StringComparer.Ordinal);
+        }
+
+        public void Sync(JObject snapshot)
+        {
+            active.Clear();
+            foreach (var chunk in snapshot["active_chunks"])
+                active.Add(new Vector2Int(chunk[0].Value<int>(), chunk[1].Value<int>()));
+            retiring.Clear();
+            foreach (var pair in views)
+                if (!active.Contains(Region(pair.Value.Position))) retiring.Add(pair.Key);
+            Retire();
+        }
+
+        public void Receive(JObject reply)
+        {
+            if (reply.Value<string>("op") != "m2_state" || reply["scene"]?["creatures"] is not JArray creatures) return;
+            var tick = reply.Value<long>("tick");
+            if (tick < lastReply) return;
+            lastReply = tick;
+            reported.Clear();
+            foreach (var creature in creatures)
+            {
+                var id = creature.Value<string>("id");
+                var species = creature.Value<string>("species");
+                var modelName = species != null && models.ContainsKey(species) ? species : S5WorldArt.StoryAsset(id);
+                var position = S3Wire.ToUnity(creature["position"]);
+                if (modelName == null || !models.TryGetValue(modelName, out var model) || !active.Contains(Region(position)))
+                    continue;
+                if (!reported.Add(id)) continue;
+                if (!views.TryGetValue(id, out var view))
+                {
+                    var body = Object.Instantiate(model, root);
+                    body.name = id;
+                    view = new View(body, modelName, position, tick);
+                    views.Add(id, view);
+                }
+                view.Receive(creature, position, tick);
+            }
+            retiring.Clear();
+            foreach (var id in views.Keys)
+                if (!reported.Contains(id)) retiring.Add(id);
+            Retire();
+        }
+
+        public void Render(float elapsedSeconds)
+        {
+            foreach (var view in views.Values) view.Render(elapsedSeconds);
+        }
+
+        public JObject Evidence(string identity)
+        {
+            if (!views.TryGetValue(identity, out var view)) return null;
+            return new JObject
+            {
+                ["asset"] = view.Asset,
+                ["pose"] = view.Pose,
+                ["frozen"] = view.Frozen,
+                ["position"] = S3Wire.ToWorld(view.Position),
+            };
+        }
+
+        static Vector2Int Region(Vector3 position) => new(Mathf.FloorToInt(position.x / ChunkMetres),
+            Mathf.FloorToInt(-position.z / ChunkMetres));
+
+        public void Reset()
+        {
+            lastReply = -1;
+            active.Clear();
+            retiring.Clear();
+            retiring.AddRange(views.Keys);
+            Retire();
+        }
+
+        void Retire()
+        {
+            foreach (var id in retiring)
+            {
+                var body = views[id].Body;
+                body.SetActive(false);
+                S3ChunkStream.Release(body);
+                views.Remove(id);
+            }
+        }
+
+        public void Dispose() => S3ChunkStream.Release(root.gameObject);
+
+        sealed class View
+        {
+            readonly S5ActorMotion motion;
+            Quaternion heading;
+            long tick;
+            float speed;
+            public Vector3 Position { get; private set; }
+            public bool Frozen { get; private set; }
+            public string Asset { get; }
+            public string Pose => motion.Pose;
+            public GameObject Body { get; }
+
+            public View(GameObject body, string asset, Vector3 position, long worldTick)
+            {
+                Body = body;
+                Asset = asset;
+                Position = position;
+                tick = worldTick;
+                heading = body.transform.rotation;
+                body.transform.position = position;
+                motion = new S5ActorMotion(body.GetComponentInChildren<Animator>());
+            }
+
+            public void Receive(JToken state, Vector3 position, long worldTick)
+            {
+                var direction = Vector3.ProjectOnPlane(S3Wire.ToUnity(state["heading"]), Vector3.up);
+                if (direction.sqrMagnitude > .0001f) heading = Quaternion.LookRotation(direction);
+                var intent = state["intent"]?.Value<string>("kind");
+                if (worldTick > tick)
+                    speed = Vector3.ProjectOnPlane(position - Position, Vector3.up).magnitude * 24f / (worldTick - tick);
+                else if (speed == 0f && intent is ("patrol" or "track" or "follow" or "flee" or "pursue"))
+                    speed = state.Value<float>("speed");
+                var health = state.Value<float>("health");
+                Frozen = state.Value<float>("frozen") >= .8f;
+                Position = position;
+                tick = worldTick;
+                motion.Apply(speed, null, health, tick, intent, Frozen);
+            }
+
+            public void Render(float elapsedSeconds)
+            {
+                var amount = 1f - Mathf.Exp(-16f * elapsedSeconds);
+                Body.transform.SetPositionAndRotation(Vector3.Lerp(Body.transform.position, Position, amount),
+                    Quaternion.Slerp(Body.transform.rotation, heading, amount));
+            }
+        }
+    }
+}

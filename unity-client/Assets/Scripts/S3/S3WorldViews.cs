@@ -41,10 +41,7 @@ namespace S3
             assets = Resources.Load<S3Assets>("S3Assets");
             if (art)
             {
-                foreach (var entry in art.coreCharacters) cultivationArt.Add(entry.id, (entry.model, true));
-                foreach (var entry in art.secondaryCharacters)
-                    if (entry.id.EndsWith("-lod0", StringComparison.Ordinal))
-                        cultivationArt.Add(entry.id.Substring(0, entry.id.Length - "-lod0".Length), (entry.model, true));
+                foreach (var (id, model) in art.Actors()) cultivationArt.Add(id, (model, true));
                 foreach (var entry in art.props ?? Array.Empty<S5WorldArt.Entry>())
                     cultivationArt.Add(entry.id, (entry.model, false));
             }
@@ -158,7 +155,9 @@ namespace S3
             var half = Extents(entity["half"]);
             var collider = value.AddComponent<BoxCollider>();
             collider.size = 2 * half;
-            if (cultivationArt.TryGetValue(kind, out var art))
+            var storyAsset = S5WorldArt.StoryAsset(id);
+            var asset = cultivationArt.ContainsKey(kind) ? kind : storyAsset;
+            if (asset != null && cultivationArt.TryGetValue(asset, out var art))
             {
                 var model = Object.Instantiate(art.model, value.transform);
                 var special = new GameObject[4];
@@ -170,7 +169,7 @@ namespace S3
                     model.transform.localPosition = Vector3.down * half.y;
                 }
                 else Fit(model, 2 * half, preserveProportions: true);
-                return new View(value, collider, special, kind, actor);
+                return new View(value, collider, special, asset, actor);
             }
             var pine = kind == "pine";
             var rock = kind is "rock" or "trial_rock";
@@ -497,13 +496,10 @@ namespace S3
             readonly GameObject[] states;
             readonly MeshRenderer[] basic;
             readonly string asset;
-            readonly Animator actor;
+            readonly S5ActorMotion motion;
             readonly MaterialPropertyBlock block = new();
             int current;
             float previousWetness = -1, previousChar = -1;
-            float previousHealth = float.NaN;
-            long hitUntil;
-            string pose;
 
             public View(GameObject root, Collider collider, GameObject[] states, string asset = null, Animator actor = null)
             {
@@ -511,7 +507,7 @@ namespace S3
                 Collider = collider;
                 this.states = states;
                 this.asset = asset;
-                this.actor = actor;
+                motion = actor ? new S5ActorMotion(actor) : null;
                 basic = root.GetComponentsInChildren<MeshRenderer>(true);
             }
 
@@ -533,7 +529,7 @@ namespace S3
                 }
                 var solid = entity.Value<bool>("solid") && !broken;
                 if (Collider.enabled != solid) Collider.enabled = solid;
-                if (actor && !broken) AnimateActor(entity, tick);
+                if (motion != null && !broken) AnimateActor(entity, tick);
                 if ((pos - anchor).sqrMagnitude > 7200) return;
                 var wet = entity.Value<float>("wetness");
                 if (Mathf.Abs(wet - previousWetness) < .02f && Mathf.Abs(charred - previousChar) < .02f)
@@ -557,22 +553,7 @@ namespace S3
                 var direction = Vector3.ProjectOnPlane(velocity, Vector3.up);
                 var speed = direction.magnitude;
                 if (speed > .22f) states[0].transform.rotation = Quaternion.LookRotation(direction);
-                var health = entity.Value<float>("health");
-                if (health < previousHealth || health <= 0f && float.IsNaN(previousHealth)) hitUntil = tick + 16;
-                previousHealth = health;
-                var hit = tick < hitUntil || health <= 0;
-                var next = actor.isHuman
-                    ? hit ? "hit-reaction" : entity.Value<string>("stance") == "airborne" ? "jump"
-                        : speed >= 3.2f ? "run" : speed >= .22f ? "walk" : "idle"
-                    : hit ? "hit" : "run";
-                bool rest = !actor.isHuman && !hit && speed < .22f;
-                if (pose != next)
-                {
-                    if (actor.HasState(0, Animator.StringToHash("Base Layer." + next)))
-                        actor.CrossFadeInFixedTime(next, .08f);
-                    pose = next;
-                }
-                actor.speed = rest || health <= 0f && tick >= hitUntil ? 0f : 1f;
+                motion.Apply(speed, entity.Value<string>("stance"), entity.Value<float>("health"), tick);
             }
 
             public JObject Evidence()
@@ -585,7 +566,7 @@ namespace S3
                     ["position"] = S3Wire.ToWorld(Root.transform.position),
                 };
                 if (asset != null) result["visual_asset"] = asset;
-                if (pose != null) result["pose"] = pose;
+                if (motion?.Pose != null) result["pose"] = motion.Pose;
                 return result;
             }
         }

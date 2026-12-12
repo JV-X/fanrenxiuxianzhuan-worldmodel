@@ -16,6 +16,13 @@ namespace S3
             VerifyLandmark();
         }
 
+        public static void VerifyWorldArt()
+        {
+            VerifyEntityArt();
+            VerifyEcologyArt();
+            VerifyCampaignArt();
+        }
+
         public static void Run()
         {
             string root = S3WorldLoop.RuntimeRoot;
@@ -225,7 +232,7 @@ namespace S3
 
         public static void VerifyEntityArt()
         {
-            const string npc = "m2:unity-wang-chan", jar = "m2:unity-green-vial", bag = "m2:unity-spirit-pouch";
+            const string npc = "m2:story:core-wang-chan", jar = "m2:unity-green-vial", bag = "m2:story:spirit-pouch";
             const string actor = "m2:player";
             var art = Resources.Load<S5WorldArt>("S5WorldArt");
             S3BridgeCheck.Require(art && art.props?.Length == 17, "请先载入 S4 道具交接清单");
@@ -246,16 +253,17 @@ namespace S3
                     ["items"] = new JObject { [bag] = new JObject { ["kind"] = "bag", ["capacity"] = 1.0 } },
                 };
                 start["m2_entities"] = new JArray(
-                    new JObject { ["id"] = npc, ["kind"] = "core-wang-chan", ["material"] = "flesh",
+                    new JObject { ["id"] = npc, ["kind"] = "character", ["material"] = "flesh",
                         ["pos"] = new JArray(67, .875, 67), ["vel"] = new JArray(1.2, 0, 0),
                         ["half"] = new JArray(.32, .875, .32) },
                     PropEntity(jar, "ep003-green-vial", "metal", 64.68),
-                    PropEntity(bag, "spirit-pouch", "cloth", 64.50));
+                    PropEntity(bag, "container", "cloth", 64.50));
                 var opened = (JObject)Read(bridge, start)["snapshot"];
                 views.Sync(opened);
                 views.Sync(opened);
                 S3BridgeCheck.Require(views.Evidence(npc)?.Value<string>("pose") == "walk" &&
                     views.Evidence(jar)?.Value<string>("visual_asset") == "ep003-green-vial" &&
+                    views.Evidence(bag)?.Value<string>("visual_asset") == "spirit-pouch" &&
                     ViewCount(host, npc) == ViewCount(host, jar) && ViewCount(host, jar) == 1,
                     "实际角色速度或同一唯一物品多次回执的显示不符");
                 var npcView = host.transform.Find("World views/" + npc);
@@ -312,6 +320,109 @@ namespace S3
 
         static int ViewCount(GameObject host, string identity) =>
             host.GetComponentsInChildren<Transform>().Count(node => node.name == identity);
+
+        public static void VerifyEcologyArt()
+        {
+            const string cleric = "m2:unity-ling-yu-ling";
+            const string beast = "m2:story:armored-pavilion-beast";
+            var art = Resources.Load<S5WorldArt>("S5WorldArt");
+            S3BridgeCheck.Require(art, "请先载入 S4 角色与妖兽清单");
+            var host = new GameObject("M2 生态角色检查");
+            try
+            {
+                using var bridge = S3WorldProcess.OpenM2(S3WorldLoop.RuntimeRoot, true);
+                using var ecology = new S5EcologyViews(host.transform, art);
+                var start = S5WorldLaunch.Start(7493989779944605365L);
+                start["flat_ground"] = 0;
+                start["active_radius"] = 0;
+                start["m2_world"]["ecology"] = new JObject
+                {
+                    ["creatures"] = new JArray(
+                        new JObject { ["id"] = cleric, ["species"] = "ling-yu-ling", ["position"] = new JArray(67, 0, 64),
+                            ["speed"] = 2, ["waypoints"] = new JArray { new JArray(75, 0, 64) } },
+                        new JObject { ["id"] = beast, ["position"] = new JArray(195, 0, 64), ["frozen"] = .95 }),
+                };
+                var opened = (JObject)Read(bridge, start)["snapshot"];
+                S3BridgeCheck.Require(opened["m2_observation_domains"]?.Values<string>().Contains("ecology") == true &&
+                    !opened["entities"].Any(entity => entity.Value<string>("id") is cleric or beast),
+                    "生态身份没有以独立观察领域提供");
+                ecology.Sync(opened);
+                var first = EcologyReply(bridge);
+                ecology.Receive(first);
+                ecology.Receive(first);
+                S3BridgeCheck.Require(ecology.Evidence(cleric)?.Value<string>("asset") == "ling-yu-ling" &&
+                    ViewCount(host, cleric) == 1 && ecology.Evidence(beast) == null &&
+                    first["scene"]["creatures"].Count() == 1, "初始可视生态重复出现或读到了邻区生物");
+                var progressed = (JObject)Step(bridge, null, 6);
+                ecology.Sync(progressed);
+                var walking = EcologyReply(bridge);
+                ecology.Receive(walking);
+                ecology.Render(1f);
+                var moved = ecology.Evidence(cleric);
+                S3BridgeCheck.Require(moved?.Value<string>("pose") == "walk" &&
+                    moved["position"][0].Value<float>() > 67f && ViewCount(host, cleric) == 1,
+                    "生态独立视图没有跟随真实巡逻速度");
+                var identity = Read(bridge, new JObject { ["op"] = "m2_identity", ["identity"] = cleric })["state"];
+                S3BridgeCheck.Require(identity?.Value<string>("kind") == "creature" && identity.Value<bool>("alive"),
+                    "生态视图缺少对应唯一生物账");
+
+                ecology.Sync((JObject)Read(bridge, new JObject
+                {
+                    ["op"] = "teleport", ["position"] = new JArray(192, .875, 64),
+                })["snapshot"]);
+                ecology.Receive(EcologyReply(bridge));
+                S3BridgeCheck.Require(ecology.Evidence(cleric) == null && ViewCount(host, cleric) == 0 &&
+                    ecology.Evidence(beast)?.Value<string>("asset") == "armored-pavilion-beast" &&
+                    ecology.Evidence(beast).Value<bool>("frozen") && ViewCount(host, beast) == 1,
+                    "跨区后生态视图未卸载或未显示正确的冻结角兽");
+                ecology.Reset();
+                S3BridgeCheck.Require(ViewCount(host, beast) == 0, "世界加载后仍保留上一个生态视图");
+                Debug.Log("S5_ECOLOGY_ART_PASS cleric=1 beast=1");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
+        }
+
+        static JObject EcologyReply(S3WorldProcess bridge) => Read(bridge,
+            new JObject { ["op"] = "m2_state", ["domain"] = "ecology", ["visible_only"] = true });
+
+        public static void VerifyCampaignArt()
+        {
+            const string junior = "m2:story:core-li-feiyu";
+            const string jar = "m2:story:ep003-green-vial";
+            var art = Resources.Load<S5WorldArt>("S5WorldArt");
+            S3BridgeCheck.Require(art, "请先载入 S4 场景资源");
+            var host = new GameObject("M2 普通开局表现检查");
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            var material = new Material(shader);
+            try
+            {
+                using var bridge = S3WorldProcess.OpenM2(S3WorldLoop.RuntimeRoot, true);
+                using var ecology = new S5EcologyViews(host.transform, art);
+                using var world = new S3WorldViews(host.transform, shader, material, art);
+                var start = S5WorldLaunch.Start(4611686020453509204L, campaign: true);
+                var opened = (JObject)Read(bridge, start)["snapshot"];
+                S3BridgeCheck.Require(opened["cultivation"].Value<int>("realm") == 0, "普通世界没有从凡人开始");
+                var stepped = (JObject)Step(bridge);
+                ecology.Sync(stepped);
+                ecology.Receive(EcologyReply(bridge));
+                world.Sync(stepped);
+                S3BridgeCheck.Require(ecology.Evidence(junior)?.Value<string>("asset") == "core-li-feiyu" &&
+                    world.Evidence(jar)?.Value<string>("visual_asset") == "ep003-green-vial" &&
+                    ViewCount(host, junior) == 1 && ViewCount(host, jar) == 1,
+                    "普通神手谷开局未显示唯一厉飞雨或小绿瓶");
+                var jarState = Read(bridge, new JObject { ["op"] = "m2_identity", ["identity"] = jar })["state"];
+                var juniorState = Read(bridge, new JObject { ["op"] = "m2_identity", ["identity"] = junior })["state"];
+                S3BridgeCheck.Require(jarState?.Value<string>("kind") == "item" && jarState.Value<string>("holder") == null &&
+                    juniorState?.Value<string>("kind") == "creature" && juniorState.Value<bool>("alive"),
+                    "普通开局的场景角色或物品没有保持世界身份");
+                Debug.Log("S5_CAMPAIGN_ART_PASS start=shenshou-valley actors=1 unique_items=1");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(material);
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
 
         static JToken Step(S3WorldProcess bridge, JObject action = null, int ticks = 1)
         {

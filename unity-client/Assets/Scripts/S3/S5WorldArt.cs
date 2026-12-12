@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace S3
@@ -22,5 +23,20 @@ namespace S3
         public Entry[] secondaryCharacters;
         public Entry[] outerSeaDais;
         public Entry[] props;
+
+        public IEnumerable<(string id, GameObject model)> Actors()
+        {
+            const string lod = "-lod0";
+            foreach (var entry in coreCharacters) yield return (entry.id, entry.model);
+            foreach (var entry in secondaryCharacters)
+                if (entry.id.EndsWith(lod, StringComparison.Ordinal))
+                    yield return (entry.id.Substring(0, entry.id.Length - lod.Length), entry.model);
+        }
+
+        public static string StoryAsset(string identity)
+        {
+            const string prefix = "m2:story:";
+            return identity.StartsWith(prefix, StringComparison.Ordinal) ? identity.Substring(prefix.Length) : null;
+        }
     }
 }

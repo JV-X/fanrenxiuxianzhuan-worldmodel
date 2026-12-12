@@ -40,9 +40,10 @@ namespace S3
             return new S5WorldLaunch(enabled, reference, m1Layout, art, weights);
         }
 
-        public static JObject Start(long seed) => new()
+        public static JObject Start(long seed, bool campaign = false) => new()
         {
             ["op"] = "start", ["seed"] = seed, ["ruleset"] = "m2",
+            ["s5_campaign"] = campaign,
             ["m2_world"] = new JObject
             {
                 ["geography"] = true, ["magic"] = new JObject(),

@@ -88,7 +88,9 @@ uv run --locked python -m tools.s5.s4_library_handoff --output "$qa/s4-library-h
 
 普通场景实体通过 `snapshot.entities` 提供唯一 `id`、实体 `kind`、位置、速度、姿态、生命、挂载和容器。客户端用 `kind` 选择 S4 已验收的造型，用 `id` 更新同一视图。现有王蝉的造型类型为 `core-wang-chan`，小绿瓶为 `ep003-green-vial`，灵兽袋为 `spirit-pouch`。角色动画从实际速度和伤势选择，收纳物的视图随 `container_id` 隐藏。物品归属仍通过 `m2_identity` 查询，客户端不会另写物品账本。
 
-生态修士和妖兽通过 `m2_state` 的 `ecology` 领域提供同一账本的身份，以及位置、朝向、种族、阵营、生命和行为。开局会拒绝同一身份在生态和普通实体两处重复配置。最终合体要以生态记录驱动生态视图，用现有普通实体入口表现受物理支配的道具和构件。群演正式布点还需要门派、对应的已验收档位、生成地表与唯一身份。
+生态修士和妖兽通过 `m2_state` 的 `ecology` 领域提供同一账本的身份，以及位置、朝向、种族、阵营、生命和行为。客户端只在支持生态观察、已加载场景且没有世界步待发送时查询活动区，最快每 6 个世界步一次。独立生态视图按 `species` 或 `m2:story:<素材 ID>` 选择造型，同一身份始终只保留一份。离场或换世界时释放旧视图。普通物品和构件沿用 `snapshot.entities`，也可通过故事 ID 选造型。
+
+普通 M2 开局会请求 `s5_campaign: true`。Unity 批处理从默认种子的神手谷凡人出生点实际出发，确认厉飞雨和小绿瓶分别出现且各有一份，身份账本分别为活体与无持有者的地面物品。独立生态回归另实测凌玉灵巡逻到新位置、邻区冻结角兽进入视野、原区角色离开后卸载。普通实体回归还验证了保持 `character`、`container` 这些真实实体类别时仍能从故事 ID 选造型。三项回执见 `assets/qa/s5/reference-build/s5-campaign-art.log`。
 
 | 路段 | 现有入口 | 普通世界仍需配置的内容 |
 | --- | --- | --- |
@@ -106,5 +108,5 @@ unity run "$project" --timeout 600 --log-file "$qa/s4-import-entities.log" --no-
   -executeMethod S3.S5ArtImport.VerifyHandoff -s5ArtHandoff "$qa/s4-handoff.json" -s5S4Project "$s4/project" \
   -s5LibraryHandoff "$qa/library.json"
 unity run "$project" --timeout 360 --log-file "$qa/s5-entity-art.log" --no-tail -- \
-  -executeMethod S3.S5BridgeCheck.VerifyEntityArt
+  -executeMethod S3.S5BridgeCheck.VerifyWorldArt
 ```

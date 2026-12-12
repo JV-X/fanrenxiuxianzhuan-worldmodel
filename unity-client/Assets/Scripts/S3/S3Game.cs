@@ -29,6 +29,7 @@ namespace S3
         S3FlightCamera cameraRig;
         S3WorldViews views;
         S5LandmarkViews landmarks;
+        S5EcologyViews ecology;
         S3Effects effects;
         S3Qa qa;
         S3VideoCapture video;
@@ -86,6 +87,7 @@ namespace S3
             stream?.Dispose();
             views?.Dispose();
             landmarks?.Dispose();
+            ecology?.Dispose();
             effects?.Dispose();
             effects = new S3Effects(transform, mistShader, boltShader);
             S5WorldArt art = null;
@@ -104,12 +106,17 @@ namespace S3
                 loop.QueryReceived += ResolveEventEntrance;
             }
             landmarks = null;
+            ecology = null;
             if (art)
             {
                 landmarks = new S5LandmarkViews(transform, art);
                 loop.WorldReplaced += landmarks.Reset;
                 loop.SnapshotReceived += landmarks.Sync;
                 loop.QueryReceived += landmarks.Receive;
+                ecology = new S5EcologyViews(transform, art);
+                loop.WorldReplaced += ecology.Reset;
+                loop.SnapshotReceived += ecology.Sync;
+                loop.QueryReceived += ecology.Receive;
             }
             if (qa != null)
             {
@@ -140,6 +147,7 @@ namespace S3
         void LateUpdate()
         {
             if (!loop.Ready) return;
+            ecology?.Render(Time.unscaledDeltaTime);
             var started = Stopwatch.GetTimestamp();
             var now = Time.realtimeSinceStartupAsDouble;
             var state = loop.Clock.Latest;
@@ -473,6 +481,7 @@ namespace S3
             stream?.Dispose();
             views?.Dispose();
             landmarks?.Dispose();
+            ecology?.Dispose();
             effects?.Dispose();
             video?.Dispose();
             qa?.Dispose();
