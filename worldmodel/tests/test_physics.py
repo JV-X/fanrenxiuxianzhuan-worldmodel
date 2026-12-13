@@ -469,6 +469,19 @@ class PhysicsTests(unittest.TestCase):
         self.assertTrue(line_blocked(world, (30, 5, 32), (44, 5, 32), ignore=(target.id,)))
         self.assertIsNone(ray_hit(world, (30, 5, 32), (44, 5, 32)))
 
+    def test_short_terrain_intervals_use_live_or_passive_chunks_until_the_seam(self):
+        from worldmodel.sim.geometry import loaded_segment_intervals
+
+        world = make_world()
+        west = world.chunk((-1, 0))
+        world.chunk((0, 0))
+        self.assertEqual(loaded_segment_intervals(world, (-2., 2., 6.), (1., 0., 0.)), [(0., 1.)])
+        world.remember_passive(world.chunks.pop(west.coord))
+        self.assertEqual(loaded_segment_intervals(world, (0., 2., 6.), (-2., 0., 0.)), [(0., 1.)])
+        self.assertEqual(loaded_segment_intervals(world, (-2., 2., 6.), (4., 0., 0.)), [(0., .5), (.5, 1.)])
+        del world.passive_chunks[west.coord]
+        self.assertEqual(loaded_segment_intervals(world, (-2., 2., 6.), (4., 0., 0.)), [(.5, 1.)])
+
     def test_r04_08_ray_at_negative_edge_uses_last_cell(self):
         from worldmodel.sim.geometry import terrain_hit
 

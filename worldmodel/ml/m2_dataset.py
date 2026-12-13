@@ -299,7 +299,8 @@ def _source_match(declared, sources):
         "schema/world_state.py": ("fd2085b5671f748d07000b642410469aa356f2a3012992dd3e0a7c82d4c251aa",
                                   "a1e1be615d17276d8f738985583392819d8a5afe5b51d40831a13b0603ea0ed3",
                                   "711dd26ac891bb61193386792f138ec95a7069b01987ecfcf14f997f026b56b3"),
-        "sim/geometry.py": ("dde233736614ea90917aff03fa603c0da1260a88b8c2abe1dce61747b2a1f84a",
+        "sim/geometry.py": ("a7b4badea2fc7a496e6c88060b9bd6ec19c977e1521c018c8a29f2037a6212b4",
+                            "dde233736614ea90917aff03fa603c0da1260a88b8c2abe1dce61747b2a1f84a",
                             "2618973cec1d44fd18a554885f69b0b7a86a9479bb3458ad8f21aa36d450cb51",
                             "f99fa203b0e6c2d5085f9ff168ba97222d4515f87c6a9ac621e2e7daf17fa732"),
         "sim/stage_b_physics.py": ("628c74ca887f5d13fff39503ea1eecf13483d5134837bda0774b7527074ba306",
@@ -312,6 +313,7 @@ def _source_match(declared, sources):
         "e7fb486cc9e423f6d46b1084a811fbe890cff6825b7ffe22f154dadfaebf53f3",
         "e7051194eaf4da5beb0909f2d51a34e354a815f42d443a169d2f17c266086ea3",
         "be5329499f43dd0573550d4534586e3d8dbba597a92e4f656e6a0543c87879a3",
+        "f372e0222ba0577e26563bc7c3af51718e67de42c0f2722aedbd56cf3974e590",
     )
     if not isinstance(declared, dict) or declared.keys() != sources.keys():
         return False

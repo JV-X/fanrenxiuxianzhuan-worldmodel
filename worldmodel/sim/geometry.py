@@ -94,6 +94,18 @@ def _grid_crossings(start: float, delta: float, start_t: float, end_t: float) ->
 def loaded_segment_intervals(world: WorldState, start: Position, delta: Position) -> list[tuple[float, float]]:
     """Clip a segment to known chunks, skipping arbitrarily large unloaded gaps."""
 
+    start_coord = chunk_at(start[0], start[2])
+    if start_coord in world.chunks or start_coord in world.passive_chunks:
+        for origin, motion, component in ((start[0], delta[0], start_coord[0]),
+                                           (start[2], delta[2], start_coord[1])):
+            if abs(motion) <= EPSILON:
+                continue
+            edge = component * CHUNK_SIZE_M + (CHUNK_SIZE_M if motion > 0. else 0)
+            if (edge - origin) / motion <= 1.:
+                break
+        else:
+            return [(0., 1.)]
+
     intervals = []
     for coord in world.chunks.keys() | world.passive_chunks.keys():
         start_t, end_t = 0.0, 1.0
