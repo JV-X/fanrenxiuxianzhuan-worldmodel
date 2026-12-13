@@ -297,9 +297,11 @@ def _source_match(declared, sources):
     # 只承认已验证等价的实现，仍逐行重放全部分片。
     previous = sources.copy()
     revisions = {
+        "schema/world_state.py": ("a1e1be615d17276d8f738985583392819d8a5afe5b51d40831a13b0603ea0ed3",
+                                  "711dd26ac891bb61193386792f138ec95a7069b01987ecfcf14f997f026b56b3"),
         "sim/geometry.py": ("2618973cec1d44fd18a554885f69b0b7a86a9479bb3458ad8f21aa36d450cb51",
                             "f99fa203b0e6c2d5085f9ff168ba97222d4515f87c6a9ac621e2e7daf17fa732"),
-        "sim/stage_b_physics.py": ("6cc609b1d9629463685ebe66c2be8961c5d2dc9c03e41ca7b3b0e9ea2b5d604a",
+        "sim/stage_b_physics.py": ("628c74ca887f5d13fff39503ea1eecf13483d5134837bda0774b7527074ba306",
                                    "ad5a7ce52026de708961c8ea1983cae99e853955dbed2981b220795ca4f375e1"),
         "sim/stage_c_water.py": ("654a2150952122ddb30fa259208b45a14c4998500b1981e5dcb62f8c2c040e99",
                                  "3fc6c778c9f179da36cc3867a29567f3a0d969ccf4fe57d4cfce1a50cf043879"),

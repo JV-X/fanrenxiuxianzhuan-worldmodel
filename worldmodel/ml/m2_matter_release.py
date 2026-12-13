@@ -5,6 +5,7 @@ from dataclasses import replace
 from worldmodel.ml.m2_matter_candidate import MatterCandidate, _CONTACT_END, _contact_inputs
 from worldmodel.ml.m2_water_native import release_water
 from worldmodel.schema.materials import MATERIALS
+from worldmodel.schema.units import DT
 from worldmodel.sim import stage_c_matter as matter
 from worldmodel.sim.m2_magic import reference_thermal
 from worldmodel.sim.m2_relics import reference_blend_channels
@@ -40,21 +41,25 @@ class ReleaseMatter(MatterCandidate):
                 contact = contacts[entity.id]
                 combustible = contact.material.ignition is not None
                 rain = contact.rain > 0.
-                if combustible or rain:
+                if rain:
                     passive_contact = replace(contact)
                     passive = replace(entity)
                     matter._apply_water(passive, passive_contact)
-                    if rain:
-                        values = values.copy()
-                        values[0] = passive.wetness - entity.wetness
+                    values = values.copy()
+                    values[0] = passive.wetness - entity.wetness
+                elif combustible:
+                    conductivity = contact.material.conductivity
+                    cooling = (.07 + .12 * conductivity / (1. + conductivity)) * DT
+                    dry_temperature = entity.temp + (contact.air.temp - entity.temp) * cooling
                 self._apply_contact(entity, contact, values)
                 if rain:
                     # 实际落雨决定浸润，露天、檐下和洞内的相对次序保持一致。
                     entity.wetness = passive.wetness
                 if combustible:
                     # 可燃物的被动换热在有无火源时保持一致。
-                    entity.temp = passive.temp
-                    contact.steam = passive_contact.steam
+                    entity.temp = passive.temp if rain else dry_temperature
+                    if rain:
+                        contact.steam = passive_contact.steam
 
         matter.step(world, context, settle=settle, move=self._move_water)
 

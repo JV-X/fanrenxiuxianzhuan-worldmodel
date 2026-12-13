@@ -24,8 +24,8 @@ def _unit(value: float) -> float:
 
 def render_entity(world: WorldState, entity: Entity) -> EntityRender:
     x, y, z = entity.pos
-    wind = world.wind_at(entity.pos)
     surface = world.surface(x, z)
+    wind = world.wind_at(entity.pos, ground_height=surface.height)
     ignition = MATERIALS[entity.material].ignition
     near_ignition = 0.0
     if ignition is not None and not entity.burning and entity.integrity > 0:

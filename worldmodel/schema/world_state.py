@@ -200,14 +200,17 @@ class ChunkState:
         gx = min(SURFACE_CELLS, max(0., (x - self.coord[0] * CHUNK_SIZE_M) / SURFACE_CELL_M))
         gz = min(SURFACE_CELLS, max(0., (z - self.coord[1] * CHUNK_SIZE_M) / SURFACE_CELL_M))
         ix, iz = min(int(gx), SURFACE_CELLS - 1), min(int(gz), SURFACE_CELLS - 1)
-        u, v = gx - ix, gz - iz
-        a, b = self.height[iz, ix:ix + 2]
-        c, d = self.height[iz + 1, ix:ix + 2]
+        u, v = float(gx - ix), float(gz - iz)
+        heights = self.height
+        a = float(heights[iz, ix])
+        b = float(heights[iz, ix + 1])
+        c = float(heights[iz + 1, ix])
+        d = float(heights[iz + 1, ix + 1])
         rise_x = ((1 - v) * (b - a) + v * (d - c)) / SURFACE_CELL_M
         rise_z = ((1 - u) * (c - a) + u * (d - b)) / SURFACE_CELL_M
         norm = hypot(rise_x, 1., rise_z)
         height = (1 - v) * ((1 - u) * a + u * b) + v * ((1 - u) * c + u * d)
-        return float(height), (-float(rise_x) / norm, 1. / norm, -float(rise_z) / norm)
+        return height, (-rise_x / norm, 1. / norm, -rise_z / norm)
 
 
 class WorldState:
@@ -388,11 +391,11 @@ class WorldState:
                 peer, local_z, local_x = chunk, row, col
             yield peer, local_z, local_x, factor
 
-    def _ambient_location(self, position: Position) -> tuple[ChunkState, int, int, int, float]:
+    def _ambient_location(self, position: Position, *, ground_height=None) -> tuple[ChunkState, int, int, int, float]:
         x, y, z = position
         cx, cz = chunk_at(x, z)
         chunk = self.chunk((cx, cz))
-        ground, _ = chunk.ground(x, z)
+        ground = chunk.ground(x, z)[0] if ground_height is None else ground_height
         ix = min(AIR_CELLS - 1, floor((x - cx * CHUNK_SIZE_M) / AIR_CELL_M))
         iz = min(AIR_CELLS - 1, floor((z - cz * CHUNK_SIZE_M) / AIR_CELL_M))
         relative_height = y - ground
@@ -416,8 +419,8 @@ class WorldState:
         return tuple(float(sum(factor * chunk.wind[index][axis] for chunk, index, factor in samples))
                      for axis in range(3))
 
-    def wind_at(self, position: Position) -> Position:
-        chunk, layer, row, col, _ = self._ambient_location(position)
+    def wind_at(self, position: Position, *, ground_height=None) -> Position:
+        chunk, layer, row, col, _ = self._ambient_location(position, ground_height=ground_height)
         x, _, z = position
         wx = wy = wz = 0.0
         for peer, r, c, factor in self._field_samples(chunk, row, col, x, z, AIR_CELL_M, allow_passive=False):

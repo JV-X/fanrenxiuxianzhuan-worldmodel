@@ -415,7 +415,7 @@ def _integrate(
     pending_responses=None,
 ) -> None:
     mass = _mass_in_motion(entity, payload)
-    wind = world.wind_at(entity.pos)
+    wind = world.wind_at(entity.pos, ground_height=surface.height)
     original_velocity = entity.vel
     floor = _floor(world, entity.pos, surface)
     leaving_floor = entity.vel[1] if floor > surface.height else dot(entity.vel, surface.normal)

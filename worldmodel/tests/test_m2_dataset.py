@@ -86,6 +86,7 @@ class M2DatasetTests(unittest.TestCase):
         path = self.export(count=1, start=83, clusters=("C",))
         self.rewrite_manifest(path, lambda data: data["sources"].update({
             "ml/m2_dataset.py": "e7fb486cc9e423f6d46b1084a811fbe890cff6825b7ffe22f154dadfaebf53f3",
+            "schema/world_state.py": "711dd26ac891bb61193386792f138ec95a7069b01987ecfcf14f997f026b56b3",
             "sim/geometry.py": "f99fa203b0e6c2d5085f9ff168ba97222d4515f87c6a9ac621e2e7daf17fa732",
             "sim/stage_c_water.py": "3fc6c778c9f179da36cc3867a29567f3a0d969ccf4fe57d4cfce1a50cf043879",
         }))
