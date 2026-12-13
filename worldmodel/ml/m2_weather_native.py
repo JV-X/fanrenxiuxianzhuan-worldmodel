@@ -1,0 +1,63 @@
+"""合并气象格网的逐格发布，保留 NumPy 路径供其他平台使用。"""
+
+import ctypes
+from functools import cache
+from pathlib import Path
+
+import numpy as np
+
+from worldmodel.ml.m2_environment_candidate import FIELD_SHAPE, _WeatherProjection, _speed
+from worldmodel.ml.m2_water_native import _double_grid, _pointers, build as build_native, load_native
+from worldmodel.schema.units import DT
+from worldmodel.sim.stage_a_environment import WIND_LIMIT
+
+
+_LIBRARY = 'm2-weather.dylib'
+
+
+def build(path):
+    return build_native(path, source=Path(__file__).with_suffix('.cpp'))
+
+
+class NativeWeather:
+    def __init__(self, path):
+        self._library = ctypes.CDLL(str(path))
+        self._publish = self._library.m2_weather_v1_publish
+        pointer = ctypes.c_void_p
+        self._publish.argtypes = [ctypes.c_size_t, ctypes.c_size_t, ctypes.c_double,
+                                  *([pointer] * 3), ctypes.c_int, *([pointer] * 4), ctypes.c_double,
+                                  *([pointer] * 3)]
+        self._publish.restype = ctypes.c_bool
+
+    def __call__(self, projection, coefficients):
+        chunk = projection.chunk
+        outputs = chunk.temp, chunk.wind, chunk.humidity, chunk.fog
+        shapes = FIELD_SHAPE, (*FIELD_SHAPE, 3), FIELD_SHAPE, FIELD_SHAPE
+        if not all(_double_grid(field, shape, output=True) for field, shape in zip(outputs, shapes, strict=True)):
+            return _WeatherProjection.publish(projection, coefficients)
+        chunk.roof[:] = projection.cover
+        chunk.rain[:] = projection.rain
+        chunk.storm[:] = projection.storm
+        chunk.light[:] = projection.light
+        height = np.broadcast_to(projection.height, FIELD_SHAPE)
+        covers = np.broadcast_to(projection.cover, FIELD_SHAPE)
+        water = projection.water if np.isscalar(projection.water) else np.broadcast_to(projection.water, FIELD_SHAPE)
+        inputs = tuple(np.ascontiguousarray(field, dtype=np.float64)
+                       for field in (coefficients, height, water, covers, chunk.rain, chunk.light))
+        # 风速沿用 NumPy 的求和顺序，保留限速和雾扩散的临界判定。
+        gain = np.clip(coefficients[:, 5], 0., 2.)[:, None, None, None]
+        np.multiply(projection.wind, gain, out=chunk.wind)
+        speed = _speed(chunk.wind)
+        if speed.max() > WIND_LIMIT:
+            ratio = WIND_LIMIT / np.maximum(WIND_LIMIT, speed)
+            chunk.wind *= ratio[..., None]
+            np.minimum(speed, WIND_LIMIT, out=speed)
+        layers, rows, columns = FIELD_SHAPE
+        return self._publish(layers, rows * columns, DT, *_pointers(inputs[:3]), inputs[2].size,
+                             *_pointers((*inputs[3:], speed)), chunk.base_humidity,
+                             *_pointers((chunk.temp, chunk.humidity, chunk.fog)))
+
+
+@cache
+def release_weather():
+    return load_native(Path(__file__), _LIBRARY, NativeWeather) or _WeatherProjection.publish

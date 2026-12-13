@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 from tools.s3.stage_runtime import copy_runtime
 from worldmodel.ml.m2_water_native import build as build_water
+from worldmodel.ml.m2_weather_native import build as build_weather
 from worldmodel.runtime.s3_playtest import CHECKPOINTS
 from worldmodel.runtime.s5_release import M1_TERRAIN_FILE, parse_acceptance, verify_loaded_weights, verify_m1_terrain
 
@@ -40,8 +41,11 @@ def check(runtime, *, candidate=False):
                 [runtime / "python/bin/python3.12", "-c",
                  "from pathlib import Path\n"
                  "from worldmodel.ml.m2_water_native import NativeWater, release_water\n"
+                 "from worldmodel.ml.m2_weather_native import NativeWeather, release_weather\n"
                  "assert Path('worldmodel/ml/m2-water.dylib').is_file()\n"
-                 "assert isinstance(release_water(), NativeWater)"],
+                 "assert Path('worldmodel/ml/m2-weather.dylib').is_file()\n"
+                 "assert isinstance(release_water(), NativeWater)\n"
+                 "assert isinstance(release_weather(), NativeWeather)"],
                 cwd=runtime, env=env, text=True, capture_output=True, check=True, timeout=60,
             )
             result_m1 = subprocess.run(
@@ -115,6 +119,7 @@ def main():
         copy_runtime(runtime)
         if candidate:
             build_water(runtime / "worldmodel/ml/m2-water.dylib")
+            build_weather(runtime / "worldmodel/ml/m2-weather.dylib")
             copy_candidate(args.weights, args.acceptance, runtime / "weights")
         else:
             (runtime / "reference-only").touch()

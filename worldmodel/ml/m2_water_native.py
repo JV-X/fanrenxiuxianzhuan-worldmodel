@@ -20,13 +20,13 @@ from worldmodel.sim.stage_c_water import (
 _LIBRARY = "m2-water.dylib"
 
 
-def build(path):
+def build(path, *, source=Path(__file__).with_suffix(".cpp")):
     path = Path(path).resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=path.parent) as directory:
         output = Path(directory) / path.name
         subprocess.run(["/usr/bin/xcrun", "clang++", "-std=c++17", "-O3", "-ffp-contract=off", "-dynamiclib",
-                        str(Path(__file__).with_suffix(".cpp")), "-o", str(output)],
+                        str(source), "-o", str(output)],
                        check=True, capture_output=True, timeout=60)
         output.replace(path)
     return path
@@ -83,18 +83,22 @@ class NativeWater:
         move_water(world, context, route=self.route, evolve_raw=self.evolve)
 
 
-@cache
-def release_water():
+def load_native(source, library, loader):
     if sys.platform != "darwin":
-        return move_water
-    source = Path(__file__)
-    bundled = source.with_name(_LIBRARY)
+        return None
+    bundled = source.with_name(library)
     try:
         if bundled.is_file():
-            return NativeWater(bundled)
+            return loader(bundled)
         root = source.resolve().parents[2]
-        identity = sha256(source.with_suffix(".cpp").read_bytes()).hexdigest()[:20]
-        target = root / "assets" / "native" / "m2-water" / identity / _LIBRARY
-        return NativeWater(target if target.is_file() else build(target))
+        implementation = source.with_suffix(".cpp")
+        identity = sha256(implementation.read_bytes()).hexdigest()[:20]
+        target = root / "assets" / "native" / Path(library).stem / identity / library
+        return loader(target if target.is_file() else build(target, source=implementation))
     except (AttributeError, OSError, subprocess.SubprocessError):
-        return move_water
+        return None
+
+
+@cache
+def release_water():
+    return load_native(Path(__file__), _LIBRARY, NativeWater) or move_water

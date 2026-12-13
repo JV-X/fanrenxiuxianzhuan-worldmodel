@@ -6,6 +6,7 @@ from worldmodel.ml.m2_environment_candidate import (
     EnvironmentCandidate, _DIRECTIONS, _FRACTION_SCALE, _WEATHER_END, _WEATHER_OUTPUTS,
     _WeatherProjection, _air_inputs, _flow_rows, _unique_rows, _weather_rows,
 )
+from worldmodel.ml.m2_weather_native import release_weather
 from worldmodel.schema.units import AIR_CELL_M, AIR_LEVEL_HEIGHTS, DT
 from worldmodel.sim import stage_a_environment as physics
 from worldmodel.sim.m2_atmosphere import _MAX_CELL
@@ -16,6 +17,10 @@ _SMOKE_MODEL_MIN_DENSITY = 1e-5
 
 
 class ReleaseEnvironment(EnvironmentCandidate):
+    def __init__(self, trace):
+        super().__init__(trace)
+        self._publish_projection = release_weather()
+
     def _publish(self, world, geometry, sun, warmth, *, coords=None):
         coords = tuple(world.scheduled_chunks() if coords is None else coords)
         if not coords:
@@ -46,7 +51,7 @@ class ReleaseEnvironment(EnvironmentCandidate):
             np.clip(values[:, 1:5], [.22, .047, .22, .060], [.26, .063, .26, .080], out=values[:, 1:5])
             # 碰撞和碎片速度使用可复演的分层风，避免把相邻格的预测偏差累加到碰撞时点。
             values[:, 5] = layer_wind
-            fog |= item.publish(values)
+            fog |= self._publish_projection(item, values)
         return fog
 
     def _transport(self, world, field, diffuse=0., buoyancy=False):
