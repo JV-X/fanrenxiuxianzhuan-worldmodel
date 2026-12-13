@@ -45,6 +45,39 @@ def _smoke_center(world):
 
 
 class EnvironmentTests(unittest.TestCase):
+    def test_interpolation_preserves_coordinate_precision_for_same_numeric_value(self):
+        boundary = 1 << 19
+        world = _world((boundary - 1, 0), (boundary, 0))
+        world.chunks[boundary - 1, 0].water_depth.fill(1.)
+        world.chunks[boundary, 0].water_depth.fill(3.)
+        x = float(boundary * 128)
+
+        self.assertEqual(world.surface(x, 66.).water_depth, 2.)
+        self.assertEqual(world.surface(np.float32(x), 66.).water_depth, 3.)
+
+    def test_field_interpolation_follows_live_and_passive_chunk_replacement(self):
+        world = _world((-1, 0), (0, 0))
+        west, east = world.chunks[(-1, 0)], world.chunks[(0, 0)]
+        west.water_depth.fill(1.)
+        east.water_depth.fill(3.)
+        west.wind[..., 0] = 2.
+        east.wind[..., 0] = 6.
+        position = (-1., 2., 68.)
+
+        self.assertEqual(world.surface(position[0], position[2]).water_depth, 1.5)
+        self.assertEqual(world.wind_at(position)[0], 3.5)
+        world.remember_passive(world.chunks.pop((0, 0)))
+        self.assertEqual(world.surface(position[0], position[2]).water_depth, 1.5)
+        self.assertEqual(world.wind_at(position)[0], 2.)
+
+        del world.passive_chunks[(0, 0)]
+        self.assertEqual(world.surface(position[0], position[2]).water_depth, 1.)
+        arrived = world.chunk((0, 0))
+        arrived.water_depth.fill(5.)
+        arrived.wind[..., 0] = 10.
+        self.assertEqual(world.surface(position[0], position[2]).water_depth, 2.)
+        self.assertEqual(world.wind_at(position)[0], 5.)
+
     def test_neighbor_activation_preserves_local_vertical_roof_sample(self):
         class MeasuringGeometry(AirGeometry):
             def __init__(self):

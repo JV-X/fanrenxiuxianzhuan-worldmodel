@@ -146,8 +146,9 @@ def terrain_fraction(
         ix = min(SURFACE_CELLS - 1, floor((mid_x - xs) / SURFACE_CELL_M))
         iz = min(SURFACE_CELLS - 1, floor((mid_z - zs) / SURFACE_CELL_M))
         lower_x, lower_z = xs + ix * SURFACE_CELL_M, zs + iz * SURFACE_CELL_M
-        h00, h10 = chunk.height[iz, ix:ix + 2]
-        h01, h11 = chunk.height[iz + 1, ix:ix + 2]
+        heights = chunk.height
+        h00, h10 = heights[iz, ix], heights[iz, ix + 1]
+        h01, h11 = heights[iz + 1, ix], heights[iz + 1, ix + 1]
         if h00 == h10 == h01 == h11:
             level = float(h00)
             lo = start[1] + dy * start_t - level

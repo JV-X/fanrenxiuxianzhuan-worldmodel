@@ -292,27 +292,34 @@ def _sources(recipes):
 
 
 def _source_match(declared, sources):
-    if declared == sources:
-        return True
     # 只承认已验证等价的实现，仍逐行重放全部分片。
-    previous = sources.copy()
     revisions = {
-        "schema/world_state.py": ("a1e1be615d17276d8f738985583392819d8a5afe5b51d40831a13b0603ea0ed3",
+        "schema/world_state.py": ("fd2085b5671f748d07000b642410469aa356f2a3012992dd3e0a7c82d4c251aa",
+                                  "a1e1be615d17276d8f738985583392819d8a5afe5b51d40831a13b0603ea0ed3",
                                   "711dd26ac891bb61193386792f138ec95a7069b01987ecfcf14f997f026b56b3"),
-        "sim/geometry.py": ("2618973cec1d44fd18a554885f69b0b7a86a9479bb3458ad8f21aa36d450cb51",
+        "sim/geometry.py": ("dde233736614ea90917aff03fa603c0da1260a88b8c2abe1dce61747b2a1f84a",
+                            "2618973cec1d44fd18a554885f69b0b7a86a9479bb3458ad8f21aa36d450cb51",
                             "f99fa203b0e6c2d5085f9ff168ba97222d4515f87c6a9ac621e2e7daf17fa732"),
         "sim/stage_b_physics.py": ("628c74ca887f5d13fff39503ea1eecf13483d5134837bda0774b7527074ba306",
                                    "ad5a7ce52026de708961c8ea1983cae99e853955dbed2981b220795ca4f375e1"),
         "sim/stage_c_water.py": ("654a2150952122ddb30fa259208b45a14c4998500b1981e5dcb62f8c2c040e99",
                                  "3fc6c778c9f179da36cc3867a29567f3a0d969ccf4fe57d4cfce1a50cf043879"),
     }
-    for path, (current_hash, previous_hash) in revisions.items():
-        if sources.get(path) == current_hash:
-            previous[path] = previous_hash
-    return any(declared == {**version, "ml/m2_dataset.py": digest}
-               for version in (sources, previous)
-               for digest in ("013daa946a2ac726a87eb74a20f59441dc287fc67054881bdb77efcfeaa62cd6",
-                              "e7fb486cc9e423f6d46b1084a811fbe890cff6825b7ffe22f154dadfaebf53f3"))
+    dataset_history = (
+        "013daa946a2ac726a87eb74a20f59441dc287fc67054881bdb77efcfeaa62cd6",
+        "e7fb486cc9e423f6d46b1084a811fbe890cff6825b7ffe22f154dadfaebf53f3",
+        "e7051194eaf4da5beb0909f2d51a34e354a815f42d443a169d2f17c266086ea3",
+    )
+    if not isinstance(declared, dict) or declared.keys() != sources.keys():
+        return False
+    for path, digest in declared.items():
+        current = sources[path]
+        if digest == current or (path == "ml/m2_dataset.py" and digest in dataset_history):
+            continue
+        history = revisions.get(path)
+        if history is None or current != history[0] or digest not in history[1:]:
+            return False
+    return True
 
 
 def _schemas(recipes):

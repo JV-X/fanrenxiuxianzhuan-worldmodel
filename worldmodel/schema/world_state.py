@@ -2,6 +2,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Collection
 from copy import deepcopy
 from dataclasses import dataclass, field
+from functools import lru_cache
 from math import floor, hypot, isfinite
 from typing import TYPE_CHECKING
 
@@ -26,6 +27,21 @@ GENERATOR_VERSION = 2
 
 type PlanarPoint = tuple[float, float]
 type SurfaceGrid = NDArray[np.float64]
+
+
+@lru_cache(maxsize=2048, typed=True)
+def _interpolation_cells(x: float, z: float, spacing: int):
+    cells = CHUNK_SIZE_M // spacing
+    grid_x, grid_z = x / spacing - .5, z / spacing - .5
+    ix, iz = floor(grid_x), floor(grid_z)
+    u, v = grid_x - ix, grid_z - iz
+    entries = []
+    for dx, dz, weight in ((0, 0, (1-u)*(1-v)), (1, 0, u*(1-v)), (0, 1, (1-u)*v), (1, 1, u*v)):
+        if weight:
+            cx, local_x = divmod(ix + dx, cells)
+            cz, local_z = divmod(iz + dz, cells)
+            entries.append(((cx, cz), local_z, local_x, weight))
+    return tuple(entries)
 
 
 @dataclass(frozen=True, slots=True)
@@ -376,17 +392,11 @@ class WorldState:
         self, chunk: ChunkState, row: int, col: int, x: float, z: float, spacing: int,
         *, allow_passive: bool = True,
     ):
-        cells = CHUNK_SIZE_M // spacing
-        ix, iz = floor(x / spacing - .5), floor(z / spacing - .5)
-        u, v = x / spacing - .5 - ix, z / spacing - .5 - iz
-        for dx, dz, factor in ((0, 0, (1-u)*(1-v)), (1, 0, u*(1-v)), (0, 1, (1-u)*v), (1, 1, u*v)):
-            if not factor:
-                continue
-            cx, local_x = divmod(ix + dx, cells)
-            cz, local_z = divmod(iz + dz, cells)
-            peer = self.chunks.get((cx, cz))
+        # 只复用格点权重。每次都取此刻驻留或离屏的区块，跨区后可立即读到新值。
+        for coord, local_z, local_x, factor in _interpolation_cells(x, z, spacing):
+            peer = self.chunks.get(coord)
             if peer is None and allow_passive:
-                peer = self.passive_chunks.get((cx, cz))
+                peer = self.passive_chunks.get(coord)
             if peer is None:
                 peer, local_z, local_x = chunk, row, col
             yield peer, local_z, local_x, factor
