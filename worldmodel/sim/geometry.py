@@ -219,9 +219,19 @@ def _entity_hit(
 ) -> tuple[float, Entity] | None:
     ignored = set(ignore)
     delta = subtract(end, start)
+    dx, dy, dz = delta
+    x, y, z = start
+    # 与精确相交使用同一偏移坐标，并包住静止轴和线段端点的容差。
+    reach_x = abs(dx) * (1. + 2. * EPSILON) + 2. * EPSILON
+    reach_y = abs(dy) * (1. + 2. * EPSILON) + 2. * EPSILON
+    reach_z = abs(dz) * (1. + 2. * EPSILON) + 2. * EPSILON
     best = None
     for entity in world.entities.values():
         if entity.id in ignored or not entity.solid or entity.integrity <= 0:
+            continue
+        cx, cy, cz = entity.pos
+        hx, hy, hz = entity.half
+        if abs(x - cx) > hx + reach_x or abs(z - cz) > hz + reach_z or abs(y - cy) > hy + reach_y:
             continue
         contact = box_contact(start, delta, entity.pos, entity.half)
         if contact is not None and (best is None or (contact.fraction, entity.id) < (best[0], best[1].id)):

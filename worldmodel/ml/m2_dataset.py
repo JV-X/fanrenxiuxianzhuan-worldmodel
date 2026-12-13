@@ -299,7 +299,8 @@ def _source_match(declared, sources):
         "schema/world_state.py": ("fd2085b5671f748d07000b642410469aa356f2a3012992dd3e0a7c82d4c251aa",
                                   "a1e1be615d17276d8f738985583392819d8a5afe5b51d40831a13b0603ea0ed3",
                                   "711dd26ac891bb61193386792f138ec95a7069b01987ecfcf14f997f026b56b3"),
-        "sim/geometry.py": ("a7b4badea2fc7a496e6c88060b9bd6ec19c977e1521c018c8a29f2037a6212b4",
+        "sim/geometry.py": ("bc1e0024f5d73301c63109ecf2244bad45971010fbe9fafaab426679bda60ea6",
+                            "a7b4badea2fc7a496e6c88060b9bd6ec19c977e1521c018c8a29f2037a6212b4",
                             "dde233736614ea90917aff03fa603c0da1260a88b8c2abe1dce61747b2a1f84a",
                             "2618973cec1d44fd18a554885f69b0b7a86a9479bb3458ad8f21aa36d450cb51",
                             "f99fa203b0e6c2d5085f9ff168ba97222d4515f87c6a9ac621e2e7daf17fa732"),
@@ -309,6 +310,7 @@ def _source_match(declared, sources):
                                  "3fc6c778c9f179da36cc3867a29567f3a0d969ccf4fe57d4cfce1a50cf043879"),
     }
     dataset_history = (
+        "8b6b41dddd8d851424966e710e179a97e17d6287e4aa3e83ab2eff312d877804",
         "013daa946a2ac726a87eb74a20f59441dc287fc67054881bdb77efcfeaa62cd6",
         "e7fb486cc9e423f6d46b1084a811fbe890cff6825b7ffe22f154dadfaebf53f3",
         "e7051194eaf4da5beb0909f2d51a34e354a815f42d443a169d2f17c266086ea3",

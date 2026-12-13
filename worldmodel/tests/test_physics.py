@@ -469,6 +469,20 @@ class PhysicsTests(unittest.TestCase):
         self.assertTrue(line_blocked(world, (30, 5, 32), (44, 5, 32), ignore=(target.id,)))
         self.assertIsNone(ray_hit(world, (30, 5, 32), (44, 5, 32)))
 
+    def test_entity_ray_rejects_distant_boxes_and_keeps_endpoint_tolerance(self):
+        from unittest.mock import patch
+
+        from worldmodel.sim import geometry
+
+        world = make_world()
+        edge = Entity('edge', 'rock', (2.5 + geometry.EPSILON / 2, 5., 0.), half=(.5, .5, .5))
+        world.add(edge)
+        for identity, position in [('far-x', (100., 5., 0.)), ('far-y', (1., 12., 0.)), ('far-z', (1., 5., 9.))]:
+            world.add(Entity(identity, 'rock', position))
+        with patch.object(geometry, 'box_contact', wraps=geometry.box_contact) as exact:
+            self.assertEqual(geometry.segment_hit(world, (0., 5., 0.), (2., 5., 0.)), (1., edge))
+            self.assertEqual(exact.call_count, 1)
+
     def test_short_terrain_intervals_use_live_or_passive_chunks_until_the_seam(self):
         from worldmodel.sim.geometry import loaded_segment_intervals
 
