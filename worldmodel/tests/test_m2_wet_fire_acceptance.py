@@ -8,6 +8,14 @@ from worldmodel.ml.m2_wet_fire_acceptance import evaluate
 
 
 class WetFireAcceptanceTests(unittest.TestCase):
+    def test_paced_report_keeps_wall_and_thread_samples_for_the_same_steps(self):
+        result = evaluate(ticks=192, seed_indices=(100_071,), modes=("present",), paced=True)
+        route = result["scenarios"][0]["routes"]["present"]
+        self.assertEqual(route["step_latency"]["count"], 192)
+        self.assertEqual(route["step_thread_cpu"]["count"], 192)
+        self.assertEqual(route["start_lag"]["count"], 192)
+        self.assertTrue(all(row["thread_cpu_ms"] > 0 for row in route["slowest_steps"]))
+
     @unittest.skipUnless(sys.platform == "darwin" and shutil.which("clang++"), "需要 macOS 原生构建工具")
     def test_native_water_preserves_two_hotspots_and_legacy_cold_readback(self):
         from worldmodel.ml.m2_water_native import NativeWater, build

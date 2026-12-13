@@ -10,7 +10,7 @@ import json
 from math import atan2, hypot, isfinite, tau
 from pathlib import Path
 import sys
-from time import perf_counter_ns
+from time import perf_counter_ns, thread_time_ns
 
 import numpy as np
 
@@ -524,7 +524,7 @@ class SimulationService:
         self._active_radius = radius
         self._collision_prefetched = True
 
-    def step(self, request, *, timings=None, defer_offscreen_replay=False):
+    def step(self, request, *, timings=None, thread_timings=None, defer_offscreen_replay=False):
         ticks = request.get("ticks", 1)
         if type(ticks) is not int or not 1 <= ticks <= MAX_STEP_BATCH:
             raise ValueError(f"ticks 必须是 1 至 {MAX_STEP_BATCH} 的整数")
@@ -552,6 +552,8 @@ class SimulationService:
         events, m2_results = [], []
         self._collision_prefetched = True
         for index in range(ticks):
+            if thread_timings is not None:
+                thread_started = thread_time_ns()
             if timings is not None:
                 started = perf_counter_ns()
             trace = self._candidate_trace
@@ -580,6 +582,8 @@ class SimulationService:
                     chunks.visit(position, ready_radius=self._active_radius)
             if timings is not None:
                 timings.append(perf_counter_ns() - started)
+            if thread_timings is not None:
+                thread_timings.append(thread_time_ns() - thread_started)
         self._last_m2_results = tuple(m2_results)
         return events
 
@@ -849,7 +853,7 @@ class SimulationService:
             return {"tick": world.tick, "field": samples}
         return {"tick": world.tick, "ambient": [asdict(world.ambient(pos)) for pos in positions]}
 
-    def handle(self, request, *, step_timings=None, defer_offscreen_replay=False):
+    def handle(self, request, *, step_timings=None, step_thread_timings=None, defer_offscreen_replay=False):
         op = request.get("op")
         events, m2_results = (), ()
         if op == "start":
@@ -863,6 +867,8 @@ class SimulationService:
                 options = {}
                 if step_timings is not None:
                     options["timings"] = step_timings
+                if step_thread_timings is not None:
+                    options["thread_timings"] = step_thread_timings
                 if defer_offscreen_replay:
                     options["defer_offscreen_replay"] = True
                 events = self.step(request, **options)

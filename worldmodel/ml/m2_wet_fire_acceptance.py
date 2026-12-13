@@ -259,6 +259,10 @@ class _PacedClock:
 
 def _sample_steps(service, stop, actions, mid, hotspots, clock=None):
     tick_samples = []
+    thread_samples = [] if clock is not None else None
+    timing_options = {"step_timings": tick_samples, "defer_offscreen_replay": clock is not None}
+    if thread_samples is not None:
+        timing_options["step_thread_timings"] = thread_samples
     offscreen = Counter()
     water_steps = []
     sample_count = 0
@@ -270,8 +274,7 @@ def _sample_steps(service, stop, actions, mid, hotspots, clock=None):
             advance = min(1 if clock is not None else MAX_STEP_BATCH, boundary - 1 - cursor)
             if clock is not None:
                 clock.next(cursor + 1, service)
-            service.handle({"op": "step", "ticks": advance}, step_timings=tick_samples,
-                           defer_offscreen_replay=clock is not None)
+            service.handle({"op": "step", "ticks": advance}, **timing_options)
             cursor += advance
             sample_count += 1
             offscreen.update(spot.name for spot in hotspots if spot.coord in service._simulator.records.offscreen)
@@ -282,8 +285,7 @@ def _sample_steps(service, stop, actions, mid, hotspots, clock=None):
                 clock.next(boundary, service)
             if is_water:
                 before = [_checkpoint_status(service, spot) for spot in hotspots]
-            service.handle({"op": "step", "actions": requests}, step_timings=tick_samples,
-                           defer_offscreen_replay=clock is not None)
+            service.handle({"op": "step", "actions": requests}, **timing_options)
             cursor = boundary
             sample_count += 1
             offscreen.update(spot.name for spot in hotspots if spot.coord in service._simulator.records.offscreen)
@@ -295,7 +297,9 @@ def _sample_steps(service, stop, actions, mid, hotspots, clock=None):
                 yield "mid", (cursor + 1, tick_samples)
     if len(tick_samples) != stop or service._simulator.world.tick != stop + 1:
         raise ValueError("热区测量漏掉了世界步")
-    yield "end", (tick_samples, offscreen, sample_count, water_steps)
+    if thread_samples is not None and len(thread_samples) != stop:
+        raise ValueError("热区测量漏掉了线程计时")
+    yield "end", (tick_samples, offscreen, sample_count, water_steps, thread_samples)
 
 
 def _cold_rounds(scene, ticks, factory, path, trace):
@@ -345,7 +349,7 @@ def _once(scene, ticks, mode, factory, *, legacy_fallback, pace_phase=None):
                     _travel_hotspots(service, scene, hotspots, now, returns, trace=return_calls)
                     _teleport(service, scene.pose, 0)
                 else:
-                    step_times, offscreen, checkpoint_count, water_steps = data
+                    step_times, offscreen, checkpoint_count, water_steps, thread_times = data
             at_terminal = _offscreen_hotspots(service, hotspots)
             if mode == "present":
                 surfaces, entities = {}, {}
@@ -392,6 +396,11 @@ def _once(scene, ticks, mode, factory, *, legacy_fallback, pace_phase=None):
                           for tick, elapsed in sorted(enumerate(step_times), key=lambda sample: -sample[1])[:8]],
     }
     if clock is not None:
+        report['step_thread_cpu'] = latency_ms(thread_times)
+        report['steps_over_8_ms'] = sum(elapsed >= 8_000_000 for elapsed in step_times)
+        report['thread_steps_over_8_ms'] = sum(elapsed >= 8_000_000 for elapsed in thread_times)
+        for row in report['slowest_steps']:
+            row['thread_cpu_ms'] = thread_times[row['tick'] - 2] / 1e6
         report['start_lag'] = latency_ms(clock.lag)
         report['late_by_one_tick'] = sum(lag >= 1e9 / TICK_RATE for lag in clock.lag)
     return report, observations, {"step": step_times, "return": returns, "cold": cold_returns,
