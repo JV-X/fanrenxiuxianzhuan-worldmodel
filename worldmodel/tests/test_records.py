@@ -25,6 +25,28 @@ def scene(*entities):
 
 
 class RecordsTests(unittest.TestCase):
+    def test_streamed_water_window_keeps_hidden_events_and_defers_hidden_render(self):
+        player = Entity('player', 'flesh', (64., 2., 64.), kind='player')
+        carried = Entity('carried', 'dry_wood', (190., 2., 64.), attached_to='player')
+        hidden = Entity('hidden', 'dry_wood', (192., 2., 64.))
+
+        def ignite(world, context):
+            hidden.burning = True
+            hidden.fire_intensity = .8
+
+        world = scene(player, carried, hidden)
+        sim = Simulator(world, stages=(no_step, no_step, ignite, stage_d_records.step))
+        sim.streamed_water.visible = {(0, 0)}
+        events = sim.step()
+
+        self.assertEqual({event.target for event in events if event.kind == 'ignition'}, {hidden.id})
+        self.assertEqual(set(sim.records.render), {player.id, carried.id})
+        self.assertIn(hidden.id, world.entities)
+
+        sim.streamed_water.visible.add((1, 0))
+        sim.step()
+        self.assertEqual(sim.records.render[hidden.id], stage_d_records.render_entity(world, hidden))
+
     def test_global_rain_and_non_striking_storm_keep_generated_chunks_discardable(self):
         for rain, storm in ((.6, 0.), (.08, .15)):
             with self.subTest(rain=rain, storm=storm):

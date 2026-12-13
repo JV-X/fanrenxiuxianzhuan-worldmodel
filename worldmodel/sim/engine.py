@@ -138,7 +138,8 @@ class Simulator:
         if ledger is not None:
             self.streamed_water.prepare(self, actions)
         cultivation_step = CultivationStep(ledger, tick, ledger_batch) if ledger is not None else None
-        context = StepContext(actions, records=self.records, cultivation_step=cultivation_step)
+        context = StepContext(actions, records=self.records, cultivation_step=cultivation_step,
+                              render_window=self.streamed_water.visible)
         deliver_pending(self.world, self.records, context)
         self.records.prepare_effect_targets(self.world, context)
         if ledger is None:

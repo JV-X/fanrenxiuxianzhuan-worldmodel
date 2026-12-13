@@ -100,6 +100,7 @@ class StepContext:
     cultivation_step: CultivationStep | None = None
     released_from: dict[str, ChunkCoord] = field(default_factory=dict)
     replay_boundary_reads: set[tuple[str, ChunkCoord]] | None = None
+    render_window: set[ChunkCoord] | None = None
 
 
 def action_from_dict(data: dict) -> Action:

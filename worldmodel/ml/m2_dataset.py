@@ -294,6 +294,8 @@ def _sources(recipes):
 def _source_match(declared, sources):
     # 只承认已验证等价的实现，仍逐行重放全部分片。
     revisions = {
+        "schema/protocol.py": ("970898922cf846009c49a15eaca63437c0ea13336ee8ac5ff599f12b1d88c512",
+                                "2ca88d5546e7fd3995fa08a6d2c2ab8e5cbe6f86e19ba2015ef635738a1ecda6"),
         "schema/world_state.py": ("fd2085b5671f748d07000b642410469aa356f2a3012992dd3e0a7c82d4c251aa",
                                   "a1e1be615d17276d8f738985583392819d8a5afe5b51d40831a13b0603ea0ed3",
                                   "711dd26ac891bb61193386792f138ec95a7069b01987ecfcf14f997f026b56b3"),
@@ -309,6 +311,7 @@ def _source_match(declared, sources):
         "013daa946a2ac726a87eb74a20f59441dc287fc67054881bdb77efcfeaa62cd6",
         "e7fb486cc9e423f6d46b1084a811fbe890cff6825b7ffe22f154dadfaebf53f3",
         "e7051194eaf4da5beb0909f2d51a34e354a815f42d443a169d2f17c266086ea3",
+        "be5329499f43dd0573550d4534586e3d8dbba597a92e4f656e6a0543c87879a3",
     )
     if not isinstance(declared, dict) or declared.keys() != sources.keys():
         return False

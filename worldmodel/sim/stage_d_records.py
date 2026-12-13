@@ -134,13 +134,13 @@ def step(world: WorldState, ctx: StepContext) -> None:
     for entity_id in sorted(world.entities):
         entity = world.entities[entity_id]
         before = ctx.previous.get(entity_id)
+        new_region = chunk_at(entity.pos[0], entity.pos[2])
         if before is None and entity.kind != 'player':
             records.entity_deltas[entity_id] = {'entity': asdict(entity)}
         if before is not None:
             if entity.kind != 'player':
                 _remember_entity(records, entity, before)
             drafts.extend(_edge_events(world.tick, entity, before, burned_out=entity_id in burned_out))
-            new_region = chunk_at(entity.pos[0], entity.pos[2])
             old_region = chunk_at(before.pos[0], before.pos[2])
             if ctx.released_from:
                 old_region = _release_region(world, entity, ctx.released_from) or old_region
@@ -155,16 +155,19 @@ def step(world: WorldState, ctx: StepContext) -> None:
                 if new_region in world.offscreen_coords:
                     transfers.append(entity_id)
                     continue
-        if not ctx.replaying:
-            if (scheduled is not None and entity.static and entity.kind != 'player' and before is not None
-                    and not entity.burning and entity.wetness == before.wetness
-                    and entity.char_level == before.char_level and entity.integrity == before.integrity
-                    and entity.pos == before.pos
-                    and chunk_at(entity.pos[0], entity.pos[2]) not in scheduled
-                    and entity_id in records.render):
-                render[entity_id] = records.render[entity_id]
-            else:
-                render[entity_id] = render_entity(world, entity)
+        if ctx.replaying:
+            continue
+        if (ctx.render_window is not None and new_region not in ctx.render_window and entity.kind != 'player'
+                and not ((entity.attached_to or entity.container_id) and _follows_player(world, entity))):
+            # 水网保留远处实体用于结算。玩家能看到该区时，快照会读取当时的表现。
+            continue
+        if (scheduled is not None and entity.static and entity.kind != 'player' and before is not None
+                and not entity.burning and entity.wetness == before.wetness
+                and entity.char_level == before.char_level and entity.integrity == before.integrity
+                and entity.pos == before.pos and new_region not in scheduled and entity_id in records.render):
+            render[entity_id] = records.render[entity_id]
+        else:
+            render[entity_id] = render_entity(world, entity)
 
     for entity_id in transfers:
         del world.entities[entity_id]
