@@ -172,7 +172,13 @@ def _softmax(logits):
 
 
 def _silu(values):
-    return values / (1. + np.exp(-np.clip(values, -80., 80.)))
+    # 推理的各次仿射均返回独立数组，可以直接重用输出缓冲区。
+    denominator = values.clip(-80., 80.)
+    np.negative(denominator, out=denominator)
+    np.exp(denominator, out=denominator)
+    denominator += 1.
+    np.divide(values, denominator, out=values)
+    return values
 
 
 def _atomic_save(path, tensors, metadata):
