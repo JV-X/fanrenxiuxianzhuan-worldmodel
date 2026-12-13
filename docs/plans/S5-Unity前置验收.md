@@ -147,8 +147,10 @@ unity run "$project" --timeout 420 --log-file "$qa/s5-full-library-wiring.log" -
 
 共享并压缩全库贴图后，隔离项目实测生成 arm64 参考应用，Unity 构建为 1,759,848,084 字节，ZIP 为 762,591,120 字节。随包运行环境在空用户目录中通过开局、引气、吐纳、神识扣费与签名校验。产物位于 `assets/builds/s5-reference/`。全库参考应用可带 `-s5ArtPreview` 启动。正式版签验仍使用同一套终版六簇权重完成双端全路线。
 
+装有完整 S4 全库的隔离项目位于 `assets/qa/s5/full-library-workspace/unity-client`。`BuildM2` 已用该项目编译正式场景，产物架构为 arm64，Unity 回执的构建大小为 1,759,855,203 字节。本次先验证客户端编译和素材清单，绑定通过总验的正式权重后再进行解压实机验收。只做过基础资源导入的 `reference-workspace` 会因目录缺少全库条目与剑阵挂点而被构建检查拒绝。 [构建预检](../../assets/qa/s5/arm64-client.DFZw5R/build.log)
+
 ```bash
-project="$PWD/assets/qa/s5/reference-workspace/unity-client"
+project="$PWD/assets/qa/s5/full-library-workspace/unity-client"
 weights="$PWD/assets/training/m2/s5/final"
 qa="$PWD/assets/qa/s5/campaign-editor"
 mkdir -p "$qa"
