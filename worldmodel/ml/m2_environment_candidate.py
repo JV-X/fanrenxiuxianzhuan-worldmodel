@@ -94,7 +94,7 @@ def _observed_rate(change, gap, correction, increasing, *, unobserved, measured=
 class _WeatherProjection:
     """每层学习六个量，再在每格解析水岸、屋檐和风道边界。"""
 
-    def __init__(self, world, geometry, coord, sun, warmth):
+    def __init__(self, world, geometry, coord, sun, warmth, *, near_water=reference._near_water):
         self.chunk = world.chunks[coord]
         grid = geometry.grids[coord]
         self.height = grid.points[..., 1]
@@ -102,7 +102,7 @@ class _WeatherProjection:
         regional = reference._regional_wind(regional, grid.regional_flow)
         cover, flow, drift, bearing = _geometry_inputs(world, geometry, coord, regional, None)
         self.cover = np.broadcast_to(cover, FIELD_SHAPE)
-        self.water = reference._near_water(self.chunk)
+        self.water = near_water(self.chunk)
         self.rain = rain * (1. - self.cover)
         self.light = np.maximum(.05, sun * (1. - self.cover) * (1. - .42 * rain - .20 * self.storm))
         gust = 1. + _GUST_FACTOR * np.sin(grid.gust_phase + world.tick * DT * .09)

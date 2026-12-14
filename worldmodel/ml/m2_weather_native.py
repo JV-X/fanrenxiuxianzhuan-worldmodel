@@ -9,8 +9,9 @@ import numpy as np
 from worldmodel.ml.m2_environment_candidate import FIELD_SHAPE, _WeatherProjection, _speed
 from worldmodel.ml.m2_water_native import _double_grid, _pointers, build as build_native, load_native
 from worldmodel.schema.units import AIR_CELL_M, DT
+from worldmodel.schema.world_state import SURFACE_SHAPE
 from worldmodel.sim.stage_a_environment import (
-    LAYER_GAPS_DOWN, LAYER_GAPS_UP, WIND_LIMIT, _horizontal_flux, _vertical_flux,
+    LAYER_GAPS_DOWN, LAYER_GAPS_UP, WIND_LIMIT, _horizontal_flux, _near_water, _vertical_flux,
 )
 
 
@@ -39,6 +40,19 @@ class NativeWeather:
         self._smoke = self._library.m2_weather_v1_smoke_flux
         self._smoke.argtypes = [ctypes.c_size_t, ctypes.c_size_t, *([ctypes.c_double] * 3), *([pointer] * 6)]
         self._smoke.restype = None
+        self._bank = self._library.m2_weather_v1_near_water
+        self._bank.argtypes = [pointer, pointer]
+        self._bank.restype = ctypes.c_int
+
+    def near_water(self, chunk):
+        depth = chunk.water_depth
+        if FIELD_SHAPE != (4, 16, 16) or SURFACE_SHAPE != (32, 32) or not _double_grid(depth, SURFACE_SHAPE):
+            return _near_water(chunk)
+        water = np.empty(FIELD_SHAPE, dtype=np.float64)
+        state = self._bank(*_pointers((depth, water)))
+        if state < 0:
+            return _near_water(chunk)
+        return water if state else 0.
 
     def smoke_flux(self, density, wind, roof, diffuse):
         if not (_double_grid(density, FIELD_SHAPE) and _double_grid(roof, FIELD_SHAPE)

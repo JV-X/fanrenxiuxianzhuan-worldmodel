@@ -8,10 +8,25 @@ import numpy as np
 
 from worldmodel.ml.m2_environment_candidate import FIELD_SHAPE, _WeatherProjection
 from worldmodel.ml.m2_weather_native import NativeWeather, _smoke_flux, build
+from worldmodel.schema.world_state import WorldKey, WorldState
+from worldmodel.sim.stage_a_environment import _near_water
 
 
 @unittest.skipUnless(sys.platform == 'darwin', '需要 macOS 原生气象库')
 class NativeWeatherTests(unittest.TestCase):
+    def test_near_water_matches_reference_at_banks_and_chunk_edges(self):
+        with TemporaryDirectory() as directory:
+            native = NativeWeather(build(Path(directory) / 'm2-weather.dylib'))
+            chunk = WorldState(WorldKey(16), flat_ground=0.).chunk((0, 0))
+            self.assertEqual(native.near_water(chunk), 0.)
+            rng = np.random.default_rng(16)
+            for amount in (.01, .18, 1.):
+                chunk.water_depth[:] = rng.uniform(0., amount, chunk.water_depth.shape)
+                chunk.water_depth[1:-1, :] = 0.
+                np.testing.assert_array_equal(native.near_water(chunk), _near_water(chunk))
+                chunk.water_depth = chunk.water_depth[:, ::-1]
+                np.testing.assert_array_equal(native.near_water(chunk), _near_water(chunk))
+
     def test_smoke_flux_matches_numpy_for_all_directions(self):
         with TemporaryDirectory() as directory:
             native = NativeWeather(build(Path(directory) / 'm2-weather.dylib'))

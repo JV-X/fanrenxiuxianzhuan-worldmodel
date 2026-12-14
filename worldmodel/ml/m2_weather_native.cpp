@@ -1,6 +1,43 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
+
+extern "C" int m2_weather_v1_near_water(const double* depth, double* water) {
+    constexpr std::size_t air = 16;
+    constexpr std::size_t surface = air * 2;
+    constexpr std::size_t count = air * air;
+    constexpr double layer_gain[] = {.3, 1., .08, 0.};
+    std::array<double, count> cells;
+    bool wet = false;
+    for (std::size_t z = 0; z < air; ++z) {
+        for (std::size_t x = 0; x < air; ++x) {
+            const auto i = (2 * z) * surface + 2 * x;
+            const double a = depth[i], b = depth[i + 1];
+            const double c = depth[i + surface], d = depth[i + surface + 1];
+            if (a < 0. || b < 0. || c < 0. || d < 0. ||
+                !std::isfinite(a) || !std::isfinite(b) || !std::isfinite(c) || !std::isfinite(d)) return -1;
+            const double peak = std::max({a, b, c, d});
+            cells[z * air + x] = peak;
+            wet |= peak > 0.;
+        }
+    }
+    if (!wet) return 0;
+    for (std::size_t z = 0; z < air; ++z) {
+        for (std::size_t x = 0; x < air; ++x) {
+            const auto i = z * air + x;
+            const double bank = std::max({z > 0 ? cells[i - air] : 0.,
+                                          z + 1 < air ? cells[i + air] : 0.,
+                                          x > 0 ? cells[i - 1] : 0.,
+                                          x + 1 < air ? cells[i + 1] : 0.});
+            const double influence = std::min(1., std::max(cells[i], .55 * bank) * 5.);
+            for (std::size_t layer = 0; layer < std::size(layer_gain); ++layer) {
+                water[layer * count + i] = layer_gain[layer] * influence;
+            }
+        }
+    }
+    return 1;
+}
 
 extern "C" void m2_weather_v1_smoke_flux(
     std::size_t layers, std::size_t cells, double dt, double horizontal_step, double diffusion,

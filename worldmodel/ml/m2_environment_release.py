@@ -21,6 +21,7 @@ class ReleaseEnvironment(EnvironmentCandidate):
         super().__init__(trace)
         self._publish_projection = release_weather()
         self._smoke_flux = release_smoke_flux()
+        self._near_water = getattr(self._publish_projection, 'near_water', physics._near_water)
 
     def _publish(self, world, geometry, sun, warmth, *, coords=None):
         coords = tuple(world.scheduled_chunks() if coords is None else coords)
@@ -40,7 +41,8 @@ class ReleaseEnvironment(EnvironmentCandidate):
                 physics._publish_weather(world, geometry, chunk, coord, sun, warmth)
                 np.clip(chunk.temp, -100., 100., out=chunk.temp)
             return False
-        projections = [_WeatherProjection(world, geometry, coord, sun, warmth) for coord in coords]
+        projections = [_WeatherProjection(world, geometry, coord, sun, warmth, near_water=self._near_water)
+                       for coord in coords]
         observations, mapping = _unique_rows(np.concatenate([item.features for item in projections]))
         estimates = self._predict(_weather_rows(observations), world.tick)[mapping, :_WEATHER_OUTPUTS]
         coefficients = estimates.reshape(len(coords), len(AIR_LEVEL_HEIGHTS), _WEATHER_OUTPUTS).astype(np.float64)

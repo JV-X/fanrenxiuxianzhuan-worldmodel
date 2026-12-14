@@ -294,7 +294,7 @@ def _sources(recipes):
 def _source_match(declared, sources):
     # 只承认已验证等价的实现，仍逐行重放全部分片。
     revisions = {
-        "ml/m2_environment_candidate.py": ("1a8fdf896ff6ed4815ec9a75ec04d69477d2928f6b47c8f1507af128ca428f3e",
+        "ml/m2_environment_candidate.py": ("c42da8aa5e0010d2aacfa4bb603f65cc3881a4302141bf214a5738ce2af1c574",
                                             "0ef57ce60c80df0a29ebd188761b04fedc633955e4f271bb30365e75588af875"),
         "schema/protocol.py": ("970898922cf846009c49a15eaca63437c0ea13336ee8ac5ff599f12b1d88c512",
                                 "2ca88d5546e7fd3995fa08a6d2c2ab8e5cbe6f86e19ba2015ef635738a1ecda6"),
