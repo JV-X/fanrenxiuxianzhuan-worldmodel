@@ -58,6 +58,8 @@ def _unique_rows(rows):
 
 
 def _layer_mean(cells):
+    if isinstance(cells, np.ndarray) and cells.shape == FIELD_SHAPE:
+        return cells.mean(axis=(1, 2))
     return np.broadcast_to(cells, FIELD_SHAPE).mean(axis=(1, 2))
 
 
@@ -113,12 +115,12 @@ class _WeatherProjection:
             self.wind[..., 2] += .33 * turn * cos(bearing)
         east, up, north = np.moveaxis(regional, -1, 0)
         layers = FIELD_SHAPE[0]
-        common = (self.chunk.base_temp, self.chunk.base_humidity, warmth, sun)
-        self.features = np.column_stack((
-            *(np.full(layers, value) for value in common), np.arange(layers),
-            *(_layer_mean(cells) for cells in (rain, self.storm, self.height, self.cover, self.water,
-                                              self.chunk.humidity, self.chunk.fog, np.hypot(east, north), up, flow)),
-        )).astype(np.float32)
+        self.features = np.empty((layers, len(_WEATHER_COLUMNS)), dtype=np.float32)
+        self.features[:, :4] = self.chunk.base_temp, self.chunk.base_humidity, warmth, sun
+        self.features[:, 4] = np.arange(layers)
+        for column, cells in enumerate((rain, self.storm, self.height, self.cover, self.water,
+                                        self.chunk.humidity, self.chunk.fog, np.hypot(east, north), up, flow), 5):
+            self.features[:, column] = _layer_mean(cells)
 
     def publish(self, coefficients):
         chunk = self.chunk
