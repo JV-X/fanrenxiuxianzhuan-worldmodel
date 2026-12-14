@@ -7,11 +7,26 @@ import unittest
 import numpy as np
 
 from worldmodel.ml.m2_environment_candidate import FIELD_SHAPE, _WeatherProjection
-from worldmodel.ml.m2_weather_native import NativeWeather, build
+from worldmodel.ml.m2_weather_native import NativeWeather, _smoke_flux, build
 
 
 @unittest.skipUnless(sys.platform == 'darwin', '需要 macOS 原生气象库')
 class NativeWeatherTests(unittest.TestCase):
+    def test_smoke_flux_matches_numpy_for_all_directions(self):
+        with TemporaryDirectory() as directory:
+            native = NativeWeather(build(Path(directory) / 'm2-weather.dylib'))
+            rng = np.random.default_rng(42)
+            density = rng.uniform(0., 1., FIELD_SHAPE)
+            roof = rng.uniform(0., 1., FIELD_SHAPE)
+            wind = rng.normal(0., 16., (*FIELD_SHAPE, 3))
+            wind[:, ::3, ::3] = (-0., 0., -0.)
+            for diffuse in (0., .00075):
+                expected = _smoke_flux(density, wind, roof, diffuse)
+                actual = native.smoke_flux(density, wind, roof, diffuse)
+                fallback = native.smoke_flux(density[..., ::-1], wind, roof, diffuse)
+                np.testing.assert_array_equal(np.asarray(actual).view(np.uint64), np.asarray(expected).view(np.uint64))
+                np.testing.assert_array_equal(fallback, _smoke_flux(density[..., ::-1], wind, roof, diffuse))
+
     def test_weather_layers_match_reference(self):
         with TemporaryDirectory() as directory:
             publish = NativeWeather(build(Path(directory) / 'm2-weather.dylib'))

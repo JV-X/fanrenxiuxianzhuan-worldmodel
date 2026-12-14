@@ -6,7 +6,7 @@ from worldmodel.ml.m2_environment_candidate import (
     EnvironmentCandidate, _DIRECTIONS, _FRACTION_SCALE, _WEATHER_END, _WEATHER_OUTPUTS,
     _WeatherProjection, _air_inputs, _flow_rows, _unique_rows, _weather_rows,
 )
-from worldmodel.ml.m2_weather_native import release_weather
+from worldmodel.ml.m2_weather_native import release_smoke_flux, release_weather
 from worldmodel.schema.units import AIR_CELL_M, AIR_LEVEL_HEIGHTS, DT
 from worldmodel.sim import stage_a_environment as physics
 from worldmodel.sim.m2_atmosphere import _MAX_CELL
@@ -20,6 +20,7 @@ class ReleaseEnvironment(EnvironmentCandidate):
     def __init__(self, trace):
         super().__init__(trace)
         self._publish_projection = release_weather()
+        self._smoke_flux = release_smoke_flux()
 
     def _publish(self, world, geometry, sun, warmth, *, coords=None):
         coords = tuple(world.scheduled_chunks() if coords is None else coords)
@@ -83,9 +84,8 @@ class ReleaseEnvironment(EnvironmentCandidate):
         offset = 0
         for chunk, density, cells in plumes:
             end = offset + len(cells[0])
-            west, east, south, north = physics._horizontal_flux(density, chunk.wind, diffuse)
-            up, down = physics._vertical_flux(density, chunk.wind, chunk.roof)
-            amounts = (west, east, down, up, south, north)
+            amounts = self._smoke_flux(density, chunk.wind, chunk.roof, diffuse)
+            west, east, down, up, south, north = amounts
             physical = np.column_stack([amount[cells] for amount in amounts])
             mass = density[cells][:, None]
             # 风吹与扩散决定输运的底线，模型给浓烟提供有限修正。

@@ -8,8 +8,10 @@ import numpy as np
 
 from worldmodel.ml.m2_environment_candidate import FIELD_SHAPE, _WeatherProjection, _speed
 from worldmodel.ml.m2_water_native import _double_grid, _pointers, build as build_native, load_native
-from worldmodel.schema.units import DT
-from worldmodel.sim.stage_a_environment import WIND_LIMIT
+from worldmodel.schema.units import AIR_CELL_M, DT
+from worldmodel.sim.stage_a_environment import (
+    LAYER_GAPS_DOWN, LAYER_GAPS_UP, WIND_LIMIT, _horizontal_flux, _vertical_flux,
+)
 
 
 _LIBRARY = 'm2-weather.dylib'
@@ -17,6 +19,12 @@ _LIBRARY = 'm2-weather.dylib'
 
 def build(path):
     return build_native(path, source=Path(__file__).with_suffix('.cpp'))
+
+
+def _smoke_flux(density, wind, roof, diffuse):
+    west, east, south, north = _horizontal_flux(density, wind, diffuse)
+    up, down = _vertical_flux(density, wind, roof)
+    return west, east, down, up, south, north
 
 
 class NativeWeather:
@@ -28,6 +36,19 @@ class NativeWeather:
                                   *([pointer] * 3), ctypes.c_int, *([pointer] * 4), ctypes.c_double,
                                   *([pointer] * 3)]
         self._publish.restype = ctypes.c_bool
+        self._smoke = self._library.m2_weather_v1_smoke_flux
+        self._smoke.argtypes = [ctypes.c_size_t, ctypes.c_size_t, *([ctypes.c_double] * 3), *([pointer] * 6)]
+        self._smoke.restype = None
+
+    def smoke_flux(self, density, wind, roof, diffuse):
+        if not (_double_grid(density, FIELD_SHAPE) and _double_grid(roof, FIELD_SHAPE)
+                and _double_grid(wind, (*FIELD_SHAPE, 3))):
+            return _smoke_flux(density, wind, roof, diffuse)
+        layers, rows, columns = FIELD_SHAPE
+        flux = np.empty((6, *FIELD_SHAPE), dtype=np.float64)
+        self._smoke(layers, rows * columns, DT, DT / AIR_CELL_M, diffuse,
+                    *_pointers((density, wind, roof, LAYER_GAPS_UP, LAYER_GAPS_DOWN, flux)))
+        return flux
 
     def __call__(self, projection, coefficients):
         chunk = projection.chunk
@@ -61,3 +82,7 @@ class NativeWeather:
 @cache
 def release_weather():
     return load_native(Path(__file__), _LIBRARY, NativeWeather) or _WeatherProjection.publish
+
+
+def release_smoke_flux():
+    return getattr(release_weather(), 'smoke_flux', _smoke_flux)

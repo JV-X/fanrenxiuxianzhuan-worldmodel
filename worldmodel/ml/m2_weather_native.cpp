@@ -2,6 +2,27 @@
 #include <cmath>
 #include <cstddef>
 
+extern "C" void m2_weather_v1_smoke_flux(
+    std::size_t layers, std::size_t cells, double dt, double horizontal_step, double diffusion,
+    const double* density, const double* wind, const double* roof,
+    const double* gap_up, const double* gap_down, double* flux) {
+    const std::size_t size = layers * cells;
+    for (std::size_t layer = 0; layer < layers; ++layer) {
+        for (std::size_t local = 0; local < cells; ++local) {
+            const std::size_t i = layer * cells + local;
+            const double mass = density[i];
+            const double x = wind[3 * i], y = wind[3 * i + 1], z = wind[3 * i + 2];
+            const double rise = y + (2.2 + 1.4 * mass) * (1. - roof[i]);
+            flux[i] = mass * (diffusion + horizontal_step * std::max(-x, 0.));
+            flux[size + i] = mass * (diffusion + horizontal_step * std::max(x, 0.));
+            flux[2 * size + i] = (mass * dt) * std::max(-rise, 0.) / gap_down[layer];
+            flux[3 * size + i] = (mass * dt) * std::max(rise, 0.) / gap_up[layer];
+            flux[4 * size + i] = mass * (diffusion + horizontal_step * std::max(-z, 0.));
+            flux[5 * size + i] = mass * (diffusion + horizontal_step * std::max(z, 0.));
+        }
+    }
+}
+
 extern "C" bool m2_weather_v1_publish(
     std::size_t layers, std::size_t cells, double dt, const double* coefficients,
     const double* height, const double* water, int water_count, const double* cover,
