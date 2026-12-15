@@ -558,7 +558,8 @@ class SimulationService:
             if timings is not None:
                 started = perf_counter_ns()
             trace = self._candidate_trace
-            realtime = defer_offscreen_replay and ticks == 1 and trace is not None
+            # 大窗口返航可能同步补算数千步，超出单拍调度的计算配额后会被系统长时间限速。
+            realtime = defer_offscreen_replay and ticks == 1 and trace is not None and len(world.chunks) <= 9
             with step_schedule(realtime), (nullcontext() if trace is None else trace.in_world_step(world.tick + 1)):
                 existing = set(world.chunks)
                 natural = (simulator.step(actions, meditate=meditate, m2_events=raw_events, m2_actions=m2_actions,

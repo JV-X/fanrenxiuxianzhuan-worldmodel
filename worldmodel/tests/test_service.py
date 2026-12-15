@@ -29,6 +29,21 @@ def marker_time_skip(world, records, coord, run_tick):
 
 
 class RuntimeProtocolTests(unittest.TestCase):
+    def test_periodic_schedule_is_reserved_for_small_single_tick_windows(self):
+        from contextlib import nullcontext
+        from unittest.mock import MagicMock, patch
+        from worldmodel.runtime.service import SimulationService
+
+        service = SimulationService(candidate_trace=MagicMock())
+        self.addCleanup(service.close)
+        with patch("worldmodel.runtime.service.step_schedule", return_value=nullcontext()) as schedule:
+            for radius, expected in ((2, False), (1, True)):
+                service.handle({"op": "start", "flat_ground": 0., "active_radius": radius})
+                service.handle({"op": "step"}, defer_offscreen_replay=True)
+                schedule.assert_called_with(expected)
+            service.handle({"op": "step", "ticks": 2}, defer_offscreen_replay=True)
+            schedule.assert_called_with(False)
+
     def test_exploration_prepares_the_next_column_before_entering_it(self):
         from worldmodel.chunks.generator_ref import generate_chunk
         from worldmodel.runtime.service import SimulationService

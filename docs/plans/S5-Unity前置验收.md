@@ -196,3 +196,7 @@ caffeinate -disu "$app/Contents/MacOS/凡人修仙世界" \
 完整素材版 Unity 编辑器前台预验以 1920×1080 加载六簇，在第 4,165 步通过第 8 组全部 75 项。游戏错误、碰撞就绪异常和残留瞬态均为 0。编辑器启动日志另有一次 Unity 自带搜索索引异常。正式签包后的独立客户端和 M2 分段帧率仍待验收。 [前台预验回执](../../assets/qa/s5/group8-rendered-preflight.yEKWYr/summary.json)
 
 完整素材版编辑器以 1920×1080 实载六簇从凡人开局，在第 71,595 步完成三道秘境门、取鼎和存读档，最远连续飞行 5,001.18 米，游戏错误和碰撞就绪异常均为 0。十二个活动段的平均帧率为 60.21 至 70.37 FPS，其中抵达古阵一段最低。本轮记录了 120,778 个失焦帧，性能回执失分，正式验收仍需独占前台。 [全剧情预验回执](../../assets/qa/s5/campaign-rendered-preflight.7tQvzY/summary.json)
+
+### 第十四轮权重的首次签包
+
+独立包第八组一次返航超时，复测通过 75/75。M2 直接启动时记录到 180 帧失焦，改用系统前台启动后完整跑完 71,619 步，最远飞行 5,001.18 米，十二段最低平均 77.89 FPS，零失焦和碰撞异常。编辑器在第 1,854 步复现返航超时。保留这版数据供排查，修正大窗口调度后两端从头复跑。 [原包回执](../../assets/qa/s5/r14-before-window-fix/official-player/m2-campaign/summary.json) [编辑器返航记录](../../assets/qa/s5/r14-before-window-fix/official-editor/m1-group8/summary.json)
