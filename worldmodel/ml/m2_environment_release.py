@@ -1,5 +1,8 @@
 """把 A 簇的气象和气团预测限制在可传递、可回放的物理范围内。"""
 
+from copy import copy, deepcopy
+from dataclasses import replace
+
 import numpy as np
 
 from worldmodel.ml.m2_environment_candidate import (
@@ -7,13 +10,30 @@ from worldmodel.ml.m2_environment_candidate import (
     _WeatherProjection, _air_inputs, _flow_rows, _unique_rows, _weather_rows,
 )
 from worldmodel.ml.m2_weather_native import release_smoke_flux, release_weather
+from worldmodel.schema.protocol import StepContext
 from worldmodel.schema.units import AIR_CELL_M, AIR_LEVEL_HEIGHTS, DT
 from worldmodel.sim import stage_a_environment as physics
+from worldmodel.sim.environment_geometry import geometry_for
 from worldmodel.sim.m2_atmosphere import _MAX_CELL
 
 
 _SMOKE_MODEL_CELLS_PER_CHUNK = 8
 _SMOKE_MODEL_MIN_DENSITY = 1e-5
+
+
+_AIR_FIELDS = ("wind", "rain", "storm", "temp", "humidity", "fog", "smoke", "light", "roof")
+
+
+def _forecast_inputs(world):
+    # 保留字节快照以识别原地改写，包括接缝水位、地形和跨区烟雾。
+    chunks = tuple((coord, chunk.base_temp, chunk.base_humidity, chunk.height.tobytes(),
+                    chunk.water_depth.tobytes(), chunk.humidity.tobytes(), chunk.fog.tobytes(),
+                    chunk.smoke.tobytes()) for coord, chunk in world.chunks.items())
+    solids = tuple((entity.id, entity.pos, entity.half, entity.static) for entity in world.entities.values()
+                   if entity.solid and entity.integrity > 0)
+    scene = world.cultivation_runtime
+    return (world.key, world.day_ticks, world.flat_ground, world.weather, chunks, solids,
+            scene is not None and 'atmosphere' in scene.components)
 
 
 class ReleaseEnvironment(EnvironmentCandidate):
@@ -22,6 +42,53 @@ class ReleaseEnvironment(EnvironmentCandidate):
         self._publish_projection = release_weather()
         self._smoke_flux = release_smoke_flux()
         self._near_water = getattr(self._publish_projection, 'near_water', physics._near_water)
+        self._forecast = None
+
+    def forecast(self, world):
+        """只预报下一拍的近景气象。大窗口、局地天气和海风暴仍逐步现算。"""
+        if len(world.chunks) > 9 or world.local_weather or world.sea_weather is not None:
+            return
+        scene = world.cultivation_runtime
+        if scene is not None and {"ecology", "society"} & scene.components.keys():
+            # D 簇也可能激活时，为临时变天保留完整的在线专家预算。
+            return
+        tick = world.tick + 1
+        with self._trace.forecast_weather(tick) as available:
+            if not available:
+                return
+            preview = copy(world)
+            # 遮挡与风道缓存也要隔离，作废预报不能把旧门窗、地形带到真实步。
+            geometry = geometry_for(world)
+            grids = {coord: replace(grid, effects=grid.effects.copy()) for coord, grid in geometry.grids.items()}
+            preview.environment_cache = {"air_geometry": replace(geometry, grids=grids)}
+            preview.weather = deepcopy(world.weather)
+            preview.tick = tick
+            preview.chunks = {
+                coord: replace(chunk, **{name: getattr(chunk, name).copy() for name in _AIR_FIELDS})
+                for coord, chunk in world.chunks.items()
+            }
+            context = StepContext()
+            physics.step(preview, context, publish=self._publish, transport=self._transport)
+            inputs = _forecast_inputs(world)
+            self._forecast = world, tick, deepcopy(inputs), preview, context.lightning
+
+    def __call__(self, world, context):
+        pending = self._forecast
+        if pending is None or pending[0] is not world:
+            return super().__call__(world, context)
+        self._forecast = None
+        _, tick, inputs, preview, lightning = pending
+        if (world.tick != tick or world.local_weather or world.sea_weather is not None
+                or any(action.kind in ("weather", "wind") for action in context.actions)
+                or inputs != _forecast_inputs(world) or not self._trace.accept_weather(tick)):
+            return super().__call__(world, context)
+        world.environment_cache["air_geometry"] = geometry_for(preview)
+        physics._update_weather(world.weather, tick, physics._macro_wind(world.key.seed))
+        for coord, chunk in world.chunks.items():
+            ready = preview.chunks[coord]
+            for name in _AIR_FIELDS:
+                getattr(chunk, name)[:] = getattr(ready, name)
+        context.lightning.extend(lightning)
 
     def _publish(self, world, geometry, sun, warmth, *, coords=None):
         coords = tuple(world.scheduled_chunks() if coords is None else coords)

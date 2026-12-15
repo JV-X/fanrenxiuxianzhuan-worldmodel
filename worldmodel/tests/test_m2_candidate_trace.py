@@ -29,6 +29,21 @@ class M2CandidateTraceTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
 
+    def test_discarded_forecast_counts_both_routes_without_forcing_live_choice(self):
+        from worldmodel.ml.m2_candidate_trace import CandidateTrace
+
+        path = self.root / "a.safetensors"
+        config = _checkpoint(path, "A", step_shared_routes=True)
+        trace = CandidateTrace({"A": path})
+        with trace.forecast_weather(3) as available:
+            self.assertTrue(available)
+            trace.predict("A", [[1.]], tick=3)
+        live = trace.predict("A", [[-1.]], tick=3)
+        np.testing.assert_array_equal(live, trace.fork().predict("A", [[-1.]], tick=3))
+        self.assertFalse(trace.accept_weather(3))
+        self.assertEqual(trace.summary()["step_activation"]["max_online_active_parameters"],
+                         config.parameters_for_routes(3, 7))
+
     def test_records_hash_of_verified_loaded_bytes_and_actual_prediction(self):
         from worldmodel.ml.m2_candidate_trace import CandidateTrace
 

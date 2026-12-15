@@ -18,6 +18,47 @@ from worldmodel.sim.m2_atmosphere import Atmosphere
 
 
 class M2EnvironmentCandidateTests(unittest.TestCase):
+    def test_forecast_is_private_and_rechecks_weather_water_and_smoke(self):
+        from worldmodel.ml.m2_environment_release import ReleaseEnvironment, _AIR_FIELDS
+        from worldmodel.schema.protocol import action_from_dict
+
+        for change in ("none", "wind", "water", "smoke", "height"):
+            with self.subTest(change=change):
+                trace = self.weights(wetting=.25)
+                stage = ReleaseEnvironment(trace)
+                baseline = ReleaseEnvironment(trace.fork())
+                actual, expected = (WorldState(WorldKey(51), flat_ground=0.) for _ in range(2))
+                for world in (actual, expected):
+                    chunk = world.chunk((0, 0))
+                    chunk.water_depth[2, 2] = .5
+                    chunk.smoke[1, 2, 3] = .6
+                stage.forecast(actual)
+                self.assertEqual(actual.tick, 0)
+                self.assertEqual(actual.weather, expected.weather)
+                calls = trace.summary()["routes"]["A"]["calls"]
+                self.assertGreater(calls, 0)
+                actions = ()
+                if change == "wind":
+                    actions = (action_from_dict({"kind": "wind", "vector": [8., 0., 0.], "duration": 2}),)
+                for world in (actual, expected):
+                    chunk = world.chunk((0, 0))
+                    np.testing.assert_array_equal(chunk.smoke, expected.chunk((0, 0)).smoke)
+                    if change == "water":
+                        chunk.water_depth.fill(.75)
+                    elif change == "smoke":
+                        chunk.smoke[2, 3, 4] = .8
+                    elif change == "height":
+                        chunk.height.fill(2.)
+                    world.tick += 1
+                with trace.in_world_step(1):
+                    stage(actual, StepContext(actions))
+                baseline(expected, StepContext(actions))
+                self.assertEqual(trace.summary()["routes"]["A"]["calls"] == calls, change == "none")
+                self.assertEqual(actual.weather, expected.weather)
+                for field in _AIR_FIELDS:
+                    np.testing.assert_array_equal(getattr(actual.chunk((0, 0)), field),
+                                                  getattr(expected.chunk((0, 0)), field))
+
     def test_release_nearly_calm_wind_cannot_empty_a_gas_cell(self):
         from worldmodel.ml.m2_environment_release import ReleaseEnvironment
         from worldmodel.schema.units import DT

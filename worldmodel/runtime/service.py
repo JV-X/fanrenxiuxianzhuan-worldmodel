@@ -17,6 +17,7 @@ import numpy as np
 from worldmodel.chunks.generator_ref import generate_chunk
 from worldmodel.chunks.manager import ChunkManager
 from worldmodel.exams.seeds import SeedPool, seed_for
+from worldmodel.runtime.step_schedule import step_schedule
 from worldmodel.schema.cultivation_field import CultivationField
 from worldmodel.schema.cultivation_ledger import CultivationLedger, identity_key
 from worldmodel.schema.cultivation_practice import CultivationPractice
@@ -557,7 +558,8 @@ class SimulationService:
             if timings is not None:
                 started = perf_counter_ns()
             trace = self._candidate_trace
-            with (nullcontext() if trace is None else trace.in_world_step(world.tick + 1)):
+            realtime = defer_offscreen_replay and ticks == 1 and trace is not None
+            with step_schedule(realtime), (nullcontext() if trace is None else trace.in_world_step(world.tick + 1)):
                 existing = set(world.chunks)
                 natural = (simulator.step(actions, meditate=meditate, m2_events=raw_events, m2_actions=m2_actions,
                                           defer_offscreen_replay=defer_offscreen_replay and ticks == 1)
@@ -590,13 +592,18 @@ class SimulationService:
     def advance_offscreen_idle(self, deadline=None, *, interrupted=None):
         """用等下一条请求的空隙补离屏历史，输入到达时交还同一条执行线程。"""
         simulator = self._simulator
-        if simulator is None or not simulator.replay_checkpoints.order:
+        if simulator is None:
             return
         limit = perf_counter_ns() + _IDLE_REPLAY_BUDGET_NS
         deadline = limit if deadline is None else min(deadline, limit)
         trace = self._candidate_trace
-        with (nullcontext() if trace is None else trace.in_world_step(simulator.world.tick)):
-            simulator.replay_checkpoints.advance_until(simulator, deadline, interrupted=interrupted)
+        if simulator.replay_checkpoints.order:
+            with (nullcontext() if trace is None else trace.in_world_step(simulator.world.tick)):
+                simulator.replay_checkpoints.advance_until(simulator, deadline, interrupted=interrupted)
+        forecast = getattr(simulator.stages[0], "forecast", None)
+        if (forecast is not None and deadline - perf_counter_ns() >= 6_000_000
+                and (interrupted is None or not interrupted())):
+            forecast(simulator.world)
 
     def switch_module(self, request):
         if self._locked_backends is not None:

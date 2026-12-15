@@ -95,6 +95,8 @@ class CandidateTrace:
     def _initialize_counts(self):
         self._loads = {cluster: _Load.empty(source.predictor.config) for cluster, source in self._checkpoints.items()}
         self._ticks: dict[tuple[int, int], dict[str, _Usage]] = {}
+        self._forecasts = {}
+        self._forecasting = ContextVar('m2_forecasting', default=False)
         self._shared_uses: dict[str, dict[tuple[bytes, bytes], _Usage]] = {
             cluster: {} for cluster, source in self._checkpoints.items() if source.predictor.config.step_shared_routes
         }
@@ -138,6 +140,34 @@ class CandidateTrace:
         finally:
             self._execution_tick.reset(token)
 
+    @contextmanager
+    def forecast_weather(self, tick):
+        """预报独立选路。临时改风或补入邻区时，实时气象仍从真实输入选路。"""
+        key = self._world, tick
+        with self._lock:
+            available = key not in self._forecasts and "A" not in self._ticks.get(key, {})
+            if available:
+                self._forecasts[key] = {}
+        if not available:
+            yield False
+            return
+        token = self._forecasting.set(True)
+        try:
+            with self.in_world_step(tick):
+                yield True
+        finally:
+            self._forecasting.reset(token)
+
+    def accept_weather(self, tick):
+        key = self._world, tick
+        with self._lock:
+            if key not in self._forecasts or "A" in self._ticks.get(key, {}):
+                return False
+            usage = self._forecasts.pop(key)
+            if usage:
+                self._ticks.setdefault(key, {}).update(usage)
+            return True
+
     def predict(self, cluster, features, *, tick):
         """调用加载的权重，并返回模型输出供适配器直接使用。"""
         if type(tick) is not int or tick < 0:
@@ -149,11 +179,12 @@ class CandidateTrace:
         key = (self._world if direct is None else direct, tick if executing is None else executing)
         predictor = self._checkpoints[cluster].predictor
         shared = predictor.config.step_shared_routes
+        ticks = self._forecasts if self._forecasting.get() else self._ticks
         with self._routing_lock if shared else nullcontext():
             previous = None
             if shared:
                 with self._lock:
-                    previous = self._ticks.get(key, {}).get(cluster)
+                    previous = ticks.get(key, {}).get(cluster)
             values, routes = predictor.predict_with_routes(features, route_anchors=0 if shared else None,
                                                            fixed_route=previous.fixed_route if previous else None)
             if not len(values):
@@ -172,13 +203,13 @@ class CandidateTrace:
                                                           anchor, stats)
                 with self._lock:
                     self._loads[cluster].add(usage.anchor_statistics, repeats=len(values))
-                    self._ticks.setdefault(key, {})[cluster] = usage
+                    ticks.setdefault(key, {})[cluster] = usage
             else:
                 stats = routes.statistics(predictor.config)
                 usage = _Usage(stats.family_counts > 0, stats.expert_counts > 0)
                 with self._lock:
                     self._loads[cluster].add(stats)
-                    uses = self._ticks.setdefault(key, {})
+                    uses = ticks.setdefault(key, {})
                     if cluster in uses:
                         uses[cluster].include(usage)
                     else:
@@ -198,10 +229,22 @@ class CandidateTrace:
                 for cluster, source in self._checkpoints.items()
             }
             routes = {cluster: load.summary() for cluster, load in self._loads.items() if load.calls}
-            observed = len(self._ticks)
+            # 作废的预报也计入实际激活，重复专家只计一次，不能污染实时批次的选路。
+            observed_ticks = self._ticks.copy()
+            for key, forecast in self._forecasts.items():
+                if "A" not in forecast:
+                    continue
+                predicted = forecast["A"]
+                actual = self._ticks.get(key, {}).get("A")
+                if actual is None:
+                    observed_ticks[key] = {**self._ticks.get(key, {}), "A": predicted}
+                else:
+                    both = _Usage(actual.families | predicted.families, actual.experts | predicted.experts)
+                    observed_ticks[key] = {**self._ticks[key], "A": both}
+            observed = len(observed_ticks)
             steps = []
             max_active = max_online = None
-            for (world, tick), uses in self._ticks.items():
+            for (world, tick), uses in observed_ticks.items():
                 counts = {cluster: uses[cluster].parameters(self._checkpoints[cluster].predictor.config)
                           for cluster in self._checkpoints if cluster in uses}
                 active = sum(counts.values())
