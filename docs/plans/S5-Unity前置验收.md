@@ -200,3 +200,9 @@ caffeinate -disu "$app/Contents/MacOS/凡人修仙世界" \
 ### 第十四轮权重的首次签包
 
 独立包第八组一次返航超时，复测通过 75/75。M2 直接启动时记录到 180 帧失焦，改用系统前台启动后完整跑完 71,619 步，最远飞行 5,001.18 米，十二段最低平均 77.89 FPS，零失焦和碰撞异常。编辑器在第 1,854 步复现返航超时。保留这版数据供排查，修正大窗口调度后两端从头复跑。 [原包回执](../../assets/qa/s5/r14-before-window-fix/official-player/m2-campaign/summary.json) [编辑器返航记录](../../assets/qa/s5/r14-before-window-fix/official-editor/m1-group8/summary.json)
+
+### 双端回执复核
+
+在仓库根目录运行 `uv run --locked python -m tools.s5.check_playthrough`。默认检查 `assets/qa/s5/official-player` 和 `assets/qa/s5/official-editor`，每端各有 `m1-group8` 和 `m2-campaign` 两个目录。传入其他验收根目录可以复核历史场次。四场全部通过才返回 0。各轮应使用独立目录，随构建保留来源记录、包和原始日志。该工具不能从帧记录推断构建版本或权重指纹。
+
+第八组核对 48 个操作节点和 27 个专项判断。全剧情复核五行、飞行距离、取鼎和存读档，再逐帧核对前台状态、分辨率及各段的帧数与平均帧时间。每段按 Unity 原始精度的平均帧率判定，CSV 中的毫秒值只保留四位小数。缺失总结时保留已有文件，重新开一场完整测试，不能拼接中断前后的帧记录。
