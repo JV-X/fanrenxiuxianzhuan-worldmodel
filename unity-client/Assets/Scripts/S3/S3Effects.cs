@@ -89,7 +89,7 @@ namespace S3
             foreach (var ev in snapshot["transients"])
             {
                 var kind = ev.Value<string>("kind");
-                if (kind is not ("lightning" or "steam" or "water_entry" or "ice_break" or "dust" or "nascent_soul_omen")) continue;
+                if (kind is not ("lightning" or "steam" or "water_entry" or "ice_break" or "dust" or "nascent_soul_omen" or "nascent_soul_escape")) continue;
                 var key = (ev.Value<long>("tick"), kind, ev.Value<string>("source"), ev.Value<string>("target"));
                 live.Add(key);
                 if (transients.ContainsKey(key)) continue;
@@ -98,6 +98,7 @@ namespace S3
                 var effect = kind switch
                 {
                     "lightning" => Lightning(pos, key.Item1),
+                    "nascent_soul_escape" => SoulEscape(pos),
                     "nascent_soul_omen" => CultivationOmen(pos),
                     _ => Burst(kind, pos, ev.Value<float>("strength")),
                 };
@@ -262,6 +263,20 @@ namespace S3
                 line.SetPosition(i, pos + Vector3.up * (35 * (1 - t)) + offset * (2.5f * (1 - t)));
             }
             return line.gameObject;
+        }
+
+        GameObject SoulEscape(Vector3 pos)
+        {
+            var particles = Particles("元婴遁出", new Color(1f, .78f, .33f, .86f), 1.3f, .16f, 48);
+            particles.transform.position = pos;
+            var shape = particles.shape;
+            shape.radius = .1f;
+            var main = particles.main;
+            main.loop = false;
+            main.startSpeed = .12f;
+            SetRate(particles, 0, Vector3.up * 2.1f);
+            particles.Emit(36);
+            return particles.gameObject;
         }
 
         GameObject CultivationOmen(Vector3 pos)

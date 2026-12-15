@@ -93,6 +93,7 @@ namespace S3
             {
                 ["asset"] = view.Asset,
                 ["pose"] = view.Pose,
+                ["condition"] = view.Condition,
                 ["frozen"] = view.Frozen,
                 ["position"] = S3Wire.ToWorld(view.Position),
                 ["lod"] = view.Level,
@@ -129,6 +130,7 @@ namespace S3
             long tick;
             float speed;
             public Vector3 Position { get; private set; }
+            public string Condition { get; private set; } = "normal";
             public bool Frozen { get; private set; }
             public string Asset { get; }
             public string Pose => motion.Pose;
@@ -159,9 +161,42 @@ namespace S3
                     speed = state.Value<float>("speed");
                 var health = state.Value<float>("health");
                 Frozen = state.Value<float>("frozen") >= .8f;
+                // 与 m2_signals 的外显优先级一致。冰封时仍保留动作暂停。
+                var condition = health <= 0 ? "death" : health <= 20 ? "dying" : Frozen ? "frozen"
+                    : state.Value<float>("poison") > 0 ? "poisoned" : "normal";
+                if (condition != Condition) SetCondition(condition);
                 Position = position;
                 tick = worldTick;
                 motion.Apply(speed, null, health, tick, intent, Frozen);
+            }
+
+            void SetCondition(string condition)
+            {
+                Condition = condition;
+                var tint = condition switch
+                {
+                    "poisoned" => new Color(.52f, 1f, .39f),
+                    "frozen" => new Color(.46f, .81f, 1.32f),
+                    "dying" => new Color(.94f, .38f, .29f),
+                    "death" => new Color(.33f, .35f, .37f),
+                    _ => Color.white,
+                };
+                // 只改这个实例，保留各材质的原色和透明度。恢复时撤掉覆盖。
+                var block = new MaterialPropertyBlock();
+                foreach (var renderer in body.GetComponentsInChildren<Renderer>(true))
+                {
+                    var materials = renderer.sharedMaterials;
+                    for (int i = 0; i < materials.Length; i++)
+                    {
+                        var material = materials[i];
+                        if (!material) continue;
+                        var property = material.HasProperty("_BaseColor") ? "_BaseColor" : "baseColorFactor";
+                        if (!material.HasProperty(property)) continue;
+                        block.Clear();
+                        block.SetColor(property, material.GetColor(property) * tint);
+                        renderer.SetPropertyBlock(condition == "normal" ? null : block, i);
+                    }
+                }
             }
 
             public void Render(float elapsedSeconds)

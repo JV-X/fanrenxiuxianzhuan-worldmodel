@@ -213,8 +213,8 @@ caffeinate -disu "$app/Contents/MacOS/凡人修仙世界" \
 
 | 环境 | 分辨率 | 第八组 | 第 1,853 步首帧到第 1,854 步首帧 | 游戏错误、碰撞异常、乱序、残留瞬态 |
 | --- | --- | --- | --- | --- |
-| [独立包](../../assets/qa/s5/official-player/m1-group8/summary.json) | 1920×1080 | 75/75 | 3.360 秒 | 均为 0 |
-| [编辑器](../../assets/qa/s5/official-editor/m1-group8/summary.json) | 1920×1080 | 75/75 | 3.279 秒 | 均为 0 |
+| [独立包](../../assets/qa/s5/before-conditions/official-player/m1-group8/summary.json) | 1920×1080 | 75/75 | 3.360 秒 | 均为 0 |
+| [编辑器](../../assets/qa/s5/before-conditions/official-editor/m1-group8/summary.json) | 1920×1080 | 75/75 | 3.279 秒 | 均为 0 |
 
 两端均通过原有 60 秒超时判定。此处测量的是 25 块区返航时等待世界更新的时间，和 S5-4 的小窗口回访计时分开记录。编辑器在进入播放前的 Unity SearchDatabase 索引阶段记录一次越界异常，随后至回放结束没有新增控制台错误。
 
@@ -222,14 +222,22 @@ caffeinate -disu "$app/Contents/MacOS/凡人修仙世界" \
 
 ### 修正版独立包全剧情
 
-2026 年 12 月 15 日从同一个解压目录前台启动，耗时 1,777.61 秒，在第 71,619 步完成。连续飞行 5,001.177 米。五行实际施放、黄龙山守卫、剑阵收放、古阵双向传送、三关取鼎和读档后的唯一归属均通过。1920×1080 下十二段平均帧率最低为接近古阵的 78.90 FPS。逐帧复算通过，失焦、分辨率错误、游戏错误、模型碰撞异常均为 0。[独立包全剧情回执](../../assets/qa/s5/official-player/m2-campaign/summary.json)
+2026 年 12 月 15 日从同一个解压目录前台启动，耗时 1,777.61 秒，在第 71,619 步完成。连续飞行 5,001.177 米。五行实际施放、黄龙山守卫、剑阵收放、古阵双向传送、三关取鼎和读档后的唯一归属均通过。1920×1080 下十二段平均帧率最低为接近古阵的 78.90 FPS。逐帧复算通过，失焦、分辨率错误、游戏错误、模型碰撞异常均为 0。[独立包全剧情回执](../../assets/qa/s5/before-conditions/official-player/m2-campaign/summary.json)
 
 独立包全剧情在仓库根目录按以下方式复跑。输出保存在新目录，系统前台启动会等待游戏退出。
 
 ```bash
 qa="$(mktemp -d "$PWD/assets/qa/s5/player-replay.XXXXXX")"
-app="$PWD/assets/qa/s5/official-player/解压验收/凡人修仙世界.app"
+app="$PWD/assets/qa/s5/before-conditions/official-player/解压验收/凡人修仙世界.app"
 caffeinate -disu /usr/bin/open -n -W "$app" --args \
   -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 \
   -logFile "$qa/player.log" -s5Qa "$qa"
 ```
+
+### 生态状态与元婴遁出
+
+上述四场均来自 `e6e1a19`，已归档到 `assets/qa/s5/before-conditions`。编辑器全剧情在第 71,619 步通过，连续飞行 5,001.177 米，12 段最低平均 82.77 FPS。失焦、分辨率错误、游戏错误、模型碰撞异常均为 0。[编辑器全剧情回执](../../assets/qa/s5/before-conditions/official-editor/m2-campaign/summary.json)
+
+原版生态角色只播放挨打动作和冰封暂停。现在以世界生命值和状态为准，死亡灰暗、生命不高于 20 时重伤偏红、冻结达到 0.8 时偏蓝、中毒偏绿，按此顺序处理重叠状态。染色仅作用于当前实例，恢复后撤销。元婴遁出由真实死亡结算产生的事件触发上升金光，按事件身份去重并在过期后清除。视觉变化不改动生命、速度、存档或权重。
+
+完整素材项目的 `S3.S5BridgeCheck.VerifyActorConditions` 在原版本报出缺失状态。修复后同时检查五种状态的材质覆盖、解毒、重复快照和遁出过期，随 `VerifyWorldArt` 复跑，五项检查通过。[Unity 批处理回执](../../assets/qa/s5/status-world.log)

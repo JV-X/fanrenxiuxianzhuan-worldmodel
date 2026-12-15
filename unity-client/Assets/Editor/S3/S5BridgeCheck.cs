@@ -22,6 +22,7 @@ namespace S3
         {
             VerifyEntityArt();
             VerifyEcologyArt();
+            VerifyActorConditions();
             VerifyCampaignArt();
             VerifyCampaignBeast();
         }
@@ -508,6 +509,66 @@ namespace S3
 
         static int ViewCount(GameObject host, string identity) =>
             host.GetComponentsInChildren<Transform>().Count(node => node.name == identity);
+
+        public static void VerifyActorConditions()
+        {
+            var host = new GameObject("生态状态验收");
+            try
+            {
+                using var bridge = S3WorldProcess.OpenM2(S3WorldLoop.RuntimeRoot, true);
+                using var ecology = new S5EcologyViews(host.transform, Resources.Load<S5WorldArt>("S5WorldArt"));
+                var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                using var effects = new S3Effects(host.transform, shader, shader);
+                var start = S5WorldLaunch.Start(7493989779944605365L);
+                start["flat_ground"] = 0;
+                start["active_radius"] = 0;
+                var actors = new JArray();
+                foreach (var condition in new[] { "normal", "poisoned", "frozen", "dying", "death" })
+                    actors.Add(new JObject
+                    {
+                        ["id"] = "m2:" + condition, ["species"] = "ling-yu-ling",
+                        ["position"] = new JArray(67 + actors.Count * 3, 0, 64),
+                        ["health"] = condition == "death" ? 0 : condition == "dying" ? 20 : 100,
+                        ["poison"] = condition == "normal" ? 0 : .5,
+                        ["frozen"] = condition == "frozen" ? .9 : 0,
+                        ["realm"] = 4, ["escape"] = condition == "death",
+                    });
+                start["m2_world"]["ecology"] = new JObject { ["creatures"] = actors };
+                ecology.Sync((JObject)Read(bridge, start)["snapshot"]);
+                var reply = EcologyReply(bridge);
+                ecology.Receive(reply);
+                var colors = new HashSet<Color>();
+                foreach (var actor in actors)
+                {
+                    var id = actor.Value<string>("id");
+                    var body = host.GetComponentsInChildren<Transform>().Single(t => t.name == id);
+                    var condition = ecology.Evidence(id).Value<string>("condition");
+                    S3BridgeCheck.Require(id == "m2:" + condition, "生态状态不符 " + id);
+                    var renderer = body.GetComponentsInChildren<Renderer>().First(r => r.sharedMaterial);
+                    var block = new MaterialPropertyBlock();
+                    renderer.GetPropertyBlock(block, 0);
+                    if (condition == "normal") S3BridgeCheck.Require(block.isEmpty, "正常角色受到其他实例染色");
+                    else S3BridgeCheck.Require(!block.isEmpty && colors.Add(block.GetColor(
+                        renderer.sharedMaterial.HasProperty("_BaseColor") ? "_BaseColor" : "baseColorFactor")),
+                        "缺少独立状态色 " + id);
+                }
+                var healed = (JObject)reply.DeepClone();
+                foreach (var row in healed["scene"]["creatures"])
+                    if (row.Value<string>("id") == "m2:poisoned") row["poison"] = 0;
+                ecology.Receive(healed);
+                var restored = host.GetComponentsInChildren<Transform>().Single(t => t.name == "m2:poisoned");
+                S3BridgeCheck.Require(!restored.GetComponentsInChildren<Renderer>().Any(r => r.HasPropertyBlock()),
+                    "解毒后仍有染色");
+                var escaped = (JObject)Step(bridge);
+                effects.Sync(escaped);
+                effects.Sync(escaped);
+                S3BridgeCheck.Require(ViewCount(host, "元婴遁出") == 1, "遁出外观缺失或重复");
+                effects.Sync((JObject)Step(bridge, ticks: 240));
+                S3BridgeCheck.Require(ViewCount(host, "元婴遁出") == 0, "遁出结束仍有残留");
+                Debug.Log("S5_ACTOR_CONDITIONS_PASS");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
+        }
 
         public static void VerifyEcologyArt()
         {
