@@ -219,3 +219,17 @@ caffeinate -disu "$app/Contents/MacOS/凡人修仙世界" \
 两端均通过原有 60 秒超时判定。此处测量的是 25 块区返航时等待世界更新的时间，和 S5-4 的小窗口回访计时分开记录。编辑器在进入播放前的 Unity SearchDatabase 索引阶段记录一次越界异常，随后至回放结束没有新增控制台错误。
 
 修复后的独立包 M2 首轮在第 47,097 步退出，未生成总结。第二轮从第 2,966 步出现失焦，提前停止。两轮分别保存在 `official-player/interrupted-47097` 和 `official-player/focus-loss-2966`，均不计入正式结果。
+
+### 修正版独立包全剧情
+
+2026 年 12 月 15 日从同一个解压目录前台启动，耗时 1,777.61 秒，在第 71,619 步完成。连续飞行 5,001.177 米。五行实际施放、黄龙山守卫、剑阵收放、古阵双向传送、三关取鼎和读档后的唯一归属均通过。1920×1080 下十二段平均帧率最低为接近古阵的 78.90 FPS。逐帧复算通过，失焦、分辨率错误、游戏错误、模型碰撞异常均为 0。[独立包全剧情回执](../../assets/qa/s5/official-player/m2-campaign/summary.json)
+
+独立包全剧情在仓库根目录按以下方式复跑。输出保存在新目录，系统前台启动会等待游戏退出。
+
+```bash
+qa="$(mktemp -d "$PWD/assets/qa/s5/player-replay.XXXXXX")"
+app="$PWD/assets/qa/s5/official-player/解压验收/凡人修仙世界.app"
+caffeinate -disu /usr/bin/open -n -W "$app" --args \
+  -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 \
+  -logFile "$qa/player.log" -s5Qa "$qa"
+```
