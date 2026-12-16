@@ -14,6 +14,7 @@ namespace S3
         const int Vertices = Cells + 1;
         const int GroundCells = Cells * 2;
         const float Size = 128;
+        static readonly int AerialId = Shader.PropertyToID("_S3Aerial");
         static readonly int[] GroundIndices = GridIndices(GroundCells);
         static readonly Vector2Int[] Neighbors =
         {
@@ -33,10 +34,13 @@ namespace S3
         Task baking;
         bool buildingDiscarded;
         Vector2Int center;
+        Vector2 playerXZ;
+        float viewRadius;
 
         public int Count => loaded.Count;
         public bool HasCenter => loaded.ContainsKey(center);
         public Vector2Int Center => center;
+        public float Clearance { get; private set; }
 
         public S3ChunkStream(Transform parent, Material ground, Material water, Material grass = null)
         {
@@ -49,6 +53,13 @@ namespace S3
         public void Sync(JToken snapshot, bool reset = false)
         {
             center = Coord(snapshot["current_chunk"]);
+            if (snapshot["player"]?["pos"] is JArray point && snapshot["surface"] is JObject surface)
+            {
+                playerXZ = new Vector2(point[0].Value<float>(), point[2].Value<float>());
+                var floor = surface.Value<float>("height") + surface.Value<float>("water_depth");
+                Clearance = Mathf.Max(0, point[1].Value<float>() - floor);
+            }
+            if (reset) viewRadius = 0;
             active.Clear();
             foreach (var coord in snapshot["active_chunks"]) active.Add(Coord(coord));
             if (building != null && (reset || !active.Contains(buildingCoord)))
@@ -66,6 +77,7 @@ namespace S3
             }
             foreach (var pair in loaded)
                 pair.Value.ShowGrass(Mathf.Abs(pair.Key.x - center.x) <= 1 && Mathf.Abs(pair.Key.y - center.y) <= 1);
+            UpdateHorizon();
             if (snapshot["terrain_edits"] is not JArray edits) return;
             foreach (var entry in edits)
             {
@@ -86,15 +98,41 @@ namespace S3
             }
         }
 
+        // 仅使用已经完成网格和碰撞装配的区域。跨区时新一列还在异步生成，
+        // 先收拢到最近缺块，再逐步放远，避免看到方形切口或整列地面突然出现。
+        void UpdateHorizon()
+        {
+            if (!Application.isPlaying || !HasCenter) return;
+            var edge = Size * 2;
+            for (var row = -2; row <= 2; row++)
+            for (var col = -2; col <= 2; col++)
+            {
+                var key = center + new Vector2Int(col, row);
+                if (loaded.ContainsKey(key)) continue;
+                edge = Mathf.Min(edge, DistanceToTile(key));
+            }
+            var target = Mathf.Max(1f, edge - 5f);
+            viewRadius = viewRadius <= 0 ? target : Mathf.Min(target, viewRadius + 8f);
+            var high = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(12f, 100f, Clearance));
+            Shader.SetGlobalVector(AerialId, new Vector4(viewRadius, high, Clearance, 0));
+        }
+
+        float DistanceToTile(Vector2Int key)
+        {
+            var x = Mathf.Max(0, Mathf.Abs(playerXZ.x - (key.x + .5f) * Size) - Size * .5f);
+            var z = Mathf.Max(0, Mathf.Abs(playerXZ.y - (key.y + .5f) * Size) - Size * .5f);
+            return Mathf.Sqrt(x * x + z * z);
+        }
+
         public Vector2Int? Next()
         {
             Vector2Int? next = null;
-            var best = int.MaxValue;
+            var best = float.PositiveInfinity;
             foreach (var coord in active)
             {
                 if (loaded.ContainsKey(coord) || (building != null && coord == buildingCoord)) continue;
-                var offset = coord - center;
-                var distance = offset.sqrMagnitude;
+                if (coord == center) return center;
+                var distance = DistanceToTile(coord);
                 if (distance >= best) continue;
                 next = coord;
                 best = distance;
@@ -170,7 +208,14 @@ namespace S3
                 tile.Flow[row * Cells + col] = new Vector2(vector[0].Value<float>(), -vector[1].Value<float>());
             }
             tile.ReadBiomeWeights(chunk["biome_weights"]);
-            tile.BuildGrass(coord);
+            // 港口水面和栈道是地标网格，基础水深无法反映其占地。
+            Rect? harbor = null;
+            if (chunk["landmarks"] is JArray sites)
+                foreach (var site in sites)
+                    if (site.Value<string>("id") == S5HarborGround.Id && site["bounds_xz"] is JArray bounds)
+                        harbor = Rect.MinMaxRect(bounds[0].Value<float>(), bounds[1].Value<float>(),
+                            bounds[2].Value<float>(), bounds[3].Value<float>());
+            tile.BuildGrass(coord, harbor);
             return tile;
         }
 
@@ -342,6 +387,7 @@ namespace S3
             }
             loaded.Clear();
             pool.Clear();
+            if (Application.isPlaying) Shader.SetGlobalVector(AerialId, Vector4.zero);
         }
 
         sealed class Tile : IDisposable
@@ -393,7 +439,7 @@ namespace S3
                 if (grassObject && grassObject.activeSelf != visible) grassObject.SetActive(visible);
             }
 
-            public void BuildGrass(Vector2Int coord)
+            public void BuildGrass(Vector2Int coord, Rect? harbor)
             {
                 if (!grass) return;
                 var vertices = new List<Vector3>(10000);
@@ -403,6 +449,8 @@ namespace S3
                 for (var col = 0; col < Cells; col++)
                 {
                     if (Depth[row * Cells + col] > .035f) continue;
+                    if (harbor.HasValue && harbor.Value.Overlaps(new Rect(coord.x * Size + col * 4,
+                        coord.y * Size + row * 4, 4, 4))) continue;
                     var a = row * Vertices + col;
                     var b = a + Vertices;
                     for (var patch = 0; patch < 2; patch++)

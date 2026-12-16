@@ -15,6 +15,7 @@ namespace S3
         readonly HashSet<Vector2Int> active = new();
         readonly HashSet<string> reported = new();
         readonly List<string> retiring = new();
+        readonly S5HarborGround harbor = new();
 
         public S5LandmarkViews(Transform parent, S5WorldArt art)
         {
@@ -28,6 +29,7 @@ namespace S3
             active.Clear();
             foreach (var coord in snapshot["active_chunks"])
                 active.Add(Coordinate(coord));
+            harbor.Sync(active, snapshot["terrain_edits"] as JArray);
             retiring.Clear();
             foreach (var pair in sites)
                 if (!active.Contains(pair.Value.owner)) retiring.Add(pair.Key);
@@ -39,6 +41,7 @@ namespace S3
             if (reply.Value<string>("op") != "chunk_data" || reply["chunk"] is not JObject chunk) return;
             var owner = Coordinate(chunk["coord"]);
             if (!active.Contains(owner)) return;
+            harbor.Receive(owner, chunk);
             reported.Clear();
             if (chunk["landmarks"] is JArray landmarks)
                 foreach (var site in landmarks) Place(site, chunk, owner);
@@ -66,6 +69,7 @@ namespace S3
             var rotation = AlignEntrance(entry.entrance, center - entrance);
             entrance.y = Ground(chunk, owner, entrance);
             instance.view.transform.SetPositionAndRotation(entrance - rotation * entry.entrance, rotation);
+            if (id == S5HarborGround.Id) harbor.Attach(instance.view, owner);
         }
 
         static void AttachClientSolids(GameObject view)
@@ -91,6 +95,7 @@ namespace S3
         public void Reset()
         {
             active.Clear();
+            harbor.Clear();
             retiring.Clear();
             retiring.AddRange(sites.Keys);
             Retire();
@@ -102,6 +107,7 @@ namespace S3
             {
                 var view = sites[id].view;
                 view.SetActive(false);
+                if (id == S5HarborGround.Id) harbor.Detach();
                 S3ChunkStream.Release(view);
                 sites.Remove(id);
             }
@@ -132,6 +138,10 @@ namespace S3
             return Mathf.Lerp(a, b, z - row);
         }
 
-        public void Dispose() => S3ChunkStream.Release(root.gameObject);
+        public void Dispose()
+        {
+            harbor.Clear();
+            S3ChunkStream.Release(root.gameObject);
+        }
     }
 }

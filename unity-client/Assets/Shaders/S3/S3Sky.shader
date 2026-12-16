@@ -43,6 +43,7 @@ Shader "S3/Sky"
             half4 Frag(Varyings input): SV_Target
             {
                 float3 d = normalize(input.direction);
+                if (d.y <= 0) return half4(S3HorizonColor(d), 1);
                 half elevation = saturate(d.y);
                 half3 sky = lerp(_S3Horizon.rgb,_Zenith.rgb,pow(elevation,.56));
                 float2 p = d.xz/max(.12,d.y) * 2.6 + float2(_Time.y*.011,0);
@@ -51,7 +52,7 @@ Shader "S3/Sky"
                 sky = lerp(sky,_CloudTint.rgb,cloud*.73);
                 half alignment = saturate(dot(d,normalize(_SunDir.xyz)));
                 half sun = pow(alignment,24)*.16 + smoothstep(.9991,.9997,alignment)*.85;
-                sky += half3(1,.72,.4)*sun*_Day;
+                sky += half3(1,.72,.4)*sun*_Day*smoothstep(0,.04,elevation);
                 return half4(sky,1);
             }
             ENDHLSL

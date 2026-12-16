@@ -77,7 +77,7 @@ Shader "S3/Terrain"
                     shale *= .74 + grain*.50;
                     half relief = saturate(dot(normal,normalize(half3(.63,-.66,.41))));
                     half3 rock = shale * (.72 + relief*.54);
-                    return half4(S3DistanceFog(MixFog(rock,input.fog),input.world),1);
+                    return half4(S3SurfaceFog(rock,input.fog,input.world),1);
                 }
                 half cliff = smoothstep(.24, .57, 1 - normal.y + broad * .21);
                 half patch = Grain(input.world.xz * .29 + 5.7);
@@ -90,7 +90,7 @@ Shader "S3/Terrain"
                 Light sun = GetMainLight(TransformWorldToShadowCoord(input.world));
                 half diffuse = saturate(dot(normal, sun.direction)) * lerp(.53, 1, sun.shadowAttenuation);
                 half3 result = ground * (half3(.48, .54, .60) + sun.color * diffuse * .80);
-                return half4(S3DistanceFog(MixFog(result, input.fog),input.world), 1);
+                return half4(S3SurfaceFog(result, input.fog,input.world), 1);
             }
             ENDHLSL
         }

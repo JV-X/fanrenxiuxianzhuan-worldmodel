@@ -127,6 +127,14 @@ namespace S3
                 pending = process.Send(new JObject { ["op"] = "m2_state", ["domain"] = "campaign" });
                 return;
             }
+            // 不能只在步进空闲时查询，否则低帧率下厉飞雨等角色会一直不出现。
+            if (observeNature && Ready && Clock.Tick >= nextNatureTick &&
+                HasDomain(Clock.Latest, "m2_observation_domains", "ecology"))
+            {
+                nextNatureTick = Clock.Tick + 6;
+                pending = process.Send(new JObject { ["op"] = "m2_state", ["domain"] = "ecology", ["visible_only"] = true });
+                return;
+            }
             if (Ready && now + .001 >= nextTick)
             {
                 // 迟到时最多补一拍，防止进程暂停后堆积旧输入。
@@ -160,12 +168,6 @@ namespace S3
             {
                 nextSurfaceTick = Clock.Tick + 12;
                 pending = Query("chunk_surface", chunks.Center);
-            }
-            else if (observeNature && Ready && Clock.Tick >= nextNatureTick &&
-                HasDomain(Clock.Latest, "m2_observation_domains", "ecology"))
-            {
-                nextNatureTick = Clock.Tick + 6;
-                pending = process.Send(new JObject { ["op"] = "m2_state", ["domain"] = "ecology", ["visible_only"] = true });
             }
         }
 

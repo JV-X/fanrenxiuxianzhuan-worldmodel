@@ -7,6 +7,10 @@ namespace S3
         readonly Camera camera;
         readonly RaycastHit[] hits = new RaycastHit[32];
         readonly int normalMask;
+        readonly float restingFarPlane;
+        float autoPitch;
+        float? manualElevation;
+        bool scripted;
         float yaw = 67, pitch = 14, distance = 5.5f;
         const float MinimumDistance = 1.35f;
         const float Radius = .23f;
@@ -18,17 +22,24 @@ namespace S3
         {
             this.camera = camera;
             normalMask = camera.cullingMask;
+            restingFarPlane = camera.farClipPlane;
         }
 
         public void Rotate(Vector2 mouse, float scroll)
         {
             yaw += mouse.x * .16f;
-            pitch = Mathf.Clamp(pitch - mouse.y * .12f, -12, 62);
+            if (mouse.y != 0)
+            {
+                if (autoPitch > 1f || manualElevation.HasValue)
+                    manualElevation = Mathf.Clamp((manualElevation ?? Mathf.Min(84f, pitch + autoPitch)) - mouse.y * .12f, -12, 84);
+                else pitch = Mathf.Clamp(pitch - mouse.y * .12f, -12, 62);
+            }
             distance = Mathf.Clamp(distance - scroll * .005f, 2, 12);
         }
 
         public void FrameExam(float targetYaw, float targetPitch, float targetDistance, float dt)
         {
+            scripted = true;
             var blend = 1 - Mathf.Exp(-5 * dt);
             yaw = Mathf.LerpAngle(yaw, targetYaw, blend);
             pitch = Mathf.Lerp(pitch, targetPitch, blend);
@@ -47,16 +58,26 @@ namespace S3
             return range;
         }
 
-        public void Follow(Vector3 center, float dt, bool reset)
+        public void Follow(Vector3 center, float dt, bool reset, float clearance = 0)
         {
+            // 高空只抬高默认俯视角，继续保留玩家的转镜输入，验收镜头按指定角度执行。
+            var angle = Mathf.Atan2(clearance, 156f) * Mathf.Rad2Deg;
+            if (reset || scripted || clearance < 12f) manualElevation = null;
+            var targetPitch = scripted ? 0 : manualElevation.HasValue
+                ? manualElevation.Value - pitch : Mathf.Clamp(angle - 10f, 0, 70f);
+            autoPitch = reset || scripted ? targetPitch : Mathf.Lerp(autoPitch, targetPitch, 1 - Mathf.Exp(-3f * dt));
+            scripted = false;
+            var elevation = Mathf.Min(84f, pitch + autoPitch);
+            var far = Mathf.Max(restingFarPlane, clearance + 320f);
+            if (Mathf.Abs(camera.farClipPlane - far) > 1f) camera.farClipPlane = far;
             var pivot = center + Vector3.up * .43f;
-            var view = Quaternion.Euler(pitch, yaw, 0) * Vector3.forward;
+            var view = Quaternion.Euler(elevation, yaw, 0) * Vector3.forward;
             var range = ClearRange(pivot, view);
             if (range < MinimumDistance)
             {
                 foreach (var offset in SideAngles)
                 {
-                    var candidate = Quaternion.Euler(pitch, yaw + offset, 0) * Vector3.forward;
+                    var candidate = Quaternion.Euler(elevation, yaw + offset, 0) * Vector3.forward;
                     var available = ClearRange(pivot, candidate);
                     if (available <= range) continue;
                     range = available;

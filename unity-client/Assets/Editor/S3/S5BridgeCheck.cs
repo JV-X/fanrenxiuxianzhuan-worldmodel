@@ -289,6 +289,54 @@ namespace S3
             Debug.Log("S5_LEGACY_BRIDGE_PASS");
         }
 
+        static void VerifyHarbor(S5LandmarkViews views, Transform root)
+        {
+            // 真实入口位于两个区块的公共边，构造东西不同坡度，故意先交付入口再交付邻块。
+            JObject Chunk(int cx)
+            {
+                var height = new JArray();
+                for (int row = 0; row <= 32; ++row)
+                {
+                    var line = new JArray();
+                    for (int col = 0; col <= 32; ++col)
+                        line.Add(32f + ((cx - 37) * 128 + col * 4) * (cx == 37 ? -.06f : -.08f));
+                    height.Add(line);
+                }
+                return new JObject
+                {
+                    ["op"] = "chunk_data",
+                    ["chunk"] = new JObject
+                    {
+                        ["coord"] = new JArray(cx, 8), ["size_m"] = 128, ["height"] = height,
+                        ["landmarks"] = new JArray(new JObject
+                        {
+                            ["id"] = "coastal-mountain-port", ["owns_entrance"] = cx == 37,
+                            ["entrance_xz"] = new JArray(4736, 1098), ["center_xz"] = new JArray(4736, 1152)
+                        })
+                    }
+                };
+            }
+            views.Sync(new JObject { ["active_chunks"] = new JArray(new JArray(36, 8), new JArray(37, 8)) });
+            views.Receive(Chunk(37));
+            views.Receive(Chunk(36));
+            views.Receive(Chunk(37));
+            var port = root.Find("coastal-mountain-port");
+            var filters = port.GetComponentsInChildren<MeshFilter>();
+            foreach (var part in new[] { "RoadPaving", "Solid_PierPlanks", "Solid_HarborStoneQuay" })
+            {
+                var filter = filters.Single(item => item.name == part);
+                var expected = part == "RoadPaving" ? .0315f : part == "Solid_PierPlanks" ? .085f : .165f;
+                var top = filter.sharedMesh.vertices.Select(v => filter.transform.TransformPoint(v))
+                    .Select(v => v.y - (32f + (v.x - 4736) * (v.x >= 4736 ? -.06f : -.08f))).ToArray();
+                S3BridgeCheck.Require(Mathf.Abs(top.Max() - expected) < .002f &&
+                    top.Count(y => Mathf.Abs(y - expected) < .002f) > 8, $"魁星岛 {part} 未按两侧地形贴地");
+                if (part != "RoadPaving")
+                    S3BridgeCheck.Require(filter.GetComponent<MeshCollider>().sharedMesh == filter.sharedMesh,
+                        $"魁星岛 {part} 镜头碰撞仍使用旧网格");
+            }
+            views.Reset();
+        }
+
         public static void VerifyLandmark()
         {
             var art = Resources.Load<S5WorldArt>("S5WorldArt");
@@ -344,6 +392,7 @@ namespace S3
                 S3BridgeCheck.Require(empty["chunk"]["landmarks"] == null, "无地理场景意外返回地标");
                 views.Receive(empty);
                 S3BridgeCheck.Require(root.childCount == 0, "同区块收到无地标回执后仍残留旧地标");
+                VerifyHarbor(views, root);
                 Debug.Log("S5_LANDMARK_BRIDGE_PASS");
             }
             finally { UnityEngine.Object.DestroyImmediate(host); }
@@ -659,6 +708,8 @@ namespace S3
                     world.Evidence(jar)?.Value<string>("visual_asset") == "ep003-green-vial" &&
                     ViewCount(host, junior) == 1 && ViewCount(host, jar) == 1,
                     "普通神手谷开局未显示唯一厉飞雨或小绿瓶");
+                S3BridgeCheck.Require(world.NearbyItem == jar && world.ItemDistance > 2 && world.ItemDistance <= 6,
+                    "出生点应提示靠近小绿瓶");
                 var jarState = Read(bridge, new JObject { ["op"] = "m2_identity", ["identity"] = jar })["state"];
                 var juniorState = Read(bridge, new JObject { ["op"] = "m2_identity", ["identity"] = junior })["state"];
                 S3BridgeCheck.Require(jarState?.Value<string>("kind") == "item" && jarState.Value<string>("holder") == null &&

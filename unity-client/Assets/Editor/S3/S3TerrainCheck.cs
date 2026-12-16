@@ -136,6 +136,22 @@ namespace S3
             rig.Follow(pivot, 1, true);
             S3BridgeCheck.Require(Vector3.Distance(camera.transform.position, pivot + Vector3.up * .43f) < beforeZoom - .1f,
                 "滚轮独立缩放没有生效");
+            var far = camera.farClipPlane;
+            var groundDirection = camera.transform.forward;
+            foreach (var height in new[] { 35f, 115f, 500f, 2000f })
+            {
+                rig.Follow(pivot + Vector3.up * height, 1, true, height);
+                var ray = camera.ViewportPointToRay(new Vector3(.5f, .5f, 0));
+                var surface = new Plane(Vector3.up, pivot);
+                S3BridgeCheck.Require(surface.Raycast(ray, out var along) && along < camera.farClipPlane &&
+                    Vector3.Distance(ray.GetPoint(along), pivot) < 245f, "御剑默认镜头看不到已加载的脚下地形");
+            }
+            rig.Rotate(new Vector2(0, 800), 0);
+            rig.Follow(pivot + Vector3.up * 2000f, 1, false, 2000f);
+            S3BridgeCheck.Require(camera.transform.forward.y > 0, "高空俯视妨碍手动仰望");
+            rig.Follow(pivot, 1, true);
+            S3BridgeCheck.Require(Mathf.Approximately(camera.farClipPlane, far) &&
+                Vector3.Angle(camera.transform.forward, groundDirection) < .1f, "落地后镜头未恢复");
         }
 
         static GameObject Add(S3WorldProcess bridge, S3ChunkStream stream, Vector2Int coord) =>

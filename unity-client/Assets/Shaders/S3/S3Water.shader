@@ -92,7 +92,7 @@ Shader "S3/Water"
                 color = lerp(color, half3(.31, .48, .51) + grain*.12 + crystal*.075, frozen);
                 half shore = smoothstep(.015,.22,input.depth);
                 clip(shore - .006);
-                return half4(S3DistanceFog(MixFog(color, input.fog),input.world), lerp(.72 + edge * .2, .95, frozen) * shore);
+                return half4(S3SurfaceFog(color, input.fog,input.world), lerp(.72 + edge * .2, .95, frozen) * shore);
             }
             ENDHLSL
         }

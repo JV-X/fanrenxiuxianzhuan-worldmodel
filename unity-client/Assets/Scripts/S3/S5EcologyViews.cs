@@ -136,7 +136,10 @@ namespace S3
             public string Pose => motion.Pose;
             public int Level { get; }
             readonly GameObject body;
-            Vector3 DisplayPosition => Level < 0 ? Position : Position - Vector3.up * .875f;
+            // s5_campaign.place_actor 为剧情人物和群众都传入离地 0.875 米的中心。
+            // S5ArtImport.MakeActor 已把两种预制体的原点移到底部，LOD 只决定外观。
+            const float ActorCenterHeight = .875f;
+            Vector3 DisplayPosition => Position - Vector3.up * ActorCenterHeight;
 
             public View(GameObject body, string asset, Vector3 position, long worldTick, int level)
             {

@@ -10,7 +10,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace S3
 {
-    public sealed class S3Game : MonoBehaviour
+    public sealed partial class S3Game : MonoBehaviour
     {
         const long InitialSeed = 4611686020453509204L;
         static readonly (string rule, string title)[] Spells =
@@ -39,7 +39,15 @@ namespace S3
         Vector3 movement;
         string seedText = InitialSeed.ToString(CultureInfo.InvariantCulture);
         string savePath, status = "";
-        string cultivationNotice = "";
+        string noticeText = "";
+        float noticeUntil;
+        string cultivationNotice
+        {
+            get => Time.unscaledTime < noticeUntil ? noticeText : "";
+            set { noticeText = value; noticeUntil = Time.unscaledTime + 4; }
+        }
+        bool wasFlying;
+        GUIStyle stripStyle;
         int selectedSpell = 3;
         bool selectingEvent;
         readonly List<CampaignChoice> campaignChoices = new();
@@ -87,6 +95,8 @@ namespace S3
 
         void Begin(long seed)
         {
+            ReleaseValley();
+            ReleaseMap();
             loop?.Dispose();
             stream?.Dispose();
             views?.Dispose();
@@ -103,6 +113,16 @@ namespace S3
             views = new S3WorldViews(transform, objectShader, ground, art);
             stream = new S3ChunkStream(transform, ground, water, grass);
             loop = new S3WorldLoop(stream, seed, referenceOnly, m2);
+            BindMap();
+            ResetVitals();
+            loop.WorldReplaced += ResetVitals;
+            loop.WorldReplaced += ResetFeedback;
+            loop.ControlReceived += (op, ok) =>
+            {
+                if (op == "load") loadingSave = ok;
+                if (op == "save" || (op == "load" && !ok))
+                    cultivationNotice = (op == "load" ? "读取" : "保存") + (ok ? "成功" : "失败");
+            };
             loop.SnapshotReceived += UpdateViews;
             if (Cultivation)
             {
@@ -141,6 +161,17 @@ namespace S3
             reposition = true;
         }
 
+        bool loadingSave;
+        void ResetFeedback()
+        {
+            wasFlying = false;
+            if (loadingSave) SetPanel(false);
+            cultivationNotice = loadingSave ? "读取成功" : "";
+            loadingSave = false;
+            pendingPickup = pickupMessage = null;
+            ReceiveSense(null);
+        }
+
         void Update()
         {
             var started = Stopwatch.GetTimestamp();
@@ -164,9 +195,10 @@ namespace S3
             var position = loop.Clock.SamplePosition(now);
             Shader.SetGlobalVector("_S3WorldCenter", position);
             var velocity = S3Wire.ToUnity(state["player"]["vel"]);
-            views.RenderPlayer(position, state["player"], velocity, loop.Clock.SampleWind(now), now);
+            views.RenderPlayer(position, state["player"], velocity, loop.Clock.SampleWind(now), now, state["cultivation"]?.Value<bool>("meditating") == true);
             qa?.FrameCamera(cameraRig, state, Time.unscaledDeltaTime);
-            cameraRig.Follow(position, Time.unscaledDeltaTime, reposition);
+            UpdateValley();
+            cameraRig.Follow(position, Time.unscaledDeltaTime, reposition, stream.Clearance);
             reposition = false;
             playerMs = Milliseconds(started);
         }
@@ -175,12 +207,14 @@ namespace S3
 
         void ReadInput()
         {
+            if (PlayerDead) { ReadDeathInput(); return; }
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
             if (keyboard.escapeKey.wasPressedThisFrame) SetPanel(!panel);
             movement = Vector3.zero;
             boost = crouch = run = false;
             if (panel || !loop.Ready) return;
+            if (Cultivation) ReadMapInput();
 
             if (Mouse.current != null)
             {
@@ -206,17 +240,13 @@ namespace S3
                     if (keyboard.rKey.wasPressedThisFrame && views.TargetUnderCrosshair(sceneCamera, out var strike))
                         Queue("impact", strike.Replace(":rock_fuel:", ":trial_rock:"), amount: 80000, source: "player");
                 }
-                if (keyboard.eKey.wasPressedThisFrame)
-                {
-                    var carried = views.Carried;
-                    if (carried != null)
-                        Queue("throw", carried, vector: (sceneCamera.transform.forward + Vector3.up * .35f).normalized, amount: 20);
-                    else if (views.TargetUnderCrosshair(sceneCamera, out var name))
-                        Queue("pickup", name, source: "player");
-                }
             }
+            if (keyboard.eKey.wasPressedThisFrame) HandlePickup();
 
-            if (keyboard.fKey.wasPressedThisFrame)
+            if (keyboard.fKey.wasPressedThisFrame && Cultivation && !flying &&
+                loop.Clock.Latest["cultivation"] is JObject flight && (flight.Value<int>("realm") == 0 || flight.Value<float>("mana") <= 0))
+                cultivationNotice = flight.Value<int>("realm") == 0 ? "引气入道后才能御剑" : "灵力不足，按 B 吐纳";
+            else if (keyboard.fKey.wasPressedThisFrame)
             {
                 flying = !flying;
                 if (!flying) Queue("land", "player");
@@ -329,14 +359,13 @@ namespace S3
         {
             var started = Stopwatch.GetTimestamp();
             views.Sync(state);
+            var stance = state["player"].Value<string>("stance");
+            if (Cultivation && flying && ((wasFlying && stance != "flying") ||
+                state["player"].Value<bool>("sword_gliding"))) flying = false;
+            wasFlying = stance == "flying";
             effects.Sync(state);
             var speed = S3Wire.ToUnity(state["player"]["vel"]).magnitude;
             status = $"{speed:F1} m/s";
-            if (Cultivation && state["cultivation"] is JObject practice)
-            {
-                status += $"   {Realms[practice.Value<int>("realm")]}   灵力 {practice.Value<float>("mana"):F1}/{practice.Value<int>("mana_cap")}";
-                if (practice.Value<bool>("meditating")) status += "   吐纳中";
-            }
             var air = state["ambient"];
             var light = air.Value<float>("light");
             var daylight = Mathf.Clamp01(light);
@@ -374,6 +403,12 @@ namespace S3
         {
             foreach (var result in results)
             {
+                if (result is JObject sense && sense.Value<string>("kind") == "probe_spirit")
+                {
+                    cultivationNotice = "";
+                    ReceiveSense(sense);
+                    continue;
+                }
                 var name = result.Value<string>("kind") switch
                 {
                     "initiate_practice" => "引气", "breakthrough" => "突破", "probe_spirit" => "神识探查",
@@ -387,6 +422,7 @@ namespace S3
                     cultivationNotice = result.Value<string>("phase") == "windup" ? "正在凝聚术法" : name + "已完成";
                     if (result.Value<string>("kind") == "teleport")
                     {
+                        ReceiveSense(null);
                         flying = false;
                         reposition = true;
                         ClearCampaignChoices();
@@ -394,6 +430,7 @@ namespace S3
                 }
                 else cultivationNotice = result.Value<string>("reason") switch
                 {
+                    "requirements_not_met" when name is ("引气" or "突破") => PracticeHint(),
                     "spirit_too_low" => "此处灵气不足，前往灵眼或灵脉",
                     "event_closed" => "秘境尚未开启",
                     "entrance_out_of_reach" => "请靠近秘境入口",
@@ -480,13 +517,15 @@ namespace S3
 
         void Save()
         {
+            if (PlayerDead) return;
             Directory.CreateDirectory(Application.persistentDataPath);
             loop.Enqueue(new JObject { ["op"] = "save", ["path"] = savePath });
         }
 
         void Load()
         {
-            if (!File.Exists(savePath)) return;
+            if (!File.Exists(savePath)) { cultivationNotice = "还没有快速存档"; return; }
+            inputs.Clear();
             loop.Enqueue(new JObject { ["op"] = "load", ["path"] = savePath });
             reposition = true;
             flying = false;
@@ -500,16 +539,56 @@ namespace S3
             Cursor.visible = true;
         }
 
+        void DrawControls(float width, float height)
+        {
+            stripStyle ??= new GUIStyle(body) { alignment = TextAnchor.MiddleCenter, wordWrap = false };
+            var y = height - 65;
+            PickupRect(new Rect(20, y, width - 40, 51), VitalPanel);
+            GUI.Label(new Rect(20, y + 2, width - 40, 23),
+                "WASD 移动   Shift 加速   空格 / Ctrl 升降   右键转镜   F 御剑   E 拾取 / 投掷   J 入境   Esc 菜单", stripStyle);
+            GUI.Label(new Rect(20, y + 25, width - 40, 23),
+                $"B 吐纳   N 引气 / 突破   V 神识   1–5 五行 · {Spells[selectedSpell].title}   左键施法   F5 保存   F9 读取    {status}", stripStyle);
+            if (campaignChoices.Count > 0)
+            {
+                var select = campaignChoices.Count > 1 ? $"   ↑↓ {campaignChoice + 1}/{campaignChoices.Count}" : "";
+                DrawMessage(width, y - 32, $"K  {campaignChoices[campaignChoice].Label}{select}");
+            }
+            if (!string.IsNullOrEmpty(cultivationNotice)) DrawMessage(width, y - 64, cultivationNotice);
+        }
+
+        void DrawMessage(float width, float y, string text)
+        {
+            var rect = new Rect(width / 2 - 190, y, 380, 28);
+            PickupRect(rect, VitalPanel);
+            GUI.Label(rect, text, stripStyle);
+        }
+
         void OnGUI()
         {
-            if (!panel && Event.current.type != EventType.Repaint) return;
+            if (!panel && !PlayerDead && Event.current.type != EventType.Repaint) return;
+            var scale = Mathf.Min(Screen.width / 960f, Screen.height / 540f);
+            scale = Mathf.Min(scale, 1.65f);
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
             if (title == null)
             {
-                font = Font.CreateDynamicFontFromOSFont("Arial Unicode MS", 18);
+                font = Font.CreateDynamicFontFromOSFont(new[] { "PingFang SC", "Microsoft YaHei", "Arial Unicode MS" }, 18);
                 title = new GUIStyle(GUI.skin.label) { font = font, fontSize = 32 };
                 body = new GUIStyle(GUI.skin.label) { font = font, fontSize = 14, wordWrap = true };
                 button = new GUIStyle(GUI.skin.button) { font = font, fontSize = 15 };
                 field = new GUIStyle(GUI.skin.textField) { font = font, fontSize = 17 };
+            }
+            if (PlayerDead) { DrawDeath(); return; }
+            if (Cultivation && !panel)
+            {
+                if (!loop.Ready) { GUI.Label(new Rect(24, 20, 360, 35), "正在载入脚下区块…", body); return; }
+                DrawVitals();
+                DrawPractice();
+                DrawSense();
+                DrawValley();
+                DrawMap();
+                DrawPickup();
+                DrawControls(Screen.width / scale, Screen.height / scale);
+                return;
             }
             GUI.Label(new Rect(24, 18, 310, 50), Cultivation ? "山海 · 修仙试玩" : "山海 · 自然物理试玩", title);
             GUI.Label(new Rect(26, 68, 610, 46),
@@ -526,18 +605,12 @@ namespace S3
                 GUI.Label(new Rect(26, 145, 430, 28), $"{status}   区块 {loop.LoadedChunks}   {loop.Notice}", body);
                 if (Cultivation && cultivationNotice.Length > 0)
                     GUI.Label(new Rect(26, 171, 430, 25), cultivationNotice, body);
-                if (!panel && loop.SupportsCampaign && campaignChoices.Count > 0)
-                {
-                    var option = campaignChoices[campaignChoice];
-                    var choose = campaignChoices.Count > 1 ? $"  ↑↓ {campaignChoice + 1}/{campaignChoices.Count}" : "";
-                    GUI.Label(new Rect(26, 198, 530, 25), $"K {option.Label}{choose}", body);
-                }
-                GUI.Label(new Rect(Screen.width * .5f - 4, Screen.height * .5f - 10, 20, 20), "·", body);
+                if (!panel) DrawPickup();
             }
             else GUI.Label(new Rect(26, 145, 430, 28), "正在载入脚下区块…", body);
             if (!panel) return;
 
-            GUILayout.BeginArea(new Rect(24, 190, 390, 445), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(24, 200, 390, Mathf.Min(445, Screen.height / scale - 214)), GUI.skin.box);
             GUILayout.Label("世界种子", body);
             seedText = GUILayout.TextField(seedText, 19, field);
             if (GUILayout.Button("开局", button) && long.TryParse(seedText, NumberStyles.None, CultureInfo.InvariantCulture, out var seed))
@@ -569,6 +642,8 @@ namespace S3
         {
             QualitySettings.vSyncCount = previousVsync;
             Application.runInBackground = previousBackground;
+            ReleaseValley();
+            ReleaseMap();
             loop?.Dispose();
             stream?.Dispose();
             views?.Dispose();

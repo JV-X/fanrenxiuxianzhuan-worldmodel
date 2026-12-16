@@ -40,6 +40,23 @@ namespace S3
         bool warned;
 
         public string Carried { get; private set; }
+        public string NearbyItem { get; private set; }
+        public float ItemDistance { get; private set; }
+        public Vector3 ItemPosition { get; private set; }
+
+        // 剧情道具即使是 static 也可拾取。用与模拟端一致的实体中心距离，不用镜头或脚底距离。
+        void ConsiderItem(string id, string kind, JToken entity, Vector3 position, Vector3 difference)
+        {
+            if (kind is not ("object" or "container") || !id.StartsWith("m2:story:", StringComparison.Ordinal)
+                || entity.Value<string>("attached_to") != null || entity.Value<string>("container_id") != null
+                || entity.Value<float>("integrity") <= 0 || entity.Value<float>("mass") > 50) return;
+            var distance = difference.magnitude;
+            if (distance > ItemDistance || (distance == ItemDistance && NearbyItem != null &&
+                string.CompareOrdinal(id, NearbyItem) >= 0)) return;
+            NearbyItem = id;
+            ItemDistance = distance;
+            ItemPosition = position;
+        }
 
         public S3WorldViews(Transform parent, Shader shader, Material rockSurface, S5WorldArt art = null)
         {
@@ -125,6 +142,8 @@ namespace S3
             foreach (var entity in snapshot["entities"])
                 entityIndex[entity.Value<string>("id")] = entity;
             Carried = null;
+            NearbyItem = null;
+            ItemDistance = 6f;
             var tick = snapshot.Value<long>("tick");
             var anchor = S3Wire.ToUnity(snapshot["player"]["pos"]);
             SyncSwordArray(snapshot["s5_sword_array"]);
@@ -141,6 +160,7 @@ namespace S3
                 if (difference.x * difference.x + difference.z * difference.z > 300 * 300) continue;
                 var part = entity.Value<string>("attached_to");
                 if (part == "player") Carried = id;
+                ConsiderItem(id, kind, entity, position, difference);
                 if (swordArray && swordArray.activeSelf && id == "m2:story:" + BambooSwords) continue;
                 present.Add(id);
                 if (!objects.TryGetValue(id, out var view))
@@ -472,6 +492,10 @@ namespace S3
             value.transform.localScale = Vector3.Scale(value.transform.localScale, scale);
             var center = value.transform.parent.InverseTransformPoint(bounds.center);
             value.transform.localPosition -= Vector3.Scale(center - value.transform.localPosition, scale);
+            // 按最长边等比缩放后，扁平法宝的底面与碰撞盒底面之间仍有空隙。
+            // 只移动外观子节点，保留世界中心、拾取碰撞盒和存档位置。
+            if (preserveProportions)
+                value.transform.localPosition += Vector3.up * ((bounds.size.y * scale.y - size.y) * .5f);
         }
 
         static uint StableHash(string text)
@@ -492,7 +516,10 @@ namespace S3
                 && targets.TryGetValue(hit.collider, out id);
         }
 
-        public void RenderPlayer(Vector3 position, JToken state, Vector3 velocity, Vector3 wind, double now)
+        S3MeditationPose meditation;
+
+        public void RenderPlayer(Vector3 position, JToken state, Vector3 velocity, Vector3 wind, double now,
+            bool meditating = false)
         {
             player.SetActive(true);
             var stance = state.Value<string>("stance");
@@ -514,6 +541,7 @@ namespace S3
             player.transform.SetPositionAndRotation(animator ? visualFeet : position, facing);
             if (health <= 0 && animator)
             {
+                meditation = null;
                 sword.SetActive(false);
                 ragdoll = S0Ragdoll.Create(player.transform, longChain: false);
                 if (ragdoll != null)
@@ -555,6 +583,13 @@ namespace S3
                 if (stance == "ground" || ducking) feet?.Place();
                 if (flying) feet?.PlaceOnSword(sword.transform, swordSurfaces, sword.transform.position.y + .075f);
                 cloth?.Apply((float)now, wind - S3Wire.ToUnity(state["acc"]) * .20f);
+                if (stance != "ground" || next != "idle") meditation?.Reset();
+                else
+                {
+                    if (meditating && feet != null && animator.isHuman)
+                        meditation ??= new S3MeditationPose(animator, player.transform);
+                    meditation?.Apply(meditating, visualFeet, facing, (float)now);
+                }
             }
             else if (assets && !warned)
             {
