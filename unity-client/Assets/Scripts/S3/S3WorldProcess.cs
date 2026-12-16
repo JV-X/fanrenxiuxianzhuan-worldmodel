@@ -49,6 +49,10 @@ namespace S3
             };
             options.EnvironmentVariables["PYTHONNOUSERSITE"] = "1";
             options.EnvironmentVariables["PYTHONDONTWRITEBYTECODE"] = "1";
+            options.EnvironmentVariables["PYTHONUTF8"] = "1";
+            options.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+            if (Path.DirectorySeparatorChar == '\\')
+                options.EnvironmentVariables["OPENBLAS_NUM_THREADS"] = "1";
             options.EnvironmentVariables.Remove("__PYVENV_LAUNCHER__");
 
             options.EnvironmentVariables.Remove("PYTHONPATH");
@@ -76,10 +80,46 @@ namespace S3
                 (m1Layout ? " --m1-layout" : ""));
         }
 
-        static string Python(string root, bool bundled) =>
-            Path.Combine(root, bundled ? "python/bin/python3.12" : ".venv/bin/python");
+        static string Python(string root, bool bundled)
+        {
+            var windows = Path.DirectorySeparatorChar == '\\';
+            return Path.Combine(root, bundled
+                ? (windows ? "python\\python.exe" : "python/bin/python3.12")
+                : (windows ? ".venv\\Scripts\\python.exe" : ".venv/bin/python"));
+        }
 
-        static string Quote(string path) => "\"" + path.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        static string Quote(string path)
+        {
+            if (Path.DirectorySeparatorChar != '\\')
+                return "\"" + path.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+            var builder = new StringBuilder(path.Length + 2);
+            builder.Append('"');
+            var slashes = 0;
+            foreach (var ch in path)
+            {
+                if (ch == '\\')
+                {
+                    slashes++;
+                    continue;
+                }
+                if (ch == '"')
+                {
+                    builder.Append('\\', slashes * 2 + 1);
+                    builder.Append('"');
+                    slashes = 0;
+                    continue;
+                }
+                if (slashes > 0)
+                {
+                    builder.Append('\\', slashes);
+                    slashes = 0;
+                }
+                builder.Append(ch);
+            }
+            if (slashes > 0) builder.Append('\\', slashes * 2);
+            builder.Append('"');
+            return builder.ToString();
+        }
 
         public Task<JObject> Send(JObject request)
         {

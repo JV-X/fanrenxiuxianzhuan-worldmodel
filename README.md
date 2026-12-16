@@ -1,78 +1,138 @@
-# 凡人修仙传世界模型
+# 凡人修仙传世界模型（v0.1.0）
 
-这是一个可以动手玩的世界模型实验。你以第三人称操纵韩立，在同一个持续运行的世界里探索、御剑、修炼。离开区块再回来时，已发生的燃烧、破碎和物品归属可随世界读回。
+<p align="center">
+  <img src="docs/images/xutian-cauldron.jpg" alt="虚天殿乾蓝冰焰起鼎" width="920" />
+</p>
 
-## M2 离线版 v0.1.0
+一个将**自研结构化世界模型（2370 万参数双层 MoE）**与 **Unity 6 实时 3D 渲染**结合在一起的《凡人修仙传》无限大世界可玩实验。
 
-从神手谷凡人开局，走到黄枫谷灵眼引气。之后可以吐纳、突破、施展五行术法、使用外海传送阵和进入虚天殿。M2 的两套考卷已锁定，覆盖全部 132 条新增规则。六簇模型已通过 11 项离线总验。M1 第八组在编辑器和 Apple Silicon 独立包各通过 75 项。M2 全剧情双端通过，1080p 下十二段最低平均帧率分别为编辑器 81.43 FPS、独立包 78.37 FPS。 [S5 进度与验收回执](docs/plans/S5-实施与验证进度.md)
+你可以以第三人称操纵韩立，从神手谷凡人起步，步行寻灵眼引气入道，吐纳修炼、施展五行术法、落云宗闭关结婴、御剑在无限延展的山海间自由飞行，跨越天南与乱星海、祭起 72 柄青竹蜂云剑阵、经外海古传送阵跃迁，直至闯过虚天殿三关、破阵取鼎。世界在你离开后依然持续运转——再次飞回或读档时，曾经烧毁的松木、击碎的山石、流淌的积水、池面结冰厚度以及唯一法宝与妖兽的生死归属都会完整保留。
 
-本地完整素材离线包位于 `assets/builds/v0.1.0/凡人修仙世界-v0.1.0-macOS-arm64.zip`。在 Apple 芯片的 Mac 上完整解压后打开 `凡人修仙世界.app`，即可离线运行。应用采用本机临时签名，未经 Apple 公证。完整包和素材仅在本机保存。[验收汇总与文件校验](docs/plans/S5-结项与验收汇总.md)
+---
 
-Apple 芯片的本地参考包由 `tools/s5/build_reference_macos.sh` 生成，在 `assets/builds/s5-reference/` 下提供 `.app` 和 ZIP，内置 Python 和参考模拟器。完整素材的装配、运行和取证命令见 Unity 前置验收。 [S5 Unity 前置验收](docs/plans/S5-Unity前置验收.md)
+## 实机截图
 
-| 操作 | M2 按键 |
-| --- | --- |
-| 行走、奔跑、转镜 | `WASD`、`Shift`、按住右键移动鼠标 |
-| 御剑、上升、下降 | `F`、空格、`Ctrl` |
-| 引气或突破、吐纳、探查灵气 | `N`、`B`、`V` |
-| 切换五行、施法 | `1`～`5`、左键 |
-| 拾取或投掷、入境、使用附近机关 | `E`、`J`、`K` |
-| 保存、读档 | `F5`、`F9` |
+| 虚天殿内殿 · 乾蓝冰焰起鼎 | 外海古传送阵 · 跨海跃迁 |
+| :---: | :---: |
+| ![虚天殿起鼎](docs/images/xutian-cauldron.jpg) | ![外海古传送阵](docs/images/outer-sea-transport.jpg) |
+| **落云宗洞府 · 闭关结婴** | **乱星海 · 天星城水门与港湾** |
+| ![落云宗结婴](docs/images/luoyun-nascent-soul.jpg) | ![天星城港湾](docs/images/sky-star-city-port.jpg) |
+| **天南燕家堡 · 坊市灯火** | **无限世界 · 御剑悬停与四态燃木物理** |
+| ![燕家堡灯市](docs/images/yan-market-lanterns.jpg) | ![无限世界御剑与燃木](docs/images/infinite-world-sword-fire.jpg) |
 
-## 从源码运行
+---
 
-无限世界需要 Python 3.12、`uv` 和 Unity `6000.6.11f1`。在仓库根目录装配场景，再以修仙参考模式打开。
+## 下载试玩（v0.1.0 离线版）
 
-```sh
+前往 [GitHub Release v0.1.0](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/tag/v0.1.0) 下载对应系统的离线压缩包。试玩包已完整内置 **Python 3.12 运行环境、6 簇正式世界模型权重（47.4 MB）与全套 202 集 3D 资产**，无需配置环境，解压即可离线游玩（默认 `1920×1080` 窗口启动）。
+
+| 平台 | 下载链接 | 打开方式 |
+| :--- | :--- | :--- |
+| **Windows x64** | [FanrenWorld-v0.1.0-Windows-x64.zip](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.1.0/FanrenWorld-v0.1.0-Windows-x64.zip) | 完整解压压缩包（保留同目录下的 `FanrenWorld_Data` 与所有 DLL），双击运行 `FanrenWorld.exe`。 |
+| **macOS Apple 芯片** | [FanrenWorld-v0.1.0-macOS-arm64.zip](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.1.0/FanrenWorld-v0.1.0-macOS-arm64.zip) | 完整解压后双击打开 `凡人修仙世界.app`。应用采用临时签名，尚未做 Apple 公证。 |
+| **校验清单** | [SHA256SUMS](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.1.0/SHA256SUMS) | 可用于核对压缩包下载完整性。 |
+
+> **macOS 首次打开提示说明**：如果系统提示「无法验证开发者」，可在确认下载来源后，参考 [Apple 官方说明](https://support.apple.com/zh-cn/102445) 在「系统设置 → 隐私与安全性」中点击「仍要打开」。  
+> **Windows 首次运行说明**：如果 Windows Defender SmartScreen 弹出未签名提示，点击「更多信息 → 仍要运行」即可。请勿直接在压缩包预览窗口中双击运行，务必先完整解压。
+
+---
+
+## 怎么玩与操作按键
+
+### 推荐体验路线
+1. **凡人启程**：从神手谷出生点出发，步行前往黄枫谷灵眼处站稳，按 `N` 引气入道。
+2. **修炼与斗法**：按 `B` 吐纳回灵、按 `V` 神识探查周边灵气与目标，用 `1`～`5` 切换五行属性并点击鼠标左键施法（如火术引燃松木、水术灭火冒白汽），修为圆满后按 `N` 逐级突破直至结婴。
+3. **御剑无限探索**：按 `F` 御剑升空，自由向任意方向飞越数公里探索 8 大生态群系与 15 处原作地标（天星城圣山、魁星岛、燕家堡、落云宗、黄龙山防线等）。
+4. **法宝、传送与虚天殿**：按 `E` 拾取法宝与凭证、按 `K` 祭起 72 柄青竹蜂云剑阵或启用外海古传送阵、按 `J` 进入虚天殿并通过三道关卡破阵取鼎；随时按 `F5` / `F9` 存读档检验世界记忆一致性。
+
+### 键位一览
+
+| 操作 | 按键 |
+| :--- | :--- |
+| 行走 / 奔跑（疾飞） | `WASD` / `Shift` |
+| 旋转镜头 / 缩放镜头 | 按住鼠标右键移动 / 鼠标滚轮 |
+| 跳跃（上升） / 蹲伏（下降） | `Space` / `Ctrl` |
+| 御剑起停 | `F` |
+| 引气入道 / 境界突破 | `N` |
+| 开关吐纳打坐 | `B` |
+| 神识探查 | `V` |
+| 切换金、木、水、火、土五行 / 施法 | `1`～`5` / 鼠标左键 |
+| 拾取或投掷物品 | `E` |
+| 进入秘境（血色禁地 / 虚天殿） | `J` |
+| 交互附近机关、传送阵、采收或祭宝（多项用 `↑` `↓` 切换） | `K` |
+| 快速保存 / 读取存档 | `F5` / `F9` |
+| 打开菜单 | `Esc` |
+
+---
+
+## 世界模型架构与核心特色
+
+本版本彻底取代早期固定尺寸盆景式 Demo（旧版已归档至 `v0.0.1.1.bak/`），采用全新的五层解耦架构：
+
+- **无限区块按需懒生成（`Chunk-G`）**：世界按 `128m × 128m` 切分，区块边缘由方向无关的共享边界契约确定。无论从哪个方向飞入、或是飞出 5 公里卸载后再折返，地形高程、河道、道路与地标入口都能无缝衔接、不重样也不错位。
+- **因果分阶段双层结构化 MoE（`Causal-MoE-F`）**：每秒 24 步（24 Hz），每一步按严格先后顺序依次唤醒四个专科专家簇——**簇 A（气象风场与灵气/毒瘴/鬼雾场）→ 簇 B（受力碰撞与御剑/海流运动）→ 簇 C（材质相变、五行生克、法术与阵法）→ 簇 D（四维感知、妖兽生态与势力叙事）**，防止规则互相打架，同时让 Unity 6 在 60～120 FPS 下实时驱动衣摆飘动、烟雾随风改向与四态破坏表现。
+- **离屏多尺度快进与唯一身份账本（`TimeSkip-T`）**：全局跨区流水账统一追踪生物迁移、唯一法宝归属、重要角色生死与不可逆大事件，杜绝“双妖兽”或法宝复制；离屏区块回访时按事件时间分段快进。
+- **16 大类 198 条规则全覆盖**：继承 M1 的 66 条自然物理规则，新增 M2 的 132 条凡人修仙规则，严格以本地 **001～202 集 4K 动漫画面实证**为内容白名单（253 条总表、912 个原片时间码），覆盖 8 大群系、15 处原作地标、14 个核心角色造型、3 件次级成品（凌玉灵、乐上师、带可拆背亭的驮亭角兽）、120 套门派群演、4 类四态破坏件与 17 件法宝道具。
+
+### `v0.1.0` 实测验收数据
+
+| 验收维度 | 指标与实测结果 | 详细回执 |
+| :--- | :--- | :--- |
+| **模型规模与稀疏激活** | 六簇共 **23,704,278 参数**（FP16 体积 **47.42 MB**），单步最高激活 **3,671,486 参数**（红线 `≤ 4.1M`） | [S5 模型验收与运行](docs/plans/S5-模型验收与运行.md) |
+| **冻结考卷总分** | M1 原 7 组（28 题 / 156 判据）+ M2 核心卷（78 题 / 531 判据）+ 高阶卷（76 题 / 511 判据）合计 **1,198 项全通过，关键错误 = 0** | [manifest.lock.json](worldmodel/exams/fixtures/m2/manifest.lock.json) |
+| **主循环与离屏回访性能** | 双种子 600 秒离场路线主循环墙钟 P99 **6.09～7.76 ms**（红线 `< 8 ms`）；普通回访 P99 **7.78 ms**，无检查点旧档加载加首访 **623.78 ms**（红线 `≤ 1 s`） | [S5 模型验收与运行](docs/plans/S5-模型验收与运行.md) |
+| **离屏守恒与冷潭冰厚** | 10 分钟「原地 / 一次离开 / 分两次离开」三对照唯一身份与生死 **100% 一致**；600 秒冷潭冰厚最大绝对误差 **0.155 / 0.162 cm**（红线 `≤ 1 cm`） | [模型训练踩坑记录](模型训练踩坑记录.md) |
+| **Unity 6 双端实机（1080p）** | M1 第 8 组双端 **75/75 全通过**；M2 全剧情 12 段（71,601 步、5 km 御剑、虚天殿取鼎与读档）双端零失焦通关，12 段最低平均帧率 **独立包 78.37 FPS / 编辑器 81.43 FPS** | [S5 结项与验收汇总](docs/plans/S5-结项与验收汇总.md) |
+
+---
+
+## 从源码运行与构建
+
+环境要求：**Python 3.12**、[`uv`](https://docs.astral.sh/uv/)、**Unity `6000.6.11f1`**。
+
+> 注：本仓库仅托管源码与文档；大型 3D 资产、4K 动漫参考帧、训练数据集与模型权重位于被 `.gitignore` 忽略的本地 `assets/` 目录中。没有本地素材的用户建议直接下载上方的 Release 离线包体验，也可以直接运行纯 Python 世界模型规则引擎与冻结考卷。
+
+### 1. 复验冻结考卷与单元测试（无需本地素材）
+
+```bash
+uv sync --locked
+uv run --locked python -m worldmodel.exams.grader        # M1 7 组离线冻结考卷
+uv run --locked python -m worldmodel.exams.m2_grader     # M2 两套 132 条规则冻结考卷
+uv run --locked python -m unittest discover -s worldmodel/tests
+```
+
+### 2. 在 Unity 编辑器中运行（参考模拟器模式）
+
+```bash
 uv sync --locked
 unity run unity-client -- -executeMethod S3.S3SceneBuilder.Prepare
 unity open unity-client --args '-s3EditorReplay -s5M2 -s5Reference'
 ```
 
-`unity-client` 使用 `Assets/Scenes/M1InfiniteWorld.unity`。S4 全库需要本地素材，按交接清单导入群系、地标、角色、群演、四态构件和道具。 [S5 Unity 装配与运行](docs/plans/S5-Unity前置验收.md)
+### 3. 构建双平台离线包（需本地完整 `assets/` 与 S5-4 总验回执）
 
-冻结的 M2 两套考卷可用以下命令复验。素材、权重、训练数据和实机取证都保存在本地 `assets/`。
+```bash
+# macOS Apple Silicon 离线包
+S5_UNITY_PROJECT="$PWD/assets/qa/s5/full-library-workspace/unity-client" \
+  bash tools/s5/build_reference_macos.sh \
+  assets/training/m2/s5/final assets/training/m2/s5/acceptance-final.json
 
-```sh
-uv run --locked python -m worldmodel.exams.m2_grader
+# Windows x64 离线包（可在安装 Windows Build Support 的 macOS 上交叉构建）
+bash tools/s5/build_windows.sh \
+  assets/training/m2/s5/final assets/training/m2/s5/acceptance-final.json
 ```
 
-[M2 世界规则](M2凡人修仙世界规则规格书.md) · [M1 无限世界运行](docs/plans/S3-验收与运行.md) · [参考模拟器](docs/plans/S1-验收与运行.md) · [模型训练踩坑记录](模型训练踩坑记录.md)
+---
 
-## 早期试玩下载
+## 文档导航
 
-从 [GitHub Release v0.0.1.2](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/tag/v0.0.1.2) 下载对应的 ZIP，完整解压后打开游戏。试玩包内置 Python、运行依赖和权重，可离线运行。
-
-| 系统 | 下载 | 打开方式 |
-| --- | --- | --- |
-| Windows x64 | [Windows 试玩包](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.0.1.2/WorldModel-v0.0.1.2-Windows-x64.zip) | 在解压目录运行 `WorldModel.exe`，同目录保留数据文件。 |
-| macOS Apple 芯片 | [macOS 试玩包](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.0.1.2/WorldModel-v0.0.1.2-macOS-arm64.zip) | 双击 `WorldModel.app`。应用采用临时签名，尚未做 Apple 公证。 |
-
-如果 macOS 首次打开时提示无法验证开发者，可在确认下载来源后，按 Apple 的说明从「系统设置」的「隐私与安全性」打开应用。[Apple 支持](https://support.apple.com/zh-cn/102445)
-
-进入游戏后选一个开局和种子，再点「进入实时试玩」。建议用「松谷开局」试飞，或用「剑气试炼」练习瞄准。「墨蛟相遇」在三人靠近触发剧情后会自动播放内置过场。
-
-`v0.0.1.2` 默认以 `1920×1080` 横屏启动，并自动纠正旧版保存的竖屏或低分辨率设置。
-
-`v0.0.1.1` 修复试玩界面状态和快捷键提示的文字裁切，加入绕看韩立和滚轮缩放，以及韩立、飞剑、南宫婉、墨蛟和山域的新版三维素材。「银月观赏」开局可近距离查看银月。
-
-## 早期试玩操作
-
-| 操作 | 默认按键 |
-| --- | --- |
-| 观察和瞄准 | 移动鼠标 |
-| 绕看韩立 | 按住鼠标右键移动鼠标，松开恢复瞄准 |
-| 拉近或拉远镜头 | 滚动鼠标滚轮 |
-| 御剑移动、上升、下降、加速 | `WASD`、空格、`Ctrl`、`Shift` |
-| 停止或恢复御剑 | `E` |
-| 发射剑气、引雷 | `Q`、`F` |
-| 当前区域下雨、收雨 | `R`、`T` |
-| 召唤南宫婉、墨蛟 | `3`、`4` |
-| 输入中文指令、打开菜单 | `Enter`、`Esc` |
-
-「快捷键设置」里可以改绑。输入框支持常用指令和组合，例如「让这里下雨，再朝准星使重剑气」和「朝准星出剑，命中后收雨」。
-
-## 早期模型权重
-
-- **G 负责开局。** 它按场景和种子生成地形、区域、角色位置和初始状态。 [创世训练与验收](v0.0.1.1.bak/stage3/README.md)
-- **F 负责开局后的变化。** 早期试玩包使用规则 F 推进飞行、天气、火势、伤势和相遇。神经 F 第 5 版在参考开局通过 170/170 项，在 G 生成开局通过 168/170 项。 [训练与验收](v0.0.1.1.bak/stage4/NEURAL.md)
+- **总纲与规则规格**
+  - [新版世界模型总规划](新版世界模型总规划.md)
+  - [M1 自然物理与无限世界规则规格书](M1自然物理与无限世界规则规格书.md)
+  - [M2 凡人修仙世界规则规格书](M2凡人修仙世界规则规格书.md)
+  - [模型训练踩坑记录](模型训练踩坑记录.md) · [角色资产制作成功路径](角色资产制作成功路径.md)
+- **分阶段结项与验收汇总（`S0` ～ `S5`）**
+  - [S0 资产管线与标杆结项](docs/plans/S0-结项与验收汇总.md) · [S1 无限区块与参考模拟器](docs/plans/S1-验收与运行.md)
+  - [S2 M1 世界模型结项](docs/plans/S2-结项与验收汇总.md) · [S3 Unity 6 自然山海版结项](docs/plans/S3-结项与验收汇总.md)
+  - [S4 202 集全量核片资产与地标验收](docs/plans/S4-验收与运行.md)
+  - [S5 模型验收与运行](docs/plans/S5-模型验收与运行.md) · [S5 Unity 前置验收](docs/plans/S5-Unity前置验收.md) · [S5 结项与验收汇总](docs/plans/S5-结项与验收汇总.md)

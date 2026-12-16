@@ -104,10 +104,20 @@ namespace S3
             if (!art || !art.HasCompleteLibrary)
                 throw new InvalidOperationException("请先装入 S4 地图、角色、群演、四态件与道具交接清单");
             Prepare();
-            BuildPlayer("凡人修仙世界", "com.fanren.m2", "-buildOutput");
+            BuildPlayer("凡人修仙世界", "com.fanren.m2", "-buildOutput", BuildTarget.StandaloneOSX);
         }
 
-        static void BuildPlayer(string product, string identifier, string pathFlag)
+        public static void BuildM2Windows()
+        {
+            var art = Resources.Load<S5WorldArt>("S5WorldArt");
+            if (!art || !art.HasCompleteLibrary)
+                throw new InvalidOperationException("请先装入 S4 地图、角色、群演、四态件与道具交接清单");
+            Prepare();
+            BuildPlayer("凡人修仙世界", "com.fanren.m2", "-buildOutput", BuildTarget.StandaloneWindows64);
+        }
+
+        static void BuildPlayer(string product, string identifier, string pathFlag,
+            BuildTarget buildTarget = BuildTarget.StandaloneOSX)
         {
             if (!AssetDatabase.LoadAssetAtPath<S3Assets>(ResourcePath))
                 throw new InvalidOperationException("请先生成 S3 正式素材");
@@ -131,10 +141,11 @@ namespace S3
                 PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
                 PlayerSettings.defaultScreenWidth = 1920;
                 PlayerSettings.defaultScreenHeight = 1080;
-                PlayerSettings.SetArchitecture(NamedBuildTarget.Standalone, 1);
+                if (buildTarget == BuildTarget.StandaloneOSX)
+                    PlayerSettings.SetArchitecture(NamedBuildTarget.Standalone, 1);
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, identifier);
                 PlayerSettings.enableFrameTimingStats = true;
-                var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, target, BuildTarget.StandaloneOSX, BuildOptions.None);
+                var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, target, buildTarget, BuildOptions.None);
                 if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
                     throw new InvalidOperationException($"S3 打包失败，错误 {report.summary.totalErrors} 项");
                 Debug.Log($"S3_BUILD_PASS {report.summary.totalSize} {target}");
@@ -146,7 +157,8 @@ namespace S3
                 PlayerSettings.defaultScreenWidth = oldWidth;
                 PlayerSettings.defaultScreenHeight = oldHeight;
                 PlayerSettings.fullScreenMode = oldMode;
-                PlayerSettings.SetArchitecture(NamedBuildTarget.Standalone, oldArch);
+                if (buildTarget == BuildTarget.StandaloneOSX)
+                    PlayerSettings.SetArchitecture(NamedBuildTarget.Standalone, oldArch);
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, oldIdentifier);
                 PlayerSettings.enableFrameTimingStats = oldFrameTiming;
             }
