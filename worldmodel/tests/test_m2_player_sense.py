@@ -198,6 +198,10 @@ class PlayerSenseServiceTests(unittest.TestCase):
         }}})
         shielded = self.step("probe_spirit")
         clear = self.step("probe_spirit")
+        for snapshot in (shielded, clear):
+            result = snapshot["m2_results"][0]
+            self.assertEqual(result["origin"], snapshot["player"]["pos"])
+            self.assertEqual(result["radius"], 16.)
         self.assertEqual(shielded["m2_results"][0]["clues"], [])
         self.assertEqual(clear["m2_results"][0]["clues"][0]["identity"], "m2:target")
         self.assertEqual(clear["m2_results"][0]["clues"][0]["position"], [26., 1., 20.])

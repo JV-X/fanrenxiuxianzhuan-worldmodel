@@ -1,14 +1,14 @@
 """M2 地理启用时的玩家潜泳、罡风与御剑动力。"""
 
 from dataclasses import dataclass
-from math import hypot
+from math import exp, hypot, sqrt
 
 from worldmodel.chunks.m2_geography import geography_at, sea_at
 from worldmodel.schema.protocol import Action
 from worldmodel.schema.units import DT, Position
 from worldmodel.schema.world_state import ZERO_VECTOR, Entity, Surface, WorldState
 from worldmodel.sim.geometry import add, scale, subtract
-from worldmodel.sim.stage_b_physics import CONTACT_GAP, REST_SPEED, _approach, _unit
+from worldmodel.sim.stage_b_physics import CONTACT_GAP, GRAVITY, REST_SPEED, _approach, _unit
 
 _HARD_CEILING_M = 2000.
 _LIFT_FADE_M = 100.
@@ -140,6 +140,28 @@ def _requested_flight(entity: Entity, control: Action | None, speed_limit: float
     return _unit(control.vector), speed
 
 
+def _brake_descent(entity: Entity, surface: Surface, velocity: Position) -> Position:
+    """按剩余高度倒推制动速度，最后一米低速入水或触地。"""
+    vx, vy, vz = velocity
+    if vy >= 0.:
+        return velocity
+    height = entity.pos[1] - entity.half[1] - surface.height - surface.water_depth
+    # 预留一步扫掠距离，避免高速按住下降时越过减速区。
+    clearance = max(0., height - 1. + vy * DT)
+    speed = sqrt(3. ** 2 + 2. * GRAVITY * clearance)
+    return vx, max(vy, -speed), vz
+
+
+def _glide(entity: Entity, surface: Surface, force: Position, mass: float) -> None:
+    """收剑后失去升力，保留惯性并持续减速，不能靠滑降悬停。"""
+    entity.stance = "airborne"
+    entity.sword_gliding = True
+    vx, vy, vz = entity.vel
+    drag = exp(-DT)
+    velocity = add((vx * drag, vy - GRAVITY * DT, vz * drag), scale(force, DT / mass))
+    entity.vel = _brake_descent(entity, surface, velocity)
+
+
 def integrate_m2_motion(
     world: WorldState, entity: Entity, control: Action | None, force: Position, payload_mass: float,
     surface: Surface, wind: Position, *, supported: bool, ocean: dict | None, response=None,
@@ -148,7 +170,14 @@ def integrate_m2_motion(
     mass = entity.mass + payload_mass
     flight_requested = control is not None and control.kind in _FLIGHT_CONTROLS
     landing = control is not None and control.kind == "land"
+    if supported or entity.stance != "airborne":
+        entity.sword_gliding = False
     if _swim(entity, control, force, mass, surface, ocean, response):
+        entity.sword_gliding = False
+        return True, control
+    if ((landing and entity.stance == "flying" and not supported)
+            or (entity.sword_gliding and not flight_requested)):
+        _glide(entity, surface, force, mass)
         return True, control
     if landing or (entity.stance != "flying" and not flight_requested):
         return False, control
@@ -166,9 +195,13 @@ def integrate_m2_motion(
     if practice.mana < cost:
         if not starting:
             practice.mana = 0.
+        if (not starting and not supported) or entity.sword_gliding:
+            _glide(entity, surface, force, mass)
+            return True, control
         return False, Action("land", entity.id)
 
     practice.mana -= cost
+    entity.sword_gliding = False
     entity.stance = "flying"
     entity.support_parent = None
     remaining = _HARD_CEILING_M - (entity.pos[1] + _top_extent(world, entity) - surface.height)
@@ -185,7 +218,7 @@ def integrate_m2_motion(
         velocity = (velocity[0], max(velocity[1], 4. * agility * lift), velocity[2])
     velocity = add(velocity, scale(force, DT / mass))
     max_rise = min(profile.speed_mps * lift, max(0., remaining) / DT)
-    entity.vel = velocity[0], min(velocity[1], max_rise), velocity[2]
+    entity.vel = _brake_descent(entity, surface, (velocity[0], min(velocity[1], max_rise), velocity[2]))
     return True, control
 
 

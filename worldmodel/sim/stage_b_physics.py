@@ -11,7 +11,7 @@ carrier. Fire takes a world start, displacement, and input energy in amount.
 
 from collections import defaultdict, deque
 from dataclasses import dataclass, replace
-from math import acos, ceil, copysign, cos, exp, floor, hypot, radians, sin, sqrt
+from math import acos, ceil, copysign, cos, exp, floor, hypot, radians, sin, sqrt, tan
 
 from worldmodel.schema.materials import MATERIALS
 from worldmodel.schema.protocol import Action, Event, StepContext
@@ -324,7 +324,7 @@ def _friction(entity: Entity, surface: Surface) -> float:
 
 def _floor_velocity(
     entity: Entity, surface: Surface, control: Action | None, acceleration: Position, payload: float,
-    *, grip: float | None = None,
+    *, grip: float | None = None, balance: bool = False,
 ) -> Position:
     if grip is None:
         grip = _friction(entity, surface)
@@ -352,6 +352,10 @@ def _floor_velocity(
             target = scale(downhill, max(0.0, dot(downhill, current)))
         acceleration_limit = 100.0 if drive and control.kind == "roll" else 20.0
         current = _approach(current, target, acceleration_limit * traction * DT)
+        # 站稳后脚底静摩擦可以抵消微风，不再每帧刹停又被吹出一步。
+        if (balance and current == ZERO_VECTOR and direction == ZERO_VECTOR and slope <= radians(35)
+                and hypot(acceleration[0], acceleration[2]) <= grip * GRAVITY * surface.normal[1]):
+            return ZERO_VECTOR
         # A driven actor balances minor drag and a current through its gait.
         if dot(current, direction) >= speed - EPSILON and speed > 0:
             acceleration = subtract(acceleration, scale(direction, dot(acceleration, direction)))
@@ -501,6 +505,10 @@ def _integrate(
             elif supported and acceleration[1] <= GRAVITY:
                 entity.vel = _floor_velocity(
                     entity, contact_surface, control, acceleration, payload.get(entity.id, 0.0), grip=grip,
+                    # 和御剑、海泳一致，主动站稳属于地理世界的角色控制。
+                    # 普通受力场景保留微风对实体的直接作用。
+                    balance=(m2_player and runtime is not None and runtime.geography
+                             and force == ZERO_VECTOR and immersion == 0.),
                 )
                 if _actor(entity):
                     entity.stance = ("rolling" if mode == "roll" else "crouching"
@@ -751,6 +759,27 @@ def _release_stack(
         pending.extend(supports.pop(entity.id, []))
 
 
+def _ground_stride(world: WorldState, body: Entity, delta: Position) -> Position | None:
+    """短距离步行跟随可行走的坡面，角色和墙体仍按同一段位移扫掠。"""
+    # 奔跑目标是每秒 8 米，横风可能使合速度略高于目标。
+    distance = hypot(delta[0], delta[2])
+    if (body.stance not in {"ground", "crouching", "rolling"} or body.support_parent is not None
+            or not 0. < distance <= (8. + REST_SPEED) * DT):
+        return None
+    x, y, z = body.pos
+    start = world.surface(x, z)
+    walkable = cos(radians(35))
+    if (start.ice > 0. or start.normal[1] < walkable or abs(y - body.half[1] - start.height) > CONTACT_GAP
+            or abs(dot(body.vel, start.normal)) > REST_SPEED):
+        return None
+    end = world.surface(x + delta[0], z + delta[2])
+    rise = end.height + body.half[1] - y
+    if end.ice > 0. or end.normal[1] < walkable or abs(rise) > distance * tan(radians(35)) + CONTACT_GAP:
+        return None
+    # 双线性地形沿斜向是曲线，按起点切线扫掠会在原地反复命中地面。
+    return delta[0], rise, delta[2]
+
+
 def _advance_swept(
     world: WorldState, ctx: StepContext, entities: list[Entity],
     payload: dict[str, float], destroyed: set[str],
@@ -771,6 +800,11 @@ def _advance_swept(
         contact = None
         for body in movers:
             if body.id not in destroyed:
+                if body.id == "player" and world.cultivation_practice is not None:
+                    stride = _ground_stride(world, body, movements[body.id])
+                    if stride is not None:
+                        movements[body.id] = stride
+                        continue
                 ground = _ground_contact(world, body, movements[body.id])
                 if ground is not None and (contact is None or ground.fraction < contact.fraction):
                     contact = ground
@@ -862,6 +896,7 @@ def _finalize(
                 if entity.half[1] == COMPACT_HALF_HEIGHT:
                     stance = "crouching"
             entity.stance = stance
+            entity.sword_gliding = False
 
 
 def _fire(world: WorldState, ctx: StepContext, action: Action, destroyed: set[str]) -> None:

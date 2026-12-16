@@ -95,6 +95,25 @@ class M2DatasetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "参考来源"):
             self.dataset.audit_m2_dataset(path)
 
+    def test_pre_landing_physics_sources_require_exact_frame_replay(self):
+        path = self.export(count=1, start=83, clusters=("B",))
+        self.rewrite_manifest(path, lambda data: data["sources"].update({
+            "ml/m2_dataset.py": "89ae0a566c586ebb0432e75820b9da99ca9c5a3ddeb595f012af51e85f623f0e",
+            "schema/world_state.py": "fd2085b5671f748d07000b642410469aa356f2a3012992dd3e0a7c82d4c251aa",
+            "sim/m2_motion.py": "4047896b9d0bfece8f172363955e2e981bc7db0795185b8453bfa84b72a47abc",
+            "sim/stage_b_physics.py": "628c74ca887f5d13fff39503ea1eecf13483d5134837bda0774b7527074ba306",
+        }))
+        self.assertEqual(self.dataset.audit_m2_dataset(path)["samples"], 2)
+        shard = json.loads(path.read_bytes())["shards"][-1]
+        data_file = path.parent / shard["file"]
+        row = json.loads(gzip.decompress(data_file.read_bytes()))
+        row["frames"][-1]["targets"][-1] += 1.
+        data_file.write_bytes(gzip.compress((json.dumps(row) + "\n").encode(), mtime=0))
+        digest = sha256(data_file.read_bytes()).hexdigest()
+        self.rewrite_manifest(path, lambda data: data["shards"][-1].update(sha256=digest))
+        with self.assertRaisesRegex(ValueError, "参考真值"):
+            self.dataset.audit_m2_dataset(path)
+
     def test_g_inputs_expose_raw_anchors_and_geometry_without_teacher_fields(self):
         path = self.export()
         names = self.dataset.load_m2_split(path, "training", "G").feature_names

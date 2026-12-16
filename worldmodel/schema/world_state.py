@@ -168,8 +168,11 @@ class Entity:
     health: float = 100.
     fuel: float = 1.
     surface_ice: float = 0.
+    sword_gliding: bool = False  # 收剑或耗尽灵力后，滑降状态随存档保留。
 
     def validate(self) -> None:
+        if type(self.sword_gliding) is not bool:
+            raise ValueError("sword_gliding must be a boolean")
         if not isinstance(self.id, str) or not self.id or self.material not in MATERIALS:
             raise ValueError("entity must have an id and a known material")
         for name in ("pos", "half", "vel", "acc"):

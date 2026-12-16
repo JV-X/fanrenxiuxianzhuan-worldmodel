@@ -123,7 +123,8 @@ class PlayerSense:
         result |= {"applied": True, "mana_spent": cost}
 
         if kind == "probe_spirit":
-            return result | {"clues": self._probe(world, player, practice.realm, offscreen)}
+            return result | {"origin": player.pos, "radius": _SPIRIT_RADIUS[practice.realm],
+                             "clues": self._probe(world, player, practice.realm, offscreen)}
         if kind == "set_concealment":
             self.concealing = True
             self.last_tick = world.tick

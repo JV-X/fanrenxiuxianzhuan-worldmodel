@@ -27,7 +27,7 @@ from worldmodel.schema.units import AIR_CELLS, CHUNK_SIZE_M, Position, SURFACE_C
 from worldmodel.schema.world_state import (
     GENERATOR_VERSION, SURFACE_SHAPE, Entity, TerrainChunk, WorldKey, WorldState, finite_number,
 )
-from worldmodel.sim.cultivation_environment import sample_field
+from worldmodel.sim.cultivation_environment import sample_field, sample_spirit
 from worldmodel.sim.engine import DEFAULT_STAGES, Simulator
 from worldmodel.sim.environment_geometry import geometry_for
 from worldmodel.sim.m2_runtime import CultivationRuntime
@@ -688,6 +688,8 @@ class SimulationService:
             practice = world.cultivation_practice
             if practice is not None:
                 snapshot["cultivation"] = {**practice.to_dict(), "mana_cap": practice.mana_cap}
+                if world.cultivation_field is not None:
+                    snapshot["practice_spirit"] = sample_spirit(world.cultivation_field, world, player.pos)
         if self._layout_generators is not None:
             snapshot["terrain_edits"] = [
                 (coord, [(row, col, height) for (row, col), height in heights.items()])

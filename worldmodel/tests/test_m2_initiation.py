@@ -60,6 +60,13 @@ class PracticeInitiationTests(unittest.TestCase):
             self.service.handle({"op": "step", "m2_events": [forged]})
         self.assertIsNone(self.history())
 
+    def test_practice_hint_uses_actual_local_spirit_at_initiation_threshold(self):
+        for spirit in (.399, .4):
+            with self.subTest(spirit=spirit):
+                start = self.start(spirit)
+                self.assertAlmostEqual(start["practice_spirit"], spirit)
+                self.assertEqual(self.initiate()["m2_results"][0]["applied"], start["practice_spirit"] >= .4)
+
 
 if __name__ == "__main__":
     unittest.main()
