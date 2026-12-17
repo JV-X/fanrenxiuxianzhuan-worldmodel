@@ -579,6 +579,7 @@ namespace S3
                     pose = next;
                 }
                 animator.speed = ducking ? .65f : 1;
+                feet?.AlignStride(animator, facing, visualFeet);
                 if (ducking) feet?.Crouch(.23f);
                 if (stance == "ground" || ducking) feet?.Place();
                 if (flying) feet?.PlaceOnSword(sword.transform, swordSurfaces, sword.transform.position.y + .075f);

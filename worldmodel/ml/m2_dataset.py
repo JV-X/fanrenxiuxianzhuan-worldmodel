@@ -307,7 +307,8 @@ def _source_match(declared, sources):
                             "dde233736614ea90917aff03fa603c0da1260a88b8c2abe1dce61747b2a1f84a",
                             "2618973cec1d44fd18a554885f69b0b7a86a9479bb3458ad8f21aa36d450cb51",
                             "f99fa203b0e6c2d5085f9ff168ba97222d4515f87c6a9ac621e2e7daf17fa732"),
-        "sim/m2_motion.py": ("e33bd5f4584df03db79bba2057c09106abbcd3f000bad941c5a29b17e7e2819f",
+        "sim/m2_motion.py": ("bef3d745e836143a55b29f1ff86f08f6875ed9e0f81432b0069bbb49770be823",
+                             "e33bd5f4584df03db79bba2057c09106abbcd3f000bad941c5a29b17e7e2819f",
                              "4047896b9d0bfece8f172363955e2e981bc7db0795185b8453bfa84b72a47abc"),
         "sim/stage_b_physics.py": ("a359e0f8ab9c58bdc7a1a62a595373ddcbf7e927e840212361ed12c7483d0aca",
                                    "628c74ca887f5d13fff39503ea1eecf13483d5134837bda0774b7527074ba306",
@@ -316,6 +317,7 @@ def _source_match(declared, sources):
                                  "3fc6c778c9f179da36cc3867a29567f3a0d969ccf4fe57d4cfce1a50cf043879"),
     }
     dataset_history = (
+        "dec6f3952e220ee6450b9b0e7b23d3c396396f4bd6570cd4b003cbd0c9cd7395",
         "89ae0a566c586ebb0432e75820b9da99ca9c5a3ddeb595f012af51e85f623f0e",
         "8b6b41dddd8d851424966e710e179a97e17d6287e4aa3e83ab2eff312d877804",
         "013daa946a2ac726a87eb74a20f59441dc287fc67054881bdb77efcfeaa62cd6",

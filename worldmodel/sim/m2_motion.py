@@ -172,7 +172,10 @@ def integrate_m2_motion(
     landing = control is not None and control.kind == "land"
     if supported or entity.stance != "airborne":
         entity.sword_gliding = False
-    if _swim(entity, control, force, mass, surface, ocean, response):
+    # 下压入海仍可转为游泳。水下主动御剑时让起飞先走正常的境界、载重和灵力检查。
+    surfacing = (ocean is not None and control is not None and control.kind == "fly"
+                 and control.vector[1] >= 0. and entity.pos[1] - entity.half[1] < ocean["sea_surface_m"])
+    if not surfacing and _swim(entity, control, force, mass, surface, ocean, response):
         entity.sword_gliding = False
         return True, control
     if ((landing and entity.stance == "flying" and not supported)
@@ -186,7 +189,13 @@ def integrate_m2_motion(
     profile = _flight_profile(world, entity)
     starting = entity.stance != "flying"
     direction, speed = _requested_flight(entity, control, profile.speed_mps)
+    if surfacing:
+        # 出水前先向上托起，保留水平操纵。跨越水面后由正常飞行逐步刹停。
+        direction = _unit((direction[0], 1., direction[2]))
+        speed = min(speed, 8.)
     if practice is None or practice.realm == 0 or mass > profile.capacity_kg or (starting and supported and direction[1] < 0.):
+        if surfacing and _swim(entity, None, force, mass, surface, ocean, response):
+            return True, control
         return False, Action("land", entity.id)
 
     cost = (1.8 + .018 * mass + 2.2 * max(0., direction[1]) + .045 * hypot(wind[0], wind[2])) * DT
@@ -197,6 +206,8 @@ def integrate_m2_motion(
             practice.mana = 0.
         if (not starting and not supported) or entity.sword_gliding:
             _glide(entity, surface, force, mass)
+            return True, control
+        if surfacing and _swim(entity, None, force, mass, surface, ocean, response):
             return True, control
         return False, Action("land", entity.id)
 

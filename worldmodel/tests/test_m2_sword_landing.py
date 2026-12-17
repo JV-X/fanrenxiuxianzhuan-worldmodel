@@ -73,3 +73,37 @@ class SwordLandingTests(unittest.TestCase):
             if player.stance == 'ground':
                 break
         self.assertLess(player.health, 39.8)
+
+    def test_swimmer_can_take_off_without_holding_space_and_fly_across_sea(self):
+        sim, player = session((5504., -2.22, 1152.), floor=-160., stance="swimming")
+        for _ in range(48):
+            sim.step((Action("fly", "player", amount=18.),))
+        self.assertEqual(player.stance, "flying")
+        self.assertGreater(player.pos[1], player.half[1])
+        self.assertLess(sim.world.cultivation_practice.mana, 98.)
+        x = player.pos[0]
+        for _ in range(48):
+            sim.step((Action("fly", "player", vector=(1., 0., 0.), amount=18.),))
+        self.assertGreater(player.pos[0] - x, 15.)
+        self.assertEqual(player.stance, "flying")
+
+    def test_dive_from_flight_then_retry_does_not_lose_swim_or_health(self):
+        sim, player = session((5504., 3., 1152.), floor=-160., stance="flying")
+        for _ in range(36):
+            sim.step((Action("fly", "player", vector=(0., -1., 0.), amount=18.),))
+        self.assertEqual(player.stance, "swimming")
+        for _ in range(48):
+            sim.step((Action("fly", "player", vector=(0., 1., 0.), amount=18.),))
+        self.assertEqual(player.stance, "flying")
+        self.assertGreater(player.pos[1], 1.)
+        self.assertEqual(player.health, 100.)
+
+    def test_rejected_underwater_takeoff_preserves_swimming(self):
+        for realm, mana in ((0, 0.), (1, 1.)):
+            sim, player = session((5504., -4., 1152.), floor=-160., stance="swimming", realm=realm, mana=mana)
+            sim.step((Action("fly", "player", amount=18.),))
+            self.assertEqual(player.stance, "swimming")
+            self.assertEqual(sim.world.cultivation_practice.mana, mana)
+            for _ in range(12):
+                sim.step((Action("move", "player", vector=(0., 1., 0.)),))
+            self.assertGreater(player.pos[1], -3.5)

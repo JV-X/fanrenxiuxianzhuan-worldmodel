@@ -22,6 +22,25 @@ namespace S3
             swordSoles = new S3SwordSoles(body);
         }
 
+        // 两段动作重定向后踝骨会绕小腿扭转近直角。保留原片的膝、踝轨迹，
+        // 用角色初始鞋底坐标和当帧小腿摆角重建足部方向，避免左右鞋互为镜像。
+        public void AlignStride(Animator animator, Quaternion facing, Vector3 ground)
+        {
+            var current = animator.GetCurrentAnimatorStateInfo(0);
+            float run = current.IsName("Base Layer.run") ? 1 : 0;
+            float swim = current.IsName("Base Layer.swim") ? 1 : 0;
+            if (animator.IsInTransition(0))
+            {
+                var next = animator.GetNextAnimatorStateInfo(0);
+                var t = animator.GetAnimatorTransitionInfo(0).normalizedTime;
+                run = Mathf.Lerp(run, next.IsName("Base Layer.run") ? 1 : 0, t);
+                swim = Mathf.Lerp(swim, next.IsName("Base Layer.swim") ? 1 : 0, t);
+            }
+            if (run + swim < .001f) return;
+            left.Align(facing, ground.y, run, swim);
+            right.Align(facing, ground.y, run, swim);
+        }
+
         public void Crouch(float depth)
         {
             if (!hips) return;
@@ -58,7 +77,8 @@ namespace S3
 
         readonly struct Foot
         {
-            readonly Transform ankle;
+            readonly Transform ankle, shin;
+            readonly Quaternion resting;
             readonly S0ShoeIk solver;
             readonly float soleOffset;
             public Vector3 Position => ankle ? ankle.position : Vector3.zero;
@@ -71,8 +91,24 @@ namespace S3
             public Foot(Animator body, HumanBodyBones hip, HumanBodyBones knee, HumanBodyBones foot, float offset)
             {
                 ankle = body.GetBoneTransform(foot);
+                shin = body.GetBoneTransform(knee);
+                resting = ankle ? Quaternion.Inverse(body.transform.rotation) * ankle.rotation : Quaternion.identity;
                 solver = new S0ShoeIk(body, hip, knee, foot);
                 soleOffset = offset;
+            }
+
+            public void Align(Quaternion facing, float floor, float run, float swim)
+            {
+                if (!ankle || !shin) return;
+                var leg = Quaternion.Inverse(facing) * (ankle.position - shin.position);
+                var swing = Mathf.Atan2(-leg.z, -leg.y) * Mathf.Rad2Deg;
+                // 落脚时鞋底回平，后蹬时随小腿提踵。游泳时绷脚向后，允许脚背随打水起伏。
+                var lift = Mathf.InverseLerp(.015f, .16f, ankle.position.y - floor - soleOffset);
+                var stride = Mathf.Clamp(swing + 14, -9, 92) * lift;
+                var kick = Mathf.Clamp(123 + (swing - 90) * .55f, 104, 148);
+                var pitch = (stride * run + kick * swim) / (run + swim);
+                var target = facing * Quaternion.AngleAxis(pitch, Vector3.right) * resting;
+                ankle.rotation = Quaternion.Slerp(ankle.rotation, target, run + swim);
             }
 
             public void Place()

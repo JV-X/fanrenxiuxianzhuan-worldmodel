@@ -46,7 +46,8 @@ namespace S3
             get => Time.unscaledTime < noticeUntil ? noticeText : "";
             set { noticeText = value; noticeUntil = Time.unscaledTime + 4; }
         }
-        bool wasFlying;
+        bool wasFlying, sentFlight;
+        bool Swimming => Cultivation && loop.Clock.Latest?["player"]?.Value<string>("stance") == "swimming";
         GUIStyle stripStyle;
         int selectedSpell = 3;
         bool selectingEvent;
@@ -164,7 +165,7 @@ namespace S3
         bool loadingSave;
         void ResetFeedback()
         {
-            wasFlying = false;
+            wasFlying = sentFlight = false;
             if (loadingSave) SetPanel(false);
             cultivationNotice = loadingSave ? "读取成功" : "";
             pendingPickup = pickupMessage = null;
@@ -244,14 +245,14 @@ namespace S3
             if (keyboard.eKey.wasPressedThisFrame) HandlePickup();
 
             if (keyboard.fKey.wasPressedThisFrame && Cultivation && !flying &&
-                loop.Clock.Latest["cultivation"] is JObject flight && (flight.Value<int>("realm") == 0 || flight.Value<float>("mana") <= 0))
+                loop.Clock.Latest["cultivation"] is JObject flight && (flight.Value<int>("realm") == 0 || flight.Value<float>("mana") <= 2))
                 cultivationNotice = flight.Value<int>("realm") == 0 ? "引气入道后才能御剑" : "灵力不足，按 B 吐纳";
             else if (keyboard.fKey.wasPressedThisFrame)
             {
                 flying = !flying;
                 if (!flying) Queue("land", "player");
             }
-            if (!flying && keyboard.spaceKey.wasPressedThisFrame) Queue("jump", "player");
+            if (!flying && !Swimming && keyboard.spaceKey.wasPressedThisFrame) Queue("jump", "player");
             if (keyboard.f5Key.wasPressedThisFrame) Save();
             if (keyboard.f9Key.wasPressedThisFrame) Load();
             if (Cultivation)
@@ -302,10 +303,17 @@ namespace S3
             bool shift = keyboard.leftShiftKey.isPressed;
             bool ctrl = keyboard.leftCtrlKey.isPressed;
             movement = cameraRig.Forward * vertical + Vector3.Cross(Vector3.up, cameraRig.Forward) * horizontal;
-            if (flying) movement.y = Axis(ctrl, keyboard.spaceKey.isPressed);
+            if (flying || Swimming) movement.y = Axis(ctrl, keyboard.spaceKey.isPressed);
+            // 从水中召剑时先浮起，即使手指仍按着刚才的下降键。
+            if (flying && Swimming) movement.y = 1;
+            else if (Cultivation && flying && !ctrl && movement.y == 0 && movement.sqrMagnitude > .01f)
+            {
+                // 贴地平飞时预留制动和越坡空间。只调整操纵方向，仍由世界检查灵力和碰撞。
+                movement.y = .45f * Mathf.InverseLerp(3.5f, 1f, stream.Clearance);
+            }
             movement = Vector3.ClampMagnitude(movement, 1);
             boost = shift;
-            crouch = ctrl;
+            crouch = ctrl && !Swimming;
             run = shift;
         }
 
@@ -342,7 +350,8 @@ namespace S3
         JArray Actions()
         {
             var result = new JArray();
-            var mode = flying ? "fly" : crouch ? "crouch" : run ? "run" : "move";
+            sentFlight = flying;
+            var mode = flying ? "fly" : Swimming ? "move" : crouch ? "crouch" : run ? "run" : "move";
             if (flying || movement.sqrMagnitude > .001f || crouch)
             {
                 result.Add(new JObject
@@ -366,8 +375,18 @@ namespace S3
                 flying = stance == "flying" && !state["player"].Value<bool>("sword_gliding");
                 loadingSave = false;
             }
-            if (Cultivation && flying && ((wasFlying && stance != "flying") ||
-                state["player"].Value<bool>("sword_gliding"))) flying = false;
+            // 只对已经发出的飞行请求判定拒绝。上一拍的步行回包不能取消刚按下的 F。
+            if (Cultivation && flying && sentFlight && stance != "flying")
+            {
+                flying = false;
+                if (!wasFlying)
+                    cultivationNotice = state["cultivation"]?.Value<float>("mana") < 3
+                        ? "起飞灵力不足，落地吐纳后重试" : "未能起飞，请检查负重、净空和禁飞区域";
+                else if (stance == "swimming") cultivationNotice = "已入水，按 F 御剑出水";
+                else if (state["player"].Value<bool>("sword_gliding")) cultivationNotice = "灵力耗尽，正在滑降";
+                else if (!crouch) cultivationNotice = "御剑已中断，按 F 后按住空格升高";
+            }
+            sentFlight = false;
             wasFlying = stance == "flying";
             effects.Sync(state);
             var speed = S3Wire.ToUnity(state["player"]["vel"]).magnitude;
@@ -549,7 +568,8 @@ namespace S3
         {
             stripStyle ??= new GUIStyle(body) { alignment = TextAnchor.MiddleCenter, wordWrap = false };
             var y = height - 47;
-            var tips = wasFlying ? "空格 上升    Ctrl 下降    F 收剑" : "Shift 加速    空格 跳跃    F 御剑";
+            var tips = Swimming ? "空格 上浮    Ctrl 下潜    F 御剑出水" :
+                wasFlying ? "空格 上升    Ctrl 下降    F 收剑" : "Shift 加速    空格 跳跃    F 御剑";
             var legend = $"WASD 移动    {tips}    V 神识    1–5 {Spells[selectedSpell].title}    左键施法    F5 保存    F9 读取    Esc 菜单    {status}";
             var span = stripStyle.CalcSize(new GUIContent(legend)).x + 36;
             var strip = new Rect((width - span) / 2, y, span, 31);
