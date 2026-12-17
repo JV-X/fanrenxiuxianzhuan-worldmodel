@@ -341,9 +341,9 @@ namespace S3
             {
                 near = target switch
                 {
-                    Site.Port or Site.Sea => kind == "teleport",
+                    Site.Port or Site.Sea => distance < 4 && kind == "teleport",
                     Site.Core => kind is "break_formation" or "claim_ruin",
-                    _ => kind == "pass_ruin_gate"
+                    _ => distance < 4 && kind == "pass_ruin_gate"
                 };
                 if (near) hint = "按 K " + choice.Label;
             }
@@ -361,7 +361,7 @@ namespace S3
             var aligned = Mathf.Abs(turn) < 5;
             var steer = aligned ? "沿金标按 W 前行" :
                 $"按 T 对准目标   或按住右键向{(turn > 0 ? "右" : "左")}转 {Mathf.Abs(turn):0}°";
-            if (distance < 6 && flying)
+            if (distance < 6 && wasFlying)
             {
                 near = true;
                 hint = "按 Ctrl 下降，近地按 F 收剑";
@@ -369,6 +369,8 @@ namespace S3
             else if (!near && distance < 6)
                 steer = aligned ? "轻按 W 靠近，停稳后交互" : "按 T 对准目标，轻按 W 靠近";
             else if (near && target is Site.Eye or Site.Cave) hint = PracticeHint();
+            else if (!near && state["cultivation"]?.Value<bool>("meditating") == true)
+                steer = "按 B 结束吐纳，再按 T 对准目标";
             var task = mapSelection < 0 ? "主线" : "地标";
             if (mapSelection < 0 && mapClaimed) task = "取鼎完成";
             var center = width / 2;

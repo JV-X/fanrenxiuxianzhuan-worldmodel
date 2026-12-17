@@ -167,7 +167,6 @@ namespace S3
             wasFlying = false;
             if (loadingSave) SetPanel(false);
             cultivationNotice = loadingSave ? "读取成功" : "";
-            loadingSave = false;
             pendingPickup = pickupMessage = null;
             ReceiveSense(null);
         }
@@ -361,6 +360,12 @@ namespace S3
             var started = Stopwatch.GetTimestamp();
             views.Sync(state);
             var stance = state["player"].Value<string>("stance");
+            // WorldReplaced 发生在新快照生效前。只在首帧恢复御剑输入，避免收剑后被旧姿态重新打开。
+            if (loadingSave)
+            {
+                flying = stance == "flying" && !state["player"].Value<bool>("sword_gliding");
+                loadingSave = false;
+            }
             if (Cultivation && flying && ((wasFlying && stance != "flying") ||
                 state["player"].Value<bool>("sword_gliding"))) flying = false;
             wasFlying = stance == "flying";
@@ -544,7 +549,7 @@ namespace S3
         {
             stripStyle ??= new GUIStyle(body) { alignment = TextAnchor.MiddleCenter, wordWrap = false };
             var y = height - 47;
-            var tips = flying ? "空格 上升    Ctrl 下降    F 收剑" : "Shift 加速    空格 跳跃    F 御剑";
+            var tips = wasFlying ? "空格 上升    Ctrl 下降    F 收剑" : "Shift 加速    空格 跳跃    F 御剑";
             var legend = $"WASD 移动    {tips}    V 神识    1–5 {Spells[selectedSpell].title}    左键施法    F5 保存    F9 读取    Esc 菜单    {status}";
             var span = stripStyle.CalcSize(new GUIContent(legend)).x + 36;
             var strip = new Rect((width - span) / 2, y, span, 31);
