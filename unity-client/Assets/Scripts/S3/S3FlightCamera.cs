@@ -25,6 +25,12 @@ namespace S3
             restingFarPlane = camera.farClipPlane;
         }
 
+        public void FaceDestination(Vector2 delta)
+        {
+            if (delta.sqrMagnitude > .01f)
+                yaw = Mathf.Atan2(delta.x, -delta.y) * Mathf.Rad2Deg;
+        }
+
         public void Rotate(Vector2 mouse, float scroll)
         {
             yaw += mouse.x * .16f;

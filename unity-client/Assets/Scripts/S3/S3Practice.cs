@@ -1,4 +1,3 @@
-using System;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 
@@ -40,28 +39,6 @@ namespace S3
             if (!grounded) return "修为已满，落地后再突破";
             if (spirit < .4) return "修为已满，前往灵眼或灵脉突破";
             return $"按 N 突破至{Realms[realm + 1]}，消耗 {cost} 灵力";
-        }
-
-        void DrawPractice()
-        {
-            if (Event.current.type != EventType.Repaint || vitalLabel == null || !loop.CanCultivate("practice") ||
-                loop.Clock.Latest["cultivation"] is not JObject practice) return;
-
-            var original = GUI.color;
-            VitalRect(new Rect(20, 94, 320, 60), VitalPanel);
-            VitalRect(new Rect(20, 94, 3, 60), VitalGold);
-            VitalRect(new Rect(72, 107, 156, 8), VitalTrack);
-            var progress = practice.Value<double>("progress");
-            // 未圆满时向下取整，避免 99.99% 显示成可突破的 100%。
-            var percent = Math.Floor(progress * 1000) / 10;
-            if (progress > 0)
-                VitalRect(new Rect(72, 107, (float)(156 * progress), 8), VitalGold);
-            GUI.color = Color.white;
-            GUI.Label(new Rect(32, 101, 36, 20), "修为", vitalLabel);
-            var status = practice.Value<int>("realm") > 0 && practice.Value<bool>("meditating") ? "吐纳中 " : "";
-            GUI.Label(new Rect(232, 101, 96, 20), $"{status}{percent:0.#}%", vitalValue);
-            GUI.Label(new Rect(32, 126, 296, 20), PracticeHint(), vitalLabel);
-            GUI.color = original;
         }
     }
 }

@@ -176,6 +176,7 @@ namespace S3
         {
             var started = Stopwatch.GetTimestamp();
             syncMs = 0;
+            if (mapQueryPending && loop.Ready && campaignQa == null) QueryMap();
             if (qa == null && campaignQa == null) ReadInput();
             Func<JArray> actions = campaignQa != null ? campaignQa.Inputs : qa != null ? qa.Inputs : Actions;
             loop.Pump(Time.realtimeSinceStartupAsDouble, actions);
@@ -542,12 +543,13 @@ namespace S3
         void DrawControls(float width, float height)
         {
             stripStyle ??= new GUIStyle(body) { alignment = TextAnchor.MiddleCenter, wordWrap = false };
-            var y = height - 65;
-            PickupRect(new Rect(20, y, width - 40, 51), VitalPanel);
-            GUI.Label(new Rect(20, y + 2, width - 40, 23),
-                "WASD 移动   Shift 加速   空格 / Ctrl 升降   右键转镜   F 御剑   E 拾取 / 投掷   J 入境   Esc 菜单", stripStyle);
-            GUI.Label(new Rect(20, y + 25, width - 40, 23),
-                $"B 吐纳   N 引气 / 突破   V 神识   1–5 五行 · {Spells[selectedSpell].title}   左键施法   F5 保存   F9 读取    {status}", stripStyle);
+            var y = height - 47;
+            var tips = flying ? "空格 上升    Ctrl 下降    F 收剑" : "Shift 加速    空格 跳跃    F 御剑";
+            var legend = $"WASD 移动    {tips}    V 神识    1–5 {Spells[selectedSpell].title}    左键施法    F5 保存    F9 读取    Esc 菜单    {status}";
+            var span = stripStyle.CalcSize(new GUIContent(legend)).x + 36;
+            var strip = new Rect((width - span) / 2, y, span, 31);
+            Ink(strip, VitalPanel, 15);
+            GUI.Label(strip, legend, stripStyle);
             if (campaignChoices.Count > 0)
             {
                 var select = campaignChoices.Count > 1 ? $"   ↑↓ {campaignChoice + 1}/{campaignChoices.Count}" : "";
@@ -571,7 +573,12 @@ namespace S3
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
             if (title == null)
             {
-                font = Font.CreateDynamicFontFromOSFont(new[] { "PingFang SC", "Microsoft YaHei", "Arial Unicode MS" }, 18);
+                font = Font.CreateDynamicFontFromOSFont(Application.platform switch
+                {
+                    RuntimePlatform.WindowsPlayer or RuntimePlatform.WindowsEditor => "Microsoft YaHei",
+                    RuntimePlatform.OSXPlayer or RuntimePlatform.OSXEditor => "Arial Unicode MS",
+                    _ => "Noto Sans CJK SC"
+                }, 18);
                 title = new GUIStyle(GUI.skin.label) { font = font, fontSize = 32 };
                 body = new GUIStyle(GUI.skin.label) { font = font, fontSize = 14, wordWrap = true };
                 button = new GUIStyle(GUI.skin.button) { font = font, fontSize = 15 };
@@ -582,7 +589,6 @@ namespace S3
             {
                 if (!loop.Ready) { GUI.Label(new Rect(24, 20, 360, 35), "正在载入脚下区块…", body); return; }
                 DrawVitals();
-                DrawPractice();
                 DrawSense();
                 DrawValley();
                 DrawMap();

@@ -38,7 +38,7 @@ namespace S3
 
         void DrawValley()
         {
-            if (valleyIntro <= 0 || Event.current.type != EventType.Repaint) return;
+            if (senseRows.Count > 0 && Time.unscaledTime < senseUntil || valleyIntro <= 0 || Event.current.type != EventType.Repaint) return;
             valleyTitle ??= new GUIStyle(title)
             {
                 fontSize = 23, alignment = TextAnchor.MiddleCenter, wordWrap = false,
@@ -51,13 +51,13 @@ namespace S3
             };
             var previous = GUI.color;
             var width = Screen.width / GUI.matrix.m00;
-            var left = (width - 238) * .5f;
+            var left = 20;
             var alpha = Mathf.Clamp01(valleyIntro);
             GUI.color = new Color(.04f, .1f, .12f, .86f * alpha);
-            GUI.DrawTexture(new Rect(left, 16, 238, 60), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(left, 158, 238, 60), Texture2D.whiteTexture);
             GUI.color = new Color(1, 1, 1, alpha);
-            GUI.Label(new Rect(left, 18, 238, 31), "神 手 谷", valleyTitle);
-            GUI.Label(new Rect(left, 48, 238, 22), "七玄门药庐  ·  向东出谷寻灵眼", valleyCaption);
+            GUI.Label(new Rect(left, 160, 238, 31), "神 手 谷", valleyTitle);
+            GUI.Label(new Rect(left, 190, 238, 22), "七玄门药庐  ·  向东出谷寻灵眼", valleyCaption);
             if (valleyCompanion && valleyCompanion.gameObject.activeInHierarchy)
             {
                 var head = valleyCompanion.position + Vector3.up * 2;

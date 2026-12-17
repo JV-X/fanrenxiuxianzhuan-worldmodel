@@ -6,12 +6,12 @@ namespace S3
     public sealed partial class S3Game
     {
         const float FullHealth = 100f;
-        static readonly Color VitalPanel = new Color32(12, 24, 31, 224);
+        static readonly Color VitalPanel = new Color32(8, 21, 25, 235);
         static readonly Color VitalText = new Color32(244, 238, 214, 255);
         static readonly Color VitalGold = new Color32(236, 202, 135, 255);
         static readonly Color VitalTrack = new Color32(62, 77, 85, 255);
-        static readonly Color HealthFill = new Color32(242, 113, 94, 255);
-        static readonly Color ManaFill = new Color32(94, 201, 221, 255);
+        static readonly Color HealthFill = new Color32(220, 66, 55, 255);
+        static readonly Color ManaFill = new Color32(56, 182, 197, 255);
         static readonly Color VitalWarning = new Color32(255, 158, 126, 255);
 
         GUIStyle vitalLabel, vitalHeading, vitalValue;
@@ -57,19 +57,28 @@ namespace S3
 
             var original = GUI.color;
             var low = health <= FullHealth * .4f;
-            VitalRect(new Rect(20, 16, 320, 76), VitalPanel);
-            VitalRect(new Rect(20, 16, 3, 76), low ? HealthFill : VitalGold);
+            var progress = practice?.Value<double>("progress") ?? 0;
+            var meditating = practice?.Value<bool>("meditating") == true;
+            Ink(new Rect(18, 16, 282, 132), VitalPanel, 12);
+            Ink(new Rect(32, 47, 254, 1), new Color(.85f,.71f,.45f,.55f), 0);
             GUI.color = VitalGold;
-            GUI.Label(new Rect(32, 20, 70, 22), Realms[realm], vitalHeading);
-            GUI.color = VitalWarning;
-            if (now < damageUntil)
-                GUI.Label(new Rect(110, 20, 110, 22), $"受伤 -{recentDamage:0.#}", vitalLabel);
-            if (low)
-                GUI.Label(new Rect(228, 20, 100, 22), health <= 0f ? "已身亡" : "生命垂危", vitalValue);
-
-            DrawVitalRow(43, "生命", health, FullHealth, HealthFill);
-            DrawVitalRow(65, "灵力", mana, cap, ManaFill);
+            GUI.Label(new Rect(32, 20, 180, 25), $"韩立   ·   {Realms[realm]}", vitalHeading);
+            GUI.color = low || now < damageUntil ? VitalWarning : VitalGold;
+            var warning = low ? (health <= 0 ? "身亡" : "气血告急") : meditating ? "吐纳中" : "";
+            if (now < damageUntil) warning += $"  −{recentDamage:0.#}";
+            GUI.Label(new Rect(138, 20, 148, 25), warning, vitalValue);
+            GUI.color = Color.white;
+            DrawVitalRow(52, "生命", health / FullHealth, $"{health:0.#} / {FullHealth:0}", HealthFill);
+            DrawVitalRow(75, "灵力", cap > 0 ? mana / cap : 0, cap > 0 ? $"{mana:0.#} / {cap}" : "未引气", ManaFill);
+            DrawVitalRow(98, "修为", (float)progress, $"{System.Math.Floor(progress * 1000) / 10:0.#}%", VitalGold);
+            GUI.color = VitalGold;
+            GUI.Label(new Rect(32, 121, 260, 22), realm == 0 ? "引气入道后可御剑飞行" : PracticeHint(), vitalLabel);
             GUI.color = original;
+        }
+
+        static void Ink(Rect rect, Color color, float radius)
+        {
+            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, color, 0, radius);
         }
 
         static void VitalRect(Rect bounds, Color color)
@@ -78,19 +87,16 @@ namespace S3
             GUI.DrawTexture(bounds, Texture2D.whiteTexture);
         }
 
-        void DrawVitalRow(float y, string label, float value, float cap, Color fill)
+        void DrawVitalRow(float y, string label, float fraction, string amount, Color color)
         {
-            var bar = new Rect(72, y + 6, 156, 8);
-            VitalRect(bar, VitalTrack);
-            if (cap > 0 && value > 0)
-            {
-                bar.width = Mathf.Max(1f, bar.width * Mathf.Clamp01(value / cap));
-                VitalRect(bar, fill);
-            }
-            GUI.color = Color.white;
             GUI.Label(new Rect(32, y, 36, 20), label, vitalLabel);
-            var amount = cap <= 0 ? "未引气" : $"{value:0.#} / {cap:0}";
-            GUI.Label(new Rect(232, y, 96, 20), amount, vitalValue);
+            GUI.Label(new Rect(196, y, 90, 20), amount, vitalValue);
+            var bar = new Rect(70, y + 5, 123, 10);
+            Ink(bar, VitalTrack, 5);
+            if (fraction <= 0) return;
+            bar.width = Mathf.Max(2, bar.width * Mathf.Clamp01(fraction));
+            Ink(bar, color, 5);
+            Ink(new Rect(bar.x + 1, bar.y + 1, bar.width - 2, 3), new Color(1,1,1,.23f), 2);
         }
     }
 }

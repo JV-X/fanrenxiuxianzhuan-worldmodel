@@ -27,10 +27,15 @@ namespace S3
         const string MapPermit = "m2:story:outer-sea-permit";
         const string MapTripod = "m2:story:xutian-tripod-ep116";
         static readonly string[] MapCompass = { "北", "东北", "东", "东南", "南", "西南", "西", "西北" };
-        readonly Dictionary<Vector2Int, Texture2D> mapTiles = new();
+        readonly Dictionary<Vector2Int, Color32[,]> mapTiles = new();
         readonly List<Vector2Int> expiredMapTiles = new();
         readonly Vector2[] mapPoints = new Vector2[MapSites.Length];
         GUIStyle mapLabel, mapHeading;
+        const int Diameter = 160;
+        readonly Color32[] dialPixels = new Color32[Diameter * Diameter];
+        Texture2D dial;
+        Vector2 dialOrigin;
+        float dialScale;
         int mapSelection = -1, mapGate;
         bool mapArray, mapCrossed, mapEntered, mapClaimed, mapQueryPending;
         static readonly Color MapGold = new(1f, .83f, .48f);
@@ -38,7 +43,7 @@ namespace S3
 
         void BindMap()
         {
-            if (!Cultivation || qa != null || campaignQa != null) return;
+            if (!Cultivation || qa != null) return;
             loop.WorldReplaced += ResetMap;
             loop.QueryReceived += MapResponse;
             loop.CultivationResults += MapProgress;
@@ -46,7 +51,8 @@ namespace S3
 
         void ReleaseMap()
         {
-            foreach (var tile in mapTiles.Values) Destroy(tile);
+            if (dial) Destroy(dial);
+            dialScale = 0;
             mapTiles.Clear();
         }
 
@@ -121,8 +127,15 @@ namespace S3
         {
             var keyboard = Keyboard.current;
             if (!Cultivation || keyboard == null || panel || !loop.Ready) return;
-            if (mapQueryPending) QueryMap();
+
             if (keyboard.homeKey.wasPressedThisFrame) mapSelection = -1;
+            if (keyboard.tKey.wasPressedThisFrame)
+            {
+                var state = loop.Clock.Latest;
+                var here = MapXZ(state["player"]["pos"]);
+                var target = MapDestination(state, here, out _);
+                cameraRig.FaceDestination(mapPoints[(int)target] - here);
+            }
             if (!keyboard.mKey.wasPressedThisFrame) return;
             mapSelection += keyboard.shiftKey.isPressed ? -1 : 1;
             if (mapSelection < -1) mapSelection = MapSites.Length - 1;
@@ -143,21 +156,23 @@ namespace S3
                     if (!held) mapPoints[(int)(isSword ? Site.Sword : Site.Permit)] = MapXZ(entity["pos"]);
                 }
             mapArray |= snapshot["s5_sword_array"] is JObject;
-            mapCrossed |= Vector2.Distance(here, mapPoints[(int)Site.Sea]) < 20;
+            if (Vector2.Distance(here, mapPoints[(int)Site.Sea]) < 20) mapCrossed = true;
+            else if (Vector2.Distance(here, mapPoints[(int)Site.Port]) < 20) mapCrossed = false;
             int realm = snapshot["cultivation"]?.Value<int>("realm") ?? 0;
             var target = mapSelection >= 0 ? (Site)mapSelection :
                 mapClaimed ? Site.Home :
                 mapEntered || mapGate > 0 ? (Site)((int)Site.Abyss + mapGate) :
                 mapCrossed ? Site.Entrance :
                 realm < 3 ? Site.Eye : realm == 3 ? Site.Cave :
-                permit ? Site.Port : mapArray ? Site.Permit : Site.Sword;
+                permit ? Site.Port : mapArray || views.NearbyItem == MapPermit ? Site.Permit : Site.Sword;
             hint = target switch
             {
                 Site.Eye when realm == 0 => "站稳后按 N 引气",
                 Site.Eye or Site.Cave or Site.Mountain => "B 吐纳  满修为按 N",
                 Site.Sword when sword => "按 K 祭剑、展开剑阵",
                 Site.Sword => "靠近后按 E 拾剑匣",
-                Site.Permit when sword => "K 收阵后拾取凭证",
+                Site.Permit when snapshot["s5_sword_array"] is JObject => "按 K 收起剑阵",
+                Site.Permit when sword => "按 E 放下剑匣，再拾凭证",
                 Site.Permit => "按 E 拾取外海凭证",
                 Site.Port or Site.Sea => "持凭证按 K 传送",
                 Site.Blood or Site.Entrance => "开放时按 J 入境",
@@ -178,100 +193,210 @@ namespace S3
             foreach (var pair in mapTiles)
                 if ((pair.Key - stream.Center).sqrMagnitude > 18 || pair.Key == key)
                     expiredMapTiles.Add(pair.Key);
-            foreach (var old in expiredMapTiles)
-            {
-                Destroy(mapTiles[old]);
-                mapTiles.Remove(old);
-            }
+            foreach (var old in expiredMapTiles) mapTiles.Remove(old);
             var n = depth.Count;
-            var tile = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            var pixels = new Color32[n * n];
+            var pixels = new Color32[n,n];
             for (var row = 0; row < n; row++)
                 for (var col = 0; col < n; col++)
                 {
                     var height = heights[row][col].Value<float>();
                     var waterDepth = depth[row][col].Value<float>();
-                    pixels[(n - row - 1) * n + col] = waterDepth > .06f
+                    pixels[row, col] = waterDepth > .06f
                         ? Color.Lerp(new Color(.18f,.4f,.49f), new Color(.07f,.23f,.35f), waterDepth / 5)
-                        : Color.Lerp(new Color(.17f,.28f,.25f), new Color(.43f,.5f,.36f), (height - 25) / 55);
+                        : Color.Lerp(new Color(.10f,.23f,.21f), new Color(.41f,.52f,.36f), (height - 25) / 55);
+                    if (waterDepth <= .06f && row > 0 && col > 0)
+                    {
+                        var slope = height - heights[row - 1][col - 1].Value<float>();
+                        var contour = Mathf.Floor(height / 4) != Mathf.Floor((height - slope) / 4);
+                        Color shaded = (Color)pixels[row, col] * Mathf.Clamp(1 + slope * .55f, .65f, 1.35f);
+                        shaded.a = 1;
+                        pixels[row, col] = contour ? Color.Lerp(shaded, VitalGold, .26f) : shaded;
+                    }
                 }
-            tile.SetPixels32(pixels);
-            tile.Apply(false, true);
-            mapTiles[key] = tile;
+            mapTiles[key] = pixels;
+            dialScale = 0;
         }
 
-        static void MapRect(Rect rect, Color color)
+        // 在逻辑坐标里合成圆盘，避免缩放矩阵与嵌套裁剪区域一起旋转。
+        void RefreshDial(Vector2 here, float scale)
         {
-            var previous = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = previous;
+            if (dialScale == scale && (here - dialOrigin).sqrMagnitude * scale * scale < 1) return;
+            dialOrigin = here;
+            dialScale = scale;
+            if (!dial) dial = new Texture2D(Diameter, Diameter, TextureFormat.RGBA32, false)
+                { wrapMode = TextureWrapMode.Clamp };
+            var blank = new Color32(20, 43, 46, 255);
+            for (int y = 0; y < Diameter; y++)
+            {
+                var z = (here.y + (79.5f - y) / scale) / 128;
+                int row = Mathf.FloorToInt(z);
+                int last = int.MinValue;
+                Color32[,] tile = null;
+                for (int x = 0; x < Diameter; x++)
+                {
+                    var u = (here.x + (x - 79.5f) / scale) / 128;
+                    int col = Mathf.FloorToInt(u);
+                    if (col != last)
+                    {
+                        last = col;
+                        mapTiles.TryGetValue(new Vector2Int(col, row), out tile);
+                    }
+                    var n = tile?.GetLength(0) ?? 0;
+                    dialPixels[y * Diameter + x] = tile == null ? blank :
+                        tile[(int)((z - row) * n), (int)((u - col) * n)];
+                }
+            }
+            dial.SetPixels32(dialPixels);
+            dial.Apply(false);
         }
 
-        static void MapLine(Vector2 start, Vector2 end, float width, Color color)
+        static void Disc(Vector2 p, float r, Color color) =>
+            Ink(new Rect(p.x-r, p.y-r, 2*r, 2*r), color, r);
+
+        static void MapLine(Vector2 from, Vector2 to, float thickness, Color color)
         {
-            var delta = end - start;
+            var d = to - from;
             var matrix = GUI.matrix;
-            GUIUtility.RotateAroundPivot(Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg, start);
-            MapRect(new Rect(start.x, start.y - width * .5f, delta.magnitude, width), color);
+            GUI.matrix = matrix * Matrix4x4.TRS(from, Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg), Vector3.one);
+            Ink(new Rect(0, -thickness/2, d.magnitude, thickness), color, thickness/2);
             GUI.matrix = matrix;
+        }
+
+        static void Jewel(Vector2 p, float radius)
+        {
+            var matrix = GUI.matrix;
+            GUI.matrix = matrix * Matrix4x4.TRS(p, Quaternion.Euler(0, 0, 45), Vector3.one);
+            Ink(new Rect(-radius, -radius, radius*2, radius*2), VitalPanel, 1);
+            radius -= 2;
+            Ink(new Rect(-radius, -radius, radius*2, radius*2), MapGold, 1);
+            GUI.matrix = matrix;
+        }
+
+        void DrawDial(float width, Vector2 here, Vector2 facing, Vector2 delta)
+        {
+            var center = new Vector2(width - 112, 109);
+            float scale = delta.magnitude < 35 ? 2 : .5f;
+            RefreshDial(here, scale);
+            Disc(center, 87, VitalPanel);
+            Disc(center, 84, VitalGold);
+            Disc(center, 83, VitalPanel);
+            GUI.DrawTexture(new Rect(center.x-80, center.y-80, Diameter, Diameter), dial,
+                ScaleMode.StretchToFill, true, 0, Color.white, 0, 80);
+            for (int i = 0; i < 24; i++)
+            {
+                float angle = i * Mathf.PI / 12;
+                var radial = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                MapLine(center + radial * 80, center + radial * (i % 6 == 0 ? 72 : 77), 1.5f, VitalGold);
+            }
+            foreach (var site in mapPoints)
+            {
+                var point = (site - here) * scale;
+                if (point.magnitude is > 10 and < 70) Disc(center + point, 3, Color.white);
+            }
+            if (views.NearbyItem != null)
+            {
+                var item = views.ItemPosition;
+                var relative = new Vector2(item.x, -item.z) - here;
+                Disc(center + relative.normalized * 17, 3, MapJade);
+            }
+            var offset = Vector2.ClampMagnitude(delta * scale, 66);
+            for (float d = 14; d < offset.magnitude - 8; d += 7)
+                Disc(center + offset.normalized * d, 1.8f, MapGold);
+            if (offset.magnitude > 10) Jewel(center + offset, 7);
+            Disc(center, 12, VitalPanel);
+            var side = Vector2.Perpendicular(facing) * 6;
+            var tip = center + facing * 9;
+            MapLine(tip, center - facing * 5 + side, 3.5f, MapJade);
+            MapLine(tip, center - facing * 5 - side, 3.5f, MapJade);
+            Disc(center + Vector2.up * -82, 12, VitalPanel);
+            GUI.Label(new Rect(center.x-16, 15, 32, 24), "北", mapLabel);
+            Ink(new Rect(center.x-43, 177, 86, 22), VitalPanel, 11);
+            GUI.Label(new Rect(center.x-43, 177, 86, 22), scale > 1 ? "半径 40 米" : "半径 160 米", mapLabel);
+            Ink(new Rect(center.x-96, 204, 192, 24), VitalPanel, 12);
+            GUI.Label(new Rect(center.x-96, 204, 192, 24), "M 换地标    Home 回主线", mapLabel);
         }
 
         void DrawMap()
         {
-            if (panel || !Cultivation || !loop.Ready || qa != null || campaignQa != null ||
+            if (panel || !Cultivation || !loop.Ready || qa != null ||
                 Event.current.type != EventType.Repaint) return;
-            mapLabel ??= new GUIStyle(body) { fontSize = 13, alignment = TextAnchor.MiddleCenter, wordWrap = false,
-                normal = { textColor = new Color(.89f,.95f,.91f) } };
-            mapHeading ??= new GUIStyle(mapLabel) { fontSize = 15, normal = { textColor = MapGold } };
-            var snapshot = loop.Clock.Latest;
-            var here = MapXZ(snapshot["player"]["pos"]);
-            var target = MapDestination(snapshot, here, out string hint);
+            mapLabel ??= new GUIStyle(vitalLabel) { alignment = TextAnchor.MiddleCenter, fontSize = 13 };
+            mapHeading ??= new GUIStyle(mapLabel) { fontSize = 17, normal = { textColor = MapGold } };
+            var state = loop.Clock.Latest;
+            var here = MapXZ(state["player"]["pos"]);
+            var target = MapDestination(state, here, out string hint);
             var delta = mapPoints[(int)target] - here;
             var distance = delta.magnitude;
             var facing = new Vector2(cameraRig.Forward.x, -cameraRig.Forward.z);
-            float turn = Vector2.SignedAngle(facing, delta);
-            string steer = distance < 1 ? "已到达" : Mathf.Abs(turn) < 6 ? "直行" :
-                $"{(turn > 0 ? "右转" : "左转")}{Mathf.RoundToInt(Mathf.Abs(turn))}°";
+            var turn = Vector2.SignedAngle(facing, delta);
+            var width = Screen.width / GUI.matrix.m00;
+            DrawDial(width, here, facing, delta);
+
             var bearing = MapCompass[(Mathf.RoundToInt(Mathf.Atan2(delta.x, -delta.y) / (Mathf.PI / 4)) + 8) % 8];
-            const float width = 204, height = 116;
-            var origin = new Vector2(Screen.width / GUI.matrix.m00 - width - 20, 16);
-            GUI.BeginGroup(new Rect(origin.x, origin.y, width, height + 104));
-            MapRect(new Rect(0,0,width,height+104), new Color(.035f,.1f,.12f,.93f));
-            GUI.Label(new Rect(0,2,width,24), (mapSelection < 0 ? "主线 · " : "地标 · ") +
-                MapSites[(int)target].name, mapHeading);
-            GUI.BeginGroup(new Rect(4,28,width-8,height));
-            var center = new Vector2((width - 8) * .5f, height * .5f);
-            float scale = distance < 35 ? 2f : .5f;
-            foreach (var pair in mapTiles)
+            // 距离只用于转向。是否可操作由世界返回的交互决定，包含高度差与机关进度。
+            var near = distance <= 4;
+            var choice = campaignChoices.Count > 0 ? campaignChoices[campaignChoice] : default;
+            var kind = choice.Action?.Value<string>("kind");
+            if (target is Site.Port or Site.Sea or Site.Abyss or Site.Trial or Site.Hall or Site.Core)
             {
-                Vector2 p = center + ((Vector2)pair.Key * 128 - here) * scale;
-                GUI.DrawTexture(new Rect(p.x, p.y, 128 * scale, 128 * scale), pair.Value);
+                near = target switch
+                {
+                    Site.Port or Site.Sea => kind == "teleport",
+                    Site.Core => kind is "break_formation" or "claim_ruin",
+                    _ => kind == "pass_ruin_gate"
+                };
+                if (near) hint = "按 K " + choice.Label;
             }
-            for (var i = 0; i < mapPoints.Length; i++)
+            if (target is Site.Sword or Site.Permit)
             {
-                var pos = center + (mapPoints[i] - here) * scale;
-                MapRect(new Rect(pos.x-2,pos.y-2,4,4), Color.white);
+                var id = target == Site.Sword ? MapSword : MapPermit;
+                near = views.NearbyItem == id && views.ItemDistance <= PickupReach;
+                if (near && views.Carried != null) hint = $"先按 E 投出{ItemName(views.Carried)}";
+                if (choice.Action?.Value<string>("item") == MapSword)
+                {
+                    near = true;
+                    hint = "按 K " + choice.Label;
+                }
             }
-            MapRect(new Rect(4,4,22,21), new Color(0,0,0,.58f));
-            GUI.Label(new Rect(4,4,22,21), "北", mapLabel);
-            MapRect(new Rect(4,height-27,54,24), new Color(0,0,0,.58f));
-            GUI.Label(new Rect(4,height-27,54,20), scale > 1 ? "20 米" : "80 米", mapLabel);
-            MapRect(new Rect(11,height-8,40,2), Color.white);
-            var offset = delta * scale;
-            var edge = Mathf.Max(Mathf.Abs(offset.x) / (center.x - 7), Mathf.Abs(offset.y) / (center.y - 7));
-            if (edge > 1) offset /= edge;
-            if (offset.magnitude > 9) MapLine(center, center + offset, 1.5f, MapGold);
-            MapRect(new Rect(center.x+offset.x-4,center.y+offset.y-4,8,8), MapGold);
-            var side = Vector2.Perpendicular(facing) * 5;
-            var tip = center + facing * 8;
-            MapLine(tip, center - facing * 4 + side, 3, MapJade);
-            MapLine(tip, center - facing * 4 - side, 3, MapJade);
-            GUI.EndGroup();
-            GUI.Label(new Rect(0,height+29,width,20), $"{bearing}  {distance:F1} 米   {steer}", mapHeading);
-            GUI.Label(new Rect(0,height+52,width,21), hint, mapLabel);
-            GUI.Label(new Rect(0,height+77,width,21), "M 换地标   Home 回主线", mapLabel);
-            GUI.EndGroup();
+            var aligned = Mathf.Abs(turn) < 5;
+            var steer = aligned ? "沿金标按 W 前行" :
+                $"按 T 对准目标   或按住右键向{(turn > 0 ? "右" : "左")}转 {Mathf.Abs(turn):0}°";
+            if (distance < 6 && flying)
+            {
+                near = true;
+                hint = "按 Ctrl 下降，近地按 F 收剑";
+            }
+            else if (!near && distance < 6)
+                steer = aligned ? "轻按 W 靠近，停稳后交互" : "按 T 对准目标，轻按 W 靠近";
+            else if (near && target is Site.Eye or Site.Cave) hint = PracticeHint();
+            var task = mapSelection < 0 ? "主线" : "地标";
+            if (mapSelection < 0 && mapClaimed) task = "取鼎完成";
+            var center = width / 2;
+            Ink(new Rect(center-156, 16, 312, 64), VitalPanel, 12);
+            GUI.Label(new Rect(center-154, 21, 308, 26),
+                $"{task} · {MapSites[(int)target].name}    {bearing}  {distance:0.#} 米", mapHeading);
+            GUI.Label(new Rect(center-154, 47, 308, 25), near ? hint : steer, mapLabel);
+            if (near || distance < .1f) return;
+
+            // 视野内投影目标方位，视野外将指针贴到对应一侧。
+            var point = sceneCamera.WorldToViewportPoint(sceneCamera.transform.position +
+                new Vector3(delta.x, 0, -delta.y));
+            var x = point.z > 0 ? point.x * width : turn > 0 ? width : 0;
+            var h = Screen.height / GUI.matrix.m11;
+            var y = Mathf.Clamp((1 - point.y) * h - 42, 144, h * .33f);
+            if (x < 48 || x > width-48)
+            {
+                var dir = x < 48 ? -1 : 1;
+                var tip = new Vector2(dir < 0 ? 30 : width-30, h * .49f);
+                Disc(tip, 20, VitalPanel);
+                MapLine(tip + new Vector2(dir*6,0), tip + new Vector2(-dir*5, -10), 4, MapGold);
+                MapLine(tip + new Vector2(dir*6,0), tip + new Vector2(-dir*5, 10), 4, MapGold);
+                return;
+            }
+            y = Mathf.Max(y, x > width-220 ? 257 : x < 310 ? 238 : 144);
+            Ink(new Rect(x-5, y, 10, 48), new Color(1,.74f,.24f,.22f), 5);
+            Ink(new Rect(x-1, y, 2, 48), MapGold, 1);
+            Jewel(new Vector2(x, y), 9);
         }
     }
 }
