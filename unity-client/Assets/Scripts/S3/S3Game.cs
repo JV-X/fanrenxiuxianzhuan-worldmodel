@@ -96,6 +96,7 @@ namespace S3
 
         void Begin(long seed)
         {
+            ResetAscension();
             StopAllCoroutines();
             ReleaseValley();
             ReleaseMap();
@@ -166,6 +167,7 @@ namespace S3
         bool loadingSave;
         void ResetFeedback()
         {
+            ResetAscension();
             StopAllCoroutines();
             wasFlying = sentFlight = false;
             if (loadingSave) SetPanel(false);
@@ -200,7 +202,7 @@ namespace S3
             var position = loop.Clock.SamplePosition(now);
             Shader.SetGlobalVector("_S3WorldCenter", position);
             var velocity = S3Wire.ToUnity(state["player"]["vel"]);
-            views.RenderPlayer(position, state["player"], velocity, loop.Clock.SampleWind(now), now, state["cultivation"]?.Value<bool>("meditating") == true);
+            views.RenderPlayer(position, state["player"], velocity, loop.Clock.SampleWind(now), now, ascending || state["cultivation"]?.Value<bool>("meditating") == true);
             qa?.FrameCamera(cameraRig, state, Time.unscaledDeltaTime);
             UpdateValley();
             cameraRig.Follow(position, Time.unscaledDeltaTime, reposition, stream.Clearance);
@@ -218,7 +220,7 @@ namespace S3
             if (keyboard.escapeKey.wasPressedThisFrame) SetPanel(!panel);
             movement = Vector3.zero;
             boost = crouch = run = false;
-            if (panel || !loop.Ready) return;
+            if (panel || !loop.Ready || ascending) return;
             if (Cultivation && ReadPack(keyboard)) return;
             if (Cultivation) ReadMapInput();
 
@@ -439,6 +441,10 @@ namespace S3
                     ReceiveSense(sense);
                     continue;
                 }
+                if (result.Value<string>("kind") is "breakthrough" or "initiate_practice"
+                    && result.Value<bool>("applied") && result.Value<string>("event_id") is string milestone
+                    && ascensions.Add(milestone))
+                    StartCoroutine(Ascend(result.Value<int>("realm")));
                 if (result.Value<string>("spell") is string element && result.Value<bool>("applied"))
                 {
                     if (result.Value<string>("phase") == "windup")
