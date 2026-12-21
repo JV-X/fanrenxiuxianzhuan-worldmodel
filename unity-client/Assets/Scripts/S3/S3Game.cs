@@ -96,6 +96,7 @@ namespace S3
 
         void Begin(long seed)
         {
+            StopAllCoroutines();
             ReleaseValley();
             ReleaseMap();
             loop?.Dispose();
@@ -165,6 +166,7 @@ namespace S3
         bool loadingSave;
         void ResetFeedback()
         {
+            StopAllCoroutines();
             wasFlying = sentFlight = false;
             if (loadingSave) SetPanel(false);
             cultivationNotice = loadingSave ? "读取成功" : "";
@@ -225,10 +227,10 @@ namespace S3
                 {
                     if (loop.CanCultivate("magic") && Mouse.current.leftButton.wasPressedThisFrame)
                     {
-                        if (views.TargetUnderCrosshair(sceneCamera, out var spellTarget))
-                            loop.Cultivate("magic", new JObject { ["kind"] = "begin_cast", ["spell"] = Spells[selectedSpell].rule,
-                                ["target"] = spellTarget, ["strength"] = 1.0 });
-                        else cultivationNotice = "术法需要准星对准实体";
+                        var target = views.SpellAim(sceneCamera, out var point, out var distance, out var label);
+                        if (label != null && distance > 32f) cultivationNotice = $"{label}超出 32 米射程";
+                        else loop.Cultivate("magic", new JObject { ["kind"] = "begin_cast", ["spell"] = Spells[selectedSpell].rule,
+                            ["target"] = target, ["aim"] = S3Wire.ToWorld(point), ["strength"] = 1.0, ["windup_ticks"] = 5 });
                     }
                 }
                 else if (Aim(out var aim))
@@ -434,6 +436,16 @@ namespace S3
                     ReceiveSense(sense);
                     continue;
                 }
+                if (result.Value<string>("spell") is string element && result.Value<bool>("applied"))
+                {
+                    if (result.Value<string>("phase") == "windup")
+                        effects.Sparks(views.Hand, element);
+                    else if (result["endpoint"] != null)
+                        StartCoroutine(effects.Cast(views.Hand, S3Wire.ToUnity(result["endpoint"]), element,
+                            result.Value<string>("target") != "@point"));
+                    cultivationNotice = "";
+                    continue;
+                }
                 var name = result.Value<string>("kind") switch
                 {
                     "initiate_practice" => "引气", "breakthrough" => "突破", "probe_spirit" => "神识探查",
@@ -460,6 +472,11 @@ namespace S3
                     "event_closed" => "秘境尚未开启",
                     "entrance_out_of_reach" => "请靠近秘境入口",
                     "insufficient_mana" => "灵力不足",
+                    "realm_too_low" => "境界不足，先在灵眼按 N 引气",
+                    "blocked" => "术法被阻挡", "interrupted" => "施法被打断",
+                    "out_of_range" => "超出 32 米射程", "miss" => "目标已离开落点",
+                    "busy" or "duplicate" or "cooldown" => "请等本次施法结束",
+                    "invalid_target" => "目标已失效",
                     "plant_immature" => "灵草尚未成熟",
                     "plant_mature" => "灵草已经成熟",
                     "dose_unavailable" => "小绿瓶尚无可用的绿液",

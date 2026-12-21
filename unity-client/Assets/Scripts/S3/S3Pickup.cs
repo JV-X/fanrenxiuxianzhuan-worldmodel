@@ -9,7 +9,7 @@ namespace S3
         string pickupMessage, pendingPickup;
         float pickupMessageUntil;
 
-        static string ItemName(string id) => S5WorldArt.StoryAsset(id) switch
+        internal static string ItemName(string id) => S5WorldArt.StoryAsset(id) switch
         {
             "ep003-green-vial" => "小绿瓶",
             "outer-sea-permit" => "外海传送凭证",
@@ -67,6 +67,14 @@ namespace S3
             var x = Screen.width * .5f / scale;
             var y = Screen.height * .5f / scale;
             bool aimed = views.TargetUnderCrosshair(sceneCamera, out _);
+            if (Cultivation)
+            {
+                views.SpellAim(sceneCamera, out _, out var metres, out var label);
+                aimed = label != null && metres <= 32f;
+                if (label != null)
+                    GUI.Label(new Rect(x - 100, y + 16, 240, 28),
+                        $"{label}  {metres:F1} 米  {(aimed ? "左键施法" : "超出射程")}", body);
+            }
             var color = aimed ? new Color(1f, .8f, .32f) : Color.white;
             // 四条带深色轮廓的短线，中间留空，便于对准小目标。
             for (int i = -1; i <= 1; i += 2)

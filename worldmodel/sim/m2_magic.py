@@ -448,14 +448,15 @@ def cast_rejection(world: WorldState, action: dict, *, check_duplicate: bool = T
     skill = _SPELLS[spell]
     if not can_cast(world):
         return "invalid_caster"
-    if (target is None or target is player or target.health <= 0. or target.integrity <= 0.
+    free = target_id == "@point" and "aim" in action and spell in {"fire", "water", "wood", "metal", "earth"}
+    if not free and (target is None or target is player or target.health <= 0. or target.integrity <= 0.
             or target.container_id is not None or chunk_at(target.pos[0], target.pos[2]) in world.offscreen_coords):
         return "invalid_target"
     if strength <= 0.:
         return "zero_strength"
     if practice.realm < skill.realm:
         return "realm_too_low"
-    if dist(player.pos, target.pos) > _MAX_RANGE:
+    if dist(player.pos, vector3(action["aim"]) if free else target.pos) > _MAX_RANGE + 1e-5:
         return "out_of_range"
     state = world.magic_state
     if (check_duplicate and state is not None and world.tick == state.recent_tick
@@ -481,6 +482,17 @@ def apply_magic(world: WorldState, action: dict, *, thermal=reference_thermal) -
 
     practice = world.cultivation_practice
     player = world.entities["player"]
+    if target_id == "@point":
+        aim = vector3(action["aim"])
+        if dist(player.pos, aim) <= EPSILON:
+            return rejected("miss")
+        cost = strength * _SPELLS[spell].cost
+        practice.mana -= cost
+        practice.meditating = False
+        if world.magic_state is None:
+            world.magic_state = MagicState()
+        world.magic_state.record_cast(world.tick, (spell, target_id))
+        return result | {"applied": True, "mana_spent": cost, "endpoint": aim, "hit": False}
     target = world.entities[target_id]
     state = world.magic_state
     key = (spell, target_id)
@@ -495,6 +507,9 @@ def apply_magic(world: WorldState, action: dict, *, thermal=reference_thermal) -
     if contact is None or distance <= EPSILON:
         return rejected("miss")
     end = add(player.pos, scale(delta, contact.fraction))
+    barriers = getattr(world, "landmarks", None)
+    if barriers and barriers.sweep(player.pos, end, (.015, .015, .015)) < 1.:
+        return rejected("blocked")
     geometry = _geometry_view(world, player.pos, end)
     ignore = {player.id, target.id}
     if spell == "metal":

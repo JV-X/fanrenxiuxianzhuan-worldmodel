@@ -265,6 +265,49 @@ namespace S3
             return line.gameObject;
         }
 
+        static Color Element(string element) => element switch
+        {
+            "metal" => new Color(1f,.84f,.32f), "wood" => new Color(.32f,1f,.42f),
+            "water" => new Color(.25f,.73f,1f), "earth" => new Color(.92f,.55f,.18f),
+            _ => new Color(1f,.23f,.06f)
+        };
+
+        public void Sparks(Vector3 pos, string element, float size = .14f)
+        {
+            var p = Particles("灵光", Element(element), .42f, size, 48);
+            p.transform.position = pos;
+            var shape = p.shape;
+            shape.radius = size;
+            var main = p.main;
+            main.loop = false;
+            main.startSpeed = size * 5;
+            p.Emit(38);
+            UnityEngine.Object.Destroy(p.gameObject, .6f);
+        }
+
+        public System.Collections.IEnumerator Cast(Vector3 from, Vector3 to, string element, bool hit)
+        {
+            var node = new GameObject("术法轨迹");
+            node.transform.SetParent(root, false);
+            UnityEngine.Object.Destroy(node, 1f);
+            var line = node.AddComponent<LineRenderer>();
+            line.sharedMaterial = bolt;
+            line.startColor = Element(element);
+            line.endColor = Color.white;
+            line.startWidth = .025f;
+            line.endWidth = .15f;
+            line.positionCount = 2;
+            float duration = Mathf.Clamp(Vector3.Distance(from,to)/55f, .12f, .48f);
+            for (float t = 0; t < 1; t += Time.deltaTime / duration)
+            {
+                line.SetPosition(0, Vector3.Lerp(from, to, t-.38f));
+                line.SetPosition(1, Vector3.Lerp(from, to, t));
+                yield return null;
+            }
+            UnityEngine.Object.Destroy(node);
+            if (hit) Sparks(to, element, .35f);
+        }
+
         GameObject SoulEscape(Vector3 pos)
         {
             var particles = Particles("元婴遁出", new Color(1f, .78f, .33f, .86f), 1.3f, .16f, 48);

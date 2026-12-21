@@ -99,7 +99,7 @@ class CastQueue:
         if reason is not None:
             return result | {"reason": reason}
 
-        aim = vector3(action.get("aim", world.entities[target_id].pos))
+        aim = vector3(action["aim"] if "aim" in action else world.entities[target_id].pos)
         release_tick = world.tick + action.get("windup_ticks", _DEFAULT_WINDUP_TICKS)
         self.pending = _Intent(spell, target_id, float(action["strength"]), aim, release_tick,
                                action.get("allow_overdraw", False))
@@ -113,6 +113,8 @@ class CastQueue:
                 or impact >= _INTERRUPT_IMPULSE):
             self.pending = None
             self.ready_tick = world.tick + 1
+            if getattr(world, "landmarks", None):
+                return [{"spell": intent.spell, "target": intent.target, "applied": False, "reason": "interrupted"}]
             return []
         if world.tick < intent.release_tick:
             return []
@@ -120,4 +122,6 @@ class CastQueue:
         self.pending = None
         self.ready_tick = world.tick + 1
         result = release_spell(world, intent.to_action())
+        if getattr(world, "landmarks", None):
+            return [result | {"phase": "released", "endpoint": intent.aim}]
         return [result | {"phase": "released"}] if result["applied"] else []

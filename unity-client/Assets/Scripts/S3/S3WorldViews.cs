@@ -34,6 +34,7 @@ namespace S3
         readonly Dictionary<Collider, string> targets = new();
         readonly HashSet<string> present = new();
         readonly List<string> removed = new();
+        Vector3 anchorPosition;
         string pose;
         float previousHealth = 100;
         S0Ragdoll ragdoll;
@@ -145,7 +146,7 @@ namespace S3
             NearbyItem = null;
             ItemDistance = 6f;
             var tick = snapshot.Value<long>("tick");
-            var anchor = S3Wire.ToUnity(snapshot["player"]["pos"]);
+            var anchor = anchorPosition = S3Wire.ToUnity(snapshot["player"]["pos"]);
             SyncSwordArray(snapshot["s5_sword_array"]);
             foreach (var entity in snapshot["entities"])
             {
@@ -514,6 +515,34 @@ namespace S3
             id = null;
             return Physics.Raycast(ray, out var hit, 12, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 && targets.TryGetValue(hit.collider, out id);
+        }
+
+        public Vector3 Hand => animator && animator.isHuman && animator.GetBoneTransform(HumanBodyBones.RightHand) is Transform hand
+            ? hand.position : player.transform.position + Vector3.up;
+
+        public string SpellAim(Camera camera, out Vector3 point, out float distance, out string label)
+        {
+            var origin = anchorPosition;
+            var ray = camera.ViewportPointToRay(new Vector3(.5f, .5f));
+            var found = Physics.Raycast(ray, out var hit, 64f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            point = found ? hit.point : ray.GetPoint(48);
+            label = null;
+            distance = Vector3.Distance(origin, point);
+            if (found && targets.TryGetValue(hit.collider, out var id) && entityIndex.TryGetValue(id, out var entity)
+                && entity.Value<string>("attached_to") != "player")
+            {
+                point = S3Wire.ToUnity(entity["pos"]);
+                distance = Vector3.Distance(origin, point);
+                label = id.EndsWith("yellow-maple-practice-post", StringComparison.Ordinal) ? "练功桩" :
+                    entity.Value<string>("kind") switch
+                    {
+                        "pine" => "松树", "rock" or "trial_rock" => "岩石", "crate" => "木箱",
+                        "shed" => "药棚", "pillar" => "阵柱", "character" => "修士", _ => S3Game.ItemName(id)
+                    };
+                return id;
+            }
+            point = origin + Vector3.ClampMagnitude(point-origin, 31.8f);
+            return "@point";
         }
 
         S3MeditationPose meditation;
