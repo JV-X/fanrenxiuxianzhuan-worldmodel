@@ -713,6 +713,13 @@ class Ecology:
         transmission = space.transmission(actor.position, next_position, 'physical')
         if transmission < 1.:
             next_position = add(actor.position, scale(direction, travel * transmission))
+        barriers = getattr(space.world, "landmarks", None)
+        if barriers and actor.id.startswith("m2:story:") and transmission:
+            next_position = barriers.steer(actor, direction, travel * transmission, space)
+            if next_position != actor.position:
+                direction = _direction(subtract(next_position, actor.position))
+            else:
+                transmission = 0.
         if not transmission or space.blocked(actor.position, next_position, ignore=(actor.id,)):
             if intent.kind == 'patrol':
                 actor.waypoint = (actor.waypoint + 1) % (len(actor.waypoints) or len(_CARDINALS))

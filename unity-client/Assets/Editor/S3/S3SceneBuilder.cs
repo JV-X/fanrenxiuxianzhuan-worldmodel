@@ -103,6 +103,7 @@ namespace S3
             var art = Resources.Load<S5WorldArt>("S5WorldArt");
             if (!art || !art.HasCompleteLibrary)
                 throw new InvalidOperationException("请先装入 S4 地图、角色、群演、四态件与道具交接清单");
+            S6CollisionBake.Bake();
             Prepare();
             BuildPlayer("凡人修仙世界", "com.fanren.m2", "-buildOutput", BuildTarget.StandaloneOSX);
         }
@@ -112,6 +113,7 @@ namespace S3
             var art = Resources.Load<S5WorldArt>("S5WorldArt");
             if (!art || !art.HasCompleteLibrary)
                 throw new InvalidOperationException("请先装入 S4 地图、角色、群演、四态件与道具交接清单");
+            S6CollisionBake.Bake();
             Prepare();
             BuildPlayer("凡人修仙世界", "com.fanren.m2", "-buildOutput", BuildTarget.StandaloneWindows64);
         }

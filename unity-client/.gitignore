@@ -11,3 +11,5 @@
 /.unity-lab-lock/
 /Assets/S3Generated/
 /Assets/S3Generated.meta
+
+/Assets/StreamingAssets/landmarks.bytes*

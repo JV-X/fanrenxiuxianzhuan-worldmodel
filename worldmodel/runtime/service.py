@@ -343,6 +343,19 @@ class SimulationService:
             from worldmodel.runtime.s5_campaign import bind as bind_campaign
 
             bind_campaign(scene)
+            from os import getenv
+            from worldmodel.runtime.s5_campaign import enabled
+
+            if enabled(scene) and (path := getenv("S6_LANDMARKS")):
+                from worldmodel.sim.landmark_collision import LandmarkCollision
+
+                world = simulator.world
+                barriers = world.landmarks = LandmarkCollision(world, path)
+                player = world.entities["player"]
+                player.pos = barriers.nearest(player.pos, player.half)
+                for actor in scene.components["ecology"].creatures.values():
+                    if actor.alive and actor.id.startswith("m2:story:"):
+                        actor.position = barriers.nearest(actor.position)
         self.close()
         self._simulator = simulator
         self._chunks = chunks

@@ -362,6 +362,9 @@ def _destroyed(artifact: str, entity: Entity | None) -> dict:
 
 def _landing_surface(world: WorldState, position: Position, half: Position) -> bool:
     x, y, z = position
+    barriers = getattr(world, "landmarks", None)
+    if barriers and barriers.sweep(position, position, half) < 1.:
+        return False
     foot = y - half[1]
     for dx, dz in ((0., 0.), (-half[0], -half[2]), (-half[0], half[2]),
                    (half[0], -half[2]), (half[0], half[2])):

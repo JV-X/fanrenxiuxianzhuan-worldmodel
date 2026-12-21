@@ -812,6 +812,21 @@ def _advance_swept(
             if body.id in destroyed or not _alive(body):
                 continue
             motion = movements[body.id]
+            barriers = getattr(world, "landmarks", None)
+            if body.id == "player" and barriers and motion != ZERO_VECTOR:
+                hit = barriers.sweep(body.pos, add(body.pos, motion), body.half)
+                if hit < 1.:
+                    # 分轴滑行仍交给下方实体扫掠，不能绕过世界中的可破坏物。
+                    for axis in sorted(range(3), key=lambda i: -abs(motion[i])):
+                        slide = tuple(0. if i == axis else v for i, v in enumerate(motion))
+                        if slide != ZERO_VECTOR and barriers.sweep(body.pos, add(body.pos, slide), body.half) == 1.:
+                            motion = slide
+                            body.vel = tuple(0. if i == axis else v for i, v in enumerate(body.vel))
+                            break
+                    else:
+                        motion = scale(motion, max(0., hit - .0001))
+                        body.vel = ZERO_VECTOR
+                    movements[body.id] = motion
             for peer in solids:
                 if peer.id in destroyed or (not peer.static and peer.id <= body.id):
                     continue

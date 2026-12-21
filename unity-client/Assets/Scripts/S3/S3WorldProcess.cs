@@ -47,6 +47,8 @@ namespace S3
                 StandardErrorEncoding = new UTF8Encoding(false),
                 CreateNoWindow = true,
             };
+            var solids = Path.Combine(UnityEngine.Application.streamingAssetsPath, "landmarks.bytes");
+            if (File.Exists(solids)) options.EnvironmentVariables["S6_LANDMARKS"] = solids;
             options.EnvironmentVariables["PYTHONNOUSERSITE"] = "1";
             options.EnvironmentVariables["PYTHONDONTWRITEBYTECODE"] = "1";
             options.EnvironmentVariables["PYTHONUTF8"] = "1";
