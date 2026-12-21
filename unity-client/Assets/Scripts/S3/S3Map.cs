@@ -176,6 +176,8 @@ namespace S3
                 Site.Permit when sword => "靠近后按 E 收入凭证",
                 Site.Permit => "按 E 拾取外海凭证",
                 Site.Port or Site.Sea => "持凭证按 E 传送",
+                Site.Entrance when Vector2.Distance(here, mapPoints[(int)Site.Sea]) < 12 &&
+                    snapshot["player"]["pos"][1].Value<float>() < 82 => "在阵台按 F，按住空格升过围墙再前行",
                 Site.Blood or Site.Entrance => "开放时按 J 入境",
                 Site.Abyss or Site.Trial or Site.Hall => "到达机关后按 E",
                 Site.Core => "按 E 破阵、取鼎",

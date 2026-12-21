@@ -461,12 +461,21 @@ namespace S3
                 Part.SwordApproach => ApproachItem(SwordSet, AtCurrentGround(KuixingSwordCase), true),
                 Part.PortApproach => Flight(Portal(Port), true),
                 Part.PermitPickup => ApproachItem(Permit, Portal(Port), false),
-                Part.XutianApproach => Flight(AtCurrentGround(XutianEntrance), true),
+                Part.XutianApproach => LeaveTransportHall(),
                 Part.GateApproach => Flight(GatePosition(), true),
                 Part.CoreApproach => Flight(CorePosition, true),
                 _ => null,
             };
             return action == null ? new JArray() : new JArray(action);
+        }
+
+        JObject LeaveTransportHall()
+        {
+            // 外海阵台四周有墙，先从阵台上方的净空升起，再朝秘境飞行。
+            var start = Portal(SeaPort);
+            if (PlanarDistance(position, start) < 12f && position.y < start.y + 30f)
+                return Flight(start + Vector3.up * 36f, false);
+            return Flight(AtCurrentGround(XutianEntrance), true);
         }
 
         JObject Walk(Vector3 target)
@@ -677,6 +686,8 @@ namespace S3
                 foreach (int ms in new[] { 500, 2400, 3400, 4400, 5200, 6100, 7100 })
                     captures.Add((now + ms / 1000d, $"{seenTick}-结婴-{ms}ms"));
             }
+            else if (part == Part.PortApproach && formedArray)
+                captures.Add((now + 1.2, $"{seenTick}-收阵御剑"));
             else if (part is Part.Cultivate or Part.PracticeMagic or Part.SwordRelease
                      or Part.PortReturn or Part.Claim or Part.Save)
                 captures.Add((now + .12, $"{seenTick}-{part}"));

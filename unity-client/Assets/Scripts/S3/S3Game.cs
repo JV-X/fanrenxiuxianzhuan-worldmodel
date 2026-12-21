@@ -518,7 +518,7 @@ namespace S3
                     "plant_immature" => "灵草尚未成熟",
                     "plant_mature" => "灵草已经成熟",
                     "dose_unavailable" => "小绿瓶尚无可用的绿液",
-                    string reason when name is ("传送" or "通关" or "破阵" or "取鼎") && !string.IsNullOrEmpty(reason) => reason,
+                    string reason when name is ("传送" or "通关" or "破阵" or "取鼎" or "收回法宝" or "祭宝") && !string.IsNullOrEmpty(reason) => reason,
                     _ => name + "条件未满足",
                 };
             }
