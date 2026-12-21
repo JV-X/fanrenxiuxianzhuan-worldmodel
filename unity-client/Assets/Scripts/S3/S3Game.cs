@@ -249,7 +249,15 @@ namespace S3
                         Queue("impact", strike.Replace(":rock_fuel:", ":trial_rock:"), amount: 80000, source: "player");
                 }
             }
-            if (keyboard.eKey.wasPressedThisFrame) HandlePickup();
+            if (keyboard.eKey.wasPressedThisFrame)
+            {
+                if (!Cultivation || views.Carried != null || views.ItemDistance <= PickupReach || !TryChoice("E"))
+                    HandlePickup();
+            }
+            if (Cultivation && keyboard.qKey.wasPressedThisFrame && !TryChoice("Q"))
+                cultivationNotice = views.GardenHint ?? "附近没有可使用的法宝目标";
+            if (Cultivation && keyboard.rKey.wasPressedThisFrame && !TryChoice("R"))
+                cultivationNotice = "请先祭起青竹蜂云剑";
 
             if (keyboard.fKey.wasPressedThisFrame && Cultivation && !flying &&
                 loop.Clock.Latest["cultivation"] is JObject flight && (flight.Value<int>("realm") == 0 || flight.Value<float>("mana") <= 2))
@@ -289,7 +297,7 @@ namespace S3
                         campaignChoice = (campaignChoice + campaignChoices.Count - 1) % campaignChoices.Count;
                     if (keyboard.downArrowKey.wasPressedThisFrame)
                         campaignChoice = (campaignChoice + 1) % campaignChoices.Count;
-                    if (keyboard.kKey.wasPressedThisFrame)
+                    if (campaignChoices.Count > 1 && keyboard.kKey.wasPressedThisFrame)
                     {
                         var choice = campaignChoices[campaignChoice];
                         loop.Cultivate(choice.Domain, (JObject)choice.Action.DeepClone());
@@ -467,11 +475,20 @@ namespace S3
                     }
                     continue;
                 }
+                if (result.Value<bool>("ok") && result.Value<string>("kind") is "apply_green_liquid" or "harvest_herb")
+                {
+                    bool growing = result.Value<string>("kind") == "apply_green_liquid";
+                    StartCoroutine(effects.Cast(growing ? views.Hand : views.PlantPoint,
+                        growing ? views.PlantPoint : views.PouchPoint, "wood", true));
+                }
+                if (result.Value<bool>("applied") && result.Value<string>("kind") is "pass_ruin_gate" or "claim_ruin" or "equip_relic")
+                    effects.Sparks(views.Hand, "metal", .42f);
                 var name = result.Value<string>("kind") switch
                 {
                     "initiate_practice" => "引气", "breakthrough" => "突破", "probe_spirit" => "神识探查",
                     "enter_event" => "入境", "teleport" => "传送", "pass_ruin_gate" => "通关",
                     "break_formation" => "破阵", "claim_ruin" => "取鼎", "harvest_herb" => "采药",
+                    "form_sword_array" => "展开剑阵", "detach_relic" => "收回法宝", "equip_relic" => "祭宝",
                     "apply_green_liquid" => "催熟", _ => result["spell"] == null ? null : "施法",
                 };
                 if (name == null) continue;
@@ -534,6 +551,23 @@ namespace S3
                     output.Add(new CampaignChoice(label, domain, action));
                 }
             }
+        }
+
+        static string ChoiceKey(CampaignChoice choice) => choice.Action?.Value<string>("kind") switch
+        {
+            "equip_relic" or "apply_green_liquid" => "Q",
+            "form_sword_array" or "detach_relic" => "R",
+            _ => "E"
+        };
+
+        bool TryChoice(string key)
+        {
+            if (campaignChoices.Count == 0) return false;
+            var choice = campaignChoices[campaignChoice];
+            if (ChoiceKey(choice) != key) choice = campaignChoices.Find(c => ChoiceKey(c) == key);
+            if (choice.Action == null) return false;
+            loop.Cultivate(choice.Domain, (JObject)choice.Action.DeepClone());
+            return true;
         }
 
         void ReadCampaignChoices(JObject reply)
@@ -615,9 +649,11 @@ namespace S3
             GUI.Label(strip, legend, stripStyle);
             if (campaignChoices.Count > 0)
             {
-                var select = campaignChoices.Count > 1 ? $"   ↑↓ {campaignChoice + 1}/{campaignChoices.Count}" : "";
-                DrawMessage(width, y - 32, $"K  {campaignChoices[campaignChoice].Label}{select}");
+                var choice = campaignChoices[campaignChoice];
+                var select = campaignChoices.Count > 1 ? $"   ↑↓ {campaignChoice + 1}/{campaignChoices.Count}  K 确认" : "";
+                DrawMessage(width, y - 32, $"{ChoiceKey(choice)}  {choice.Label}{select}");
             }
+            if (views.GardenHint != null && !packOpen) DrawMessage(width, y - 96, views.GardenHint);
             if (!string.IsNullOrEmpty(cultivationNotice)) DrawMessage(width, y - 64, cultivationNotice);
         }
 

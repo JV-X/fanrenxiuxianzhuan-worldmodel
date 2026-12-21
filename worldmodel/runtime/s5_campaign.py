@@ -412,6 +412,19 @@ def reset_equipment(entity, relics):
             relics.items[SWORD_SET]['array_active'] = False
 
 
+def garden_state(world, ledger):
+    resources = world.cultivation_runtime.components.get('resources')
+    garden = PREFIX + 'hundred-herb-garden'
+    plant = resources.plants.get(garden) if resources else None
+    if plant is None:
+        return None
+    bottle = resources.bottle
+    held = bottle is not None and bottle.held(ledger, world.tick)
+    return {'position': plant.position, 'progress': plant.progress, 'regrow_at': plant.regrow_at,
+            'generation': plant.generation, 'harvested': resources.inventory.get(plant.item, 0),
+            'charge': bottle.charge if held else None, 'drops': bottle.drops if held else 0}
+
+
 def interactions(world, ledger):
     scene = world.cultivation_runtime
     if not enabled(scene):

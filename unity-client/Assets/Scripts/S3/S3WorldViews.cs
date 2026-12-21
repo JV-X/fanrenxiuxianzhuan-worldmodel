@@ -21,6 +21,10 @@ namespace S3
         GameObject handItem;
         string handId;
         bool ownsSword;
+        GameObject plant, flower;
+        public string GardenHint { get; private set; }
+        public string InventoryHint { get; private set; }
+        public Vector3 PlantPoint { get; private set; }
         public Vector3 PouchPoint => pouch ? pouch.transform.position : player.transform.position + Vector3.up;
         readonly Animator animator;
         readonly S0HanLiWind cloth;
@@ -189,6 +193,7 @@ namespace S3
             ItemDistance = 6f;
             var tick = snapshot.Value<long>("tick");
             var anchor = anchorPosition = S3Wire.ToUnity(snapshot["player"]["pos"]);
+            Garden(snapshot["garden"], anchor, tick);
             SyncSwordArray(snapshot["s5_sword_array"]);
             foreach (var entity in snapshot["entities"])
             {
@@ -244,6 +249,65 @@ namespace S3
                 view.Root.SetActive(false);
                 S3ChunkStream.Release(view.Root);
             }
+        }
+
+        void Garden(JToken state, Vector3 anchor, long tick)
+        {
+            GardenHint = InventoryHint = null;
+            if (state is not JObject row)
+            {
+                if (plant) plant.SetActive(false);
+                return;
+            }
+            var charge = row.Value<float?>("charge");
+            string bottle = charge.HasValue ? (row.Value<int>("drops") > 0 ? "绿液一滴" : $"月华 {charge:P0}") : "未持小绿瓶";
+            InventoryHint = $"{bottle}    灵草 {row.Value<int>("harvested")} 株";
+            var pos = S3Wire.ToUnity(row["position"]);
+            var distance = Vector3.Distance(pos, anchor);
+            var until = row.Value<long?>("regrow_at");
+            float growth = row.Value<float>("progress");
+            PlantPoint = pos - Vector3.up * .38f;
+            if (distance <= 10)
+                GardenHint = until.HasValue ? $"灵草再生还需 {Mathf.CeilToInt((until.Value-tick)/24f)} 秒" :
+                    $"灵草  {distance:F1} 米    长势 {growth:P0}    {bottle}";
+            if (distance > 75 || until.HasValue)
+            {
+                if (plant) plant.SetActive(false);
+                return;
+            }
+            if (!plant)
+            {
+                plant = new GameObject("百草园灵草");
+                plant.transform.SetParent(root,false);
+                var stem = Shape(PrimitiveType.Cylinder, plant.transform, leaf);
+                stem.transform.localScale = new Vector3(.027f,.4f,.027f);
+                stem.transform.localPosition = Vector3.up*.4f;
+                for (int i = 0; i < 10; i++)
+                {
+                    var sprig = Shape(PrimitiveType.Sphere, plant.transform, leaf);
+                    var spin = Quaternion.Euler(0,i*137.5f,0);
+                    sprig.transform.localRotation = spin * Quaternion.Euler(-35,0,0);
+                    sprig.transform.localPosition = Vector3.up*(.14f+i*.053f) + spin*Vector3.forward*.13f;
+                    sprig.transform.localScale = new Vector3(.105f,.028f,.38f);
+                }
+                flower = new GameObject("灵花");
+                flower.transform.SetParent(plant.transform,false);
+                for (int i = 0; i < 6; i++)
+                {
+                    var petal = Shape(PrimitiveType.Sphere,flower.transform,stone);
+                    var spin = Quaternion.Euler(0,60*i,0);
+                    petal.transform.localPosition = Vector3.up*.82f + spin*Vector3.forward*.077f;
+                    petal.transform.localRotation = spin * Quaternion.Euler(-20,0,0);
+                    petal.transform.localScale = new Vector3(.11f,.045f,.2f);
+                    var tint = new MaterialPropertyBlock();
+                    tint.SetColor("_BaseColor", new Color(1,.83f,.32f));
+                    petal.GetComponent<Renderer>().SetPropertyBlock(tint);
+                }
+            }
+            plant.SetActive(true);
+            plant.transform.position = pos - Vector3.up*.875f;
+            plant.transform.localScale = Vector3.one * (.36f + growth*.8f);
+            flower.SetActive(growth >= 1);
         }
 
         void SyncSwordArray(JToken state)

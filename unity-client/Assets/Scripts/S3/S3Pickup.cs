@@ -71,7 +71,7 @@ namespace S3
             var list = views.Pack;
             var top = Mathf.Max(0, Mathf.Min(packIndex-4, list.Count-8));
             Ink(new Rect(x,90,380,328), VitalPanel, 12);
-            GUI.Label(new Rect(x+20,103,340,28), $"储物袋    {list.Count} 件                       Tab 关闭", body);
+            GUI.Label(new Rect(x+20,103,340,28), $"储物袋  {list.Count} 件    {views.InventoryHint}   Tab 关闭", body);
             if (list.Count == 0) GUI.Label(new Rect(x+20,155,320,25), "袋中暂无物品", body);
             for (int i=top; i<Mathf.Min(list.Count,top+8); ++i)
             {

@@ -691,6 +691,8 @@ class SimulationService:
                     from worldmodel.runtime.s5_campaign import SWORD_SET, enabled as campaign_enabled
 
                     if campaign_enabled(scene):
+                        from worldmodel.runtime.s5_campaign import garden_state
+                        snapshot['garden'] = garden_state(world, records.cultivation)
                         observations.append('campaign')
                         relics = scene.components['relics']
                         if array := relics.array_status(world, records.cultivation, SWORD_SET):

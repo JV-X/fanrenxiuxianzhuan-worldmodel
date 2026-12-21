@@ -89,7 +89,7 @@ namespace S3
             foreach (var ev in snapshot["transients"])
             {
                 var kind = ev.Value<string>("kind");
-                if (kind is not ("lightning" or "steam" or "water_entry" or "ice_break" or "dust" or "nascent_soul_omen" or "nascent_soul_escape")) continue;
+                if (kind is not ("lightning" or "steam" or "water_entry" or "ice_break" or "dust" or "nascent_soul_omen" or "nascent_soul_escape" or "formation_break" or "portal_travel")) continue;
                 var key = (ev.Value<long>("tick"), kind, ev.Value<string>("source"), ev.Value<string>("target"));
                 live.Add(key);
                 if (transients.ContainsKey(key)) continue;
@@ -97,6 +97,8 @@ namespace S3
                 if ((pos - player).sqrMagnitude > 22500) continue;
                 var effect = kind switch
                 {
+                    "formation_break" => Lightning(pos, key.Item1),
+                    "portal_travel" => CultivationOmen(pos),
                     "lightning" => Lightning(pos, key.Item1),
                     "nascent_soul_escape" => SoulEscape(pos),
                     "nascent_soul_omen" => CultivationOmen(pos),

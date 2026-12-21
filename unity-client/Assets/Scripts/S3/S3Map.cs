@@ -19,7 +19,7 @@ namespace S3
             ("虚天殿内门", new(6144, 2255)), ("虚天鼎阵眼", new(6153, 2313)),
             ("外海传送厅", new(7424, 1511)), ("天星城圣山", new(6272, 1152)),
             ("天星城水门", new(6144, 1110)), ("黄龙山防线", new(3328, 2560)),
-            ("金鼓原古战场", new(1920, 896)), ("百药园", new(1344, 448)),
+            ("金鼓原古战场", new(1920, 896)), ("百草园", new(1344, 448)),
             ("血色禁地入口", new(896, 552)), ("燕家堡", new(640, 320)),
             ("太南谷坊市", new(384, 128)), ("神手谷药庐", new(64, 64)),
         };
@@ -155,6 +155,7 @@ namespace S3
                     else permit = held;
                     if (!held) mapPoints[(int)(isSword ? Site.Sword : Site.Permit)] = MapXZ(entity["pos"]);
                 }
+            if (snapshot["garden"]?["position"] is JArray herb) mapPoints[(int)Site.Garden] = MapXZ(herb);
             mapArray |= snapshot["s5_sword_array"] is JObject;
             if (Vector2.Distance(here, mapPoints[(int)Site.Sea]) < 20) mapCrossed = true;
             else if (Vector2.Distance(here, mapPoints[(int)Site.Port]) < 20) mapCrossed = false;
@@ -169,15 +170,16 @@ namespace S3
             {
                 Site.Eye when realm == 0 => "站稳后按 N 引气",
                 Site.Eye or Site.Cave or Site.Mountain => "B 吐纳  满修为按 N",
-                Site.Sword when sword => "按 K 祭剑、展开剑阵",
+                Site.Sword when sword => "Q 祭剑、R 展开剑阵",
                 Site.Sword => "靠近后按 E 拾剑匣",
-                Site.Permit when snapshot["s5_sword_array"] is JObject => "按 K 收起剑阵",
+                Site.Permit when snapshot["s5_sword_array"] is JObject => "按 R 收起剑阵",
                 Site.Permit when sword => "靠近后按 E 收入凭证",
                 Site.Permit => "按 E 拾取外海凭证",
-                Site.Port or Site.Sea => "持凭证按 K 传送",
+                Site.Port or Site.Sea => "持凭证按 E 传送",
                 Site.Blood or Site.Entrance => "开放时按 J 入境",
-                Site.Abyss or Site.Trial or Site.Hall => "到达机关后按 K",
-                Site.Core => "按 K 破阵、取鼎",
+                Site.Abyss or Site.Trial or Site.Hall => "到达机关后按 E",
+                Site.Core => "按 E 破阵、取鼎",
+                Site.Garden => "Q 催熟  E 采收",
                 Site.Home when mapClaimed => "虚天鼎已入手",
                 _ => "右键转向  W 前行",
             };
@@ -345,7 +347,7 @@ namespace S3
                     Site.Core => kind is "break_formation" or "claim_ruin",
                     _ => distance < 4 && kind == "pass_ruin_gate"
                 };
-                if (near) hint = "按 K " + choice.Label;
+                if (near) hint = "按 " + ChoiceKey(choice) + " " + choice.Label;
             }
             if (target is Site.Sword or Site.Permit)
             {
@@ -355,7 +357,7 @@ namespace S3
                 if (choice.Action?.Value<string>("item") == MapSword)
                 {
                     near = true;
-                    hint = "按 K " + choice.Label;
+                    hint = "按 " + ChoiceKey(choice) + " " + choice.Label;
                 }
             }
             var aligned = Mathf.Abs(turn) < 5;
