@@ -38,3 +38,24 @@ class LandmarkTests(TestCase):
             if dest[0] > .5:
                 return
         self.fail('未绕开墙体')
+
+    def test_closed_passage_then_reopen(self):
+        chunk = SimpleNamespace(ground=lambda x, z: (0., (0., 1., 0.)))
+        scene = SimpleNamespace(chunks={(x,z): chunk for x in (-1,0) for z in (-1,0)})
+        self.barrier.routes = {}
+        self.barrier.world = SimpleNamespace(tick=0)
+        for _ in range(3):
+            actor = SimpleNamespace(intent=SimpleNamespace(position=(1, .875, 0)),
+                                    id='guard', position=(-.34, .875, 0.))
+            space = SimpleNamespace(transmission=lambda *a: 1., geometry=lambda *a: scene,
+                                    blocked=lambda a, b, **kw: abs(b[2]) > .5)
+            cells = self.barrier.cells
+            for _ in range(3):
+                self.assertEqual(self.barrier.steer(actor, (1,0,0), .1, space), actor.position)
+                self.barrier.world.tick += 1
+            self.barrier.cells = {}
+            for _ in range(10):
+                actor.position = self.barrier.steer(actor, (1,0,0), .1, space)
+                self.barrier.world.tick += 1
+            self.assertGreater(actor.position[0], .5)
+            self.barrier.cells = cells

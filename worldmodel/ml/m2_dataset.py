@@ -294,6 +294,12 @@ def _sources(recipes):
 def _source_match(declared, sources):
     # 只承认已验证等价的实现，仍逐行重放全部分片。
     revisions = {
+        "sim/m2_magic.py": ("9279bae1db1667fc7de7fc35ecd87f44eed84373f1a09823f187595fc083f49e",
+                            "0094717db70f68cf5b2dfd460a7975b1c57b64753f3fb84912f18396e6861dbc"),
+        "sim/m2_relics.py": ("bf7faa1195bc4551035908cb5cd60a4feb01067300cc2727317529f3d4943387",
+                            "ad07d34b87a8ef7e86fb93fffd10f7fda1ef2e621bc659ba363b98d2e7deaf3b"),
+        "sim/m2_ecology.py": ("609becda9604532d11bd439bddff27876a02220f749e42f18046f0f27a41259d",
+                            "057108efcbe412e633c155b150dc25ee52982e46bdfeb37e6d0d1554ac371f4c"),
         "ml/m2_environment_candidate.py": ("c42da8aa5e0010d2aacfa4bb603f65cc3881a4302141bf214a5738ce2af1c574",
                                             "0ef57ce60c80df0a29ebd188761b04fedc633955e4f271bb30365e75588af875"),
         "schema/protocol.py": ("970898922cf846009c49a15eaca63437c0ea13336ee8ac5ff599f12b1d88c512",
@@ -310,13 +316,15 @@ def _source_match(declared, sources):
         "sim/m2_motion.py": ("bef3d745e836143a55b29f1ff86f08f6875ed9e0f81432b0069bbb49770be823",
                              "e33bd5f4584df03db79bba2057c09106abbcd3f000bad941c5a29b17e7e2819f",
                              "4047896b9d0bfece8f172363955e2e981bc7db0795185b8453bfa84b72a47abc"),
-        "sim/stage_b_physics.py": ("a359e0f8ab9c58bdc7a1a62a595373ddcbf7e927e840212361ed12c7483d0aca",
+        "sim/stage_b_physics.py": ("2fefcc26a1fbac243aecf914ff7496430bfa49d302dac595e4bcf19dc7138e39",
+                                   "a359e0f8ab9c58bdc7a1a62a595373ddcbf7e927e840212361ed12c7483d0aca",
                                    "628c74ca887f5d13fff39503ea1eecf13483d5134837bda0774b7527074ba306",
                                    "ad5a7ce52026de708961c8ea1983cae99e853955dbed2981b220795ca4f375e1"),
         "sim/stage_c_water.py": ("654a2150952122ddb30fa259208b45a14c4998500b1981e5dcb62f8c2c040e99",
                                  "3fc6c778c9f179da36cc3867a29567f3a0d969ccf4fe57d4cfce1a50cf043879"),
     }
     dataset_history = (
+        "d9cde9a34e86903152e6ed58b25206b82d15aab71c2f4ab00dbd0f2c3ef42ae3",
         "dec6f3952e220ee6450b9b0e7b23d3c396396f4bd6570cd4b003cbd0c9cd7395",
         "89ae0a566c586ebb0432e75820b9da99ca9c5a3ddeb595f012af51e85f623f0e",
         "8b6b41dddd8d851424966e710e179a97e17d6287e4aa3e83ab2eff312d877804",

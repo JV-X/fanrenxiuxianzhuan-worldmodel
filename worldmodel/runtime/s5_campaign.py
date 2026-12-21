@@ -331,11 +331,14 @@ class CampaignRelics(Relics):
             return {'applied': False, 'reason': '物品被遮挡'}
         if not pickup(world, ledger, obj, actor, 'pack'):
             return {'applied': False, 'reason': '请靠近可拾取的物品'}
-        self.stored[item] = obj.solid
+        self._put_in_pack(world, actor, obj)
+        return {'applied': True, 'item': item, 'occupied': used + _volume(obj)}
+
+    def _put_in_pack(self, world, actor, obj):
+        self.stored[obj.id] = obj.solid
         _place_cargo(world, obj, actor.pos, actor)
         obj.container_id, obj.attached_to, obj.support_parent = actor.id, None, None
         obj.solid = obj.static = False
-        return {'applied': True, 'item': item, 'occupied': used + _volume(obj)}
 
     def _retrieve_item(self, world, ledger, owner, actor, *, container, item):
         if container != PACK:
@@ -399,9 +402,18 @@ class CampaignRelics(Relics):
         return super()._form_sword_array(world, ledger, owner, actor, item=item)
 
     def _detach_relic(self, world, ledger, owner, actor, *, item):
+        entity = world.entities.get(item)
+        to_pack = (owner == 'm2:player' and item in _EQUIPMENT and entity is not None
+                   and entity.attached_to == actor.id and entity.integrity > 0)
+        if to_pack:
+            used = fsum(_volume(e) for e in world.entities.values() if e.container_id == actor.id)
+            if used + _volume(entity) > PACK_CAPACITY:
+                return {'applied': False, 'reason': '储物袋已满，法宝仍在祭用中'}
         result = super()._detach_relic(world, ledger, owner, actor, item=item)
         if result['applied']:
             reset_equipment(world.entities[item], self)
+            if to_pack:
+                self._put_in_pack(world, actor, entity)
         return result
 
 
@@ -452,8 +464,9 @@ def interactions(world, ledger):
             offer(player.pos, 0., label, kind='equip_relic', item=identity)
         elif identity == SWORD_SET and entity.kind == 'sword_set' and not spec['array_active']:
             offer(player.pos, 0., '展开大庚剑阵', kind='form_sword_array', item=identity)
-        elif identity == SWORD_SET and spec['array_active']:
-            offer(player.pos, 0., '收回大庚剑阵', kind='detach_relic', item=identity)
+        if entity.kind != 'object':
+            name = '大庚剑阵' if identity == SWORD_SET and spec['array_active'] else label.removeprefix('祭起')
+            offer(player.pos, 0., '收回' + name, kind='detach_relic', item=identity)
     ruin = relics.ruins[RUIN]
     completed = ruin['progress'].get('m2:player', 0)
     if completed < len(ruin['gates']):

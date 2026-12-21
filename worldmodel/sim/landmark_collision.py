@@ -147,17 +147,21 @@ class LandmarkCollision:
                     and space.transmission(a, b, 'physical') > 0.)
 
         target = actor.intent.position
-        goal, route = self.routes.get(actor.id, (None, []))
+        goal, route, retry = self.routes.get(actor.id, (None, [], 0))
         if goal != target:
-            route = []
+            route, retry = [], 0
         while route and hypot(route[-1][0]-x, route[-1][2]-z) < .01:
             route.pop()
         if not route:
             step = point(x + dx*travel, z + dz*travel)
             if clear(actor.position, step):
                 return step
+            # 封路后每步仍检查前方，避免对未改变的目标每帧重搜整条绕行路线。
+            if retry and self.world.tick < retry:
+                return actor.position
             # 局部 A* 仅在受阻后运行。限定搜索半径与访问量，封闭目标交回行为层。
             origin = actor.position
+            initial_distance = hypot(target[0]-x, target[2]-z)
             queue = [(0., 0., 0, 0)]
             costs = {(0, 0): 0.}
             parents = {}
@@ -170,7 +174,7 @@ class LandmarkCollision:
                 distance = hypot(target[0]-here[0], target[2]-here[2])
                 ahead = min(1., 4./max(.001, distance))
                 probe = point(here[0]+(target[0]-here[0])*ahead, here[2]+(target[2]-here[2])*ahead)
-                if cost and clear(here, probe):
+                if cost and distance*(1.-ahead) < initial_distance and clear(here, probe):
                     route.append(probe)
                     while (i, j) in parents:
                         route.append(nodes[i, j])
@@ -188,7 +192,7 @@ class LandmarkCollision:
                     costs[key] = cost+.65
                     parents[key] = i, j
                     heappush(queue, (cost+.65+hypot(target[0]-u, target[2]-w), cost+.65, *key))
-            self.routes[actor.id] = target, route
+            self.routes[actor.id] = target, route, 0 if route else self.world.tick + 12
         if route:
             u, _, w = route[-1]
             amount = min(1., travel/max(.001,hypot(u-x, w-z)))

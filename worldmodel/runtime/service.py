@@ -354,7 +354,7 @@ class SimulationService:
                 player = world.entities["player"]
                 player.pos = barriers.nearest(player.pos, player.half)
                 for actor in scene.components["ecology"].creatures.values():
-                    if actor.alive and actor.id.startswith("m2:story:"):
+                    if actor.alive and actor.id.startswith(("m2:story:", "m2:crowd:")):
                         actor.position = barriers.nearest(actor.position)
         self.close()
         self._simulator = simulator

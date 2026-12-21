@@ -714,7 +714,7 @@ class Ecology:
         if transmission < 1.:
             next_position = add(actor.position, scale(direction, travel * transmission))
         barriers = getattr(space.world, "landmarks", None)
-        if barriers and actor.id.startswith("m2:story:") and transmission:
+        if barriers and actor.id.startswith(("m2:story:", "m2:crowd:")) and transmission:
             next_position = barriers.steer(actor, direction, travel * transmission, space)
             if next_position != actor.position:
                 direction = _direction(subtract(next_position, actor.position))
