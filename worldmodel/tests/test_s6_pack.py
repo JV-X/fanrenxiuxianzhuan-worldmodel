@@ -75,3 +75,36 @@ class PackTests(TestCase):
             self.assertCountEqual(result['moved'], ['player', SWORD_SET, TRAVEL_PERMIT])
             self.assertCountEqual([e['id'] for e in frame['entities'] if e['container_id'] == 'player'],
                                   [SWORD_SET, TRAVEL_PERMIT])
+
+    def test_wing_burst_obeys_landmarks_and_keeps_mana(self):
+        from unittest.mock import Mock
+        from worldmodel.chunks.m2_geography import LANDMARKS
+
+        x, z = LANDMARKS['spirit-abyss'].center_xz
+        frame = self.s.handle(dict(op='teleport', position=[x, .875, z]))
+        item = 'm2:story:wind-thunder-wings-ep132'
+        u, _, v = next(e['pos'] for e in frame['entities'] if e['id'] == item)
+        self.s.handle(dict(op='teleport', position=[u, .875, v]))
+        for action in (dict(kind='store_item', container=PACK), dict(kind='equip_relic')):
+            action.update(item=item, actor='m2:player')
+            result = self.s.handle(dict(op='step', m2_actions=[action]))['m2_results'][0]
+            self.assertTrue(result['applied'], result)
+
+        world = self.s._simulator.world
+        player = world.entities['player']
+        player.stance = 'airborne'
+        player.pos = (u, 3., v)
+        choices = self.s.query(dict(op='m2_state', domain='campaign'))['scene']['interactions']
+        action = next(c['action'] for c in choices if c['action']['kind'] == 'burst_wings')
+        mana = world.cultivation_practice.mana
+        relics = world.cultivation_runtime.components['relics']
+        ledger = self.s._simulator.records.cultivation
+        world.landmarks = Mock()
+        world.landmarks.sweep.return_value = .3
+        self.assertFalse(relics.apply(world, ledger, action)['applied'])
+        self.assertEqual(world.cultivation_practice.mana, mana)
+        self.assertEqual(player.pos, (u, 3., v))
+        world.landmarks.sweep.return_value = 1.
+        self.assertTrue(relics.apply(world, ledger, action)['applied'])
+        self.assertLess(world.cultivation_practice.mana, mana)
+        self.assertFalse(relics.apply(world, ledger, action)['applied'])

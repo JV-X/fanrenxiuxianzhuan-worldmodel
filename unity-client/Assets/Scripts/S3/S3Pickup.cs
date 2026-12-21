@@ -57,7 +57,7 @@ namespace S3
                 string id = items[packIndex];
                 var choice = campaignChoices.Find(c => c.Action.Value<string>("item") == id ||
                     (ItemName(id) == "小绿瓶" && c.Action.Value<string>("kind") == "apply_green_liquid"));
-                if (choice.Action != null) loop.Cultivate(choice.Domain, (JObject)choice.Action.DeepClone());
+                if (choice.Action != null) ApplyChoice(choice);
                 else cultivationNotice = "这里暂时无法使用" + ItemName(id);
                 packOpen = false;
             }
@@ -70,16 +70,17 @@ namespace S3
             var x = width / 2 - 190;
             var list = views.Pack;
             var top = Mathf.Max(0, Mathf.Min(packIndex-4, list.Count-8));
-            Ink(new Rect(x,90,380,328), VitalPanel, 12);
+            Ink(new Rect(x,90,380,360), VitalPanel, 12);
             GUI.Label(new Rect(x+20,103,340,28), $"储物袋  {list.Count} 件    {views.InventoryHint}   Tab 关闭", body);
-            if (list.Count == 0) GUI.Label(new Rect(x+20,155,320,25), "袋中暂无物品", body);
+            if (views.OwnsTripod) GUI.Label(new Rect(x+20,362,340,24), "秘境宝物    虚天鼎 · 已认主", body);
+            if (list.Count == 0 && !views.OwnsTripod) GUI.Label(new Rect(x+20,155,320,25), "袋中暂无物品", body);
             for (int i=top; i<Mathf.Min(list.Count,top+8); ++i)
             {
                 float y = 137+(i-top)*28;
                 if (i==packIndex) PickupRect(new Rect(x+12,y,356,26), new Color(.24f,.52f,.44f,.8f));
                 GUI.Label(new Rect(x+23,y+2,320,24), ItemName(list[i]), body);
             }
-            GUI.Label(new Rect(x+20,370,350,44), "↑↓ 选择    Q 使用或祭起    回车取出后 E 投出\n袋内按 E 收回手中物品", body);
+            GUI.Label(new Rect(x+20,397,350,44), "↑↓ 选择    Q 使用或祭起    回车取出后 E 投出\n袋内按 E 收回手中物品", body);
         }
 
         void HandlePickup()

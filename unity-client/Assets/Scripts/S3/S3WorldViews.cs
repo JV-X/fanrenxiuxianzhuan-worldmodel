@@ -21,7 +21,13 @@ namespace S3
         GameObject handItem;
         string handId;
         bool ownsSword;
-        GameObject plant, flower;
+        GameObject plant, flower, tripod;
+        const string Wings = "wind-thunder-wings-ep132", Blades = "golden-mother-child-blades-ep011";
+        GameObject wings, blades;
+        Transform leftWing, rightWing;
+        float burstAt = -10f;
+        public void BurstWings() => burstAt = Time.time;
+        public bool OwnsTripod { get; private set; }
         public string GardenHint { get; private set; }
         public string InventoryHint { get; private set; }
         public Vector3 PlantPoint { get; private set; }
@@ -189,11 +195,13 @@ namespace S3
             Carried = null;
             Pack.Clear();
             ownsSword = false;
+            bool wearingWings = false, wieldingBlades = false;
             NearbyItem = null;
             ItemDistance = 6f;
             var tick = snapshot.Value<long>("tick");
             var anchor = anchorPosition = S3Wire.ToUnity(snapshot["player"]["pos"]);
             Garden(snapshot["garden"], anchor, tick);
+            SyncTripod(snapshot["tripod"], anchor, tick);
             SyncSwordArray(snapshot["s5_sword_array"]);
             foreach (var entity in snapshot["entities"])
             {
@@ -211,6 +219,11 @@ namespace S3
                 if (held && id.StartsWith("m2:story:", StringComparison.Ordinal))
                 {
                     if (kind is "object" or "container") Carried = id;
+                    else if (entity.Value<float>("integrity") > 0)
+                    {
+                        wearingWings |= id == "m2:story:" + Wings;
+                        wieldingBlades |= id == "m2:story:" + Blades;
+                    }
                     continue;
                 }
                 var position = S3Wire.ToUnity(entity["pos"]);
@@ -232,6 +245,8 @@ namespace S3
                 if (kind == "trial_rock_fragment") entityIndex.TryGetValue(id + ":fuel", out coating);
                 view.Apply(entity, anchor, coating, tick);
             }
+            SyncEquipment(ref wings, Wings, wearingWings);
+            SyncEquipment(ref blades, Blades, wieldingBlades);
             removed.Clear();
             foreach (var id in objects.Keys)
                 if (!present.Contains(id)) removed.Add(id);
@@ -249,6 +264,100 @@ namespace S3
                 view.Root.SetActive(false);
                 S3ChunkStream.Release(view.Root);
             }
+        }
+
+        void SyncEquipment(ref GameObject model, string id, bool equipped)
+        {
+            if (model)
+            {
+                if (!equipped)
+                {
+                    model.SetActive(false);
+                    if (Pack.Contains("m2:story:" + id))
+                    {
+                        model.SetActive(true);
+                        collecting.Add((model, model.transform.position, Time.time));
+                        if (model.TryGetComponent<S4MotherChildBlades>(out var weapon)) weapon.SetDeployed(false);
+                    }
+                    else S3ChunkStream.Release(model);
+                    model = null;
+                }
+                return;
+            }
+            if (!equipped || library == null) return;
+            var prefab = library.Load(S5WorldArt.LibraryLevel("props", id, "", 0));
+            if (!prefab) return;
+            model = new GameObject(id);
+            model.transform.SetParent(root, false);
+            var body = Object.Instantiate(prefab, model.transform);
+            var nodes = body.GetComponentsInChildren<Transform>(true);
+            foreach (var node in nodes) node.gameObject.layer = 2;
+            if (id == Wings)
+            {
+                var mount = nodes.FirstOrDefault(node => node.name == "BackMount");
+                if (mount) body.transform.localPosition -= mount.position - model.transform.position;
+                leftWing = nodes.FirstOrDefault(node => node.name == "LeftWingPivot");
+                rightWing = nodes.FirstOrDefault(node => node.name == "RightWingPivot");
+            }
+            else
+            {
+                Fit(body, Vector3.one * .95f, true);
+                model.AddComponent<S4MotherChildBlades>().SetDeployed(true);
+            }
+        }
+
+        static void BindIceFlame(GameObject model)
+        {
+            var nodes = model.GetComponentsInChildren<Transform>(true);
+            var core = nodes.FirstOrDefault(t => t.name == "FlameCore");
+            var crown = nodes.FirstOrDefault(t => t.name == "FlameCrown");
+            if (core && crown) model.AddComponent<S4IceFlameMotion>().Bind(core, crown);
+        }
+
+        public void ResetPickups()
+        {
+            foreach (var item in collecting) S3ChunkStream.Release(item.model);
+            collecting.Clear();
+            burstAt = -10f;
+            if (wings) S3ChunkStream.Release(wings);
+            if (blades) S3ChunkStream.Release(blades);
+            wings = blades = null;
+            if (tripod) S3ChunkStream.Release(tripod);
+            tripod = null;
+            OwnsTripod = false;
+        }
+
+        void SyncTripod(JToken state, Vector3 anchor, long tick)
+        {
+            OwnsTripod = state?.Value<bool>("owned") == true;
+            if (state == null || state.Value<bool>("claimed"))
+            {
+                if (tripod && OwnsTripod && tripod.activeSelf)
+                    collecting.Add((tripod, tripod.transform.position, Time.time));
+                else if (tripod) S3ChunkStream.Release(tripod);
+                tripod = null;
+                return;
+            }
+            var core = S3Wire.ToUnity(state["position"]);
+            if (library == null || (core - anchor).sqrMagnitude > 80f * 80f)
+            {
+                if (tripod) tripod.SetActive(false);
+                return;
+            }
+            if (!tripod)
+            {
+                var model = library.Load(S5WorldArt.LibraryLevel("props", "xutian-tripod-ep116", "", 0));
+                if (!model) return;
+                tripod = new GameObject("虚天鼎");
+                tripod.transform.SetParent(root, false);
+                var body = Object.Instantiate(model, tripod.transform);
+                Fit(body, Vector3.one * 1.1f, true);
+                foreach (var child in tripod.GetComponentsInChildren<Transform>()) child.gameObject.layer = 2;
+            }
+            tripod.SetActive(true);
+            var unsealed = state.Value<bool>("unsealed");
+            tripod.transform.position = core + Vector3.up * (unsealed ? 1.5f : 1.1f + .08f * Mathf.Sin(tick * .1f));
+            tripod.transform.rotation = Quaternion.Euler(0, tick * (unsealed ? 1.5f : .4f), 0);
         }
 
         void Garden(JToken state, Vector3 anchor, long tick)
@@ -697,6 +806,7 @@ namespace S3
                 {
                     handItem = Object.Instantiate(prefab, root);
                     Fit(handItem, Vector3.one * .34f, true);
+                    if (id == "blue-flame-ice-lotus-ep116") BindIceFlame(handItem);
                     foreach (var t in handItem.GetComponentsInChildren<Transform>()) t.gameObject.layer = 2;
                 }
             }
@@ -727,6 +837,15 @@ namespace S3
                     foreach (var body in ragdoll.bodies) body.linearVelocity = velocity;
                 return;
             }
+            if (wings)
+            {
+                wings.transform.SetPositionAndRotation(position + Vector3.up * .4f - facing * Vector3.forward * .18f, facing);
+                float sweep = Mathf.Sin(Mathf.Clamp01((Time.time - burstAt) / .5f) * Mathf.PI);
+                float angle = (flying ? 16f : 52f) * (1f - sweep) + 4f * Mathf.Sin(Time.time * 3);
+                if (leftWing) leftWing.localRotation = Quaternion.Euler(0, angle, 0);
+                if (rightWing) rightWing.localRotation = Quaternion.Euler(0, -angle, 0);
+            }
+            if (blades) blades.transform.SetPositionAndRotation(position + facing * new Vector3(.78f, .62f, .2f), facing);
             bool ridingBamboo = ownsSword && bamboo && bambooSurfaces.Length > 0;
             beginner.SetActive(!ridingBamboo);
             if (bamboo) bamboo.SetActive(ridingBamboo);
@@ -896,6 +1015,7 @@ namespace S3
                 else
                 {
                     libraryBody = Object.Instantiate(prefab, Root.transform);
+                    if (asset == "blue-flame-ice-lotus-ep116") BindIceFlame(libraryBody);
                     var half = Extents(entity["half"]);
                     if (group == "crowd")
                     {

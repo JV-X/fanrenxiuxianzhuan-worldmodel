@@ -39,6 +39,7 @@ namespace S3
         Vector3 movement;
         string seedText = InitialSeed.ToString(CultureInfo.InvariantCulture);
         string savePath, status = "";
+        bool isolatedSave;
         string noticeText = "";
         float noticeUntil;
         string cultivationNotice
@@ -72,6 +73,12 @@ namespace S3
             var args = Environment.GetCommandLineArgs();
             m2 = S5WorldLaunch.Read(args);
             savePath = Path.Combine(Application.persistentDataPath, m2.Enabled ? "修仙存档.json" : "山海存档.json");
+            var testSave = Array.IndexOf(args, "-s6QaLoad");
+            if (testSave >= 0 && testSave + 1 < args.Length)
+            {
+                savePath = Path.GetFullPath(args[testSave + 1]);
+                isolatedSave = true;
+            }
             ground = new Material(groundShader);
             water = new Material(waterShader);
             if (grassShader) grass = new Material(grassShader);
@@ -120,6 +127,7 @@ namespace S3
             ResetVitals();
             loop.WorldReplaced += ResetVitals;
             loop.WorldReplaced += ResetFeedback;
+            loop.WorldReplaced += views.ResetPickups;
             loop.ControlReceived += (op, ok) =>
             {
                 if (op == "load") loadingSave = ok;
@@ -254,6 +262,8 @@ namespace S3
                 if (!Cultivation || views.Carried != null || views.ItemDistance <= PickupReach || !TryChoice("E"))
                     HandlePickup();
             }
+            if (Cultivation && keyboard.gKey.wasPressedThisFrame && !TryChoice("G"))
+                cultivationNotice = "请先祭起风雷翅并腾空";
             if (Cultivation && keyboard.qKey.wasPressedThisFrame && !TryChoice("Q"))
                 cultivationNotice = views.GardenHint ?? "附近没有可使用的法宝目标";
             if (Cultivation && keyboard.rKey.wasPressedThisFrame && !TryChoice("R"))
@@ -300,7 +310,7 @@ namespace S3
                     if (campaignChoices.Count > 1 && keyboard.kKey.wasPressedThisFrame)
                     {
                         var choice = campaignChoices[campaignChoice];
-                        loop.Cultivate(choice.Domain, (JObject)choice.Action.DeepClone());
+                        ApplyChoice(choice);
                     }
                 }
             }
@@ -483,6 +493,17 @@ namespace S3
                 }
                 if (result.Value<bool>("applied") && result.Value<string>("kind") is "pass_ruin_gate" or "claim_ruin" or "equip_relic")
                     effects.Sparks(views.Hand, "metal", .42f);
+                if (result.Value<string>("kind") == "burst_wings")
+                {
+                    if (result.Value<bool>("applied"))
+                    {
+                        views.BurstWings();
+                        effects.Sparks(S3Wire.ToUnity(result["start"]), "water", .52f);
+                        cultivationNotice = "";
+                    }
+                    else cultivationNotice = result.Value<string>("reason");
+                    continue;
+                }
                 var name = result.Value<string>("kind") switch
                 {
                     "initiate_practice" => "引气", "breakthrough" => "突破", "probe_spirit" => "神识探查",
@@ -557,8 +578,17 @@ namespace S3
         {
             "equip_relic" or "apply_green_liquid" => "Q",
             "form_sword_array" or "detach_relic" => "R",
+            "burst_wings" => "G",
             _ => "E"
         };
+
+        void ApplyChoice(CampaignChoice choice)
+        {
+            var action = (JObject)choice.Action.DeepClone();
+            if (action.Value<string>("kind") == "burst_wings")
+                action["direction"] = S3Wire.ToWorld(cameraRig.Forward);
+            loop.Cultivate(choice.Domain, action);
+        }
 
         bool TryChoice(string key)
         {
@@ -566,7 +596,7 @@ namespace S3
             var choice = campaignChoices[campaignChoice];
             if (ChoiceKey(choice) != key) choice = campaignChoices.Find(c => ChoiceKey(c) == key);
             if (choice.Action == null) return false;
-            loop.Cultivate(choice.Domain, (JObject)choice.Action.DeepClone());
+            ApplyChoice(choice);
             return true;
         }
 
@@ -615,6 +645,7 @@ namespace S3
         void Save()
         {
             if (PlayerDead) return;
+            if (isolatedSave) { cultivationNotice = "验收存档只读"; return; }
             Directory.CreateDirectory(Application.persistentDataPath);
             loop.Enqueue(new JObject { ["op"] = "save", ["path"] = savePath });
         }

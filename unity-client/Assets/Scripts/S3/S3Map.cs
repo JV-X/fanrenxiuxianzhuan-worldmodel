@@ -156,6 +156,7 @@ namespace S3
                     if (!held) mapPoints[(int)(isSword ? Site.Sword : Site.Permit)] = MapXZ(entity["pos"]);
                 }
             if (snapshot["garden"]?["position"] is JArray herb) mapPoints[(int)Site.Garden] = MapXZ(herb);
+            if (snapshot["tripod"] is JObject tripod) mapClaimed = tripod.Value<bool>("owned");
             mapArray |= snapshot["s5_sword_array"] is JObject;
             if (Vector2.Distance(here, mapPoints[(int)Site.Sea]) < 20) mapCrossed = true;
             else if (Vector2.Distance(here, mapPoints[(int)Site.Port]) < 20) mapCrossed = false;

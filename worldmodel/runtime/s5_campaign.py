@@ -401,6 +401,19 @@ class CampaignRelics(Relics):
             return {'applied': False, 'reason': '剑阵要求祭起整套法宝'}
         return super()._form_sword_array(world, ledger, owner, actor, item=item)
 
+    def _burst_wings(self, world, ledger, owner, actor, *, item, direction, landing_entities=None):
+        from math import hypot
+        from worldmodel.sim.m2_wings import BURST_DISTANCE
+
+        barriers = getattr(world, 'landmarks', None)
+        length = hypot(*direction)
+        if barriers and length:
+            end = tuple(p + d / length * BURST_DISTANCE for p, d in zip(actor.pos, direction))
+            if barriers.sweep(actor.pos, end, actor.half) < 1.:
+                return {'applied': False, 'reason': '风雷翅前方有地标阻挡'}
+        return super()._burst_wings(world, ledger, owner, actor, item=item, direction=direction,
+                                    landing_entities=landing_entities)
+
     def _detach_relic(self, world, ledger, owner, actor, *, item):
         entity = world.entities.get(item)
         to_pack = (owner == 'm2:player' and item in _EQUIPMENT and entity is not None
@@ -422,6 +435,13 @@ def reset_equipment(entity, relics):
         entity.kind = 'object'
         if entity.id == SWORD_SET:
             relics.items[SWORD_SET]['array_active'] = False
+
+
+def tripod_state(world, ledger):
+    core = world.cultivation_runtime.components['relics'].formations[RUIN_CORE]
+    item = ledger.inspect(TRIPOD, world.tick)
+    return {'position': core['position'], 'unsealed': core['broken'], 'claimed': item is not None,
+            'owned': item is not None and item.get('holder') == 'm2:player'}
 
 
 def garden_state(world, ledger):
@@ -464,6 +484,8 @@ def interactions(world, ledger):
             offer(player.pos, 0., label, kind='equip_relic', item=identity)
         elif identity == SWORD_SET and entity.kind == 'sword_set' and not spec['array_active']:
             offer(player.pos, 0., '展开大庚剑阵', kind='form_sword_array', item=identity)
+        if entity.kind == 'wind_thunder_wings' and player.stance in ('airborne', 'flying'):
+            offer(player.pos, 0., '风雷翅冲刺', kind='burst_wings', item=identity, direction=[0., 0., 1.])
         if entity.kind != 'object':
             name = '大庚剑阵' if identity == SWORD_SET and spec['array_active'] else label.removeprefix('祭起')
             offer(player.pos, 0., '收回' + name, kind='detach_relic', item=identity)
