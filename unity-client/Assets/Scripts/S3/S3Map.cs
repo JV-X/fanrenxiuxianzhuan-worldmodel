@@ -150,7 +150,7 @@ namespace S3
                 {
                     if (entity.Value<string>("id") is not (MapSword or MapPermit)) continue;
                     bool isSword = entity.Value<string>("id") == MapSword;
-                    bool held = entity.Value<string>("attached_to") == "player";
+                    bool held = entity.Value<string>("attached_to") == "player" || entity.Value<string>("container_id") == "player";
                     if (isSword) sword = held;
                     else permit = held;
                     if (!held) mapPoints[(int)(isSword ? Site.Sword : Site.Permit)] = MapXZ(entity["pos"]);
@@ -172,7 +172,7 @@ namespace S3
                 Site.Sword when sword => "按 K 祭剑、展开剑阵",
                 Site.Sword => "靠近后按 E 拾剑匣",
                 Site.Permit when snapshot["s5_sword_array"] is JObject => "按 K 收起剑阵",
-                Site.Permit when sword => "按 E 放下剑匣，再拾凭证",
+                Site.Permit when sword => "靠近后按 E 收入凭证",
                 Site.Permit => "按 E 拾取外海凭证",
                 Site.Port or Site.Sea => "持凭证按 K 传送",
                 Site.Blood or Site.Entrance => "开放时按 J 入境",

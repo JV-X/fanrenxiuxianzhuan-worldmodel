@@ -1,4 +1,6 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
+using Newtonsoft.Json.Linq;
 
 namespace S3
 {
@@ -27,6 +29,59 @@ namespace S3
             _ => "物品",
         };
 
+        bool packOpen;
+        int packIndex;
+        void PackAction(string kind, string id)
+        {
+            loop.Cultivate("relics", new JObject { ["kind"] = kind, ["actor"] = "m2:player",
+                ["container"] = "m2:player-pack", ["item"] = id });
+        }
+
+        bool ReadPack(Keyboard keyboard)
+        {
+            if (keyboard.tabKey.wasPressedThisFrame) packOpen = !packOpen;
+            if (!packOpen) return false;
+            var items = views.Pack;
+            if (keyboard.upArrowKey.wasPressedThisFrame) packIndex--;
+            if (keyboard.downArrowKey.wasPressedThisFrame) packIndex++;
+            packIndex = Mathf.Clamp(packIndex, 0, Mathf.Max(0, items.Count-1));
+            if (views.Carried != null && views.Carried.StartsWith("m2:story:") && keyboard.eKey.wasPressedThisFrame)
+                PackAction("store_item", views.Carried);
+            else if (items.Count > 0 && keyboard.enterKey.wasPressedThisFrame)
+            {
+                PackAction("retrieve_item", items[packIndex]);
+                packOpen = false;
+            }
+            else if (items.Count > 0 && keyboard.qKey.wasPressedThisFrame)
+            {
+                string id = items[packIndex];
+                var choice = campaignChoices.Find(c => c.Action.Value<string>("item") == id ||
+                    (ItemName(id) == "小绿瓶" && c.Action.Value<string>("kind") == "apply_green_liquid"));
+                if (choice.Action != null) loop.Cultivate(choice.Domain, (JObject)choice.Action.DeepClone());
+                else cultivationNotice = "这里暂时无法使用" + ItemName(id);
+                packOpen = false;
+            }
+            return true;
+        }
+
+        void DrawPack(float width)
+        {
+            if (!packOpen) return;
+            var x = width / 2 - 190;
+            var list = views.Pack;
+            var top = Mathf.Max(0, Mathf.Min(packIndex-4, list.Count-8));
+            Ink(new Rect(x,90,380,328), VitalPanel, 12);
+            GUI.Label(new Rect(x+20,103,340,28), $"储物袋    {list.Count} 件                       Tab 关闭", body);
+            if (list.Count == 0) GUI.Label(new Rect(x+20,155,320,25), "袋中暂无物品", body);
+            for (int i=top; i<Mathf.Min(list.Count,top+8); ++i)
+            {
+                float y = 137+(i-top)*28;
+                if (i==packIndex) PickupRect(new Rect(x+12,y,356,26), new Color(.24f,.52f,.44f,.8f));
+                GUI.Label(new Rect(x+23,y+2,320,24), ItemName(list[i]), body);
+            }
+            GUI.Label(new Rect(x+20,370,350,44), "↑↓ 选择    Q 使用或祭起    回车取出后 E 投出\n袋内按 E 收回手中物品", body);
+        }
+
         void HandlePickup()
         {
             if (views.Carried != null)
@@ -42,6 +97,11 @@ namespace S3
                 target = aimed;
             if (target != null)
             {
+                if (Cultivation && target.StartsWith("m2:story:") && target == item)
+                {
+                    PackAction("store_item", target);
+                    return;
+                }
                 Queue("pickup", target, source: "player");
                 pendingPickup = target;
                 pickupMessageUntil = Time.unscaledTime + .8f;

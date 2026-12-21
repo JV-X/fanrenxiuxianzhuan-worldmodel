@@ -14,6 +14,14 @@ namespace S3
         readonly GameObject player;
         readonly GameObject sword;
         readonly Collider[] swordSurfaces;
+        readonly GameObject beginner, bamboo, pouch;
+        readonly Collider[] bambooSurfaces;
+        public readonly List<string> Pack = new();
+        readonly List<(GameObject model, Vector3 origin, float start)> collecting = new();
+        GameObject handItem;
+        string handId;
+        bool ownsSword;
+        public Vector3 PouchPoint => pouch ? pouch.transform.position : player.transform.position + Vector3.up;
         readonly Animator animator;
         readonly S0HanLiWind cloth;
         readonly S3Feet feet;
@@ -105,7 +113,39 @@ namespace S3
             sword.transform.SetParent(root, false);
             var blade = assets && assets.sword ? Object.Instantiate(assets.sword, sword.transform)
                 : Shape(PrimitiveType.Cube, sword.transform, stone);
+            beginner = blade;
             Fit(blade, new Vector3(.38f, .15f, 1.85f));
+            if (library != null)
+            {
+                var model = Resources.Load<GameObject>(S5WorldArt.LibraryLevel("props", BambooSwords, "", 0));
+                if (model)
+                {
+                    bamboo = new GameObject("青竹蜂云剑");
+                    bamboo.transform.SetParent(sword.transform, false);
+                    var holder = new GameObject("剑面");
+                    holder.transform.SetParent(bamboo.transform, false);
+                    var body = Object.Instantiate(model, holder.transform);
+                    body.transform.localRotation = Quaternion.Euler(90,0,0);
+                    Fit(holder, new Vector3(.38f, .15f, 1.85f));
+                    bambooSurfaces = holder.GetComponentsInChildren<MeshFilter>().Where(m => m.sharedMesh).Select(m =>
+                    {
+                        m.gameObject.layer = 2;
+                        var surface = m.gameObject.AddComponent<MeshCollider>();
+                        surface.sharedMesh = m.sharedMesh;
+                        return (Collider)surface;
+                    }).ToArray();
+                    bamboo.SetActive(false);
+                }
+                var bag = Resources.Load<GameObject>(S5WorldArt.LibraryLevel("props", "spirit-pouch", "", 1));
+                if (bag)
+                {
+                    pouch = Object.Instantiate(bag, root);
+                    Fit(pouch, new Vector3(.2f,.24f,.14f), true);
+                    pouch.transform.SetParent(player.transform, true);
+                    pouch.transform.localPosition = new Vector3(.24f,.88f,-.06f);
+                    foreach (var t in pouch.GetComponentsInChildren<Transform>()) t.gameObject.layer = 2;
+                }
+            }
             var surfaces = new List<Collider>();
             foreach (var mesh in blade.GetComponentsInChildren<MeshFilter>())
             {
@@ -143,6 +183,8 @@ namespace S3
             foreach (var entity in snapshot["entities"])
                 entityIndex[entity.Value<string>("id")] = entity;
             Carried = null;
+            Pack.Clear();
+            ownsSword = false;
             NearbyItem = null;
             ItemDistance = 6f;
             var tick = snapshot.Value<long>("tick");
@@ -155,7 +197,17 @@ namespace S3
                 var kind = entity.Value<string>("kind");
                 // 引火层仍由世界模型与特效驱动，外观由其宿主石件承担。
                 if (kind is "rock_fuel" or "ember") continue;
-                if (cultivationArt.Count > 0 && entity.Value<string>("container_id") != null) continue;
+                bool packed = entity.Value<string>("container_id") == "player";
+                bool held = entity.Value<string>("attached_to") == "player";
+                if (packed) Pack.Add(id);
+                if ((packed || held) && id == "m2:story:" + BambooSwords && entity.Value<float>("integrity") > 0)
+                    ownsSword = true;
+                if (entity.Value<string>("container_id") != null) continue;
+                if (held && id.StartsWith("m2:story:", StringComparison.Ordinal))
+                {
+                    if (kind is "object" or "container") Carried = id;
+                    continue;
+                }
                 var position = S3Wire.ToUnity(entity["pos"]);
                 var difference = position - anchor;
                 if (difference.x * difference.x + difference.z * difference.z > 300 * 300) continue;
@@ -183,6 +235,12 @@ namespace S3
                 var view = objects[id];
                 objects.Remove(id);
                 targets.Remove(view.Collider);
+                if (Pack.Contains(id) && view.Root.activeSelf && (view.Root.transform.position - anchor).sqrMagnitude < 6f)
+                {
+                    view.Collider.enabled = false;
+                    collecting.Add((view.Root, view.Root.transform.position, Time.time));
+                    continue;
+                }
                 view.Root.SetActive(false);
                 S3ChunkStream.Release(view.Root);
             }
@@ -551,6 +609,34 @@ namespace S3
             bool meditating = false)
         {
             player.SetActive(true);
+            for (int i = collecting.Count-1; i >= 0; --i)
+            {
+                var item = collecting[i];
+                float t = Mathf.Clamp01((Time.time-item.start)/.4f);
+                item.model.transform.position = Vector3.Lerp(item.origin, PouchPoint, t) + Vector3.up * (.38f*Mathf.Sin(t*Mathf.PI));
+                item.model.transform.localScale = Vector3.one * (1-t*t);
+                if (t < 1) continue;
+                collecting.RemoveAt(i);
+                S3ChunkStream.Release(item.model);
+            }
+            string heldId = Carried != null && Carried.StartsWith("m2:story:") ? Carried : null;
+            if (handId != heldId)
+            {
+                if (handItem) S3ChunkStream.Release(handItem);
+                handItem = null;
+                handId = heldId;
+            }
+            if (handId != null && !handItem && library != null)
+            {
+                var id = S5WorldArt.StoryAsset(handId);
+                if (libraryProps.Contains(id) && library.Load(S5WorldArt.LibraryLevel("props", id, "", 0)) is GameObject prefab && prefab)
+                {
+                    handItem = Object.Instantiate(prefab, root);
+                    Fit(handItem, Vector3.one * .34f, true);
+                    foreach (var t in handItem.GetComponentsInChildren<Transform>()) t.gameObject.layer = 2;
+                }
+            }
+            if (handItem) handItem.transform.position = Hand;
             var stance = state.Value<string>("stance");
             var flying = stance == "flying";
             var ducking = stance is "crouch" or "crouching";
@@ -577,7 +663,12 @@ namespace S3
                     foreach (var body in ragdoll.bodies) body.linearVelocity = velocity;
                 return;
             }
+            bool ridingBamboo = ownsSword && bamboo && bambooSurfaces.Length > 0;
+            beginner.SetActive(!ridingBamboo);
+            if (bamboo) bamboo.SetActive(ridingBamboo);
             sword.SetActive(flying);
+            if (arrayBlades.Count > 0 && arrayBlades.TryGetValue("m2:story:" + BambooSwords + ":blade:01", out var firstBlade))
+                firstBlade.SetActive(!flying || !ridingBamboo);
             if (flying)
             {
                 var soleCentre = feet != null ? feet.Center : position - Vector3.up * half.y;
@@ -611,7 +702,7 @@ namespace S3
                 feet?.AlignStride(animator, facing, visualFeet);
                 if (ducking) feet?.Crouch(.23f);
                 if (stance == "ground" || ducking) feet?.Place();
-                if (flying) feet?.PlaceOnSword(sword.transform, swordSurfaces, sword.transform.position.y + .075f);
+                if (flying) feet?.PlaceOnSword(sword.transform, ridingBamboo ? bambooSurfaces : swordSurfaces, sword.transform.position.y + .075f);
                 cloth?.Apply((float)now, wind - S3Wire.ToUnity(state["acc"]) * .20f);
                 if (stance != "ground" || next != "idle") meditation?.Reset();
                 else

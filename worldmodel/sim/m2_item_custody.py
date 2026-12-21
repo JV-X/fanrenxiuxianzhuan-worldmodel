@@ -160,9 +160,10 @@ def cross_free_item(world, ledger, entity, region):
 def release_dead_carriers(world, ledger):
     """载体死亡即解除实物挂载，留在倒下的位置。"""
     for item in world.entities.values():
-        if not item.id.startswith("m2:") or item.attached_to is None:
+        packed = item.container_id == "player" and item.id.startswith("m2:story:")
+        if not item.id.startswith("m2:") or (item.attached_to is None and not packed):
             continue
-        carrier = world.entities.get(item.attached_to)
+        carrier = world.entities.get(item.attached_to or item.container_id)
         if carrier is None:
             continue
         identity = _carrier_identity(carrier)
@@ -185,7 +186,7 @@ def release_dead_carriers(world, ledger):
                 events.append(_event("move_creature", identity, world.tick, "fall", region=region))
             events.append(_event("kill_creature", identity, world.tick, "fall"))
             ledger.commit(world.tick, ledger.prepare(world.tick, events))
-        item.attached_to = item.support_parent = None
+        item.container_id = item.attached_to = item.support_parent = None
         item.static = False
         item.solid = item.integrity > 0
         _reset_equipment(world, item)

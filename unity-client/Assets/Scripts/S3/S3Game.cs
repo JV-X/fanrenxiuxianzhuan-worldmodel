@@ -170,6 +170,8 @@ namespace S3
             wasFlying = sentFlight = false;
             if (loadingSave) SetPanel(false);
             cultivationNotice = loadingSave ? "读取成功" : "";
+            packOpen = false;
+            packIndex = 0;
             pendingPickup = pickupMessage = null;
             ReceiveSense(null);
         }
@@ -217,6 +219,7 @@ namespace S3
             movement = Vector3.zero;
             boost = crouch = run = false;
             if (panel || !loop.Ready) return;
+            if (Cultivation && ReadPack(keyboard)) return;
             if (Cultivation) ReadMapInput();
 
             if (Mouse.current != null)
@@ -446,6 +449,18 @@ namespace S3
                     cultivationNotice = "";
                     continue;
                 }
+                if (result.Value<string>("kind") is "store_item" or "retrieve_item")
+                {
+                    if (!result.Value<bool>("applied")) cultivationNotice = result.Value<string>("reason");
+                    else
+                    {
+                        bool storing = result.Value<string>("kind") == "store_item";
+                        cultivationNotice = (storing ? "收入储物袋  " : "取出  ") + ItemName(result.Value<string>("item"));
+                        effects.Sparks(views.PouchPoint, "metal");
+                        if (storing) packIndex = 0;
+                    }
+                    continue;
+                }
                 var name = result.Value<string>("kind") switch
                 {
                     "initiate_practice" => "引气", "breakthrough" => "突破", "probe_spirit" => "神识探查",
@@ -587,7 +602,7 @@ namespace S3
             var y = height - 47;
             var tips = Swimming ? "空格 上浮    Ctrl 下潜    F 御剑出水" :
                 wasFlying ? "空格 上升    Ctrl 下降    F 收剑" : "Shift 加速    空格 跳跃    F 御剑";
-            var legend = $"WASD 移动    {tips}    V 神识    1–5 {Spells[selectedSpell].title}    左键施法    F5 保存    F9 读取    Esc 菜单    {status}";
+            var legend = $"WASD 移动    {tips}    V 神识    1–5 {Spells[selectedSpell].title}    左键施法    Tab 储物袋    F5 保存    F9 读取    Esc 菜单    {status}";
             var span = stripStyle.CalcSize(new GUIContent(legend)).x + 36;
             var strip = new Rect((width - span) / 2, y, span, 31);
             Ink(strip, VitalPanel, 15);
@@ -634,7 +649,8 @@ namespace S3
                 DrawSense();
                 DrawValley();
                 DrawMap();
-                DrawPickup();
+                if (!packOpen) DrawPickup();
+                DrawPack(Screen.width / scale);
                 DrawControls(Screen.width / scale, Screen.height / scale);
                 return;
             }

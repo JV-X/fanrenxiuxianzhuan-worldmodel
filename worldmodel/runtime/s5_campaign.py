@@ -1,15 +1,18 @@
 """把正式修仙开局中的独有角色和物件放在地标附近的实际地面。"""
 
 from dataclasses import fields
-from math import dist, floor
+from math import dist, floor, fsum
 
 from worldmodel.chunks.m2_geography import LANDMARKS
 from worldmodel.schema.units import CHUNK_SIZE_M, DAY_TICKS, SURFACE_CELL_M, TICK_RATE, chunk_at
-from worldmodel.sim.m2_relics import Relics
+from worldmodel.sim.m2_relics import Relics, _volume, _place_cargo
+from worldmodel.sim.m2_item_custody import pickup
 from worldmodel.sim.m2_society import Society
 
 
 PREFIX = 'm2:story:'
+PACK = 'm2:player-pack'
+PACK_CAPACITY = 4.
 GREEN_VIAL = PREFIX + 'ep003-green-vial'
 RUIN = PREFIX + 'xutian'
 RUIN_CORE = PREFIX + 'xutian-core'
@@ -312,12 +315,52 @@ class CampaignRelics(Relics):
 
     __slots__ = ()
 
+    def _store_item(self, world, ledger, owner, actor, *, container, item):
+        if container != PACK:
+            return super()._store_item(world, ledger, owner, actor, container=container, item=item)
+        obj = world.entities.get(item)
+        if (owner != 'm2:player' or not item.startswith(PREFIX) or obj is None or obj.integrity <= 0
+                or obj.kind not in ('object', 'container') or obj.container_id or obj.attached_to not in (None, actor.id)
+                or obj.mass > 50 or item not in self.items or ledger.inspect(item, world.tick) is None):
+            return {'applied': False, 'reason': '该物品不能直接收纳'}
+        used = fsum(_volume(e) for e in world.entities.values() if e.container_id == actor.id)
+        if used + _volume(obj) > PACK_CAPACITY:
+            return {'applied': False, 'reason': '储物袋已满'}
+        barriers = getattr(world, 'landmarks', None)
+        if barriers and barriers.sweep(actor.pos, obj.pos, (.01, .01, .01)) < 1.:
+            return {'applied': False, 'reason': '物品被遮挡'}
+        if not pickup(world, ledger, obj, actor, 'pack'):
+            return {'applied': False, 'reason': '请靠近可拾取的物品'}
+        self.stored[item] = obj.solid
+        _place_cargo(world, obj, actor.pos, actor)
+        obj.container_id, obj.attached_to, obj.support_parent = actor.id, None, None
+        obj.solid = obj.static = False
+        return {'applied': True, 'item': item, 'occupied': used + _volume(obj)}
+
+    def _retrieve_item(self, world, ledger, owner, actor, *, container, item):
+        if container != PACK:
+            return super()._retrieve_item(world, ledger, owner, actor, container=container, item=item)
+        obj = world.entities.get(item)
+        if (owner != 'm2:player' or obj is None or obj.container_id != actor.id
+                or not self._owned_item(world, ledger, item, owner)):
+            return {'applied': False, 'reason': '储物袋中没有该物品'}
+        if any(e.attached_to == actor.id for e in world.entities.values()):
+            return {'applied': False, 'reason': '请先收起手中的物品或法宝'}
+        obj.container_id, obj.attached_to = None, actor.id
+        obj.solid = self.stored.pop(item, True)
+        _place_cargo(world, obj, (actor.pos[0]+actor.half[0]+obj.half[0]+.01, *actor.pos[1:]), actor)
+        return {'applied': True, 'item': item}
+
     def _equip_relic(self, world, ledger, owner, actor, *, item, landing_entities):
         if item not in _EQUIPMENT:
             return super()._equip_relic(world, ledger, owner, actor, item=item, landing_entities=landing_entities)
         entity = world.entities.get(item)
+        packed = entity is not None and entity.container_id == actor.id and item in self.stored
+        if packed:
+            entity.container_id = None
+            entity.solid = self.stored[item]
         carrying = entity is not None and entity.kind == 'object' and entity.attached_to == actor.id
-        batch = self._blade_batch(world, ledger, owner, actor) if item == SWORD_SET and carrying else None
+        batch = self._blade_batch(world, ledger, owner, actor) if item == SWORD_SET and (carrying or packed) else None
         if carrying:
             entity.attached_to = None
         try:
@@ -325,7 +368,10 @@ class CampaignRelics(Relics):
         finally:
             if carrying and entity.attached_to is None:
                 entity.attached_to = actor.id
+            if packed and entity.attached_to is None:
+                entity.container_id, entity.solid = actor.id, False
         if result['applied']:
+            self.stored.pop(item, None)
             world.entities[item].kind = self.items[item]['kind']
             if batch is not None:
                 ledger.commit(world.tick, batch)
@@ -387,7 +433,7 @@ def interactions(world, ledger):
               event_id=f'story:portal:{world.tick + 1}')
     for identity, label in _EQUIPMENT.items():
         entity, spec = world.entities.get(identity), relics.items.get(identity)
-        if entity is None or entity.attached_to != 'player' or spec is None:
+        if entity is None or 'player' not in (entity.attached_to, entity.container_id) or spec is None:
             continue
         if entity.kind == 'object':
             offer(player.pos, 0., label, kind='equip_relic', item=identity)
