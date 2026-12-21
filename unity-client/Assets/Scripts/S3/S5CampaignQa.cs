@@ -62,6 +62,8 @@ namespace S3
         int gate, spells, errors, focusLossFrames, invalidResolutions, invalidCollisions, batchedTicks;
         bool finished, referenceOnly, readSave, sentLoad, testedNoPermit, trackedBeast, defendedFront, formedArray;
         string error;
+        readonly bool capture = Array.IndexOf(Environment.GetCommandLineArgs(), "-s6Capture") >= 0;
+        readonly List<(double time, string name)> captures = new();
 
         public static S5CampaignQa FromArguments(string[] args)
         {
@@ -647,6 +649,8 @@ namespace S3
         static JObject Memory(JObject value) => new()
         {
             ["tick"] = value["tick"], ["position"] = value["player"]["pos"], ["practice"] = value["cultivation"],
+            ["packed"] = new JArray(value["entities"].Where(row => row.Value<string>("container_id") == "player")
+                .Select(row => row.Value<string>("id")).OrderBy(id => id, StringComparer.Ordinal)),
             ["held"] = new JArray(value["entities"].Where(row => row.Value<string>("attached_to") == "player")
                 .Select(row => row.Value<string>("id")).OrderBy(id => id, StringComparer.Ordinal)),
         };
@@ -666,6 +670,16 @@ namespace S3
         {
             crossed.Add(message);
             WriteEvent("里程碑", message);
+            if (!capture) return;
+            var now = Time.realtimeSinceStartupAsDouble;
+            if (part == Part.VerifyNascentSoul)
+            {
+                foreach (int ms in new[] { 500, 2400, 3400, 4400, 5200, 6100, 7100 })
+                    captures.Add((now + ms / 1000d, $"{seenTick}-结婴-{ms}ms"));
+            }
+            else if (part is Part.Cultivate or Part.PracticeMagic or Part.SwordRelease
+                     or Part.PortReturn or Part.Claim or Part.Save)
+                captures.Add((now + .12, $"{seenTick}-{part}"));
         }
 
         void WriteEvent(string kind, string message)
@@ -691,6 +705,16 @@ namespace S3
             if (finished) return;
             var elapsed = Time.realtimeSinceStartupAsDouble - begun;
             if (value.Error != null) Fail(value.Error);
+            // 只在显式开启的剧情验收中截帧，普通试玩不生成文件。
+            if (capture && captures.Count > 0)
+            {
+                int index = captures.FindIndex(row => row.time <= Time.realtimeSinceStartupAsDouble);
+                if (index >= 0)
+                {
+                    ScreenCapture.CaptureScreenshot(Path.Combine(output, captures[index].name + ".png"));
+                    captures.RemoveAt(index);
+                }
+            }
             if (elapsed > 7200 || seenTick - phaseTick > 50_000) Fail("实机路线超过时间上限");
             if (value.Ready && Measure(part))
             {
