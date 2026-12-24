@@ -11,7 +11,7 @@ fi
 weights="$1"
 acceptance="$2"
 project="${S5_UNITY_PROJECT:-$root/assets/qa/s5/full-library-workspace/unity-client}"
-version="${S5_VERSION:-v0.1.0}"
+version="${S5_VERSION:-v0.2.0}"
 exe_name="FanrenWorld.exe"
 folder_name="FanrenWorld-${version}-Windows-x64"
 zip_name="${folder_name}.zip"

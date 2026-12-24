@@ -1,4 +1,4 @@
-# 凡人修仙传世界模型（v0.1.0）
+# 凡人修仙传世界模型（v0.2.0）
 
 <p align="center">
   <img src="docs/images/xutian-cauldron.jpg" alt="虚天殿乾蓝冰焰起鼎" width="920" />
@@ -22,15 +22,15 @@
 
 ---
 
-## 下载试玩（v0.1.0 离线版）
+## 下载试玩（v0.2.0 离线版）
 
-前往 [GitHub Release v0.1.0](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/tag/v0.1.0) 下载对应系统的离线压缩包。试玩包已完整内置 **Python 3.12 运行环境、6 簇正式世界模型权重（47.4 MB）与全套 202 集 3D 资产**，无需配置环境，解压即可离线游玩（默认 `1920×1080` 窗口启动）。
+前往 [GitHub Release v0.2.0](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/tag/v0.2.0) 下载对应系统的离线压缩包。试玩包已完整内置 **Python 3.12 运行环境、6 簇正式世界模型权重（47.4 MB）与全套 202 集 3D 资产**，无需配置环境，解压即可离线游玩（默认 `1920×1080` 窗口启动）。
 
 | 平台 | 下载链接 | 打开方式 |
 | :--- | :--- | :--- |
-| **Windows x64** | [FanrenWorld-v0.1.0-Windows-x64.zip](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.1.0/FanrenWorld-v0.1.0-Windows-x64.zip) | 完整解压压缩包（保留同目录下的 `FanrenWorld_Data` 与所有 DLL），双击运行 `FanrenWorld.exe`。 |
-| **macOS Apple 芯片** | [FanrenWorld-v0.1.0-macOS-arm64.zip](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.1.0/FanrenWorld-v0.1.0-macOS-arm64.zip) | 完整解压后双击打开 `凡人修仙世界.app`。应用采用临时签名，尚未做 Apple 公证。 |
-| **校验清单** | [SHA256SUMS](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.1.0/SHA256SUMS) | 可用于核对压缩包下载完整性。 |
+| **Windows x64** | [FanrenWorld-v0.2.0-Windows-x64.zip](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.2.0/FanrenWorld-v0.2.0-Windows-x64.zip) | 完整解压压缩包（保留同目录下的 `FanrenWorld_Data` 与所有 DLL），双击运行 `FanrenWorld.exe`。 |
+| **macOS Apple 芯片** | [FanrenWorld-v0.2.0-macOS-arm64.zip](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.2.0/FanrenWorld-v0.2.0-macOS-arm64.zip) | 完整解压后双击打开 `凡人修仙世界.app`。应用采用临时签名，尚未做 Apple 公证。 |
+| **校验清单** | [SHA256SUMS](https://github.com/JV-X/fanrenxiuxianzhuan-worldmodel/releases/download/v0.2.0/SHA256SUMS) | 可用于核对压缩包下载完整性。 |
 
 > **macOS 首次打开提示说明**：如果系统提示「无法验证开发者」，可在确认下载来源后，参考 [Apple 官方说明](https://support.apple.com/zh-cn/102445) 在「系统设置 → 隐私与安全性」中点击「仍要打开」。  
 > **Windows 首次运行说明**：如果 Windows Defender SmartScreen 弹出未签名提示，点击「更多信息 → 仍要运行」即可。请勿直接在压缩包预览窗口中双击运行，务必先完整解压。
@@ -39,7 +39,7 @@
 
 ## 怎么玩与操作按键
 
-> 以下操作适用于带完整素材的 S6 源码试玩版。上方 v0.1.0 发布包尚未包含这些改动。
+> 以下操作适用于 v0.2.0 互动版。使用旧版的玩家请下载新版压缩包。
 
 ### 推荐体验路线
 1. **凡人启程**：从神手谷出生点向右靠近小绿瓶，按 `E` 收入储物袋，按 `Tab` 查看月华和绿液。再按 `T` 对准黄枫谷灵眼，按住 `Shift+W` 奔跑。右上角罗盘固定上北，青色箭头代表镜头朝向，金色菱形代表目标方向。屏幕边缘的箭头表示目标在视野外。金标指向直线方位，遇到障碍请绕行，再按 `T` 重新对准。抵达后站稳，按 `N` 引气入道。
@@ -83,7 +83,13 @@
 - **离屏多尺度快进与唯一身份账本（`TimeSkip-T`）**：全局跨区流水账统一追踪生物迁移、唯一法宝归属、重要角色生死与不可逆大事件，杜绝“双妖兽”或法宝复制；离屏区块回访时按事件时间分段快进。
 - **16 大类 198 条规则全覆盖**：继承 M1 的 66 条自然物理规则，新增 M2 的 132 条凡人修仙规则，严格以本地 **001～202 集 4K 动漫画面实证**为内容白名单（253 条总表、912 个原片时间码），覆盖 8 大群系、15 处原作地标、14 个核心角色造型、3 件次级成品（凌玉灵、乐上师、带可拆背亭的驮亭角兽）、120 套门派群演、4 类四态破坏件与 17 件法宝道具。
 
-### `v0.1.0` 实测验收数据
+### `v0.2.0` 互动版验收
+
+- 871 项自动化测试、1,198 项冻结考卷判据通过。六簇权重沿用 S5 正式版。
+- Apple M1 Max、1920×1080 下，Unity 编辑器和 macOS 独立包均通过第八组 75 项检查及全剧情自动回放。十二段最低平均帧率分别为 75.47 和 71.56 FPS。
+- Windows x64 为交叉构建，尚未在 Windows 真机验证。手动通行覆盖范围及法宝玩法进度见 [S6 验收记录](docs/plans/S6-实施与验证进度.md)。
+
+### `v0.1.0` 历史验收数据
 
 | 验收维度 | 指标与实测结果 | 详细回执 |
 | :--- | :--- | :--- |
