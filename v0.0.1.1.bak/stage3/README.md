@@ -23,7 +23,7 @@
 
 ```sh
 uv run --no-project --python 3.12 --with 'mlx==0.32.4' --with numpy \
-  python -B -m stage3.train /Users/mac/code/worldmodel-stage2-data /tmp/worldmodel-genesis-g-v2 \
+  python -B -m stage3.train /Users/mac/code/fanrenxiuxianzhuan-worldmodel/assets/archive/stage2/data /tmp/worldmodel-genesis-g-v2 \
   --epochs 95 --focused-train 1600 --focused-dev 192 --condition-loss \
   --baseline stage3/results/genesis_g.safetensors
 
@@ -35,7 +35,7 @@ uv run --no-project --python 3.12 --with 'mlx==0.32.4' --with numpy \
   python -B -m stage3.assess stage3/results/v2/genesis_g.safetensors /tmp/worldmodel-genesis-static.json
 ```
 
-验收可加 `--submissions <新文件路径>` 导出按题号索引的原始 G 候选。本机已导出到 `/Users/mac/code/worldmodel-stage3-g-v2-final/formal-g-candidates.json`，后续可以补充 F 提交记录。
+验收可加 `--submissions <新文件路径>` 导出按题号索引的原始 G 候选。本机已导出到 `/Users/mac/code/fanrenxiuxianzhuan-worldmodel/assets/archive/stage3/g-v2-final/formal-g-candidates.json`，后续可以补充 F 提交记录。
 
 ## 首轮基准
 
@@ -61,7 +61,7 @@ uv run --no-project --python 3.12 --with 'mlx==0.32.4' --with numpy \
 
 ```sh
 uv run --no-project --python 3.12 --with 'mlx==0.32.4' --with numpy \
-  python -B -m stage3.train /Users/mac/code/worldmodel-stage2-data /tmp/worldmodel-genesis-g --epochs 80
+  python -B -m stage3.train /Users/mac/code/fanrenxiuxianzhuan-worldmodel/assets/archive/stage2/data /tmp/worldmodel-genesis-g --epochs 80
 
 uv run --no-project --python 3.12 --with 'mlx==0.32.4' --with numpy \
   python -B -m stage3.generate stage3/results/genesis_g.safetensors stage3/example_conditions.json \

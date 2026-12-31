@@ -30,7 +30,7 @@ F 使用 MLX 实体图模型，在 24 Hz 下输入当前与近期四帧数值状
 
 ```sh
 uv run --no-project --python 3.12 --with 'mlx==0.32.4' --with numpy \
-  python -B -m stage4.train /Users/mac/code/worldmodel-stage2-data /tmp/worldmodel-f-train \
+  python -B -m stage4.train /Users/mac/code/fanrenxiuxianzhuan-worldmodel/assets/archive/stage2/data /tmp/worldmodel-f-train \
   --epochs 14 --batch-size 256 --combat-train 192 --combat-dev 24
 
 uv run --no-project --python 3.12 --with 'mlx==0.32.4' --with numpy \

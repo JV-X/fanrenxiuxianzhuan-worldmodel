@@ -28,7 +28,7 @@ uv run --no-project --python 3.12 --with numpy python -B -m stage2.dataset /tmp/
 
 `manifest.json` 列出版本、布局索引、分片、样本和事件数、排除统计与数值字段的单位。每个布局单独保存一份地形和 G 条件。同一分片保存完整轨迹的 NumPy 数组、有效位、原始操作和事件。用 `read_layout` 读取创世条件与初态，用 `iter_trajectories` 或 `read_trajectory` 取 F 训练轨迹。调用 `track.step(i, history=4)` 分别取得模型输入和下一步监督。持续航点和瞄火命令从已执行的动作中恢复。动作遮蔽对照使用 `hide_actions=True`，历史、当前动作和持续命令都清空。
 
-全量实测生成 1,006 个布局、4,012 条轨迹和 2,925,504 个世界步，逐片读回 252 个分片。机器上的数据在 `/Users/mac/code/worldmodel-stage2-data`，约 378 MB。[训练数据验收记录](results/dataset-audit.json)保存各集合计数、长程实测、文件摘要和留出检查。
+全量实测生成 1,006 个布局、4,012 条轨迹和 2,925,504 个世界步，逐片读回 252 个分片。机器上的数据在 `/Users/mac/code/fanrenxiuxianzhuan-worldmodel/assets/archive/stage2/data`，约 378 MB。[训练数据验收记录](results/dataset-audit.json)保存各集合计数、长程实测、文件摘要和留出检查。记录中的 `data_path` 保留验收当时的路径。归档目录仅存于本机，未纳入 Git。
 
 ## 中文真值与回归
 
